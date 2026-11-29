@@ -230,7 +230,7 @@ class RollPIfw:
 
 def make_env(pl: Plant, seed=0):
     kw = robot_plant.robot_env_kwargs("bimo_biped_v6legs.xml")
-    kp = dict(W.SERVO_KP_PRESETS["asbuilt"])
+    kp = {r: f for r, f in W.SERVO_KP_PRESETS["asbuilt"].items() if r in W.LEG_ROLES}   # the legs-only plant
     kp = {k: v * pl.kp_scale for k, v in kp.items()}
     kp["hip_roll"] *= pl.kp_hr          # the roll path's own stiffness (P and D scale together, as walker_env)
     kp["ankle_roll"] *= pl.kp_ar

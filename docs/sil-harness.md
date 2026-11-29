@@ -41,8 +41,8 @@ harness: bus order back to joint order -> ticks to angles -> invert the
 ## C ABI (`firmware/host/sil.h` → `libctrl_sil.{dylib,so}`)
 
 ```c
-// widths: the compiled policy's (bus 17, cmd 7; act/obs 10/147 for the
-// deployed policy, 12/165 for the v6legs profile)
+// widths: the compiled policy's (bus 17, cmd 7; act/obs 12/165 for the
+// deployed policy and the v6legs profiles, 16/201 for v6ar: the arms)
 typedef struct {                       // what the bus + IMU deliver
     uint16_t pos_ticks[SIL_NUM_BUS];   // present position, register 56 semantics, bus order
     int16_t  vel_ticks[SIL_NUM_BUS];   // present speed: the register-58 sign-magnitude
@@ -161,8 +161,10 @@ carries `layer_sizes`, `activation: "swish"`, `obs_dim`, `act_dim`,
 JSON with per-joint `{bus_id, zero_steps, dir}`, plus the same three as flat
 joint-indexed arrays: an entry for every servo the policy drives, and at
 most one per bus servo; each lands on its servo's slot. The harness writes a **nominal** file (every zero
-2048, every `dir` +1, identical to `obs::Calibration`'s default) and a
-**perturbed** one (random zeros in 2048 ± 350); the tests also build one
+2048, every `dir` +1, `obs::Calibration`'s default -- except a joint whose
+policy range does not fit the encoder around 2048, the shoulders' −90 … +200°,
+whose range is centred: zero 1422) and a **perturbed** one (random zeros
+within ± 350 of those); the tests also build one
 with flipped directions. None of them is the as-built calibration, and none
 is meant to be: they are round-trip fixtures for a robot whose servos agree
 with the plant. A consistent `dir` cancels through angle → ticks → angle, so

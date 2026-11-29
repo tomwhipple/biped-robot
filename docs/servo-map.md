@@ -341,7 +341,8 @@ isolation:
   | `L_shoulder` | 16 | 2048 | +1 | ±31.6° probed only (objects near the bench); no contact |
   | `L_elbow` | 17 | 2048 | −1 | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
 
-  The elbows at ±1138 ticks from home (≈ 100° open) put each forearm in line with its upper arm, which matches the plant's −100° fold (`ARM_ROM` in `cad/v6/dimensions_v6.py`). The CAD's elbow range (−100 … +10) is far smaller than the 179° the bench elbows open freely. No policy holds or drives the arms yet (`kNumHeld` = 0); one that does must convert from the plant's frame to this one.
+  The elbows at ±1138 ticks from home (≈ 100° open) put each forearm in line with its upper arm, which matches the plant's −100° fold (`ARM_ROM` in `cad/v6/dimensions_v6.py`). The CAD's elbow range (−100 … +10) is far smaller than the 179° the bench elbows open freely.
+  - **A policy that drives the arms** (profile `v6ar`, #370) commands them in the plant's frame, so its calibration rows must be too: `zero_steps` is the tick at plant 0, not at home. The elbow's home is the plant's −100° fold, so its plant-0 zero is home ± 1138 ticks: `R_elbow` 3186 (`dir` +1), `L_elbow` 910 (`dir` −1). The shoulder's home in the plant's frame is not measured yet. Its policy range, −90 … +200°, fits the encoder only with the plant-0 zero in 1025 … 1818 (`dir` +1) or 2277 … 3070 (`dir` −1). The arm rows of the envelope (§3.3) are in the home frame and must move with the zero.
 
 - **The v6 legs, derived 2026-10-23** (each joint moved alone, ±8° to ±35° from the standing pose, filmed from the front; `hw_sessions/2026-10-23/calibration/`); every pair agrees across the legs:
 

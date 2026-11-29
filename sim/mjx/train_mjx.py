@@ -330,8 +330,9 @@ def make_parser():
                         "'hip_roll=4,ankle_roll=4,knee=4'. asbuilt = the gains "
                         "the robot arms with (firmware/main/servo_gains.h: "
                         "factory P 32 / D 32, measured at 2.8x the model on "
-                        "the STS3215s and 4x on the STS3250 hip rolls) -- the "
-                        "only preset a deployable legs policy may train on. "
+                        "the STS3215s, neck and arms included, and 4x on the "
+                        "STS3250 hip rolls) -- the only preset a deployable "
+                        "policy may train on. "
                         "config.json records the resolved {actuator: factor}")
     p.add_argument("--mimic-lift", type=float, default=0.0,
                    help="imitation reference: the swing sole rises this high (m, IK "

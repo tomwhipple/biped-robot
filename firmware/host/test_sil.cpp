@@ -94,13 +94,34 @@ std::string num(double x) {
 
 // -- calibration fixtures --------------------------------------------------
 
+// The nominal zero of policy joint j, as the harness writes it
+// (sim/sil/harness.py Calibration.nominal): 2048 ("Set Middle Position" at
+// the CAD-neutral pose) unless the joint's policy range does not fit the
+// encoder around 2048 -- the shoulders' -90 ... +200 deg span 290 deg -- when
+// the range is centred instead.
+int nominalZero(int j) {
+    const long lo = lrintf(obs::kJointLo[j] / kQuantum);
+    const long hi = lrintf(obs::kJointHi[j] / kQuantum);
+    if (2048 + lo >= 1 && 2048 + hi <= 4094) return 2048;
+    return static_cast<int>(2048 - (lo + hi) / 2);
+}
+
+// The nominal calibration as a struct: every other servo at the default.
+obs::Calibration nominalCal() {
+    obs::Calibration cal;
+    for (int j = 0; j < obs::kNumJoints; ++j) {
+        cal.zero_steps[obs::policyToBus(j)] = nominalZero(j);
+    }
+    return cal;
+}
+
 // The nominal file the harness generates: every servo "Set Middle Position"-ed
-// at the CAD-neutral pose, dir from the sim's sign convention.
+// at the CAD-neutral pose (nominalZero), dir from the sim's sign convention.
 std::string nominalCalJson() {
     std::string s = "[\n";
     for (int j = 0; j < obs::kNumJoints; ++j) {
         s += "  {\"bus_id\": " + num(obs::kServoId[j]) +
-             ", \"zero_steps\": 2048, \"dir\": 1}";
+             ", \"zero_steps\": " + num(nominalZero(j)) + ", \"dir\": 1}";
         s += (j + 1 < obs::kNumJoints) ? ",\n" : "\n";
     }
     return s + "]\n";
@@ -118,8 +139,17 @@ std::string perturbedCalJson(Rng& rng) {
         const int hi_ticks =
             static_cast<int>(ceilf(fabsf(obs::kJointHi[j]) / kQuantum)) + 1;
         const int span = (lo_ticks > hi_ticks) ? lo_ticks : hi_ticks;
-        const int zero = rng.range(span, 4095 - span);
-        const int dir = (rng.next() & 1u) ? 1 : -1;
+        int zero = 0, dir = 1;
+        if (2 * span < 4095) {
+            zero = rng.range(span, 4095 - span);
+            dir = (rng.next() & 1u) ? 1 : -1;
+        } else {
+            // a range wider than half the encoder (the shoulders, lo < 0 <
+            // hi): the zero's window depends on the direction
+            dir = (rng.next() & 1u) ? 1 : -1;
+            zero = dir > 0 ? rng.range(lo_ticks, 4095 - hi_ticks)
+                           : rng.range(hi_ticks, 4095 - lo_ticks);
+        }
         s += "  {\"bus_id\": " + num(obs::kServoId[j]) +
              ", \"zero_steps\": " + num(zero) + ", \"dir\": " + num(dir) + "}";
         s += (j + 1 < obs::kNumJoints) ? ",\n" : "\n";
@@ -168,8 +198,8 @@ void testTickRoundTrip() {
     std::string err;
     CHECK(sil::loadCalibration(nom.c_str(), cal, err));
     for (int j = 0; j < obs::kNumJoints; ++j) {
-        CHECK_EQ(cal.zero_steps[j], 2048);
-        CHECK_EQ(cal.dir[j], 1);
+        CHECK_EQ(cal.zero_steps[obs::policyToBus(j)], nominalZero(j));
+        CHECK_EQ(cal.dir[obs::policyToBus(j)], 1);
     }
     checkRoundTrip(cal, "nominal");
 
@@ -177,8 +207,9 @@ void testTickRoundTrip() {
     CHECK(sil::loadCalibration(per.c_str(), pcal, err));
     bool any_flipped = false, any_moved = false;
     for (int j = 0; j < obs::kNumJoints; ++j) {
-        if (pcal.dir[j] == -1) any_flipped = true;
-        if (pcal.zero_steps[j] != 2048) any_moved = true;
+        const int b = obs::policyToBus(j);
+        if (pcal.dir[b] == -1) any_flipped = true;
+        if (pcal.zero_steps[b] != nominalZero(j)) any_moved = true;
     }
     CHECK(any_flipped);   // the perturbation must actually perturb
     CHECK(any_moved);
@@ -193,7 +224,7 @@ void testTickRoundTrip() {
     CHECK(writeText(bad, "[{\"bus_id\": 42, \"zero_steps\": 2048, \"dir\": 1}]"));
     CHECK(!sil::loadCalibration(bad.c_str(), guard, err));
     CHECK(!sil::loadCalibration("no/such/cal.json", guard, err));
-    for (int j = 0; j < obs::kNumJoints; ++j) CHECK_EQ(guard.zero_steps[j], 2048);
+    for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(guard.zero_steps[b], 2048);
 }
 
 // -- 2. the kServoId permutation, end to end -------------------------------
@@ -223,7 +254,7 @@ void testServoPermutationEndToEnd() {
     // A distinct, decodable position per BUS SLOT, so a mis-permuted read
     // cannot accidentally agree.
     SilSensors in{};
-    for (int slot = 0; slot < obs::kNumJoints; ++slot) {
+    for (int slot = 0; slot < obs::kNumBusJoints; ++slot) {
         in.pos_ticks[slot] = static_cast<uint16_t>(2000 + 17 * slot);
         in.vel_ticks[slot] = static_cast<int16_t>(
             scsbus::toSignMag((slot % 2) ? -(3 * slot + 1) : (3 * slot + 1), 15));
@@ -411,7 +442,7 @@ void testExportedWeights() {
     const std::string nom = g_tmp_prefix + "cal_nominal.json";
     CHECK_EQ(sil_init(wpath.c_str(), nom.c_str(), 1.5f), 0);
     SilSensors in{};
-    for (int s = 0; s < obs::kNumJoints; ++s) in.pos_ticks[s] = 2048;
+    for (int s = 0; s < obs::kNumBusJoints; ++s) in.pos_ticks[s] = 2048;
     in.up[2] = 1.0f;
     SilTargets out{};
     CHECK_EQ(sil_tick(&in, &out), 0);
@@ -440,8 +471,10 @@ void testZeroedSmoke() {
     // The documented layout, channel by channel.
     for (int j = 0; j < obs::kNumJoints; ++j) {
         // Tick 0 with a nominal calibration reads as -pi: the servo says 0,
-        // the zero is 2048. That is the honest answer, not a bug.
-        CHECK_NEAR(out.obs[obs::kOffQ + j], -3.14159265, 1e-3);
+        // the zero is 2048 (a centred wide joint's: its own zero). That is
+        // the honest answer, not a bug.
+        CHECK_NEAR(out.obs[obs::kOffQ + j],
+                   -static_cast<float>(nominalZero(j)) * kQuantum, 1e-3);
         CHECK_NEAR(out.obs[obs::kOffDq + j], 0.0, 0.0);
         CHECK_NEAR(out.obs[obs::kOffPrevAction + j], 0.0, 0.0);
     }
@@ -482,7 +515,7 @@ void testSequencingAndReset() {
     CHECK_EQ(sil_init(nullptr, nom.c_str(), 1.5f), 0);
 
     SilSensors in{};
-    for (int s = 0; s < obs::kNumJoints; ++s) {
+    for (int s = 0; s < obs::kNumBusJoints; ++s) {
         in.pos_ticks[s] = static_cast<uint16_t>(2048 + 5 * s);
     }
     in.up[2] = 1.0f;
@@ -573,7 +606,7 @@ void testShaping() {
     CHECK_EQ(sil_init(wpath.c_str(), nom.c_str(), 1.5f), 0);
 
     SilSensors in{};
-    for (int s = 0; s < obs::kNumJoints; ++s) in.pos_ticks[s] = 2048;
+    for (int s = 0; s < obs::kNumBusJoints; ++s) in.pos_ticks[s] = 2048;
     in.up[2] = 1.0f;
     in.cmd[3] = 1.0f;
 
@@ -596,12 +629,12 @@ void testShaping() {
     }
     const float k = 1.0f - expf(-2.0f * 3.14159265358979f *
                                 obs::kShaperPoleHz * obs::kControlDt);
-    obs::Calibration cal;                       // nominal, matches the file
+    const obs::Calibration cal = nominalCal();   // matches the file
     float target[obs::kNumJoints];
     obs::actionToAngles(raw.action, target);
     for (int j = 0; j < obs::kNumJoints; ++j) {
         const int slot = slotOf(j);
-        const float seed = obs::stepsToAngle(j, 2048, cal);   // 0 rad
+        const float seed = obs::stepsToAngle(j, 2048, cal);   // as sensed
         const float want = seed + k * k * k * (target[j] - seed);
         const int32_t want_steps = obs::angleToSteps(j, want, cal);
         CHECK(abs(static_cast<int>(shp.goal_ticks[slot]) - want_steps) <= 1);
@@ -646,7 +679,7 @@ void testTrimOnClock() {
     CHECK_EQ(sil_init(wpath.c_str(), nom.c_str(), 1.5f), 0);
     sil_set_shaper(0.0f);
     SilSensors in{};
-    for (int s = 0; s < obs::kNumJoints; ++s) in.pos_ticks[s] = 2048;
+    for (int s = 0; s < obs::kNumBusJoints; ++s) in.pos_ticks[s] = 2048;
     in.up[2] = 1.0f;
     in.cmd[0] = 0.3f;                   // walking: the clock runs and the trim's gate is open
     in.cmd[3] = 1.0f;
@@ -698,7 +731,7 @@ void testLimiting() {
     const std::string nom = g_tmp_prefix + "cal_nominal.json";
     const std::string wpath = g_tmp_prefix + "net.silw";
     CHECK_EQ(sil_init(wpath.c_str(), nom.c_str(), 1.5f), 0);
-    obs::Calibration cal;
+    const obs::Calibration cal = nominalCal();   // matches the file
     std::string err;
 
     // Boot state: off, in the spec too.
@@ -898,12 +931,23 @@ void testSpec() {
 
 // -- 6b. the bus slots the policy does not drive (sil_abi 3) --------------
 // The arrays are 17 wide, bus order. Slots no policy joint maps to are
-// sensed but never observed, and their goals HOLD the position sensed on the
-// first tick after a reset -- ctrl_task's hold for a fitted servo the policy
-// does not drive. And a calibration file may carry those servos too.
+// sensed but never observed, and their goals HOLD: the run's trained target
+// for a servo it holds (obs_spec.h kHeld*: the neck, under a run that drives
+// the arms), else the position sensed on the first tick after a reset --
+// ctrl_task's hold for a fitted servo the policy does not drive. And a
+// calibration file may carry those servos too.
+//
+// The goal a non-policy slot holds, given what it sensed after the reset.
+int32_t holdOf(int b, int32_t sensed, const obs::Calibration& cal) {
+    const int h = obs::heldIndexOfBus(b);
+    return h >= 0 ? obs::busAngleToStepsRaw(b, obs::kHeldTarget[h], cal)
+                  : sensed;
+}
+
 void testBusSlots() {
     const std::string nom = g_tmp_prefix + "cal_nominal.json";
     CHECK_EQ(sil_init(nullptr, nom.c_str(), 1.5f), 0);
+    const obs::Calibration ncal = nominalCal();   // matches the file
     SilSensors in{};
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         in.pos_ticks[b] = static_cast<uint16_t>(1500 + 40 * b);
@@ -916,9 +960,11 @@ void testBusSlots() {
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         if (obs::busToPolicy(b) >= 0) continue;
         ++held;
-        CHECK_EQ(first.goal_ticks[b], in.pos_ticks[b]);
-        // shaping on (the boot default): the floor speed, never 0 (unlimited)
-        CHECK_EQ(first.goal_speed[b], obs::goalSpeedSteps(in.pos_ticks[b],
+        const int32_t hold = holdOf(b, in.pos_ticks[b], ncal);
+        CHECK_EQ(first.goal_ticks[b], hold);
+        // shaping on (the boot default): the speed that closes the gap in a
+        // tick (the floor for a sensed hold), never 0 (unlimited)
+        CHECK_EQ(first.goal_speed[b], obs::goalSpeedSteps(hold,
                                                           in.pos_ticks[b]));
     }
     CHECK_EQ(held, obs::kNumBusJoints - obs::kNumJoints);
@@ -932,7 +978,7 @@ void testBusSlots() {
     CHECK_EQ(sil_tick(&moved, &second), 0);
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         if (obs::busToPolicy(b) >= 0) continue;
-        CHECK_EQ(second.goal_ticks[b], in.pos_ticks[b]);
+        CHECK_EQ(second.goal_ticks[b], holdOf(b, in.pos_ticks[b], ncal));
     }
     // ... until a reset, which takes the hold afresh.
     sil_reset();
@@ -940,7 +986,7 @@ void testBusSlots() {
     CHECK_EQ(sil_tick(&moved, &third), 0);
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         if (obs::busToPolicy(b) >= 0) continue;
-        CHECK_EQ(third.goal_ticks[b], 3000);
+        CHECK_EQ(third.goal_ticks[b], holdOf(b, 3000, ncal));
     }
 
     // A calibration file with every bus servo loads; the extra rows land on

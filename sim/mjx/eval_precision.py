@@ -524,9 +524,12 @@ def sil_setup(run_name, run_dir, verbose=True, profile=None):
         # golden/, `make policy`) are the deployed run's, and the firmware
         # ctests consume them.  A referee pass must not silently re-point
         # them at whatever run it is scoring.
+        # --profile: the widths are checked against the spec this library
+        # was built from (a run driving the arms is 16 joints, not 12).
         _run([sys.executable,
               os.path.join(ROOT, "tools", "export_policy_weights.py"),
-              "--run", run_name, "--no-golden"],
+              "--run", run_name, "--no-golden"]
+             + (["--profile", profile] if profile else []),
              f"exporting {run_name} weights", cwd=ROOT)
         if not os.path.exists(weights):
             raise SystemExit(f"[sil] export produced no {weights}")

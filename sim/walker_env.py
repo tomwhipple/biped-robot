@@ -892,9 +892,12 @@ SERVO_KP_PRESETS = {
     # 1.45 at 2x, 2.65 at 1x -- the 4x the model already credited it with.
     # No P is raised: the STS3250 limit-cycles from P 96 and P 64's stiffness
     # is unmeasured (plan-b-bench 2026-10-23), and a value is modelled only
-    # once measured. Leg roles only (a key must match an actuator).
+    # once measured. The neck and arms are STS3215s at the same factory P 32
+    # (servo_gains.h rows 13-17), so 2.8x too; a plant without them (the
+    # legs-only body) takes the rows it has (servo_kp_scale_vector).
     "asbuilt": {"hip_yaw": 2.8, "hip_roll": 4.0, "hip_pitch": 2.8,
-                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8},
+                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8,
+                "neck_yaw": 2.8, "shoulder": 2.8, "elbow": 2.8},
 }
 
 
@@ -985,6 +988,13 @@ def servo_kp_scale_vector(names, spec):
             raise ValueError(f"unknown servo_kp_scale preset {spec!r} "
                              f"(have {sorted(SERVO_KP_PRESETS)})")
         spec = SERVO_KP_PRESETS[spec]
+        # a preset names the robot's servos; a plant without some of them
+        # (the legs-only body: no neck, no arms) takes the ones it has. An
+        # explicit map stays strict: a typo must not silently leave a servo
+        # stock.
+        roles = [joint_role(nm) for nm in names]
+        known = set(names) | {r for r in roles if r is not None}
+        spec = {k: v for k, v in spec.items() if k in known}
     if isinstance(spec, dict):
         roles = [joint_role(nm) for nm in names]
         known = set(names) | {r for r in roles if r is not None}
