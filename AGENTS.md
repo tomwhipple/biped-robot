@@ -162,6 +162,7 @@ Built into `build/`, not tracked:
 | `build/v6/sim/bimo_biped_v6ar_meas.xml`, `bimo_biped_v6legs_meas.xml` | `make plant`: `sim/build_v6_inertia.py --measured-stops [--asbuilt-legs] --write` (the joint stops measured on the robot) |
 | `build/v6/sim/bimo_biped_v6legs.xml`                      | `make plant`: `sim/build_v6_inertia.py --asbuilt-legs --write` (the legs-only body as built)     |
 | `build/v6/sim/bimo_biped_v6legs_meas_sole.xml`            | `make plant`: `sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --write` (the legs-only body, measured joint stops and sole friction) |
+| `build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml`      | `make plant`: `sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write` (that body with the best-estimate mass split at the robot's 1621 g, [the record](docs/design-v6/2026-11-29-mass-split.md); opt-in) |
 | `build/v6/sim/bimo_biped_v6legs_hang.xml`                 | `make plant`: `sim/build_v6_inertia.py --hang --asbuilt-legs --write` (the legs-only body with its torso welded above stand height, `sim/sil_twin.py --hang`) |
 | `build/v6/sim/terrain_mosaic.npz`                         | `make plant-data`: `sim/mjx/gen_terrain_mosaic.py` (seeded)                                       |
 | `build/policy/<set>/obs/obs_spec.h`, `vectors/obs_vectors.h` | `make policy`: `tools/gen_obs_spec.py`, from the set's `firmware/deployed/runs/<run>/config.json` and the plant |

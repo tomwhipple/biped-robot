@@ -1,0 +1,11 @@
+Check 2, flight record 1109 (flight_20261109T232022Z_prec16.frec) on the walking plant (bimo_biped_v6legs_meas_sole.xml), terms {'torso_kg': 0.4855, 'pack': 0.083, 'zoff_La': 0.0}; metrics over 0..2 s from the walk command
+
+| row | lift L mm | lift R mm | pad clear L mm | pad clear R mm | FK lift L mm | FK lift R mm | torso roll to L deg | torso roll to R deg | hip roll L deg | hip roll R deg | knee L deg | knee R deg | yaw +0.4 s deg | yaw +0.7 s deg | yaw +2 s deg | yaw min deg | yaw max deg | gz peak rad/s | guard rate peak rad/s | falls / guard trips |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| robot | unknown | unknown | unknown | unknown | +16.9 | +13.0 | +6.8 | +0.5 | +4.2 | +7.9 | +57.1 | +47.6 | +5.9 | -43.6 | -45.0 | -45.1 | +9.7 | -7.2 | +3.5 | guard trip at +0.64 s (rate 3.02) |
+| closed grade record | +17.0 [+14.7, +18.6] | +20.2 [+18.7, +22.8] | +13.7 [+6.5, +16.1] | +18.7 [+17.0, +21.2] | +17.1 [+14.9, +18.8] | +21.0 [+19.5, +23.6] | +5.0 [+4.7, +5.3] | +2.1 [+1.1, +3.4] | +6.4 [+5.6, +6.9] | +7.6 [+6.9, +10.3] | +48.8 [+36.7, +51.9] | +48.2 [+47.5, +49.1] | +2.8 [+2.6, +3.0] | +2.1 [+1.8, +2.4] | +6.3 [+3.0, +12.7] | +0.0 | +11.6 [+8.9, +16.0] | +1.2 [+1.1, +1.4] | +0.6 [+0.5, +0.6] | 0/8 of 8 (first +1.12 s, pose) |
+| closed train record | +20.5 [+19.3, +21.1] | +21.1 [+19.2, +23.1] | +12.7 [+10.8, +14.2] | +19.5 [+17.9, +21.1] | +19.7 [+18.5, +20.2] | +20.8 [+18.9, +22.9] | +4.5 [+4.2, +4.9] | +0.4 [+0.1, +0.6] | +4.5 [+3.8, +5.0] | +8.8 [+7.8, +9.8] | +54.3 [+53.7, +55.7] | +45.1 [+44.2, +46.0] | +2.3 [+2.2, +2.4] | +1.6 [+1.4, +1.8] | +3.9 [+1.7, +7.6] | -0.3 [-1.5, -0.0] | +7.3 [+6.1, +8.8] | -0.3 [-1.4, +1.3] | +0.6 [+0.6, +0.7] | 0/8 of 8 (first +1.12 s, pose) |
+| goals grade | +29.8 | +20.0 | +22.3 | +18.3 | +28.3 | +21.3 | +4.2 | +4.7 | +5.1 | +8.4 | +62.5 | +52.6 | +4.7 | +2.2 | +18.5 | -1.8 | +24.7 | +2.5 | +1.4 | 0 |
+| goals train | +26.0 | +21.7 | +22.9 | +19.4 | +25.9 | +21.8 | +4.6 | +4.5 | +4.2 | +6.1 | +58.6 | +49.5 | +2.2 | +4.5 | +32.3 | -0.2 | +33.6 | +2.7 | +1.6 | 0 |
+- closed grade record: grade_recover-style lift L/R 1.74 / 2.04 cm
+- closed train record: grade_recover-style lift L/R 2.07 / 2.11 cm

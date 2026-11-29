@@ -89,7 +89,9 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 MAIN = os.environ.get("GATE_MAIN", "/home/claw/code/robot")      # hw_sessions + sim/runs live here
 HW = os.path.join(MAIN, "hw_sessions")
 RUN = "robot_legs_prec16_f075_js20_s128r24"
-XML_NAME = "bimo_biped_v6legs_meas_sole.xml"
+# GATE_XML=<plant xml name> runs every plant of the gate on that plant XML instead (both `train`
+# and `grade`; e.g. bimo_biped_v6legs_meas_sole_split.xml, the mass split of #364). Unset: as before
+XML_NAME = os.environ.get("GATE_XML") or "bimo_biped_v6legs_meas_sole.xml"
 XML = paths.v6_plant(XML_NAME)
 SHAPER_HZ = 8.0                     # grade's SHAPE_HZ for the prec students (the deploy's C2 shaper)
 
@@ -396,6 +398,13 @@ MASS_SYM = "torso_kg=0.4855,pack=0.083,zoff_La=0"
 # round 3's refit: MASS_SYM plus the series roll springs fitted to the 2026-11-10 clamp signature
 # (fit_clamp3.py: ankle rolls 17.75, hip rolls 11.0 N m/rad; the shank -> thigh slop lumped at the hip)
 REFIT3 = MASS_SYM + ",ser_ankle=17.75,ser_hip=11.0"
+# the mass split of #364 (docs/design-v6/2026-11-29-mass-split.md), on GATE_XML=SPLIT_XML_NAME: that
+# XML already carries the 1621 g and the pack, so on grade's plant this only puts the torso back to
+# the XML's (grade's fit scales it x0.702) and zeroes the L ankle-roll zero error, as MASS_SYM does.
+# grade's torso CoM offset (-6.8 mm) is kept, as in MASS_SYM
+SPLIT_XML_NAME = "bimo_biped_v6legs_meas_sole_split.xml"
+SPLIT_TORSO_KG = 0.5051
+SPLIT = f"torso_kg={SPLIT_TORSO_KG},zoff_La=0"
 
 
 def add_box_to_body(m, b, mass, pos, half):
@@ -575,6 +584,8 @@ def grade_env(xml=None, ep_s=120.0, terms=None, run=RUN):
     import grade as G
     import simh
     xml0 = simh.ESA._xml
+    if xml is None and os.environ.get("GATE_XML"):
+        xml = XML
     if xml:     # this plant XML instead of the run's (grade.py's GRADE_XML, applied here)
         simh.ESA._xml = lambda cfg: xml
     try:
