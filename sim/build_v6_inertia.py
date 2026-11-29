@@ -32,6 +32,9 @@ the committed plant, which is THE ROBOT AS DRAWN:
                        # measured on the robot 2026-11-04 (gen_plant_v6.measured_sole)
     .venv/bin/python sim/build_v6_inertia.py --hang --asbuilt-legs --write
                        # build/v6/sim/bimo_biped_v6legs_hang.xml: the legs-only body on the test stand
+    .venv/bin/python sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write
+                       # build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml: v6legs_meas_sole with the
+                       # best-estimate mass split (#364; docs/design-v6/2026-11-29-mass-split.md), opt-in
 
 Body frames (torso origin = the hip yaw axis on the centreline, at the yaw horn
 face; leg and arm bodies at their joint axes; see gen_plant_v6): each mass
@@ -213,6 +216,47 @@ def have(name):
 SERVO_PLANS = {"hips": V.SERVO_3250_JOINTS, "B": (), "3250": V.SERVO_3250_JOINTS_SIX}
 
 
+# ---- the best-estimate mass split of the legs-only robot (2026-11-29, #364;
+# docs/design-v6/2026-11-29-mass-split.md). Nothing was weighed but the whole robot:
+# 1621 g with its pack (2026-11-10) and 1538 g without (2026-11-01), kitchen scale.
+# The CAD sums above leave out the fasteners and the servo leads, put a 40 g wiring
+# lump in the torso, and carry no pack. split=True adds them at their bodies and
+# scales the PETG prints (the least-known mass: PRINT_MASS_FACTOR is a guess) so the
+# whole body weighs SPLIT_TOTAL_G. Bought parts keep their catalogue or weighed mass.
+SPLIT_TOTAL_G = 1621.0
+# the pack as carried: 1621 - 1538 g. Tom (2026-11-06): the v5 pack, a Tattu 850 mAh
+# 3S, 70 g; the other 13 g (its strap and leads) are not located and ride with it
+SPLIT_PACK_G = 83.0
+SPLIT_PACK_MM = (30.0, 60.0, 23.0)   # x, y, z: the listing's 60 x 30 x 23, transverse in the bay
+# fastener masses (g), stainless, from their sizes (not weighed): M2.5 x 8 flat-head
+# self-tapper, M2.5 x 5 the same, M2.5 x 6 pan; ISO 7380 M3 button heads x 5 / 6 / 8
+FASTENER_G = {"M2.5x8": 0.32, "M2.5x5": 0.23, "M2.5x6": 0.25, "M3x5": 0.40, "M3x6": 0.44, "M3x8": 0.53}
+LEAD_G = 2.0      # one stock 150 mm 5264-3P servo lead (estimate); a lead between two
+#                   servos is split between their bodies
+# per body: (fasteners {size: count}, servo leads) -- docs/bom.md section 6, per leg; each
+# disc's 4 M3 screws ride the link that clamps the disc, each case screw the servo's body
+SPLIT_EXTRAS = {
+    "torso": ({"M2.5x8": 9, "M2.5x5": 8, "M2.5x6": 4}, 0.0),   # housing 5 + front cover 4, yaw stators,
+    #                                                            the board's 4 (assumed)
+    "hip_yaw": ({"M2.5x8": 8, "M3x5": 4}, 1.0),         # carrier walls, yaw disc; yaw->roll, roll->pitch halves
+    "hip": ({"M3x6": 8, "M3x8": 4, "M3x5": 4}, 0.0),     # roll horn + idler, pitch horn + idler discs
+    "thigh": ({"M2.5x8": 6, "M3x5": 4, "M3x6": 4}, 1.0),  # leg link: case screws, knee horn + idler pads
+    "shin": ({"M2.5x8": 6, "M3x5": 4, "M3x6": 4}, 1.0),
+    "ankle_blk": ({"M2.5x8": 6, "M3x5": 8}, 1.0),        # ankle link: case screws, the ankle-roll tines
+    "foot": ({"M2.5x8": 6}, 0.5),                       # tabs and bosses
+}
+# the torso's wiring as built: per leg the board -> hip-yaw lead and half the yaw -> roll lead
+# (3 leads), and the pack's power lead to the board (~4 g, estimate); it replaces the
+# WIRING_MASS lump at the lump's place
+SPLIT_TORSO_WIRING_G = 3 * LEAD_G + 4.0
+
+
+def split_extras_g(body):
+    """grams of fasteners and leads the split adds to `body` ('torso' or a leg body without its side)."""
+    f, leads = SPLIT_EXTRAS[body]
+    return sum(FASTENER_G[k] * n for k, n in f.items()) + leads * LEAD_G
+
+
 def servo_grams(joint, plan="hips", m3250_g=None):
     """the servo mass at a roll or knee joint: m3250_g at all six places when
     given (studies), else the plan's STS3250 or STS3215 mass."""
@@ -221,10 +265,22 @@ def servo_grams(joint, plan="hips", m3250_g=None):
     return V.SERVO_MASS_3250 if joint in SERVO_PLANS[plan] else V.SERVO_MASS_3215
 
 
-def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips"):
+def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips", split: bool = False,
+           print_scale: float | None = None):
     """dict body -> list of (mass kg, com m, I) in the BODY frame.
     plan: the servo set (SERVO_PLANS); m3250_g overrides it with that mass at
-    all six roll and knee places."""
+    all six roll and knee places. split: the best-estimate mass split (SPLIT_*,
+    the legs-only body): the fasteners and leads smeared over each body, the
+    torso's wiring as built, the pack in its bay, and every PETG print x
+    print_scale (default: split_print_scale(p), which makes the whole SPLIT_TOTAL_G)."""
+    if split and (p.arms or p.head or p.m_battery > 0 or p.m_pi4 > 0 or p.m_power > 0):
+        raise ValueError("the mass split is of the legs-only body (asbuilt_legs)")
+    if split and print_scale is None:
+        print_scale = split_print_scale(p, m3250_g, plan)
+    rho = RHO * (print_scale if split else 1.0)
+
+    def pr(name, offset, mirror_y=False):      # a PETG print
+        return mesh_props(stl(name), offset, rho=rho, mirror_y=mirror_y)
     g15 = V.SERVO_MASS_3215
     g_roll, g_knee, g_aroll = (servo_grams(j, plan, m3250_g) for j in ("hip_roll", "knee", "ankle_roll"))
     zdeck = V.DECK_TOP_Z - V.HIP_YAW_Z          # pelvis-local z = 0 is the deck top
@@ -240,14 +296,14 @@ def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips"):
                                     f"{'' if p.arms else 'ARMS=0 '}python cad/v6/parts_v6.py --only {n}")
     out = {}
     # ---- torso
-    t = [mesh_props(stl("pelvis_v8"), [0, 0, zdeck]), mesh_props(stl(torso), [0, 0, zdeck]),
-         mesh_props(stl("front_cover_v8"), [0, 0, zdeck])]
+    t = [pr("pelvis_v8", [0, 0, zdeck]), pr(torso, [0, 0, zdeck]),
+         pr("front_cover_v8", [0, 0, zdeck])]
     if p.m_battery > 0 or p.m_power > 0:   # the pack bay's door and the power cover
-        t += [mesh_props(stl("power_cover_v8"), [0, 0, zdeck]), mesh_props(stl("battery_door_v8"), [0, 0, zdeck]),
-              mesh_props(stl("switch_pod_v8"), [0, 0, zdeck])]   # the cap's pod (its toggles are not weighed yet)
-    t += [mesh_props(stl("yaw_bearing_housing"), [0, 0, zdeck]), servo("yaw_L", g15), servo("yaw_R", g15)]
+        t += [pr("power_cover_v8", [0, 0, zdeck]), pr("battery_door_v8", [0, 0, zdeck]),
+              pr("switch_pod_v8", [0, 0, zdeck])]   # the cap's pod (its toggles are not weighed yet)
+    t += [pr("yaw_bearing_housing", [0, 0, zdeck]), servo("yaw_L", g15), servo("yaw_R", g15)]
     if p.head:   # the neck servo and its floor ride the deck
-        t += [servo("neck", g15), mesh_props(stl("neck_floor"), [0, 0, zdeck])]
+        t += [servo("neck", g15), pr("neck_floor", [0, 0, zdeck])]
     if p.m_battery > 0:
         t.append(box_props(V.BATT_MASS * 1e-3, [(V.BATT_X[0] + V.BATT_X[1]) / 2, 0, zdeck + (V.BATT_Z[0] + V.BATT_Z[1]) / 2], [V.BATT[1], V.BATT[0], V.BATT[2]]))
     if p.m_pi4 > 0:
@@ -258,42 +314,64 @@ def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips"):
                                                 zdeck + (V.PWR_Z[0] + V.PWR_Z[1]) / 2], [V.PWR_BOARD[1], V.PWR_BOARD[0], V.PWR_BOARD[2]]))
         t.append(box_props(V.BMS_MASS * 1e-3, [V.BMS_C[0], V.BMS_C[1], zdeck + V.BMS_C[2]],
                            [V.BMS_BOX[1], V.BMS_BOX[0], V.BMS_BOX[2]]))
-        t.append(mesh_props(stl("power_bracket_v8"), [0, 0, zdeck]))
-        t.append(mesh_props(stl("balance_park_v8"), [0, 0, zdeck]))
-    t.append(box_props(V.WIRING_MASS * 1e-3, [-10, 0, zdeck - 20], [60, 80, 20]))
+        t.append(pr("power_bracket_v8", [0, 0, zdeck]))
+        t.append(pr("balance_park_v8", [0, 0, zdeck]))
+    t.append(box_props((SPLIT_TORSO_WIRING_G if split else V.WIRING_MASS) * 1e-3, [-10, 0, zdeck - 20], [60, 80, 20]))
+    if split:   # the pack on the bay's floor (the battery layer), centred on the cells' place (assumed)
+        t.append(box_props(SPLIT_PACK_G * 1e-3, [(V.BATT_X[0] + V.BATT_X[1]) / 2, 0,
+                                                zdeck + V.BATT_Z[0] + SPLIT_PACK_MM[2] / 2], SPLIT_PACK_MM))
     if p.arms:
-        t += [mesh_props(stl("shoulder_girdle_v6"), [0, 0, zdeck]),
-              mesh_props(stl("shoulder_cheek_v6"), [0, 0, zdeck]),        # one cheek part: the right pod's is
-              mesh_props(stl("shoulder_cheek_v6"), [0, 0, zdeck], mirror_y=True),   # its mirror (shoulder_girdle_v6)
+        t += [pr("shoulder_girdle_v6", [0, 0, zdeck]),
+              pr("shoulder_cheek_v6", [0, 0, zdeck]),        # one cheek part: the right pod's is
+              pr("shoulder_cheek_v6", [0, 0, zdeck], mirror_y=True),   # its mirror (shoulder_girdle_v6)
               servo("shoulder_L", g15), servo("shoulder_R", g15)]
     elif p.head:
-        t.append(mesh_props(stl("neck_collar"), [0, 0, zdeck]))
+        t.append(pr("neck_collar", [0, 0, zdeck]))
     for sgn in (1, -1):   # the bearing's outer half rides the housing, on the torso
         t.append(ring_props(brg_kg / 2, (ri + ro) / 2, ro, bz0, bz1, 0, sgn * V.HIP_SEP / 2))
     out["torso"] = t
     # ---- head (frame: the neck horn face)
     if p.head:
-        out["head"] = [mesh_props(stl("head"), [0, 0, 0]),
+        out["head"] = [pr("head", [0, 0, 0]),
                        box_props(V.CAM3_MASS * 1e-3, [V.HEAD_D / 2 - 5, 0, V.HEAD_BASE_T + V.CAM_Z_ABOVE_HORN], [2, 25, 24])]
     # ---- legs (the same parts both sides; the feet are a mirrored pair)
     for side in ("L", "R"):
-        hy = [mesh_props(stl(carrier), [0, 0, 0]), servo("roll", g_roll),
+        hy = [pr(carrier, [0, 0, 0]), servo("roll", g_roll),
               ring_props(brg_kg / 2, ri, (ri + ro) / 2, bz0, bz1)]      # the bearing's inner half turns with the leg
         out[f"{side}_hip_yaw"] = hy
-        out[f"{side}_hip"] = [mesh_props(stl(n), [0, 0, 0]) for n in HIP_YOKE_PIECES]
-        out[f"{side}_thigh"] = [mesh_props(stl("leg_link_v6"), [0, 0, 0]), servo("pitch", g15)]
-        out[f"{side}_shin"] = [mesh_props(stl("leg_link_v6"), [0, 0, 0]), servo("pitch", g_knee)]
-        out[f"{side}_ankle_blk"] = [mesh_props(stl("ankle_link"), [0, 0, 0]), servo("pitch", g15)]
+        out[f"{side}_hip"] = [pr(n, [0, 0, 0]) for n in HIP_YOKE_PIECES]
+        out[f"{side}_thigh"] = [pr("leg_link_v6", [0, 0, 0]), servo("pitch", g15)]
+        out[f"{side}_shin"] = [pr("leg_link_v6", [0, 0, 0]), servo("pitch", g_knee)]
+        out[f"{side}_ankle_blk"] = [pr("ankle_link", [0, 0, 0]), servo("pitch", g15)]
         z_foot = -V.ANKLE_ROLL_Z + V.TPU_SOLE_T
-        out[f"{side}_foot"] = [mesh_props(stl(f"foot_{side}"), [0, 0, z_foot]),
+        out[f"{side}_foot"] = [pr(f"foot_{side}", [0, 0, z_foot]),
                                mesh_props(stl(f"sole_tpu_{side}"), [0, 0, z_foot], rho=RHO_SOLE),
                                servo(f"foot_{side}", g_aroll)]
         if p.arms:
-            out[f"{side}_arm"] = [mesh_props(stl(f"arm_upper_v6_{side}"), [0, 0, 0]),
-                                  mesh_props(stl(f"arm_head_insert_v6_{side}"), [0, 0, 0]),   # glued in (#199), arm frame
+            out[f"{side}_arm"] = [pr(f"arm_upper_v6_{side}", [0, 0, 0]),
+                                  pr(f"arm_head_insert_v6_{side}", [0, 0, 0]),   # glued in (#199), arm frame
                                   servo(f"elbow_{side}", g15)]
-            out[f"{side}_forearm"] = [mesh_props(stl(f"arm_fore_v6_{side}"), [0, 0, 0])]
+            out[f"{side}_forearm"] = [pr(f"arm_fore_v6_{side}", [0, 0, 0])]
+    if split:
+        for name, items in out.items():
+            out[name] = items + [smear(items, split_extras_g(name if name == "torso" else name[2:]) * 1e-3)]
     return out
+
+
+def smear(items, kg):
+    """kg spread like the body itself: at its CoM, with its inertia scaled (fasteners and leads
+    spread along a link and its joints)."""
+    M, com, I, _, _ = combine(items)
+    return kg, com, I * (kg / M)
+
+
+def split_print_scale(p, m3250_g=None, plan="hips"):
+    """the factor on every PETG print's mass that makes bodies(p, split=True) weigh SPLIT_TOTAL_G
+    (the whole is linear in it)."""
+    def total(k):
+        return sum(m for items in bodies(p, m3250_g, plan, split=True, print_scale=k).values() for m, _, _ in items)
+    t1, t2 = total(1.0), total(2.0)
+    return 1.0 + (SPLIT_TOTAL_G * 1e-3 - t1) / (t2 - t1)
 
 
 def inertial_xml(name, items):
@@ -303,14 +381,15 @@ def inertial_xml(name, items):
 
 
 def plant_xml(p: DesignParams, m3250_g: float | None = None, verbose: bool = False,
-              arms: bool = True, plan: str = "hips"):
+              arms: bool = True, plan: str = "hips", split: bool = False):
     """the generator's MJCF with the CAD-true <inertial> blocks patched in.
     arms=True adds the as-drawn arms (asdrawn()) unless p already has them.
+    split=True: the best-estimate mass split (bodies(split=True); the legs-only body).
     Returns (xml text, total mass kg)."""
     import re
     if arms and not p.arms:
         p = asdrawn(p)
-    B = bodies(p, m3250_g, plan)
+    B = bodies(p, m3250_g, plan, split=split)
     total = 0.0
     blocks = {}
     if verbose:
@@ -334,6 +413,9 @@ def plant_xml(p: DesignParams, m3250_g: float | None = None, verbose: bool = Fal
               {"hips": "STS3250 at the hip rolls, STS3215 elsewhere", "B": "STS3215 everywhere",
                "3250": "STS3250 at the rolls and knees"}[plan])
     tag = f"CAD-true inertials, {servos}, hip-yaw bearings 6810-2RS"
+    if split:
+        tag += (f"; the best-estimate mass split, {SPLIT_TOTAL_G:g} g with the pack "
+                f"(PETG x {split_print_scale(p, m3250_g, plan):.4f}, #364)")
     return src.replace("GENERATED by sim/gen_plant_v6.py", f"GENERATED by sim/gen_plant_v6.py + build_v6_inertia.py ({tag})"), total
 
 
@@ -429,6 +511,18 @@ def committed_hang_xml():
     return hung(committed_legs_xml(LEGS_HANG_XML))
 
 
+# ---- the mass-split plant (2026-11-29, #364): the measured-sole plant with the best-estimate
+# mass split (bodies(split=True): 1621 g, the pack in its bay, fasteners and leads at their
+# bodies). Opt-in: nothing trains or grades on it unless asked (--xml / GRADE_XML / GATE_XML).
+LEGS_MEAS_SOLE_SPLIT_XML = paths.v6_plant("bimo_biped_v6legs_meas_sole_split.xml")
+
+
+def committed_split_xml():
+    """exactly what `build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write` writes."""
+    src, _ = plant_xml(measured_sole(measured_stops(asbuilt_legs())), None, arms=False, split=True)
+    return dress(src, LEGS_MEAS_SOLE_SPLIT_XML, arms=False, head=False, legcol_r=MEAS_LEGCOL_R)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
@@ -458,6 +552,12 @@ def main(argv=None):
                     help="weld the torso to the world HANG_RAISE_M above stand height, feet free (the test "
                          "stand); appends _hang to the output name (build/v6/sim/bimo_biped_v6legs_hang.xml with "
                          "--asbuilt-legs)")
+    ap.add_argument("--mass-split", action="store_true",
+                    help="the best-estimate mass split (#364, docs/design-v6/2026-11-29-mass-split.md): "
+                         "fasteners and servo leads at their bodies, the pack in its bay, the prints scaled "
+                         "to the robot's 1621 g; needs --asbuilt-legs; appends _split to the output name "
+                         "(build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml with --measured-stops "
+                         "--measured-sole --asbuilt-legs)")
     ap.add_argument("-o", "--out", default=None)
     a = ap.parse_args(argv)
     if a.out is None:
@@ -467,6 +567,8 @@ def main(argv=None):
             a.out = LEGS_XML if a.asbuilt_legs else paths.v6_plant("bimo_biped_v6ar.xml")
         if a.measured_sole:
             a.out = a.out[:-len(".xml")] + "_sole.xml"
+        if a.mass_split:
+            a.out = a.out[:-len(".xml")] + "_split.xml"
         if a.hang:
             a.out = a.out[:-len(".xml")] + "_hang.xml"
     p = asbuilt_legs() if a.asbuilt_legs else DesignParams()
@@ -477,7 +579,9 @@ def main(argv=None):
     if a.asbuilt_legs:
         a.armless = True
     plan = "B" if a.all_3215 else a.servo_plan
-    src, total = plant_xml(p, None, verbose=True, arms=not a.armless, plan=plan)
+    if a.mass_split and not a.asbuilt_legs:
+        ap.error("--mass-split is the legs-only body's: add --asbuilt-legs")
+    src, total = plant_xml(p, None, verbose=True, arms=not a.armless, plan=plan, split=a.mass_split)
     if a.write and not a.no_meshes:
         src = dress(src, a.out, arms=not a.armless, collision=not a.no_cad_collision, head=p.head,
                     legcol_r=MEAS_LEGCOL_R if a.measured_stops else None)

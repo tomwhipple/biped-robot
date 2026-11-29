@@ -7,6 +7,8 @@ V6_LEGS_PLANT := build/v6/sim/bimo_biped_v6legs.xml
 V6_MEAS_PLANTS := build/v6/sim/bimo_biped_v6ar_meas.xml build/v6/sim/bimo_biped_v6legs_meas.xml
 # the legs-only measured-stops body with the sole friction MEASURED on the robot 2026-11-04
 V6_SOLE_PLANTS := build/v6/sim/bimo_biped_v6legs_meas_sole.xml
+# the same with the best-estimate mass split, 1621 g (#364; opt-in: nothing selects it by default)
+V6_SPLIT_PLANT := build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml
 # the legs-only body with its torso welded above stand height: sil_twin --hang, the test stand
 V6_HANG_PLANT := build/v6/sim/bimo_biped_v6legs_hang.xml
 # add_cad_meshes.SERVOS' mock keys; --export-servos writes them all in one run
@@ -14,7 +16,7 @@ SERVO_MESHES := $(foreach k,yaw_L yaw_R neck shoulder_L shoulder_R roll pitch fo
 TERRAIN := build/v6/sim/terrain_mosaic.npz
 GETUP_REFS := sim/getup_ref_v6ar.npz sim/getup_ref_v6ar_prone.npz sim/getup_ref_v6ar_roll.npz
 
-plant: $(V6_PLANT) $(V6_LEGS_PLANT) $(V6_MEAS_PLANTS) $(V6_SOLE_PLANTS) $(V6_HANG_PLANT) ## what the simulator loads: the dressed v6 plant (and the legs-only as-built one, both with the measured joint stops, the legs one with the measured sole friction, and the legs one hanging) and their CAD meshes
+plant: $(V6_PLANT) $(V6_LEGS_PLANT) $(V6_MEAS_PLANTS) $(V6_SOLE_PLANTS) $(V6_SPLIT_PLANT) $(V6_HANG_PLANT) ## what the simulator loads: the dressed v6 plant (and the legs-only as-built one, both with the measured joint stops, the legs one with the measured sole friction, that one with the estimated mass split, and the legs one hanging) and their CAD meshes
 	$(v6_parts_listed)
 # What the night harness builds (#144): the plant, its meshes and the terrain
 # mosaic. The get-up references are NOT here: they are physics recordings, not
@@ -33,6 +35,8 @@ build/v6/sim/bimo_biped_v6legs_meas.xml: $(PYDEPS_sim/build_v6_inertia.py) $(V6_
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --asbuilt-legs --write | tail -1
 build/v6/sim/bimo_biped_v6legs_meas_sole.xml: $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --write | tail -1
+$(V6_SPLIT_PLANT): $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
+	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write | tail -1
 $(V6_HANG_PLANT): $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --hang --asbuilt-legs --write | tail -1
 # one run writes all the servo meshes: a pattern rule (stem "es") so make runs it once

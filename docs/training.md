@@ -81,7 +81,7 @@ same file. The robot preset (`--robot`) is §13.
 | | |
 |---|---|
 | joints | `{L,R}_{hip_yaw, hip_roll, hip_pitch, knee, ankle, ankle_roll}`, and in the ar plant `neck_yaw` and `{L,R}_{shoulder, elbow}`. Policy ranges: hip yaw ±45°, hip roll 30° adduction / 45° abduction, hip pitch −120…+90°, knee −130…+5°, ankle ±40°, ankle roll ±25° |
-| mass | 2.48 kg (ar), 1.51 kg (legs). Per-body inertia from the printed parts' STLs, the servos at their CAD places, and the pack, boards and bearings at their real places (`sim/build_v6_inertia.py`) |
+| mass | 2.48 kg (ar), 1.51 kg (legs). Per-body inertia from the printed parts' STLs, the servos at their CAD places, and the pack, boards and bearings at their real places (`sim/build_v6_inertia.py`). `bimo_biped_v6legs_meas_sole_split.xml` is the measured-sole plant at the robot's weighed 1.621 kg, with the best-estimate split (fasteners, leads and the pack added, the prints scaled to the total: torso 505 g, one leg 558 g, one foot 136 g; [the record](design-v6/2026-11-29-mass-split.md)); nothing uses it unless asked (`--xml`) |
 | payload | none on the robot: the camera is in the head, which the ar plant models. `train_mjx.py --payload` (default 0.154 kg, 24 mm aft of and 60.1 mm above the torso centre) applies only without `--robot` |
 | ground contact | 8 pad spheres per sole, the only floor contact. CAD meshes collide with the floor only in fall and recovery episodes. On the robot's measured-sole plant the pads carry the measured sole friction (§6) |
 | self-contact | inter-leg collision geoms with enumerated contact pairs |
