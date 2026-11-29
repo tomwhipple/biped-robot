@@ -2,6 +2,7 @@
 """Read a flight-recorder session (.frec) and line it up with everything else.
 
     tools/flight_reader.py summary  S.frec
+    tools/flight_reader.py gaps     S.frec [--over 50] [--fail-over MS]   # bench-loop stalls (#297)
     tools/flight_reader.py csv      S.frec [--parquet]       # S_ticks.csv, S_events.csv
     tools/flight_reader.py align    S.frec --pts V.pts [--serial L.log] [--date YYYY-MM-DD]
     tools/flight_reader.py plot     S.frec [--joints R_knee,L_knee] [--pts V.pts]
@@ -178,7 +179,7 @@ def event_rows(s: Session) -> list[dict]:
     for p in s.events:
         out.append(dict(seq=p["seq"], t_utc=p["utc_us"] / 1e6, utc_src=p["utc_src"],
                         kind=F.EVENT_NAMES.get(p["code"], str(p["code"])),
-                        src="ctrl" if p["src"] == 1 else "house",
+                        src={1: "ctrl", 2: "benchloop"}.get(p["src"], "house"),
                         a=p["a"], b=p["b"], text=p["text"]))
     return out
 
@@ -229,6 +230,39 @@ def summary(s: Session) -> dict:
     out["utc_sources"] = {k: sum(1 for p in s.packets if p["utc_src"] == k)
                           for k in ("robot", "boot+ntp", "host_rx")}
     return out
+
+
+def bench_gaps(s: Session, over_ms: float = 50.0) -> dict:
+    """The bench loop's tick gaps while it plays (#297): consecutive bench `pose` ticks, both with the trajectory flag,
+    per boot. A gap is a stall of the loop when its tick counter advanced by 1 across it (nothing was dropped). Each gap
+    over `over_ms` is listed with the CLI lines (cmd events) sent from 2 ticks before it to its end, the
+    2026-11-25 record's "within 2 ticks" rule. Times in ms."""
+    by_boot: dict[int, list] = {}
+    for p in s.ticks:
+        if p["source"] == F.SRC_BENCH_POSE and p["flags"] & F.TF_TRAJ:
+            by_boot.setdefault(p["boot_id"], []).append(p)
+    cmds = sorted((p["boot_id"], p["t_boot_us"], p["text"]) for p in s.events if p["code"] == F.EV_CMD)
+    dts, listed = [], []
+    for boot, ps in by_boot.items():
+        ps.sort(key=lambda p: p["t_boot_us"])
+        for i in range(1, len(ps)):
+            a, b = ps[i - 1], ps[i]
+            if b["tick"] - a["tick"] != 1:
+                continue                    # a lost record, or the stream restarted: not a measured gap
+            dt = (b["t_boot_us"] - a["t_boot_us"]) / 1000.0
+            dts.append(dt)
+            if dt > over_ms:
+                t_lo = ps[max(0, i - 2)]["t_boot_us"]
+                near = [c[2] for c in cmds if c[0] == boot and t_lo <= c[1] <= b["t_boot_us"]]
+                listed.append(dict(utc=_iso(a["utc_us"]), gap_ms=round(dt, 1), tick=a["tick"], cmds=near))
+    dts.sort()
+
+    def q(f):
+        return round(dts[int(f * (len(dts) - 1))], 1) if dts else None
+
+    return dict(pairs=len(dts), max_ms=round(dts[-1], 1) if dts else None, p50_ms=q(0.5), p95_ms=q(0.95),
+                over_30=sum(d > 30 for d in dts), over_50=sum(d > 50 for d in dts),
+                over_80=sum(d > 80 for d in dts), over_ms=over_ms, gaps=listed)
 
 
 def _iso(us: int) -> str:
@@ -456,12 +490,29 @@ def cmd_plot(a) -> int:
     return 0
 
 
+def cmd_gaps(a) -> int:
+    g = bench_gaps(load(a.session), a.over)
+    print(f"bench-loop tick pairs while playing: {g['pairs']}; max {g['max_ms']} ms, p50 {g['p50_ms']}, "
+          f"p95 {g['p95_ms']}; over 30/50/80 ms: {g['over_30']}/{g['over_50']}/{g['over_80']}")
+    for x in g["gaps"]:
+        print(f"  {x['utc']}  {x['gap_ms']:6.1f} ms  tick {x['tick']}  cmds: {'; '.join(x['cmds']) or '-'}")
+    if a.fail_over is not None and g["max_ms"] is not None and g["max_ms"] > a.fail_over:
+        print(f"FAIL: a {g['max_ms']} ms gap, over {a.fail_over} ms")
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     q = sub.add_parser("summary")
     q.add_argument("session")
     q.set_defaults(fn=cmd_summary)
+    q = sub.add_parser("gaps", help="the bench loop's tick gaps while it plays, and the CLI lines at each (#297)")
+    q.add_argument("session")
+    q.add_argument("--over", type=float, default=50.0, help="list the gaps longer than this, ms (default 50)")
+    q.add_argument("--fail-over", type=float, help="exit 1 if any gap is longer than this, ms")
+    q.set_defaults(fn=cmd_gaps)
     q = sub.add_parser("csv")
     q.add_argument("session")
     q.add_argument("--parquet", action="store_true")

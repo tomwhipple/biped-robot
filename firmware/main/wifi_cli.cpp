@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bench_loop.h"
 #include "cli.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -73,7 +74,9 @@ bool keyLoad(uint8_t key[wcli::kKeyLen]) {
 // here; flushOut() hands them to lwIP after the lock is released. Until
 // 2026-11-25 lwip_sendto ran inside g_mu, so a housekeeping print (wifiSay,
 // wcliAsyncOutput, wcliHouseTick -- all under g_mu, the last two inside the
-// bench loop's iteration) could wait behind up to 8 socket sends (#297).
+// bench loop's iteration then) could wait behind up to 8 socket sends (#297).
+// Since 2026-11-29 the bench loop has its own task and never takes g_mu
+// (bench_loop.h); housekeeping still does, so the sends stay outside it.
 struct NetTx : wcli::Tx {
     static constexpr int kSlots = 10;   // pump()'s 8 + onDatagram's one reply
     int sock = -1;
@@ -159,7 +162,9 @@ void wcliTask(void*) {
 // The sink for a Wi-Fi command's output: the flight recorder, then the
 // client. When the client's window is full it waits -- like the tether's UART
 // write when its buffer is full -- but only as wcli::Server::shouldStopWaiting
-// allows: not for a client gone silent, never longer than kStallMs.
+// allows: not for a client gone silent, never longer than kStallMs. While the
+// bench loop plays, a command's output reaches this sink only after the line
+// has released the bench lock (bench_loop.h), so this wait never stalls it.
 void wifiSay(const char* s) {
     flight::outputText(s, flightrec::kChanWifi);
     size_t n = strlen(s);
@@ -182,6 +187,33 @@ void wifiSay(const char* s) {
         if (stalled_since == 0) stalled_since = nowMs();
         vTaskDelay(pdMS_TO_TICKS(5));   // the wcli task drains and reads ACKs
     }
+}
+
+// wifiSay's twin that never waits, for a reply the bench loop's state held
+// (bench_loop.h runLine): on a full window the client is marked lagging and
+// its oldest chunks are overwritten (counted lost), as wcliAsyncOutput does. Housekeeping must not sit up to 2 s on
+// a stalled client while the loop is busy: a tether `track stop` or `release`
+// would be queued behind it (#297 review).
+void wifiSayNoWait(const char* s) {
+    flight::outputText(s, flightrec::kChanWifi);
+    const size_t n = strlen(s);
+    lock();
+    const uint32_t now = nowMs();
+    const size_t k = g_srv.output(s, n, now);
+    if (k < n) {
+        g_srv.setLagging();
+        g_srv.output(s + k, n - k, now);
+    }
+    unlock();
+}
+
+void endCommandNoWait(uint32_t seq, uint16_t flags) {
+    lock();
+    if (!g_srv.endCommand(seq, flags)) {
+        g_srv.setLagging();
+        g_srv.endCommand(seq, flags);
+    }
+    unlock();
 }
 
 void endCommand(uint32_t seq, uint16_t flags) {
@@ -235,12 +267,24 @@ void wcliExecute(const char* line, uint32_t seq) {
     if (d.verdict != wcli::Verdict::kAllow) {
         static char msg[200];
         wcli::formatRefusal(d, line, msg, sizeof msg);
-        wifiSay(msg);
-        endCommand(seq, wcli::kOutRefused);
+        // Outside the bench lock; the loop's last word on whether it is busy.
+        if (bench::busy()) {
+            wifiSayNoWait(msg);
+            endCommandNoWait(seq, wcli::kOutRefused);
+        } else {
+            wifiSay(msg);
+            endCommand(seq, wcli::kOutRefused);
+        }
         return;
     }
-    cli::execute(line, &wifiSay, /*remote=*/true);
-    endCommand(seq, 0);
+    // A reply the loop's state held goes out without waiting, and so does
+    // its end marker: nothing queued behind this line waits on the client.
+    const bool held = bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait);
+    if (held) {
+        endCommandNoWait(seq, 0);
+    } else {
+        endCommand(seq, 0);
+    }
 }
 
 void wcliAsyncOutput(const char* text) {
@@ -251,7 +295,8 @@ void wcliAsyncOutput(const char* text) {
         const size_t n = strlen(text);
         const size_t k = g_srv.output(text, n, now);
         if (k < n) {
-            // Never wait here: this runs inside poseTick/balance. Overwrite.
+            // Never wait here: housekeeping writes the bench loop's text
+            // with this, between CLI lines. Overwrite.
             g_srv.setLagging();
             g_srv.output(text + k, n - k, now);
         }
@@ -262,7 +307,7 @@ void wcliAsyncOutput(const char* text) {
 void wcliHouseTick() {
     if (g_mu == nullptr) return;
     lock();
-    if (!g_srv.flush()) {   // never waits: this runs between balance ticks
+    if (!g_srv.flush()) {   // never waits: housekeeping runs it every 10 ms
         g_srv.setLagging();
         g_srv.flush();
     }

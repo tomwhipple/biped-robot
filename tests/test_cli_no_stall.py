@@ -1,6 +1,7 @@
 """#297 (2026-11-25): no per-step CLI poll may stall the bench loop. The track player, `pose` streams and `balance`
-run in cli::poseTick on the housekeeping task (firmware/main/link_task.cpp houseTask), the same task that executes
-every CLI line, tether or Wi-Fi. A command that blocks there blocks the walking loop for as long as it runs: the old
+run in cli::poseTick. Until 2026-11-29 that ran on the housekeeping task, the same task that executes every CLI line;
+now it has its own task (firmware/main/bench_loop.h), but every CLI line, tether or Wi-Fi, runs with the bench lock
+the loop needs each iteration. A command that blocks still blocks the walking loop for as long as it runs: the old
 plain `imu` read the IMU 51 times to time the read, ~115 ms at every step (docs/design-v6/
 2026-11-25-weight-shift-snap-sim.md). cli.cpp only builds under ESP-IDF, so these are source-level guards, plus the
 host parsers against the reply the firmware now prints."""
@@ -29,10 +30,12 @@ STATUS = IMU[IMU.index("// Default: status."):]
 STATUS_CODE = re.sub(r"//[^\n]*", "", STATUS)          # the comments may tell the history
 
 
-def test_the_premise_cli_lines_and_the_bench_loop_share_one_task():
+def test_the_premise_a_cli_line_holds_the_bench_loops_lock():
+    """Since 2026-11-29 the loop has its own task (tests/test_posetick_task.py), but every CLI line still runs with
+    the bench lock the loop needs each iteration, so a line that BLOCKS still stalls the walk: the gate stays."""
     house = _body(HOUSE, "void houseTask(void*) {")
-    assert "wcliExecute(line.text, line.seq)" in house and "cli::execute(line.text, &tetherSay)" in house
-    assert "cli::poseTick(&houseSay)" in house
+    assert "wcliExecute(line.text, line.seq)" in house and "bench::runLine(line.text, &tetherSay" in house
+    assert "bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait)" in WCLI
     pose = _body(CLI, "void poseTick(Sink out) {")
     assert "trackTick(now, el, out)" in pose and "balTick(now, out)" in pose
 

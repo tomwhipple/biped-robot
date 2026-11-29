@@ -6,28 +6,32 @@
 // -----------------------------
 //   ctrl (core 1), armed     every 50 Hz tick, from the SYNC READ the loop
 //                            already does: no extra bus traffic at all.
-//   housekeeping, benched    every bench smooth-stream tick (`pose ... s`,
-//                            `pose ... B<L|R>` balance, `home`): one extra
-//                            SYNC READ of the fitted servos per tick, AFTER
-//                            the goal write; and, with nothing streaming, an
-//                            idle sample at `rec idle <hz>` (default 10).
-//   housekeeping             events: every CLI line executed and every line
-//                            it printed, link ARM/home edges, mode handovers,
-//                            balance state changes.
+//   bench loop (core 1),     every bench smooth-stream tick (`pose ... s`,
+//   benched                  `pose ... B<L|R>` balance, `home`, `track`): one
+//                            extra SYNC READ of the fitted servos per tick,
+//                            AFTER the goal write; and, with nothing
+//                            streaming, an idle sample at `rec idle <hz>`
+//                            (default 10). Also its events: mode handovers,
+//                            balance state changes, and every line the loop
+//                            prints (pose/balance/track verdicts, TS lines).
+//   housekeeping (core 0)    events: every CLI line executed and every line
+//                            it printed, link ARM/home edges.
 //
-// NOTHING HERE BLOCKS A PRODUCER. Each producer encodes straight into a slot
-// of its own lock-free single-producer ring (flightrec::Ring); a full ring
-// drops the record and counts it. A sender task on core 0 drains both rings
-// to the socket; no WiFi means drop and count. Every packet carries a
-// sequence number from one per-boot counter, so the collector sees every loss.
+// NOTHING HERE BLOCKS A PRODUCER. Each producer task encodes straight into a
+// slot of its own lock-free single-producer ring (flightrec::Ring): ctrl's,
+// housekeeping's, the bench loop's (bench_loop.h). A full ring drops the
+// record and counts it. A sender task on core 0 drains the rings to the
+// socket; no WiFi means drop and count. Every packet carries a sequence number
+// from one per-boot counter, so the collector sees every loss (and orders the
+// rings' packets by it). An event's `src` says whose it is (record.h).
 //
 // TIMING. The bench SYNC READ costs ~0.28 ms per fitted servo (measured,
-// firmware-design.md section 4: 12 fitted ~3.4 ms). The housekeeping loop's
-// cadence is "work, then vTaskDelay(10 ms)", so time spent here would stretch
-// the bench pose/balance period one-for-one. It does not: recorderTick()
-// returns the time it spent and link_task.cpp shortens that iteration's sleep
-// by exactly that much, so the pose stream's tick phase is what it was
-// without the recorder (to < 1 ms, the FreeRTOS tick).
+// firmware-design.md section 4: 12 fitted ~3.4 ms). The bench loop's cadence
+// is "work, then vTaskDelay(10 ms)", so time spent here would stretch the
+// bench pose/balance period one-for-one. It does not: recorderTick() returns
+// the time it spent and bench_loop.cpp shortens that iteration's sleep by
+// exactly that much, so the pose stream's tick phase is what it was without
+// the recorder (to < 1 ms, the FreeRTOS tick).
 #pragma once
 #include <stdint.h>
 
@@ -75,10 +79,13 @@ struct CtrlView {
 };
 void recordCtrl(const CtrlView& v);
 
-// -- housekeeping (core 0) --------------------------------------------------
-// Bind the housekeeping task as the house ring's one producer. Calls from any
-// other task are dropped (and counted), never raced.
+// -- housekeeping (core 0) and the bench loop (core 1) -----------------------
+// Bind the housekeeping task as the house ring's one producer, and the bench
+// loop task as the bench ring's. event() and outputText() go to the calling
+// task's ring; recordBench(), houseTick() and idleDue() are the bench loop's.
+// Calls from any other task are dropped (and counted), never raced.
 void bindHouseTask();
+void bindBenchTask();
 
 // One bench tick from the smooth streamer, or an idle sample (on/nominal/goal
 // nullptr). Bus-indexed arrays. Does the SYNC READ itself; returns the
@@ -101,12 +108,13 @@ struct BenchView {
 };
 uint32_t recordBench(scsbus::Bus* bus, const BenchView& v);
 
-// Housekeeping events (text may be nullptr). Trailing CR/LF are dropped.
+// Events from housekeeping or the bench loop (text may be nullptr). Trailing
+// CR/LF are dropped.
 void event(flightrec::Ev code, const char* text, int32_t a = 0, int32_t b = 0);
 // The CLI sink wrapper's half: one printed line, split on CR/LF. `chan` is
 // flightrec::kChanTether / kChanWifi (the event's `a`).
 void outputText(const char* text, int32_t chan = flightrec::kChanTether);
-// Called every housekeeping iteration: mode handover events.
+// Called every bench loop iteration: mode handover events.
 void houseTick();
 // The idle sample is due (rate limit + backoff), i.e. recordBench(idle) now.
 bool idleDue();

@@ -82,7 +82,7 @@ below are enough and Rust is not needed.
 | servo bus | UART1, **GPIO 18 RX / GPIO 19 TX**, 1 Mbaud 8N1; half-duplex direction switched in hardware off the TX line (no direction GPIO). Feetech STS3215, ST protocol (little-endian) |
 | host link | UART0 at 115200 over the CP2102N on the USB-C port silkscreened `USB`. The port silkscreened `LIDAR` is a second bridge that enumerates but never flashes |
 | I²C | **GPIO 32 SDA / 33 SCL** at 400 kHz, also on header P1. QMI8658C IMU at 0x6B (used); AK09918C magnetometer at 0x0C (unused: beside the servos it measures their current, not north); BMP280 at 0x77 on the schematic (did not answer the bench scan; unused); INA219 power monitor at 0x42 (the pack voltage, below). 0x4A/0x4B are reserved for a BNO085 on P1 |
-| pack voltage | two senses. Servo register 62 (0.1 V), from the first servo that answers each armed tick. The INA219 (0x42, 4 mV): the pack at the buck's `VIN`, read at 10 Hz by `housekeeping` in both modes, independent of the servo bus ("The pack sense" below) |
+| pack voltage | two senses. Servo register 62 (0.1 V), from the first servo that answers each armed tick. The INA219 (0x42, 4 mV): the pack at the buck's `VIN`, read at 10 Hz by the bench loop (`benchloop`) in both modes, independent of the servo bus ("The pack sense" below) |
 | power lite (a build option, §5.6) | IO16 `SERVO_EN` (P3, output), IO4 `ESTOP_N` (H2, input with the pull-up), GPIO34 `RAIL_V` (H3, ADC1 at 11 dB). Without the board, GPIO 4 is H2's WS2812 net; nothing in the firmware drives it |
 | OLED, RTC | none; wall-clock time comes from SNTP ([control-channel.md](control-channel.md#time-on-the-wire)) |
 
@@ -94,7 +94,8 @@ The INA219 shares the I²C bus with the IMU (one mutex, `imu/qmi8658.h`
 `devRead`). Its read is kept off the control loop and bounded
 (`main/pack_sense.cpp`, the pure half in `battguard/pack.h`):
 
-- **Not on core 1.** `housekeeping` reads it; `ctrl` loads two atomics
+- **Not in the control loop.** The `benchloop` task reads it (core 1, priority
+  3: below `ctrl`, which never takes the I²C lock); `ctrl` loads two atomics
   (`g_pack_mv`, and `g_pack_reads`, whose count tells it the reading is fresh).
 - **One register, 10 Hz.** The bus-voltage register (2 bytes): about 0.15 ms
   on the 400 kHz bus. The 250 Hz sampler waits that out at most once in 25
@@ -107,13 +108,14 @@ The INA219 shares the I²C bus with the IMU (one mutex, `imu/qmi8658.h`
   timeout, a reading over 16 V) make it missing: then one try every 2 s.
 - **Unknown, never stale.** No good read for 1 s is 0, "no reading", in the
   beacon and to the guard; `ctrl` also treats a read count that has not moved
-  for 50 ticks as none, so a blocked `housekeeping` cannot hand the guard an
+  for 50 ticks as none, so a blocked bench loop cannot hand the guard an
   old value.
 - **One device handle.** It is made once and kept across failed reads (no
   allocation per retry). `imu reinit` deletes the bus, so the handle is
   removed first, under the bus lock and checked (a refusal keeps the handle
-  and the reinit is not done), and re-made on the next read. Both run on
-  `housekeeping`.
+  and the reinit is not done), and re-made on the next read. Both run with
+  the bench lock held (the reinit on `housekeeping`, the read on `benchloop`),
+  so never at once.
 
 ### The IMU
 
@@ -177,13 +179,20 @@ Also:
 | `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines |
 | `wifi_link` | 0 | 5 | UDP command frames in on 4210; the 10 Hz telemetry beacon out on 4211 |
 | `imu` | 0 | 4 | the 250 Hz IMU sampler and fusion |
-| `flightrec` | 0 | 3 | drains the flight recorder's two rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
-| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry, the observation dump |
+| `flightrec` | 0 | 3 | drains the flight recorder's three rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
+| `benchloop` | 1 | 3 | the bench loop, every 10 ms with the bench lock held: the rail, fall and flail guards, the home readback, pose streaming (`poseTick`: the pose stream, `balance`, the stance trim, the track player), the bench flight-recorder read, the INA219's pack voltage (10 Hz) (`main/bench_loop.h`) |
+| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue) and the link's arm and home requests, each with the bench lock held; UART telemetry, the observation dump, and the bench loop's printed text to the tether and the Wi-Fi client |
 | `wcli` | 0 | 1 | the authenticated Wi-Fi CLI's socket on UDP 4213: authenticates, queues lines for `housekeeping`, sends their output ([wifi-cli.md](wifi-cli.md)). Lowest on purpose: a datagram flood can starve only this task |
 
 The WiFi/LwIP tasks stay on core 0 (IDF default), so nothing they do can
-preempt `ctrl`. All tasks are created once at init, and the control loop is
-paced by the hardware timer, never by `vTaskDelay`.
+preempt `ctrl` -- or `benchloop`, which shares core 1 with `ctrl` alone (and
+the `stream` identification task, also priority 3, while one runs). `ctrl` does
+nothing but service its watchdog while benched, which is the only time the
+bench loop drives the bus; armed, the bench loop's ticks find the bus taken
+and return. All tasks are created once at init, and the control loop is
+paced by the hardware timer, never by `vTaskDelay`. The bench loop keeps the
+cadence it had on `housekeeping`: work, then a 10 ms sleep less the
+recorder's bus time, with `poseTick` evaluating every 20 ms of that.
 
 How data crosses cores (`main/shared.h` states the rules beside each item):
 
@@ -199,8 +208,20 @@ How data crosses cores (`main/shared.h` states the rules beside each item):
 - **IMU sample**: the one lock the tick takes is the sampler's `portMUX`
   critical section around a sample copy.
 - **Flight records**: one lock-free single-producer ring per producer
-  (`ctrl`, `housekeeping`), drained by the `flightrec` task; a full ring
-  drops the record and counts it, so no producer ever waits.
+  (`ctrl`, `housekeeping`, `benchloop`), drained by the `flightrec` task; a
+  full ring drops the record and counts it, so no producer ever waits.
+- **The bench lock** (`main/bench_loop.h`, core 0 ↔ core 1, never taken by
+  `ctrl`): one FreeRTOS mutex that `housekeeping` holds for each CLI line and
+  link edge and `benchloop` for each iteration, so the CLI's bench state (the
+  stream, the track, the trim and balance, the home, the calibration) and the
+  servo bus while benched have one task at a time. A line's reply is held in
+  RAM while the loop plays or bench motion is pending (a home, a hold, a
+  latched fall, an armed loop) and sent after the lock is released -- on
+  Wi-Fi without waiting at all (the client is marked lagging) -- and the
+  loop's own prints reach the tether and the Wi-Fi client through a lock-free
+  text ring that `housekeeping` drains, so no wait on a full Wi-Fi window or
+  UART buffer ever holds it. What still holds it is a command's own work:
+  the bench-loop gate refuses the slow ones while the loop plays (#297).
 - **Requests from the link** (arm and home edges) are counters bumped by
   `ctrl` and consumed by housekeeping, so each atomic keeps one writer.
 
@@ -480,8 +501,8 @@ p += v dt
   records its verdict in `g_arm_result`, which the `BENCH` beacon carries.
 - **Arming over the radio.** `ctrl` runs `linkproto::ArmLatch` on every
   drained frame in both modes and publishes each edge; housekeeping applies it
-  between CLI lines, so a wireless arm never lands inside a bench-mode bus
-  command. The latch outlives the watchdog, so it sees the 1 → 0 edge that
+  between CLI lines with the bench lock held, so a wireless arm never lands
+  inside a bench-mode bus command or a bench loop iteration. The latch outlives the watchdog, so it sees the 1 → 0 edge that
   ends a run.
 - **Every arm starts clean**: a fresh watchdog, history ring, shaper,
   motion limiter, fall latch and takeover ramp.
@@ -573,7 +594,7 @@ command that enables torque itself, by name. The bench rules are in
 [AGENTS.md](../AGENTS.md).
 
 **Bench balance** (`pose ... B<L|R>`, `balance`). The bench `pose` streamer
-(`poseTick`, housekeeping, 50 Hz) is open loop; `B<L|R>` adds a closed roll
+(`poseTick`, the `benchloop` task, 50 Hz) is open loop; `B<L|R>` adds a closed roll
 loop for a one-leg stand. `B` names the **stance** leg (the foot that stays
 down) and works identically for either side: no side-specific gain or offset.
 Each tick the fused torso roll (`imu::Sample::up`, read with `robot::peekImu`,
@@ -801,7 +822,7 @@ refused; within 25 deg of upright **and** |gyro| < 1.0 rad/s continuously for
 30 deg bench fall line) runs `home`
 by itself (2.5 s smooth, hip play take-up, readback, torque **released**) and
 clears the latch. It never arms. An armed fall reaches the bench guard through
-`g_armed_falls` (ctrl stores the tilt, then bumps the counter; housekeeping
+`g_armed_falls` (ctrl stores the tilt, then bumps the counter; the bench loop
 latches its own `Detector` on a new count, before its mode gate, so the latch
 is in place while ctrl is still handing the bus back; ctrl has already
 released torque, so the hand-over writes nothing to the bus). From then on the
@@ -840,7 +861,7 @@ the 45 deg fall guard tripped at 9.96 s). The guard as flashed trips at
 
 On a trip the policy's targets for that tick are not written; the servos
 **hold** where they are (above), `DISARMED_FLAIL` goes in the beacon, the loop
-benches without releasing torque, and housekeeping takes the hold over
+benches without releasing torque, and the bench loop takes the hold over
 (`g_armed_holds`; `cli.cpp` `flailTick`): flight-recorder `flail` event (code
 11: a = criterion, b = held), then, once the robot is within 20 deg of
 upright and |gyro| < 0.35 rad/s for 1 s, the ordinary `home` (2.5 s smooth,
