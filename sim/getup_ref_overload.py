@@ -52,7 +52,7 @@ os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 import getup_v6 as G  # noqa: E402
 import getup_ref_analytic as R  # noqa: E402
 import sts_servo_model as SM  # noqa: E402
-from walker_env import SERVO_KP_PRESETS, SERVO_TYPES  # noqa: E402
+from walker_env import LEG_ROLES, SERVO_KP_PRESETS, SERVO_TYPES  # noqa: E402
 
 XML = paths.v6_plant("bimo_biped_v6ar_meas.xml")
 REFS = {"prone_ikc": ("prone", "getup_ref_v6ar_prone_ikc.npz"),
@@ -63,7 +63,9 @@ ENVELOPES = {
     "11.1V": (11.1, {"hip_roll": SERVO_TYPES["sts3250"]}),
     "12V-refit": (12.0, {"hip_roll": SERVO_TYPES["sts3250"], "hip_pitch": (2.0, 1.325), "knee": (2.0, 1.281)}),
 }
-KP_SCALE = SERVO_KP_PRESETS["asbuilt"]
+# the record's stiffness: "asbuilt" on the legs, the arms 1x (the preset has
+# covered the neck and arms since 2026-11-29; this record predates it)
+KP_SCALE = {r: f for r, f in SERVO_KP_PRESETS["asbuilt"].items() if r in LEG_ROLES}
 NOMINAL = dict(R.NOMINAL)               # joint friction 0.35, mu 0.7, play 3, servos 100 %, mass 100 %, no tilt
 CONDS = [("nominal", NOMINAL),
          ("joint friction 0.05", dict(NOMINAL, fric=0.05)),
