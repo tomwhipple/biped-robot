@@ -4608,3 +4608,113 @@ plant A (B against X2 at the same seed).
   22), its G 1.5 falls are <= X2 − 8, G 1.25 falls <= X2's, and it keeps all six directions at G 1.0 (seed 21's control has lost side R,
   so for seed 21 the direction rule is B′'s alone).
 - The deploy-candidate rule is unchanged; tonight's students join the pool.
+
+### Night of 2026-11-28 (evaluated 2026-11-29)
+
+**Arm S (X2 trained on the left roll spring instead of the sag) does NOT hold. On plant E its side L is +0.20 / +0.21 / +0.29 m on the
+counted seeds 14–16 (X2 +0.13 / +0.20 / +0.31), so it misses the +0.25 bar on 2 of 3. Seed 16 then falls 7/8 at x1.5 on E, so 0 of 3
+seeds meet the bar. It is not killed: all six directions hold on D. It costs x1.5 on C and stride1. Parked after one night. B′ (the
+stand band at seeds 20–22) does NOT hold either: G 1.5 falls 42 / 32 / 31 against X2's 45 / 39 / 22. The band is out for good.
+No new deploy candidate. New finding: the most common deploy-candidate miss is a distillation gap, not a teacher gap.** Tonight
+tests DART distillation on the existing teachers. Nothing here needs Tom: the robot is still down (#297; PR #355 waits on his
+session).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (f552cbe → b34f83e; origin verified before every job). S s5 (seed 19)
+was capped at 158M of 300M. X2 s11 (seed 25) fitted 61M (< 50 %) and stayed queued for the second night; it is folded into tonight's
+replicate block (below). **No fixer runs** (the last fixer entry is 11-27).
+
+**Merged / branched.** Nothing by me. Main gained #359 (cleanup: two dead v5 sim scripts, stale cad/ references) and #361, the
+closed-loop slope record (`docs/design-v6/2026-11-29-closed-loop-slope.md`, #259 / #297). #361 runs the firmware's stance trim in the
+loop on the plant's roll. E gets only part of the robot's right-stance slope (+0.18 ± 0.15 against +0.48), and `grade` (D) gets
+the same (+0.17), "so whatever the loop adds is not E's". Only the sag plant has the robot's coupling in the loop, and it tips falsely.
+Its own words for grading and training: "nothing changes". So there is no new grading plant. It also weakens E as a training
+target, and that weighs in parking S.
+
+**Grading.** grade.py on main (b34f83e; grade.py unchanged since 400fe76), 8 seeds, SHAPE_HZ=8, plants A, B, C, D, E as on 11-28;
+`COMPASS=only` on D; `grade_gain.py` at G 1.25 / 1.5 on D and **at G 1.25 on E (new)**; the stand ladder on D. The X2 controls
+are the 11-27 / 11-28 grades, with the same grade.py and plants. Outputs, `tab.py` and the job generator `mkq.sh` are in `/tmp/plan1129/`.
+
+| student (seed) | fwd / back / side L / side R (m), turn L / R (°), D, G 1.0 | same on **E** | WALKS (dx2.5) | compass | x1.5 D/A/B/C/E | stride1 0.6 refit D/C/E | G 1.25 / 1.5 falls (D) /56 | G 1.25 on E /56 | ladder 1.6/1.75/2.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| S prec110_lser (14) | +0.57 −0.58 +0.43 −0.38, +55 −78 | +0.50 −0.52 **+0.20** −0.14, +54 −74 | yes (0.30) | 13 | 0/0/0/0/3 | 0/0/0 | 2 / 43 | 4 | 8/8/8 |
+| S _s1 (15) | +0.59 −0.63 +0.33 −0.34, +77 −92 | +0.45 −0.61 **+0.21** −0.29, +75 −108 | yes (0.30) | 13 | 0/0/1/2/1 | 7/8/4 | 0 / 32 | 0 | 0/5/8 |
+| S _s2 (16) | +0.57 −0.65 +0.31 −0.40, +71 −106 | +0.52 −0.60 +0.29 −0.32, +79 −106 | yes (0.31) | 13 | 0/0/3/4/**7** | 0/2/0 | 0 / 29 | 0 | 8/8/8 |
+| S _s3 (17, extra) | +0.54 −0.64 +0.37 −0.40, +98 −82 | +0.45 −0.61 +0.23 −0.29, +82 −87 | no (0.27) | 17 | 6/3/5/4/8 | 8/2/0 | 1 / 36 | 4 | 8/8/8 |
+| S _s4 (18, extra) | +0.63 −0.58 +0.33 −0.39, +82 −93 | +0.63 −0.55 +0.32 −0.27, +63 −90 | yes (0.31) | 15 | 0/0/8/8/1 | 1/0/5 | 0 / 53 | 0 | 8/8/8 |
+| S _s5 (19, 158M, extra) | +0.55 −0.62 +0.31 −0.43, +57 −103 | +0.71 −0.53 +0.23 −0.17, +46 −87 | yes (0.38) | 13 | 0/0/1/6/6 | 2/2/5 | 1 / 43 | 4 | 5/8/8 |
+| B′ band_s6 (20) | +0.56 −0.70 +0.47 −0.47, +92 −95 | +0.38 −0.64 +0.07 −0.42, +82 −88 | no (0.26) | 16 | 0/1/1/2/4 | 0/0/0 | 1 (back) / **42** | 1 | 1/8/8 |
+| B′ band_s7 (21) | +0.71 −0.63 +0.45 −0.55, +74 −105 | +0.63 −0.55 +0.41 −0.36, +84 −92 | yes (0.34) | 16 | 0/0/0/0/1 | 0/0/0 | 4 (back) / **32** | 0 | 6/8/8 |
+| B′ band_s8 (22) | +0.54 −0.65 +0.44 −0.52, +87 −94 | +0.51 −0.56 +0.34 −0.36, +64 −88 | no (0.28) | 14 | 0/0/0/0/0 | 5/7/5 | 0 / **31** | 0 | 8/8/8 |
+| B′ band_s9 (23, extra) | +0.56 −0.63 +0.42 −0.41, +75 −92 | +0.48 −0.50 +0.21 −0.32, +37 −82 | no (0.28) | 16 | 0/0/0/0/0 | 0/4/0 | 0 / 43 | 0 | 1/8/8 |
+| B′ band_s10 (24, extra) | +0.74 −0.76 +0.40 −0.44, +97 −98 | +0.63 −0.63 +0.28 −0.31, +68 −94 | yes (0.36) | 16 | 3/5/0/0/4 | 3/8/7 | 0 / 38 | 0 | 8/8/8 |
+| *X2 controls (14 / 15 / 16)* | turn L +91 / +65 / +84 | side L +0.13 / +0.20 / +0.31, turn L +68 / +54 / +67 | – | 15 / 14 / 16 | x1.5 E 7 / 5 / 0 | 0/4/7, 0/0/0, 0/0/0 | 0, 5, 5 / 48, 42, 47 | – | 0/8/8, 8/8/8, 8/8/8 |
+| *X2 controls (20 / 21 / 22)* | | side L +0.25 / −0.01 / +0.11 | – | 15 / 14 / 14 | x1.5 E 0 / 0 / 0 | 0/3/2, 8/8/8, 0/0/0 | 3, 0, 0 / 45, 39, 22 | – | 0/8/8 ×3 |
+
+No student falls on a dir probe at G 1.0 on D or on E. stand is 0 falls on every grade. B′ stand jitter (`goal_rms_mean`, A) is
+0.0669 / 0.0580 / 0.0557 against X2's 0.0488 / 0.0490 / 0.0465 at the same seeds. So the band raises jitter again, as on 11-27.
+
+**The pre-committed tests** (11-28):
+- **S holds** if, on >= 2 of seeds 14–16, E has side L >= +0.25, turn L >= 60°, 0 dir falls and x1.5 <= 2/8, and D shows no cost.
+  Seed 14 misses everything on E (+0.20, 54°, x1.5 3/8). Seed 15 misses side L (+0.21). Seed 16 meets the directions and misses x1.5
+  on E (7/8). That is **0 of 3. S does not hold.** No-cost on D also fails on seeds 14 and 16 (compass 13 against X2 15 / 16).
+  **Kill** (a direction lost on D on >= 2 counted seeds): **not triggered**, because sides are +0.31 to +0.43 and −0.34 to −0.40,
+  with 0 falls.
+- **B′ holds** if, on >= 2 of seeds 20–22, G 1.5 falls <= X2 − 8 (needs 37 / 31 / 14), G 1.25 <= X2's and six directions at G 1.0.
+  The G 1.5 falls are 42 / 32 / 31, so the G 1.5 rule meets on 0 of 3; seed 21 misses by one fall, and its G 1.25 is 4 against 0.
+  **B′ does not hold.**
+- **Deploy candidates:** none of tonight's 11 students qualify. Misses: S on compass, stride, x1.5 or dirs; B′ s6/s7 on `back`
+  falls at G 1.25; B′ s8/s9 on stride. The pool stays X2 s4 / s8 / s9, B 14, B 16. **The candidate stays B seed 14.**
+
+**What the night shows.**
+- **Training on the left spring narrows E's spread and does not lift it.** Over all 6 S seeds, side L on E is +0.20 to +0.32
+  (mean 0.25). Over 9 X2 seeds it is −0.01 to +0.31 (mean ≈ 0.18). Turn L on E is unchanged (46–82° against 54–75°). At G 1.25 the
+  S students do move left on E (+0.30 to +0.49), so the left motion is there but weak at G 1.0. The cost: x1.5 on C 4–8/8 on 4 of
+  6 S students, against 0–2 for X2, and stride1 0.6 refit falls on more seeds. Together with #361, which says E's in-loop behaviour
+  is not the robot's mechanism, the spring is not worth a second night as a training model. E stays a grading plant (ranking aid).
+- **The band's post-hoc G 1.5 gain does not replicate.** Over 11 paired seeds, B against X2 at G 1.5 is 15 / 40 / 36 / 28 / 41 / 21 /
+  42 / 32 / 31 / 43 / 38 against 48 / 42 / 47 / 29 / 35 / 53 / 45 / 39 / 22 / 33 / 33. Pre-committed seeds 20–22 go 0 of 3.
+- **NEW: the stride1 0.6 refit misses are a distillation gap.** This is the most common deploy-candidate miss: 16 of 28 X2 / B / S
+  students fail it on D or C. I graded 15 teachers on `stride1 0.6 refit` (D and C), `x1.5` and `stride1 0.3 robot` (`teachD/C.json`).
+  **All 10 X2 / B teachers I graded are 0/8 on D and on C.** Their students fall 3–16 of 16 on 7 of them: X2 seeds 14 (C 4), 17, 21; B seeds 15,
+  17, 22, 24. The teachers' x1.5 is not better than the students': seeds 18, 15 and 17 have teacher x1.5 on D of 7 / 7 / 6. So the
+  gap is specific to the stride onset: the one-cycle 0.6 m/s step, outside the trained 0.05–0.24 band. The teacher generalises to it
+  and the (128,128) student does not. The legs line has never distilled with DART (`--act-noise`); the get-up line's deployable
+  students were all `an3` (w12k / w19k_s128r24an3). Every distil so far has been the stock one (seed 0, noise 0, 24 rounds).
+
+**Decision (rule 0 and rule 4, mine).**
+- **S is parked** after one night: it missed on all three counted seeds, it costs x1.5 on C, and #361 removes its motivation.
+  If the robot's re-measured roll chain (#271, the new left yoke) shows a left-side give, revisit it as a plant with both the sag and
+  the spring, which needs the env's exclusivity lifted.
+- **The band is out** (B 11-27 and B′ 11-28 both fail). The recipe stays **X2**.
+- Rule 4 count: the deploy-readiness line on X2 has run 2 nights (11-27, 11-28) with no hardware gain possible (the robot is down).
+  Tonight is its third night. It tests a stated cause, the distillation gap, which touches no teacher variable. After tonight the
+  line stops adding variables until a robot session.
+- **Tonight, arm DA = DART distillation.** Each existing X2 / B / B′ teacher is re-distilled with `--act-noise 0.3`. Everything
+  else is the stock distil (seed 0, 24 rounds), so each DART student is paired with the stock student of the same teacher, and no
+  teacher retrains. The 7 gap pairs are counted for the effect, and the other 15 pairs for the no-cost rule.
+- **Arm DA6 = the dose:** `--act-noise 0.6` on the 7 gap pairs and on 3 candidates (X2 s4, X2 s8, B seed 14).
+- **Arm R = X2 teacher replicates**, seeds 25–32 (s11–s18; s11 is last night's leftover). Each gets the stock student AND a DART-0.3
+  student. These are extras for the candidate pool, not counted.
+- Order: the 32 distils first (~3.5 min each, about 2 h), then the 8 replicate blocks (~50 min each). The last one may stay queued.
+- `fallback.job` stays X2, renamed to seed 34 (`_s20`) so it cannot clash with tonight's s17 (the old one is
+  `/tmp/plan1129/fallback.prev`).
+
+**Tonight (2026-11-29; queued, BRANCH=main; 56 jobs = 32 distils + 8 × (teacher + 2 distils); pre-flight passed 56/56):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| DA | `<teacher>_s128r24an3` for X2 seeds 14–24, B 14–19, B′ 20–24 (22) | the stock `<teacher>_s128r24` | distil `--act-noise 0.3` | the student keeps the teacher's 0/8 on stride1 0.6 refit, at no cost |
+| DA6 | `<teacher>_s128r24an6` on the 7 gap teachers + X2 s4, s8, B 14 (10) | the stock student | distil `--act-noise 0.6` | dose: more noise closes more of the gap; or costs directions/margin |
+| R | `prec107_…_mir_s11`–`_s18` (seeds 25–32), each + `_s128r24` + `_s128r24an3` | X2 | none (seeds) | candidate pool; 8 more DART-vs-stock pairs (extra) |
+
+**Pre-committed** (plants as today; grade.py on A–E, compass, gain 1.25 / 1.5 on D, the ladder on D):
+- **DA holds** if both of these are true:
+  - **Effect:** on >= 5 of the 7 gap pairs, the an3 student's `stride1 0.6 refit` falls on D + C total <= 2 of 16 (stock: 4, 3, 16,
+    15, 6, 12, 11).
+  - **No cost:** on >= 15 of the 22 pairs, the an3 student against its stock twin keeps all six directions at G 1.0 (|side| >= 0.25,
+    0 falls), x1.5 on D and C each <= stock + 2, G 1.25 falls <= stock + 2, and compass >= stock − 2.
+  If DA holds, every legs distil job carries `--act-noise 0.3` from tomorrow, and the deploy-candidate pool is re-cut from the
+  an3 students. If the effect holds and the no-cost rule does not, the noise is a trade, and DA6 decides the dose. **Kill:** the
+  effect holds on <= 2 of 7. Then the gap is not state coverage, and the next step is the student's capacity or command coverage.
+- **DA6** reads as the dose. It "beats" an3 if it meets the effect on more gap pairs at the same no-cost count.
+- The deploy-candidate rule is unchanged, and it now applies to stock and DART students alike.
