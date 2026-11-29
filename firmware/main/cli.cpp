@@ -3244,11 +3244,13 @@ void cmdStat(Sink out) {
     {
         robot::bench::Stats b{};
         robot::bench::takeStats(b);
-        say(out, "bench loop: %lu iterations, period max %.1f ms, lock wait max %.1f ms "
-                 "(since the last stat; %lu over 5 ms since boot)\r\n",
+        // Two lines: say() formats into 128 B.
+        say(out, "bench loop: %lu iterations, period max %.1f ms, lock wait max %.1f ms\r\n",
             static_cast<unsigned long>(b.iterations), static_cast<double>(b.period_max_us) / 1000.0,
-            static_cast<double>(b.wait_max_us) / 1000.0, static_cast<unsigned long>(b.waits_over_5ms));
-        say(out, "  replies held while playing %lu, sent under the lock %lu; loop lines dropped %lu\r\n",
+            static_cast<double>(b.wait_max_us) / 1000.0);
+        say(out, "  (maxima since the last stat; %lu waits over 5 ms since boot)\r\n",
+            static_cast<unsigned long>(b.waits_over_5ms));
+        say(out, "  replies held while busy %lu, sent under the lock %lu; loop lines dropped %lu\r\n",
             static_cast<unsigned long>(b.held_writes), static_cast<unsigned long>(b.sent_locked),
             static_cast<unsigned long>(b.text_dropped));
         say(out, "  stack free: bench loop %lu B, housekeeping %lu B; heap free %lu B (min %lu B)\r\n",
@@ -4659,7 +4661,10 @@ void cmdStream(Sink out, int argc, char** argv) {
     }
     s_sn = 0;
     s_srun = true;
-    if (xTaskCreatePinnedToCore(streamTask, "stream", 4096, nullptr, 6, nullptr, 1) != pdPASS) {
+    // Priority 3, the bench loop's: it takes the bench lock every tick, and a
+    // waiter above 3 would lift housekeeping (the holder, core 0) over the
+    // IMU sampler and the link tasks (bench_loop.h).
+    if (xTaskCreatePinnedToCore(streamTask, "stream", 4096, nullptr, 3, nullptr, 1) != pdPASS) {
         s_srun = false;
         out("stream: task create failed\r\n");
         return;
@@ -4684,6 +4689,11 @@ static bool benchLoopBusy(Sink out, const char* what) {
 }
 
 bool benchLoopPlaying() { return s_traj_active || s_track_on || s_trace_on; }
+
+bool benchHoldsReplies() {
+    return benchLoopPlaying() || s_home_pending || s_hold_pending || s_fall.fallen() ||
+           robot::g_mode_request.load() == robot::Mode::kRun || robot::g_ctrl_owns_bus.load();
+}
 
 // The same rule for every CLI line (#297): while the bench loop plays, a line
 // that can block this task for more than ~10 ms (half a 20 ms tick) is refused

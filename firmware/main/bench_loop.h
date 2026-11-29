@@ -29,10 +29,13 @@
 // `stream` identification task (cli.cpp streamTask) takes it per tick too.
 //
 // What the lock never covers is a wait on I/O, which is what stalled the walk:
-//   - a CLI line's reply is held while the loop plays and sent after the lock
-//     is released (benchloop::HeldReply): wifiSay's wait on a full client
-//     window (up to 2 s) and the tether's 512 B UART buffer wait outside it.
-//     While nothing plays the reply goes out live, as before.
+//   - a CLI line's reply is held while the loop plays, or bench motion is
+//     pending (cli.h benchHoldsReplies), and sent after the lock is released
+//     (benchloop::HeldReply): wifiSay's wait on a full client window (up to
+//     2 s) and the tether's 512 B UART buffer wait outside it. A held Wi-Fi
+//     reply is sent without waiting at all (the client is marked lagging), so
+//     a tether line queued behind it is not kept waiting either. While nothing
+//     is pending the reply goes out live, as before.
 //   - the loop's own prints go to the flight recorder at once (its own ring,
 //     flight_rec.h) and to a 2 KB text ring that housekeeping writes to the
 //     tether and the Wi-Fi client: the loop never touches the UART or the
@@ -58,13 +61,22 @@ void startTask();
 
 // -- housekeeping task only -----------------------------------------------------
 // One CLI line, under the bench lock, its reply through the hold to `out`.
-void runLine(const char* line, cli::Sink out, bool remote);
+// `out_nowait` (may be null): the channel's sink that never waits (Wi-Fi:
+// lag and overwrite); a held reply goes through it, so a stalled client
+// cannot keep housekeeping -- and a tether `track stop` behind it -- waiting.
+// Returns true when the reply was held (send the line's end marker the
+// no-wait way too).
+bool runLine(const char* line, cli::Sink out, bool remote, cli::Sink out_nowait = nullptr);
 // The link's ARM edge and "reset the servos" edge, the same way.
 void runLinkMode(bool run, cli::Sink out);
 void runLinkHome(cli::Sink out);
 // Write what the loop printed since the last call to `out` (the tether and the
 // Wi-Fi client), and say so if the text ring dropped any of it.
 void drainOutput(cli::Sink out);
+
+// Any task: the bench loop was busy at its last iteration (cli.h
+// benchHoldsReplies). For decisions outside the lock; may be 10 ms stale.
+bool busy();
 
 // -- any other task that drives the servo bus while benched ----------------------
 void lock();
@@ -76,8 +88,8 @@ struct Stats {
     uint32_t period_max_us;       // longest iteration start-to-start since the last take
     uint32_t wait_max_us;         // longest wait for the lock since the last take
     uint32_t waits_over_5ms;      // since boot
-    uint32_t held_writes;         // reply writes held while the loop played, since boot
-    uint32_t sent_locked;         // reply writes that went out under the lock while it played
+    uint32_t held_writes;         // reply writes held while the loop was busy, since boot
+    uint32_t sent_locked;         // reply writes that went out under the lock while it was busy
     uint32_t text_dropped;        // loop text lines the ring dropped (housekeeping busy)
     uint32_t stack_free_bytes;    // the loop task's stack high-water mark, bytes never used
 };

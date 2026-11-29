@@ -189,6 +189,33 @@ void wifiSay(const char* s) {
     }
 }
 
+// wifiSay's twin that never waits, for a reply the bench loop's state held
+// (bench_loop.h runLine): on a full window the client is marked lagging and
+// its oldest chunks are overwritten (counted lost), as wcliAsyncOutput does. Housekeeping must not sit up to 2 s on
+// a stalled client while the loop is busy: a tether `track stop` or `release`
+// would be queued behind it (#297 review).
+void wifiSayNoWait(const char* s) {
+    flight::outputText(s, flightrec::kChanWifi);
+    const size_t n = strlen(s);
+    lock();
+    const uint32_t now = nowMs();
+    const size_t k = g_srv.output(s, n, now);
+    if (k < n) {
+        g_srv.setLagging();
+        g_srv.output(s + k, n - k, now);
+    }
+    unlock();
+}
+
+void endCommandNoWait(uint32_t seq, uint16_t flags) {
+    lock();
+    if (!g_srv.endCommand(seq, flags)) {
+        g_srv.setLagging();
+        g_srv.endCommand(seq, flags);
+    }
+    unlock();
+}
+
 void endCommand(uint32_t seq, uint16_t flags) {
     const uint32_t t0 = nowMs();
     for (;;) {
@@ -240,12 +267,24 @@ void wcliExecute(const char* line, uint32_t seq) {
     if (d.verdict != wcli::Verdict::kAllow) {
         static char msg[200];
         wcli::formatRefusal(d, line, msg, sizeof msg);
-        wifiSay(msg);
-        endCommand(seq, wcli::kOutRefused);
+        // Outside the bench lock; the loop's last word on whether it is busy.
+        if (bench::busy()) {
+            wifiSayNoWait(msg);
+            endCommandNoWait(seq, wcli::kOutRefused);
+        } else {
+            wifiSay(msg);
+            endCommand(seq, wcli::kOutRefused);
+        }
         return;
     }
-    bench::runLine(line, &wifiSay, /*remote=*/true);
-    endCommand(seq, 0);
+    // A reply the loop's state held goes out without waiting, and so does
+    // its end marker: nothing queued behind this line waits on the client.
+    const bool held = bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait);
+    if (held) {
+        endCommandNoWait(seq, 0);
+    } else {
+        endCommand(seq, 0);
+    }
 }
 
 void wcliAsyncOutput(const char* text) {

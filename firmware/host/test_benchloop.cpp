@@ -239,7 +239,7 @@ double longestLockWait(bool hold, int lines) {
     char buf[256];
     g_held.attach(buf, sizeof buf);
     for (int i = 0; i < lines; ++i) {
-        benchloop::runHeld(g_lock, g_held, &slowSink, [&] {
+        benchloop::runHeld(g_lock, g_held, &slowSink, nullptr, [&] {
             // a command the gate allows while a track plays: RAM work, one reply line
             (hold ? heldSay : directSay)("track: playing, 12 frames queued\r\n");
         });
@@ -281,6 +281,83 @@ void testASlowReplyDoesNotStallTheLoop() {
     g_playing.store(true);
 }
 
+// -- the no-wait sink (#297 review) ----------------------------------------------
+std::vector<std::string> g_quick;
+void quickSink(const char* s) { g_quick.emplace_back(s); }
+
+void testHeldLineGoesTheNoWaitWay() {
+    char buf[16];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    g_calls.clear();
+    g_quick.clear();
+    // idle line: the real sink, live; not a held line
+    h.begin(&recordSink, &quickSink);
+    h.write("live\r\n", false);
+    h.end();
+    CHECK_EQ(g_calls.size(), 1);
+    CHECK_EQ(g_quick.size(), 0);
+    CHECK(!h.heldThisLine());
+    // held line: everything through the no-wait sink, overflow included
+    h.begin(&recordSink, &quickSink);
+    h.write("0123456789\r\n", true);
+    h.write("abcd\r\n", true);              // overflow: the first goes now, no-wait
+    h.write("a line longer than sixteen\r\n", true);
+    h.end();
+    CHECK(h.heldThisLine());
+    CHECK_EQ(g_calls.size(), 1);             // only the idle line's
+    std::string all;
+    for (const auto& c : g_quick) all += c;
+    CHECK(all == "0123456789\r\nabcd\r\na line longer than sixteen\r\n");
+    // no no-wait sink (the tether): a held line still reaches the real one
+    g_calls.clear();
+    h.begin(&recordSink, nullptr);
+    h.write("x\r\n", true);
+    h.end();
+    CHECK_EQ(g_calls.size(), 1);
+    CHECK(h.heldThisLine());
+}
+
+// A Wi-Fi line runs while the loop is busy and its client has stopped ACKing
+// (wifiSay would wait 2 s); a tether `track stop` arrives right behind it on
+// the same task. With the no-wait sink the stop runs at once.
+std::atomic<int> g_slow_hits{0};
+void stalledWifi(const char*) {
+    ++g_slow_hits;
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+}
+void laggingWifi(const char*) {}             // overwrite, never wait
+void tetherSink(const char*) {}
+
+double stopDelayMs(bool use_nowait) {
+    char buf[256];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    TestLock lk;
+    const auto t0 = Clock::now();
+    const bool held = benchloop::runHeld(lk, h, &stalledWifi, use_nowait ? &laggingWifi : nullptr, [&] {
+        h.write("track: playing, 12 frames queued\r\n", true);
+    });
+    CHECK(held);
+    double stop_ms = -1;
+    benchloop::runHeld(lk, h, &tetherSink, nullptr, [&] {
+        stop_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();   // `track stop` runs
+    });
+    return stop_ms;
+}
+
+void testATetherStopIsNotQueuedBehindAStalledWifiClient() {
+    g_slow_hits.store(0);
+    const double blocked = stopDelayMs(false);
+    CHECK(blocked >= 350.0);                 // the control: the stop waited on the client
+    CHECK_EQ(g_slow_hits.load(), 1);
+    g_slow_hits.store(0);
+    const double quick = stopDelayMs(true);
+    CHECK(quick < 150.0);
+    CHECK_EQ(g_slow_hits.load(), 0);         // the stalled sink was never called
+    printf("  tether stop behind a stalled Wi-Fi reply: runs after %.1f ms (no-wait) vs %.1f ms\n", quick, blocked);
+}
+
 void testMaxGauge() {
     benchloop::MaxGauge g;
     CHECK_EQ(g.take(), 0);
@@ -304,6 +381,8 @@ int main() {
     testTextRingOrderWrapAndDrops();
     testTextRingTwoThreads();
     testASlowReplyDoesNotStallTheLoop();
+    testHeldLineGoesTheNoWaitWay();
+    testATetherStopIsNotQueuedBehindAStalledWifiClient();
     testMaxGauge();
     return testutil::report("benchloop");
 }

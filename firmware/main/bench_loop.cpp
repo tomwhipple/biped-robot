@@ -26,7 +26,8 @@ namespace {
 
 constexpr const char* kTag = "benchloop";
 
-// Core 1, below ctrl (configMAX_PRIORITIES - 2) and the `stream` task (6).
+// Core 1, below ctrl (configMAX_PRIORITIES - 2); the `stream` identification
+// task runs at 3 too, since it also waits on the bench lock.
 // Core 1 because core 0 carries the Wi-Fi driver (23) and lwIP (18), the link
 // tasks (5), the IMU sampler (4) and the recorder's sender (3), all of which
 // can preempt anything below them there; on core 1 only ctrl can, and ctrl
@@ -84,10 +85,16 @@ struct BenchLock {
 };
 BenchLock g_lock;
 
-// A CLI line's sink while it runs under the lock: held while the loop plays.
-// cli::benchLoopPlaying() reads cli.cpp's state, which is safe here because
+// A CLI line's sink while it runs under the lock: held while the loop plays
+// or bench motion is pending (cli::benchHoldsReplies: a pose/track/trace, a
+// home's take-up and readback, a flail/stop hold, a latched fall's pick-up,
+// or an armed loop). It reads cli.cpp's state, which is safe here because
 // this runs inside the line, with the lock held.
-void heldSay(const char* s) { g_held.write(s, cli::benchLoopPlaying()); }
+void heldSay(const char* s) { g_held.write(s, cli::benchHoldsReplies()); }
+
+// cli::benchHoldsReplies() as of the loop's last iteration, for code outside
+// the lock (wifi_cli.cpp's allowlist refusal). Written by the loop only.
+std::atomic<bool> g_busy{false};
 
 // The loop's own sink: the flight recorder now (the loop's ring, its own
 // timestamp), the tether and the Wi-Fi client from housekeeping. The channel
@@ -120,6 +127,7 @@ void benchTask(void*) {
         // stream's tick phase -- and the bench balance loop riding on it --
         // is the same with the recorder on as off.
         const uint32_t rec_us = cli::recorderTick();
+        g_busy.store(cli::benchHoldsReplies(), std::memory_order_relaxed);
         xSemaphoreGive(g_mu);
 
         const uint32_t wait = static_cast<uint32_t>(t1 - t0);
@@ -159,17 +167,20 @@ void startTask() {
                                            kPriority, g_stack, &g_tcb, kCore);
 }
 
-void runLine(const char* line, cli::Sink out, bool remote) {
-    benchloop::runHeld(g_lock, g_held, out, [&] { cli::execute(line, &heldSay, remote); });
+bool runLine(const char* line, cli::Sink out, bool remote, cli::Sink out_nowait) {
+    return benchloop::runHeld(g_lock, g_held, out, out_nowait,
+                              [&] { cli::execute(line, &heldSay, remote); });
 }
 
 void runLinkMode(bool run, cli::Sink out) {
-    benchloop::runHeld(g_lock, g_held, out, [&] { cli::linkMode(run, &heldSay); });
+    benchloop::runHeld(g_lock, g_held, out, nullptr, [&] { cli::linkMode(run, &heldSay); });
 }
 
 void runLinkHome(cli::Sink out) {
-    benchloop::runHeld(g_lock, g_held, out, [&] { cli::linkHome(&heldSay); });
+    benchloop::runHeld(g_lock, g_held, out, nullptr, [&] { cli::linkHome(&heldSay); });
 }
+
+bool busy() { return g_busy.load(std::memory_order_relaxed); }
 
 void drainOutput(cli::Sink out) {
     static char line[256];   // housekeeping only

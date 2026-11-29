@@ -35,7 +35,7 @@ def test_the_premise_a_cli_line_holds_the_bench_loops_lock():
     the bench lock the loop needs each iteration, so a line that BLOCKS still stalls the walk: the gate stays."""
     house = _body(HOUSE, "void houseTask(void*) {")
     assert "wcliExecute(line.text, line.seq)" in house and "bench::runLine(line.text, &tetherSay" in house
-    assert "bench::runLine(line, &wifiSay, /*remote=*/true)" in WCLI
+    assert "bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait)" in WCLI
     pose = _body(CLI, "void poseTick(Sink out) {")
     assert "trackTick(now, el, out)" in pose and "balTick(now, out)" in pose
 

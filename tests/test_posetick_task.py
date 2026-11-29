@@ -65,13 +65,13 @@ def test_housekeeping_no_longer_runs_a_tick_and_runs_every_line_under_the_lock()
     assert "bench::runLinkMode(" in house and "bench::runLinkHome(" in house
     assert "bench::drainOutput(&loopTextSay);" in house
     wexec = _code(_body(WCLI, "void wcliExecute(const char* line, uint32_t seq) {"))
-    assert "cli::execute(" not in wexec and "bench::runLine(line, &wifiSay, /*remote=*/true);" in wexec
+    assert "cli::execute(" not in wexec and "bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait);" in wexec
 
 
 def test_every_call_into_the_cli_from_another_file_holds_the_lock_or_runs_before_the_tasks():
     """cli.cpp's "housekeeping task only" state is safe because each entry takes the bench lock."""
     allowed = {
-        "bench_loop.cpp": {"execute", "linkMode", "linkHome", "benchLoopPlaying", "railTick", "fallTick",
+        "bench_loop.cpp": {"execute", "linkMode", "linkHome", "benchHoldsReplies", "railTick", "fallTick",
                            "servoRamTick", "benchVbatTick", "flailTick", "homeVerify", "poseTick", "recorderTick"},
         "app_main.cpp": {"bootGainCheck"},          # boot, before any task runs
         "link_task.cpp": {"banner"},                 # out() only, no state
@@ -87,9 +87,9 @@ def test_every_call_into_the_cli_from_another_file_holds_the_lock_or_runs_before
     for fn, call in (("runLine", "cli::execute(line, &heldSay, remote)"),
                      ("runLinkMode", "cli::linkMode(run, &heldSay)"),
                      ("runLinkHome", "cli::linkHome(&heldSay)")):
-        body = _body(LOOP, f"void {fn}(")
+        body = _body(LOOP, f" {fn}(")
         assert "benchloop::runHeld(g_lock, g_held, out," in body and call in body, fn
-    assert "void heldSay(const char* s) { g_held.write(s, cli::benchLoopPlaying()); }" in LOOP
+    assert "void heldSay(const char* s) { g_held.write(s, cli::benchHoldsReplies()); }" in LOOP
 
 
 def test_the_loop_never_waits_on_the_tether_or_the_wifi_client():
@@ -128,9 +128,11 @@ def test_core_priority_and_stack_are_the_documented_ones():
     assert "constexpr UBaseType_t kPriority = 3;" in LOOP and "constexpr BaseType_t kCore = 1;" in LOOP
     assert "constexpr uint32_t kStackBytes = 8192;" in LOOP
     assert 'xTaskCreateStaticPinnedToCore(benchTask, "benchloop", kStackBytes, nullptr,' in LOOP
-    # below ctrl (core 1, configMAX_PRIORITIES - 2) and the stream task (core 1, 6); above housekeeping (2)
+    # below ctrl (core 1, configMAX_PRIORITIES - 2); above housekeeping (2). Every task that waits on the bench lock
+    # is at 3 at most, so housekeeping (the holder, core 0) never inherits more than 3: below the IMU sampler (4)
+    # and the link tasks (5).
     ctrl = _read("ctrl_task.cpp")
-    assert "configMAX_PRIORITIES - 2" in ctrl and '"stream", 4096, nullptr, 6, nullptr, 1)' in CLI
+    assert "configMAX_PRIORITIES - 2" in ctrl and '"stream", 4096, nullptr, 3, nullptr, 1)' in CLI
     assert '"housekeeping", kHouseStackWords,\n                                  nullptr, 2,' in HOUSE
     doc = open(os.path.join(ROOT, "docs", "firmware-design.md")).read()
     assert "| `benchloop` | 1 | 3 |" in doc
@@ -154,3 +156,28 @@ def test_the_reply_hold_fits_the_longest_reply_the_walk_polls():
     log = int(re.search(r"constexpr int kTrackStepLog = (\d+);", CLI).group(1))
     assert "static char buf[kTrackStepLog * 96 + 96];" in CLI
     assert held > log * 96 + 96
+
+
+def test_replies_are_held_whenever_a_bench_tick_must_run_on_time():
+    """#297 review: not only while a pose/track/trace plays -- also through a home's take-up and readback, a
+    flail/stop hold waiting to autohome, a latched fall waiting for its pick-up, and an armed loop."""
+    holds = _code(_body(CLI, "bool benchHoldsReplies() {"))
+    for s in ("benchLoopPlaying()", "s_home_pending", "s_hold_pending", "s_fall.fallen()", "robot::Mode::kRun",
+              "robot::g_ctrl_owns_bus.load()"):
+        assert s in holds, s
+    assert "g_busy.store(cli::benchHoldsReplies()" in _body(LOOP, "void benchTask(void*) {")
+
+
+def test_a_held_wifi_reply_never_waits_on_the_client():
+    """#297 review: housekeeping must not sit up to 2 s on a stalled Wi-Fi client while the loop is busy -- a tether
+    `track stop` would queue behind it. A held reply and its end marker go the no-wait way (lag and overwrite)."""
+    nowait = _code(_body(WCLI, "void wifiSayNoWait(const char* s) {"))
+    assert "vTaskDelay" not in nowait and "g_srv.setLagging();" in nowait
+    endnw = _code(_body(WCLI, "void endCommandNoWait(uint32_t seq, uint16_t flags) {"))
+    assert "vTaskDelay" not in endnw and "g_srv.setLagging();" in endnw
+    wexec = _code(_body(WCLI, "void wcliExecute(const char* line, uint32_t seq) {"))
+    assert "const bool held = bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait);" in wexec
+    assert wexec.index("if (held) {") < wexec.index("endCommandNoWait(seq, 0);")
+    v = wexec.index("if (d.verdict != wcli::Verdict::kAllow) {")
+    refusal = wexec[v:wexec.index("return;", v)]
+    assert "bench::busy()" in refusal and "wifiSayNoWait(msg);" in refusal

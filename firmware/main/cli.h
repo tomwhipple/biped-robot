@@ -83,6 +83,12 @@ void flailTick(Sink out);
 // bench-loop gate refuses slow lines and a line's reply is held until the
 // bench lock is released (bench_loop.h). Call with the bench lock held.
 bool benchLoopPlaying();
+// True while a line's reply must not wait on I/O with the bench lock held:
+// benchLoopPlaying(), or a home's take-up/readback pending, or a flail/stop
+// hold waiting to autohome, or a latched fall waiting for its pick-up, or the
+// loop armed -- every state in which a bench tick (pose, home, flail, fall,
+// rail) must run on time. Call with the bench lock held.
+bool benchHoldsReplies();
 // Flight recorder, bench side (main/flight_rec.h): call right after poseTick
 // every bench loop iteration. Records the stream tick that just ran (one
 // SYNC READ of the fitted servos, after the goal write), or an idle sample

@@ -36,9 +36,20 @@ using Sink = void (*)(const char* text);
 
 // One CLI line's reply while the line runs under the bench lock.
 //
-//   begin(real)   a line starts; `real` is its channel's sink (tether, Wi-Fi)
-//   write(s, h)   the command printed `s`; h = the bench loop plays right now
-//   end()         the lock is released: send what is held, in order
+//   begin(real, nowait)  a line starts; `real` is its channel's sink (tether,
+//                        Wi-Fi), `nowait` (may be null) the same channel's
+//                        sink that never waits: on a full Wi-Fi window it
+//                        marks the client lagging and overwrites
+//   write(s, h)          the command printed `s`; h = hold: the bench loop
+//                        plays, or bench motion is pending (cli.h
+//                        benchHoldsReplies)
+//   end()                the lock is released: send what is held, in order
+//
+// A line that held anything is sent through `nowait` when there is one: while
+// the bench loop is busy, housekeeping must not sit 2 s on a stalled Wi-Fi
+// client either, with a tether `track stop` queued behind it (#297 review).
+// The text is never lost on the tether (it has no nowait sink); a lagging
+// Wi-Fi client loses its oldest chunks, counted, as for async output.
 //
 // While the loop is idle a write goes straight to `real`, as before this
 // change, so a long command (`scan`, `help`) still shows its progress live; a
@@ -48,7 +59,8 @@ using Sink = void (*)(const char* text);
 // (sentLocked): the bench-loop gate (wcli::benchLoopRefusal) refuses the long
 // prints, so a count above 0 means a command the gate lets through printed
 // more than the buffer. A single write larger than the whole buffer goes
-// straight out the same way. Outside begin()/end() writes are dropped.
+// straight out the same way. Both go through `nowait` when there is one.
+// Outside begin()/end() writes are dropped.
 //
 // One task only (the one that runs CLI lines). Not thread-safe by design.
 class HeldReply {
@@ -60,8 +72,10 @@ class HeldReply {
         len_ = 0;
         if (buf_ && cap_) buf_[0] = 0;
     }
-    void begin(Sink real) {
+    void begin(Sink real, Sink nowait = nullptr) {
         real_ = real;
+        nowait_ = nowait;
+        held_line_ = false;
         len_ = 0;
         if (buf_ && cap_) buf_[0] = 0;
     }
@@ -69,6 +83,9 @@ class HeldReply {
     void end();
 
     bool inLine() const { return real_ != nullptr; }
+    // The last (or current) line held at least one write: it was sent the
+    // no-wait way, and so should its end marker be (wifi_cli.cpp).
+    bool heldThisLine() const { return held_line_; }
     size_t pending() const { return len_; }
     // Writes held (and sent at end()) since boot.
     uint32_t heldWrites() const { return held_; }
@@ -76,12 +93,15 @@ class HeldReply {
     uint32_t sentLocked() const { return sent_locked_; }
 
   private:
-    void flush();
+    void flush(Sink to);
+    Sink quick() const { return nowait_ != nullptr ? nowait_ : real_; }
 
     char* buf_ = nullptr;
     size_t cap_ = 0;
     size_t len_ = 0;
     Sink real_ = nullptr;
+    Sink nowait_ = nullptr;
+    bool held_line_ = false;
     uint32_t held_ = 0;
     uint32_t sent_locked_ = 0;
 };
@@ -146,13 +166,15 @@ class TextRing {
 // lock, THEN send what was held -- so a reply that waits on I/O waits with the
 // lock free. Lock: take() / give(). The firmware's is the FreeRTOS mutex
 // (main/bench_loop.cpp), the host test's a std::mutex.
+// Returns heldThisLine(). `nowait`: as HeldReply::begin.
 template <class Lock, class Body>
-void runHeld(Lock& lock, HeldReply& held, Sink real, Body&& body) {
+bool runHeld(Lock& lock, HeldReply& held, Sink real, Sink nowait, Body&& body) {
     lock.take();
-    held.begin(real);
+    held.begin(real, nowait);
     body();
     lock.give();
     held.end();
+    return held.heldThisLine();
 }
 
 // The largest of a running set of values, reset by whoever reads it: the

@@ -186,7 +186,7 @@ Also:
 
 The WiFi/LwIP tasks stay on core 0 (IDF default), so nothing they do can
 preempt `ctrl` -- or `benchloop`, which shares core 1 with `ctrl` alone (and
-the `stream` identification task, priority 6, while one runs). `ctrl` does
+the `stream` identification task, also priority 3, while one runs). `ctrl` does
 nothing but service its watchdog while benched, which is the only time the
 bench loop drives the bus; armed, the bench loop's ticks find the bus taken
 and return. All tasks are created once at init, and the control loop is
@@ -215,7 +215,9 @@ How data crosses cores (`main/shared.h` states the rules beside each item):
   link edge and `benchloop` for each iteration, so the CLI's bench state (the
   stream, the track, the trim and balance, the home, the calibration) and the
   servo bus while benched have one task at a time. A line's reply is held in
-  RAM while the loop plays and sent after the lock is released, and the
+  RAM while the loop plays or bench motion is pending (a home, a hold, a
+  latched fall, an armed loop) and sent after the lock is released -- on
+  Wi-Fi without waiting at all (the client is marked lagging) -- and the
   loop's own prints reach the tether and the Wi-Fi client through a lock-free
   text ring that `housekeeping` drains, so no wait on a full Wi-Fi window or
   UART buffer ever holds it. What still holds it is a command's own work:

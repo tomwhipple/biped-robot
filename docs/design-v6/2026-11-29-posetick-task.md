@@ -38,9 +38,21 @@ message) would touch most of the file. Instead one FreeRTOS mutex, the bench loc
 line and by `benchloop` for each iteration. One task at a time is ever in `cli.cpp`, as the comments assumed. The lock
 never covers a wait on I/O:
 
-- A line's reply is held while the loop plays (`cli::benchLoopPlaying()`: a pose stream, which a `balance`/`trim`
-  hold keeps alive, a track, or a trace tail), so `wifiSay`'s window wait and the UART's buffer wait happen after the
-  release. While nothing plays the reply passes straight through, as before, so `scan` or `help` still print live.
+- A line's reply is held whenever a bench tick must run on time (`cli::benchHoldsReplies()`). That covers:
+  - the loop playing: a pose stream (which a `balance`/`trim` hold keeps alive), a track, or a trace tail;
+  - a home's take-up and readback pending;
+  - a flail/stop hold waiting to autohome;
+  - a latched fall waiting for its pick-up;
+  - the loop armed.
+
+  `wifiSay`'s window wait and the UART's buffer wait then happen after the release. Otherwise the reply passes
+  straight through, as before, so `scan` or `help` still print live.
+- A held Wi-Fi reply, and its end marker, are sent the no-wait way (`wifiSayNoWait`, `endCommandNoWait`). On a full
+  window the client is marked lagging and its oldest chunks are overwritten (counted lost), as for async output.
+  Without this, housekeeping could still sit 2 s on a stalled client after the release, with a tether `track stop`
+  or `release` queued behind it while the track plays. The allowlist refusal, which is sent outside the lock, does
+  the same when the loop's last iteration found it busy (`bench::busy()`). The tether has no no-wait path: its wait
+  is bounded by the wire, at ~11.5 B/ms.
   The hold is 2 KB, more than `track steps`' 1632 B buffer (the per-step poll, one write) and `stat` (~1 KB). A reply
   that overflows it is sent under the lock and counted (`stat`: "sent under the lock"). The gate refuses the long
   prints, so the count should stay 0.
@@ -65,11 +77,11 @@ into the task whose overruns disarm the robot.
 | task | core | priority | stack |
 |---|---|---|---|
 | `ctrl` | 1 | `configMAX_PRIORITIES - 2` (23) | unchanged |
-| `stream` (identification, transient) | 1 | 6 | 4 KB, unchanged; now takes the bench lock per tick |
+| `stream` (identification, transient) | 1 | 3 (was 6) | 4 KB, unchanged; now takes the bench lock per tick |
 | **`benchloop`** | **1** | **3** | **8 KB (heap)** |
 | `nettime` (transient) | 1 | 2 | unchanged |
 | Wi-Fi 23, lwIP 18, `link` 5, `wifi_link` 5, `imu` 4, `flightrec` 3 | 0 | | unchanged |
-| `housekeeping` | 0 | 2 | 8 KB, unchanged |
+| `housekeeping` | 0 | 2 | 8 KB, unchanged (below) |
 
 - **Core 1.** On core 0 the Wi-Fi driver, lwIP, the link tasks, the IMU sampler and the recorder's sender can all
   preempt a priority-2 or -3 task. On core 1 only `ctrl` can. While benched, `ctrl` only services its watchdog, and
@@ -78,6 +90,10 @@ into the task whose overruns disarm the robot.
 - **Priority 3.** Its value matters on core 1 only against `stream` and `nettime`. It also sets the priority that
   `housekeeping` inherits while it holds the lock the loop waits on. At 3 that boost stays below the IMU sampler and
   the link tasks on core 0, so a held line cannot starve them.
+  - `stream` waits on the same lock, so it runs at 3 as well. At its old 6 it would have lifted housekeeping above
+    the link tasks (5) and the IMU sampler (4).
+  - At 3 it shares core 1 with the bench loop. It already waits for the loop's iterations on the lock, so its tick
+    timing is what it was.
 - **Stack 8 KB.** The compiler's call graph (`-fcallgraph-info=su` over the bench loop's sources, indirect calls
   mapped to the loop's sink) gives ~1.1 KB of our own frames on the deepest path. The deepest paths are `flailTick` →
   `homeAll` → `startSmooth` → a bus read, and `poseTick` → `say()` → the loop's sink → `flight::outputText` → `event`.
@@ -91,6 +107,13 @@ into the task whose overruns disarm the robot.
 - **Cadence unchanged.** The loop sleeps 10 ms less the recorder's bus time, as housekeeping did, and `poseTick`
   still evaluates when 20 ms have passed. It is not changed to `vTaskDelayUntil`, which would alter the stream's rate
   (one change per run).
+
+- **Housekeeping's stack stays 8 KB (static).** The same call graph puts housekeeping's deepest path at ~2.5 KB of
+  our own frames: `houseTask` → `wcliExecute` → `runLine` → `execute` → `cmdSread` → a SYNC READ → a sink → the
+  recorder. Adding `vsnprintf` and the drivers gives ~4.3 KB, against a 10-30 measurement of ~2.8 KB used with less
+  code. Cutting to 6 KB would free 2 KB of static DRAM but leave < 2 KB over an estimate nobody has measured, and an
+  overflow panics the board. Static DRAM still has 2.8 KB. Shrink it once `stat` on the robot has shown the
+  watermark after a walk and a full CLI session.
 
 ## Shared-state audit
 
@@ -122,13 +145,15 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
 
 ## Tests and builds
 
-- `firmware/host/test_benchloop.cpp` (`make host`, ASan/UBSan, 72 checks):
+- `firmware/host/test_benchloop.cpp` (`make host`, ASan/UBSan, 86 checks):
   - the hold passes writes through while idle, holds them while playing, keeps the printed order, and sends and
     counts an overflow;
   - the text ring keeps order, wraps, drops whole strings when full, and passes 20 000 lines between two threads;
   - two threads stand in for the tasks, with a reply sink that waits 400 ms (a full Wi-Fi window). With the reply sent
     under the lock, the loop's longest lock wait is ~800 ms; with the hold it is ~0 ms (asserted < 150 ms; 0.0 ms
     measured). With nothing playing the reply still goes out under the lock, as before.
+  - a held line goes through the no-wait sink (overflow included); a tether `track stop` queued behind a Wi-Fi reply
+    whose client has stopped ACKing runs after 400 ms without it and after 0.0 ms with it (asserted < 150 ms).
 - `tests/test_posetick_task.py`, source guards:
   - the loop runs the nine ticks in the old order, inside the lock, with the old sleep;
   - housekeeping runs none of them, and every line and edge goes through the lock;
@@ -137,15 +162,17 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
   - the stream task locks around its bus I/O;
   - each recorder producer has its own ring;
   - the core, priority and stack match this record and the task table;
-  - the hold is larger than `track steps`' reply.
+  - the hold is larger than `track steps`' reply;
+  - replies are held through a home, a hold, a latched fall and an armed loop;
+  - a held Wi-Fi reply and its end marker never wait.
 - `tests/test_cli_no_stall.py`: its premise test is restated, because a line still holds the loop's lock and the gate
   stays.
 - `tools/flight_reader.py gaps S.frec [--over 50] [--fail-over MS]`: the bench loop's tick gaps while it plays, with
   the CLI lines at each (`tests/test_flight_recorder.py`). This is the bench check's instrument.
 - Builds: `make firmware` and `make firmware POWER_LITE=1` link.
-  - The default image is `0x11c970` B, up 2 KB from `0x11c150` (63 % of the app partition free). Static DRAM is
-    177 944 B (98.5 %, 2.8 KB left; it was 176 792 B). IRAM is unchanged.
-  - The power-lite image is `0x120500` B. Static DRAM is 178 112 B (98.6 %, 2.6 KB left).
+  - The default image is `0x11cb40` B, up 2.5 KB from `0x11c150` (63 % of the app partition free). Static DRAM is
+    177 952 B (98.5 %, 2.8 KB left; it was 176 792 B). IRAM is unchanged.
+  - The power-lite image is `0x1206c0` B. Static DRAM is 178 128 B (98.6 %, 2.6 KB left).
 
 ## Bench check (next robot session, after PR #355's own step; one change per run)
 
@@ -157,14 +184,19 @@ The loop on the stand, `rec` on to the collector, the tether connected:
    `stat` over the tether 20 times at 1 Hz. Each reply is ~1 KB, past the 512 B UART buffer.
    - Old firmware (#355 only): each one blocked the loop ~40 ms.
    - Predicted now: `tools/flight_reader.py gaps <session> --over 30` lists no gap at the `stat` lines. The last
-     `stat` shows lock wait max < 5 ms and "replies held while playing" counting up.
+     `stat` shows lock wait max < 5 ms and "replies held while busy" counting up.
 3. **A stalled Wi-Fi client while the loop plays.** Same hold, `tools/wcli_bridge.py` (or `tools/wcli.py --linger`)
    holding a session that sends `stat` once a second. Send it SIGSTOP for 5 s, then SIGCONT. Its replies and the
    loop's async lines then sit un-ACKed in the 6.4 KB window, which is the case where `wifiSay` waited up to 2 s.
    - Predicted: no gap over 30 ms in `gaps`, and "sent under the lock 0".
    - If the window never fills in 5 s (too little output), this run shows nothing; the 400 ms host test covers the
      mechanism.
-4. **The walk.** The README's forward 8 at 40 mm, T 4, no `--td-pause`, then `tools/flight_reader.py gaps <session>
+4. **A tether stop behind a stalled Wi-Fi client.** Play a short track in the air (or hold a pose). Keep a Wi-Fi
+   session sending `track` once a second, SIGSTOP it, and send `track stop` (or `release`) on the tether.
+   - Predicted: the stop takes effect at once, with no tether reply delayed by ~2 s and the track ending at its next
+     step end.
+   - `wcli` on the tether afterwards shows lost chunks for the stalled client: the price of not waiting.
+5. **The walk.** The README's forward 8 at 40 mm, T 4, no `--td-pause`, then `tools/flight_reader.py gaps <session>
    --fail-over 50`.
    - Predicted: exit 0 (no gap over 50 ms anywhere, where PR #355 alone predicts none over 80).
    - Predicted: p50 ≈ 23 ms, as before (the cadence is unchanged).
