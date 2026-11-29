@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-11-29 card: night 39 -- the left-spring training arm (S) and the band at new seeds (B') both fail their tests; the stride1 0.6
+# misses are a distillation gap (teachers 0/8, students fall); tonight DART distils of the existing teachers + X2 replicates.
+fig_1129 = "\\n    ".join(f for f in [
+    video_figure('robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24', ['sidestep_L'],
+                 'robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24_sidestep_L',
+                 'S seed 14 (X2 trained on the left roll spring): its step to the left on the soft-left plant is still short (+0.20 m)'),
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24', ['sidestep_R'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24_sidestep_R',
+                 'B\' seed 21 (X2 + stand band): steps right where X2 at the same seed did not, but falls more at 1.5x than the test asked'),
+] if f)
 # 2026-11-28 card: night 38 -- deploy-readiness of X2: the stand band does not hold; 5 deploy candidates (B seed 14 wins);
 # the new left-spring plant (E, #358) takes away the step and turn to the left; tonight X2 trained on that spring + the band at new seeds.
 fig_1128 = "\\n    ".join(f for f in [
@@ -1333,6 +1343,25 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·29 · night 39: the soft-left training and the band both fail; the stride misses come from distillation</span></p>
+    <p><b>Last night trained X2 on the soft left leg (S, 6 seeds) and re-tested the stand band at new seeds (B', 5 seeds).</b>
+    S does not hold: on the soft-left grading plant its step to the left is +0.20 / +0.21 / +0.29 m on the counted seeds (X2 +0.13 /
+    +0.20 / +0.31), so it misses the +0.25 m bar, and it costs margin on the inset sole. It is parked. A new offline record (#361)
+    also finds that the soft-left plant does not have the robot's mechanism in a closed loop. B' does not hold either: walking at
+    1.5x gain it falls 42 / 32 / 31 times of 56 against X2's 45 / 39 / 22. The band is out for good. No new deploy candidate; the
+    candidate stays B seed 14.</p>
+    <p><b>The finding of the morning:</b> the most common reason a student misses the deploy bar is that it falls on the one-stride
+    probe (stride1 0.6 refit). That is 16 of 28 students. <b>Every teacher I graded is 0 of 8 there</b>, while 7 of their students
+    fall 3-16 of 16. So the gap is in distillation. The legs line has never used DART (noise on the student's actions while it collects
+    data), which the get-up line's deployable students all used.</p>
+    <p><b>Tonight</b> re-distils 22 existing teachers with action noise 0.3, each paired with its stock student. It also runs 10 at
+    0.6 to see the effect of more noise, and then trains 8 more X2 seeds, each with a stock and a DART student. Simulation only; the
+    robot is still down. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1129}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·11·28 · night 38: five deploy candidates; a softer left leg in the grader takes away the step to the left</span></p>
     <p><b>Last night tested a stiller stand (the stand band) on the X2 recipe, plus five more X2 seeds.</b> The band does not
