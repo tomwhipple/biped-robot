@@ -16,6 +16,8 @@ the robot's record, stall_split.add_stall):
   the plant's own on a plant row) and its slope on that hike (on the robot the two are collinear); the stall steps'
   roll on the hike and that error together, and on the hike's two parts together: the learned T L (T_other) and the
   rest, hike - T L (the trim's answer to the lean at that moment).
+  The same slopes on the plant row's own prev_hike_td and T_other ("own hike"): a closed_loop_replay.py row carries
+  the hike its own trim made; on an open-loop row they are the robot's, and the two lines agree.
 - Both sides: the single support's lean toward the swing foot and the tips.
 - Left stances: the stall increment (robot +1.97), the snap share (robot 53 %), r per step (grade 0.93), the plant's
   tips (lean_sim >= 7 deg or a fall) on the robot's tips and on clean steps (false), and the slope of the plant's lean
@@ -134,6 +136,19 @@ def score(pairs, side):
               for i in idx]
         b, se, _, _ = TC.ols(rr, "y", ["T", "u"]) if len(rr) > 5 else (np.full(2, np.nan), np.full(2, np.nan), 0, 0)
         m["on_T"], m["on_u"], m["on_T_se"], m["on_u_se"] = float(b[0]), float(b[1]), float(se[0]), float(se[1])
+        # the same on the plant's OWN hike and T L (closed_loop_replay.py rows carry the loop's; on an open-loop row
+        # they are the robot's, so these equal the lines above)
+        ho = np.array([b_.get("prev_hike_td", np.nan) for b_ in si], float)
+        for lab, sel in (("fast", fast), ("not", ~fast)):
+            idx2 = np.where(sel)[0]
+            b2, se2, _ = walk_slope(ps[idx2], ho[idx2], [walks[i] for i in idx2])
+            m[f"own_slope_{lab}"], m[f"own_se_{lab}"] = b2, se2
+        m["own_hike_mean"] = mean_or_nan(ho[fast])
+        m["own_etd_slope"], m["own_etd_se"], _ = walk_slope(e, ho, walks)
+        rr = [dict(stamp=walks[i], y=ps[i], T=si[i].get("T_other", np.nan), u=ho[i] - si[i].get("T_other", np.nan))
+              for i in idx]
+        b, se, _, _ = TC.ols(rr, "y", ["T", "u"]) if len(rr) > 5 else (np.full(2, np.nan), np.full(2, np.nan), 0, 0)
+        m["own_T"], m["own_u"], m["own_T_se"], m["own_u_se"] = float(b[0]), float(b[1]), float(se[0]), float(se[1])
     # the single support's lean toward the swing foot (TS lean_in; the plant's lean_sim) and the tips, both sides
     if si and si[0]["plant"] == "robot":
         lean = np.array([a.get("lean_in", np.nan) for a in ro], float)
@@ -181,6 +196,10 @@ def report(paths):
                       f" lean {m['lean_mean']:.2f}, tips {m['tips']} (false {m['tips_false']})")
                 print(f"  {'':<29} roll = {m['on_T']:+.2f}±{m['on_T_se']:.2f} T L {m['on_u']:+.2f}±{m['on_u_se']:.2f}"
                       f" (hike - T L)")
+                print(f"  {'':<29} own hike (mean {m['own_hike_mean']:.2f} on the stall steps): roll on it "
+                      f"{m['own_slope_fast']:+.2f}±{m['own_se_fast']:.2f} / {m['own_slope_not']:+.2f}±"
+                      f"{m['own_se_not']:.2f}; e_td on it {m['own_etd_slope']:+.2f}±{m['own_etd_se']:.2f}; roll = "
+                      f"{m['own_T']:+.2f}±{m['own_T_se']:.2f} T L {m['own_u']:+.2f}±{m['own_u_se']:.2f} (hike - T L)")
             else:
                 print(head + f" {m['tips']:>5d} {m['tips_hit']:>4d} {m['tips_false']:>5d} {m['lean_mean']:>6.2f} "
                       f"{m['lean_slope_T']:>+7.2f}±{m['lean_se_T']:.2f}")

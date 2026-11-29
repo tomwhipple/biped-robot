@@ -922,6 +922,12 @@ Predictions, read from the flight record (`tip_causes.py`, and the tick gaps aga
   right rolls half as much with it, right at the 2.5 deg line, so read the right side in degrees per step
   (`stall_split.py robot` on the `tip_causes.py table` CSV): C's stall steps about 2.6 deg, the rest and P about 1.7.
 - If 1 P still snaps, the stall was not the cause. Stop and re-read the record before flashing.
+- **The frozen-trim arm** (T L held at 5.2 and 6.8, ki 0): read the left touchdown's error toward the right foot
+  per degree of held T L (`prev_e_td`, B − A). With the firmware's trim in the loop
+  ([2026-11-29 record](../../docs/design-v6/2026-11-29-closed-loop-slope.md), `closed_loop_replay.py frozen`) the
+  plants give `grade` −0.77, the left spring pair −0.35 and the sag +1.44 deg per deg. The left lean gives −0.17,
+  −0.24 and +2.2. A positive reading puts the robot's right-stance slope on a left side whose lean grows with the
+  trim.
 - After the flash of PR #355, check on the bench: `imu` answers with `sample <n> ms old`, and `imu time` prints the read time
   (refused while a track plays).
 
