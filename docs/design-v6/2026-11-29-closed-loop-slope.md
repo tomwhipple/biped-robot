@@ -72,14 +72,152 @@ kept: **partial** (the loop makes part of the slope).
 - **Scoring.** `trim_compliance.py`, with a new line per right-stance row: the slopes on the plant row's own hike and
   T L. On an open-loop row those are the robot's, so the new line repeats the old one.
 
+## Result
+
+**Partial on the pre-committed test, and not the robot's mechanism.**
+- On the evening set, closed-loop E's slope is +0.18 ± 0.15 on its own hike (robot +0.48 ± 0.05). That is in the
+  pre-committed "partial" band (+0.15 to +0.34). It does not meet the 3-SE condition, and it sits 1.9 SE under the
+  robot. The left side is kept and the right level is close (criteria 2 and 3 hold).
+- `grade` in the loop gives the same, +0.17 ± 0.20, so whatever the loop adds is not E's.
+- On the held-out replication sessions, E reaches +0.60 ± 0.14 (robot +0.33 ± 0.05). Pooled over both sets it is
+  +0.39 ± 0.11, against the robot's +0.41 ± 0.04.
+- **The mechanism is not the robot's.**
+  - On the robot, the slope rides on the trim's answer to the lean, u = hike − T L (+0.61 / +0.76 deg per deg). The
+    robot's left touchdown error also rises with the hike (+0.73 / +0.75): it leans toward the right foot, the
+    trim's P term answers, and the lean stays.
+  - In the loop, E's error falls with its own hike (−0.16 / −0.08), and so does `grade`'s (−0.75 / −0.66). E's
+    slope rides on the learned T L instead (+0.18 / +0.55, u −0.12 ± 0.56).
+  - Holding T L at two values gives E a causal derivative of only +0.15 deg per deg. The rest of E's observational
+    slope on T L is the record's own goals drifting with T L: open-loop E already has +0.17 on T L.
+- **Only the sag plant has the robot's coupling in the loop.**
+  - Its left touchdown error rises +0.73 with its hike (the robot +0.73), its slope rides on u (+0.99), and S is
+    +0.53 ± 0.05.
+  - The trim answering its own lean does not cure its false left tips: 102 (88 open loop), and it keeps half the
+    left stall response (+0.95).
+  - So Round 8's dilemma survives the loop. The right-stance coupling needs a plant that leans more at the left
+    touchdown under more trim, and the one plant that does it tips falsely.
+
 ## Results
 
-*(to be filled from the runs)*
+The 11-16 evening, normal timing, early shift start, k ≥ 2, scored by `trim_compliance.py`. 131 of 134 runs: left
+stances n 380, right n 337. "S own" is the right stall steps' `ds_roll_peak` on the plant's own `prev_hike_td` (walk
+fixed effects), then the same on the steps without the stall. "e_td on hike" is the left touchdown error's slope on
+that hike. "T L / u" is the stall steps' roll on the learned T L and on hike − T L together.
+
+| plant, mode | L snaps | L incr | L lean | L false tips | R snaps | R stall mean | S own (stall / none) | e_td on hike | T L / u |
+|---|---|---|---|---|---|---|---|---|---|
+| **robot** | **53 %** | **+1.97** | **3.69** | — | **29 %** | **2.59** | **+0.48 ± 0.05 / +0.61** | **+0.73** | **+0.37 / +0.61** |
+| D (`grade`), `olk` | 48 % | +1.96 | 1.34 | 0 | 9.8 % | 1.99 | −0.34 ± 0.05 / −0.15 | −0.83 | −0.31 / −0.37 |
+| D, **closed loop** | 46 % | +2.17 | 1.02 | 0 | 26 % | 2.62 | +0.17 ± 0.20 / −0.09 | −0.75 | (hike 2.8, ill-set) |
+| E, `olk` | 42 % | +1.83 | 2.71 | 1 | 35 % | 2.78 | +0.01 ± 0.05 / −0.15 | −0.52 | +0.17 / −0.19 |
+| **E, closed loop** | **41 %** | **+1.99** | **2.37** | **1** | **39 %** | **2.92** | **+0.18 ± 0.15 / +0.07** | **−0.16** | **+0.18 / −0.12 ± 0.56** |
+| E, loop, left correction × 0.5 | 41 % | +1.99 | 3.48 | 1 | 18 % | 2.42 | +0.17 ± 0.09 / +0.08 | +0.43 | +0.16 / +0.56 ± 0.42 |
+| E, loop, stall filled | 0 % | +0.17 | 2.13 | 2 | 0 % | 1.68 | +0.25 ± 0.06 / +0.40 | −0.20 | +0.25 / +0.37 |
+| E, loop, roll 0 / 3 ticks old (right stances only) | — | — | — | — | 38 / 39 % | 2.92 / 2.92 | +0.17 ± 0.15 (both) | −0.10 / −0.24 | +0.17 / −0.12 (both) |
+| sag (L 6.4, R 2.9), `olk` | 12 % | +0.96 | 5.97 | 88 | 10 % | 2.14 | +0.27 ± 0.04 / +0.46 | +0.67 | +0.10 / +0.49 |
+| sag, closed loop (not pre-committed) | 13 % | +0.95 | 6.01 | 102 | 46 % | 3.29 | +0.53 ± 0.05 / +0.57 | +0.73 | +0.03 / +0.99 |
+
+- `olk` (the kernel on the robot's roll) reproduces Round 8's open-loop rows. D gives −0.34 (Round 8 −0.35), with
+  48 % / 9.8 % snaps. E gives +0.01, with 42.4 % / 34.7 % (the gear-compliance replay: +0.01, 42.4 % / 34.7 %). So
+  the harness changes nothing but the loop.
+- With the loop closed, `grade` needs less trim than the robot learned. Its left lean drops, and its hike at the
+  left touchdown is 2.8 deg against the robot's 5.7. That is why its right level comes up to the robot's (2.62
+  against 2.59). Round 8 read the stiff plant's right-side shortfall as taking the robot's large left trim at face
+  value, and this confirms it.
+- No plant tripped the trim's 15 deg abort. Falls: E 1, sag 2, `grade` 0.
+
+**Held out: the replication sessions** (11-13, and 11-16 before 14:15; 68 of 72 runs, left n 326, right n 277),
+closed loop:
+
+| | L snaps | L incr | L lean | R snaps | R stall mean | S own (stall / none) | e_td on hike | T L / u |
+|---|---|---|---|---|---|---|---|---|
+| robot | 50 % | +1.89 | 3.34 | 21 % | 2.49 | +0.33 ± 0.05 / +0.41 | +0.75 | +0.04 / +0.76 |
+| D | 43 % | +2.30 | 0.96 | 31 % | 2.68 | +0.29 ± 0.21 / −0.15 | −0.66 | — |
+| E | 40 % | +2.10 | 2.22 | 42 % | 2.98 | +0.60 ± 0.14 / +0.36 | −0.08 | +0.55 / +0.05 ± 0.57 |
+
+Pooled over both sets, S own: robot +0.41 ± 0.04, E +0.39 ± 0.11, D +0.23 ± 0.15.
+
+**The frozen-trim walk, in the loop** (evening; ki 0, A = T L 5.2 / T R 3.4, B = 6.8 / 1.2 from the placement on;
+`closed_loop_replay.py frozen`). Per degree of held T L, B − A on the same steps (95 % walk-resampled intervals all
+within ±0.06, except the sag's):
+
+| per deg of held T L | D (`grade`) | E | sag | Round 8's open-loop guess (D / k 11) |
+|---|---|---|---|---|
+| the left touchdown's error toward the right foot (`prev_e_td`) | −0.77 | −0.35 | +1.44 [1.33, 1.54] | about −1.0 / +0.1 |
+| the right stall steps' `ds_roll_peak` | −0.21 | +0.15 | +0.08 [0.02, 0.15] | −0.2 to −0.3 / +0.1 |
+| the left stances' lean (`lean_sim`) | −0.17 | −0.24 | +2.21 [1.89, 2.51] | — |
 
 ## Verdict
 
-*(to be filled)*
+| pre-committed item | evening | replication (held out) |
+|---|---|---|
+| 1. S_E ≥ +0.34 and > 0 by 3 SE | **no**: +0.18 ± 0.15 | yes: +0.60 ± 0.14 |
+| 2. left kept (≥ 35 %, ≥ +1.4, ≤ 10 false) | yes: 41 %, +1.99, 1 | yes: 40 %, +2.10, 0 |
+| 3. right stall mean within 0.6 of the robot | yes: 2.92 against 2.59 | yes: 2.98 against 2.49 |
+| reading | **partial** (+0.15 < S < +0.34) | reproduces, by size |
+| D in the loop | +0.17 ± 0.20: also partial, so the loop's share is not E's | +0.29 ± 0.21 |
+
+**Closed-loop E does not reproduce the robot's coupling.** The slope's size is reached only on the held-out set and
+on the pool. Its sign structure is not the robot's: the left touchdown error falls with the hike instead of rising,
+and the slope rides on T L, not on u. "A closed-loop coupling that an open-loop replay can't show" (Round 8) is half
+right. Closing the loop moves every plant's slope up by about 0.2-0.5 (D −0.34 → +0.17, E +0.01 → +0.18 on the
+evening). The robot's part, the lean the trim answers but does not remove, appears only on a plant whose lean grows
+with the trim (the sag), and that plant tips falsely in the loop as it did open loop. *Inferred:* the term is a left
+side whose lean at the touchdown grows with the hip trim, without the sag's preload release that tips the late
+stances. Nothing here identifies it.
 
 ## What this changes
 
-*(to be filled)*
+- **For #259:** no plant term and no default changed. The open item narrows. The right-stance slope is not a
+  harness artefact, and closing the loop does not give the robot's sign of the hike–lean coupling on D or E. It
+  needs a left side that leans more at the touchdown under more trim (sag-like in that respect) but does not release
+  into tips. E (`L_hip=10.3,L_ankle=11.3`) stays the best plant for the left side and the right level, in the loop
+  as open loop. It does not explain the slope.
+- **For #297: the frozen-trim walk is still needed, and it is now the deciding run.** Its sharpest readout is no
+  longer the right roll but the left touchdown's error per degree of held T L:
+  - D-like −0.77, E-like −0.35, sag-like +1.44 deg per deg. Over the arms' 1.6 deg that is −1.2, −0.6 and
+    +2.3 deg. With the 11-27 record's SE of about 0.27 deg on the difference of the means, D and E are 2.5 SE
+    apart (not the 4-6 SE Round 8's open-loop pairs gave), and either is about 10 SE from the sag-like value.
+  - The left lean per degree separates the same way (D −0.17, E −0.24, sag +2.2 deg per deg).
+  - The right stall steps' roll separates D (−0.21) from E (+0.15) by about 2.3 SE, but not E from the sag (+0.08).
+  - **What it predicts, if the robot keeps its observational coupling (e_td rising +0.73 with the hike):** a
+    positive left touchdown error per degree of held T L. That would put the robot on the sag side of the coupling,
+    and the missing term would be a give that grows with the trim. A negative value (−0.35 or below) would mean the
+    observational +0.73 is the trim answering a lean from elsewhere, and E stands.
+  - Run it after the re-baseline march, as before. The new left yoke is still the confound.
+- **For grading and training:** nothing changes. `closed_loop_replay.py` is a study tool. `trim_compliance.py` gains
+  an "own hike" line, which repeats the old one on open-loop rows.
+
+## Data and method, verified against inferred
+
+- Verified:
+  - the kernel against the record (`check`, above);
+  - the `olk` control against Round 8's open-loop numbers;
+  - every number in the tables (`trim_compliance.py`, `closed_loop_replay.py frozen`);
+  - the roll-lag insensitivity (0 / 1 / 3 ticks).
+- Inferred:
+  - that the robot's coupling is a left-side give growing with the trim (from the sign pattern; no plant without
+    false tips has it);
+  - the frozen-walk SE (scaled from the 11-27 record's spread, not from a closed-loop noise model).
+- Not modelled: the lift gate's own decisions (it held on 0 of 1466 evening steps on the robot; the plant's
+  roll rate before each lift-off is in `gate_rate_sim`); the IMU's fusion lag beyond one tick.
+- Each plant-mode pass over the 131 evening runs, both sides, took about 1.5 min on 8 processes (memory under 15 GB).
+
+```bash
+export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MUJOCO_GL=disabled
+make -C firmware/host sil          # libctrl_sil.so (sil_trim_*)
+cd experiments/roll-balance
+python tip_causes.py extract --day 20261116 --day 20261113
+EV="--day 20261116 --from 1415 --to 2010"; RP="--day 20261113 --day 20261116 --from 0000 --to 1414"
+E="E=grade+x_ser_L_hip=10.3,x_ser_L_ank=11.3"; SAG="sag=grade+sag_L=6.4,sag_R=2.9"
+python closed_loop_replay.py check $EV
+python closed_loop_replay.py run $EV --plants "grade=grade;$E" --modes olk,cl --workers 8 --name ev_cl
+python closed_loop_replay.py run $EV --plants "$E" --modes cl_fill,cl_c0.5@L,frzA,frzB --workers 8 --name ev_br
+python closed_loop_replay.py run $EV --plants "grade=grade;$SAG" --modes frzA,frzB --workers 8 --name ev_frzD
+python closed_loop_replay.py run $EV --plants "$SAG" --modes cl,olk --workers 8 --name ev_sag
+python closed_loop_replay.py run $EV --side R --plants "$E" --modes cl_lag0,cl_lag3 --workers 8 --name ev_lag
+python closed_loop_replay.py run $RP --plants "grade=grade;$E" --modes cl --workers 8 --name rp_cl
+python trim_compliance.py results/closed_loop/ev_cl.csv results/closed_loop/ev_br.csv   # (and each CSV alone)
+python trim_compliance.py results/closed_loop/ev_cl.csv results/closed_loop/rp_cl.csv   # pooled
+python closed_loop_replay.py frozen results/closed_loop/ev_br.csv results/closed_loop/ev_frzD.csv --plants grade,E,sag
+```

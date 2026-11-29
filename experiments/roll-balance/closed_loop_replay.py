@@ -3,6 +3,7 @@
 slope on the previous left hike when the trim answers the plant's own lean?
 
     python closed_loop_replay.py check --day 20261116 --from 1415 --to 2010     # the kernel on the robot's own roll
+    python closed_loop_replay.py frozen CSV [CSV ...] [--plants grade,E]     # the frozen arms, paired (B - A)
     python closed_loop_replay.py run --day 20261116 --from 1415 --to 2010 --side LR \\
         [--plants 'NAME=SPEC;...'] [--modes cl,cl_fill,cl_c0.5@L,frzA,frzB] [--workers 8] [--name NAME]
 
@@ -39,6 +40,7 @@ a plant row are the closed loop's.
               snap_replay's c<F>@L_hip_roll, in the loop. The trim still computes the hike from the plant's roll.
   frzA, frzB  the frozen-trim walk of the #297 list: from the placement on ki = 0 and T held at A = (L 5.2, R 3.4)
               or B = (L 6.8, R 1.2), stalls as recorded.
+  <mode>_lag<N>   the trim sees the plant's roll N control ticks old instead of ROLL_LAG (1): the loop's delay.
   olk         the plumbing control: the kernel on the ROBOT's trim roll all through (open loop again); it must give
               snap_replay.py's delay-0 rows to within the kernel's own error (`check`).
 Results: results/closed_loop/<name>.csv (snap_replay.py's columns plus abort_sim, gate_rate_sim; not committed).
@@ -307,8 +309,18 @@ def check_run(st):
 # ------------------------------------------------------------------------------------------------
 # the closed-loop replay of one step
 # ------------------------------------------------------------------------------------------------
+def split_lag(mode):
+    """'<mode>_lag<N>' -> (mode, N ticks of roll delay); no suffix -> (mode, ROLL_LAG)."""
+    head, sep, n = mode.rpartition("_lag")
+    if sep and n.isdigit():
+        return head, int(n)
+    return mode, ROLL_LAG
+
+
 def mode_parts(mode):
-    """mode -> (fill, left-hip factor, frozen (T_L, T_R) or None, the kernel on the robot's roll (olk))."""
+    """mode -> (fill, left-hip factor, frozen (T_L, T_R) or None, the kernel on the robot's roll (olk)); a
+    `_lag<N>` suffix (split_lag) is ignored here."""
+    mode = split_lag(mode)[0]
     if mode == "cl":
         return False, 1.0, None, False
     if mode == "olk":
@@ -332,6 +344,7 @@ def sim_window_cl(spec, b, zero, dir_, seeds, t_place, t_end, mode):
     import simh
     import stepper_replay as SRP
     fill, f_left, frozen, open_k = mode_parts(mode)
+    lag = split_lag(mode)[1]
     base, study = FS.split_study(spec)
     base, chain = SR.split_chain(base)
     pol = list(rec.POL)
@@ -385,14 +398,14 @@ def sim_window_cl(spec, b, zero, dir_, seeds, t_place, t_end, mode):
     stall = np.asarray(env._servo[2] * env._stall_prof, float) * np.ones(len(names))
     n = int(round((t_end - t_place) / env.control_dt))
     T, R, Q, Lo = [], [], [], []
-    rolls = [-math.asin(max(-1.0, min(1.0, GC.up_of(d.qpos[3:7])[1])))] * (ROLL_LAG + 1)
+    rolls = [-math.asin(max(-1.0, min(1.0, GC.up_of(d.qpos[3:7])[1])))] * (lag + 1)
     cols = {}
     fell = False
     i_last = i0 - 1
     for j in range(n):
         tk = t_place + (j + 1) * env.control_dt
         i = max(int(np.searchsorted(t, tk, side="right")) - 1, 0)
-        roll_in = rolls[-1 - ROLL_LAG]
+        roll_in = rolls[-1 - lag]
         while i_last < i:                       # every record tick since the last control step
             i_last += 1
             hl, hr, hike, tl_, tr_, state = trim.step(roll_rob[i_last] if open_k else roll_in, stance[i_last], prog[i_last], low[i_last],
@@ -406,7 +419,7 @@ def sim_window_cl(spec, b, zero, dir_, seeds, t_place, t_end, mode):
         up = GC.up_of(d.qpos[3:7])
         roll = -math.asin(max(-1.0, min(1.0, up[1])))
         rolls.append(roll)
-        if len(rolls) > ROLL_LAG + 2:
+        if len(rolls) > lag + 2:
             rolls.pop(0)
         T.append(tk)
         R.append(math.degrees(roll))
@@ -544,9 +557,59 @@ def check(stamps):
     return res
 
 
+def frozen_pairs(rows, plant, a="frzA", b="frzB", d_TL=None):
+    """The frozen-trim walk read from two arms of the same steps: per degree of held T L (B - A), the change of the
+    left touchdown's error toward the right foot (prev_e_td) and of the right double support's roll (ds_roll_peak) on
+    the right stances (all / with the stall on the fast part, from the robot row's stall_fast), and of the left
+    stances' lean (lean_sim). Means of the per-step differences, with a walk-resampled 95 % interval. -> dict."""
+    import stall_split as SS
+    d_TL = d_TL or (FROZEN[b][0] - FROZEN[a][0])
+    rob = {(r["stamp"], int(r["n"])): r for r in rows if r["plant"] == "robot"}
+    arm = {}
+    for r in rows:
+        if r["plant"] == plant and str(r["delay"]) in (a, b):
+            arm[(str(r["delay"]), r["stamp"], int(r["n"]))] = r
+    out = {}
+    for side, keys in (("R", ("prev_e_td", "ds_roll_peak")), ("L", ("lean_sim",))):
+        for k in keys:
+            for only_fast in ((False, True) if k == "ds_roll_peak" else (False,)):
+                diffs, walks = [], []
+                for (v, st, n), ra in arm.items():
+                    if v != a:
+                        continue
+                    rb, ro = arm.get((b, st, n)), rob.get((st, n))
+                    if rb is None or ro is None or ro["side"] != side or ro["timing"] != "normal" or ro["k"] < 2:
+                        continue
+                    if not SS.early(ro):
+                        continue
+                    if only_fast and not SS.add_stall(ro)["stall_fast"]:
+                        continue
+                    x = float(rb.get(k, np.nan)) - float(ra.get(k, np.nan))
+                    if np.isfinite(x):
+                        diffs.append(x / d_TL)
+                        walks.append(st)
+                diffs, walks = np.array(diffs), np.array(walks)
+                lab = f"{side} {k}" + (" (stall steps)" if only_fast else "")
+                if not len(diffs):
+                    out[lab] = dict(n=0, mean=np.nan, lo=np.nan, hi=np.nan)
+                    continue
+                rng = np.random.default_rng(0)
+                uw = np.unique(walks)
+                bs = []
+                for _ in range(2000):
+                    pick = rng.choice(uw, len(uw))
+                    bs.append(np.mean(np.concatenate([diffs[walks == w] for w in pick])))
+                out[lab] = dict(n=len(diffs), mean=float(diffs.mean()), lo=float(np.percentile(bs, 2.5)),
+                                hi=float(np.percentile(bs, 97.5)))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    fz = sub.add_parser("frozen")
+    fz.add_argument("csv", nargs="+")
+    fz.add_argument("--plants", default="grade,E")
     for nm in ("run", "check"):
         p = sub.add_parser(nm)
         p.add_argument("stamps", nargs="*")
@@ -560,6 +623,15 @@ def main(argv=None):
             p.add_argument("--workers", type=int, default=6)
             p.add_argument("--name", default="closed_loop")
     a = ap.parse_args(argv)
+    if a.cmd == "frozen":
+        rows = []
+        for p in a.csv:
+            rows += TC.read_csv(p)
+        for pl in a.plants.split(","):
+            print(f"{pl}: per deg of held T L (frzB - frzA), mean [95 % walk interval]")
+            for lab, m in frozen_pairs(rows, pl).items():
+                print(f"  {lab:<34} n {m['n']:>4}  {m['mean']:+.2f} [{m['lo']:+.2f}, {m['hi']:+.2f}]")
+        return 0
     stamps = list(a.stamps)
     for d in a.day:
         stamps += SR.stamps_for(d, a.t_from, a.t_to)

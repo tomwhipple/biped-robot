@@ -99,3 +99,27 @@ def test_the_firmware_kernel_matches_trim_kernel_on_a_walk():
             assert float(fw.err) == pytest.approx(float(s["err"]), abs=2e-4)
     fw.close()
     assert worst < 2e-4                              # tests/test_trim_kernel's tolerance (rad)
+
+
+def test_split_lag():
+    assert C.split_lag("cl") == ("cl", C.ROLL_LAG)
+    assert C.split_lag("cl_lag3") == ("cl", 3) and C.split_lag("cl_c0.5@L_lag0") == ("cl_c0.5@L", 0)
+    assert C.mode_parts("cl_fill_lag2")[0] is True
+
+
+def test_frozen_pairs_per_degree_of_held_trim(monkeypatch):
+    import stall_split as SS
+    monkeypatch.setattr(SS, "add_stall", lambda r: dict(r, stall_fast=r["n"] % 2))
+    rows = []
+    for i in range(6):
+        side = "R" if i % 2 else "L"
+        ro = dict(stamp=f"w{i // 3}", n=i, side=side, timing="normal", k=3, shift_t10=0.2, plant="robot", delay="0")
+        rows.append(ro)
+        rows.append(dict(ro, plant="E", delay="frzA", prev_e_td=1.0, ds_roll_peak=2.0, lean_sim=3.0))
+        # B holds T L 1.6 deg higher: the error -0.8, the roll +0.16, the lean +0.32
+        rows.append(dict(ro, plant="E", delay="frzB", prev_e_td=0.2, ds_roll_peak=2.16, lean_sim=3.32))
+    m = C.frozen_pairs(rows, "E")
+    assert m["R prev_e_td"]["n"] == 3 and m["R prev_e_td"]["mean"] == pytest.approx(-0.5)
+    assert m["R ds_roll_peak"]["mean"] == pytest.approx(0.1)
+    assert m["R ds_roll_peak (stall steps)"]["n"] == 3
+    assert m["L lean_sim"]["n"] == 3 and m["L lean_sim"]["mean"] == pytest.approx(0.2)
