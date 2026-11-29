@@ -15,13 +15,16 @@ wire protocol is [control-channel.md](control-channel.md); electrical is
   telemetry joint block and the SIL arrays are all 17 wide;
 - the **policy joint set** is what the compiled policy observes and commands:
   the v6 legs' 12 joints (6 per leg, plant `build/v6/sim/bimo_biped_v6legs.xml`),
-  policy `robot_legs_walk16_act_s128r24`.
+  policy `robot_legs_walk16_act_s128r24`. A run that drives the arms has 16
+  (the legs and the four arm joints, the neck held); profile `v6ar` builds
+  one (§5.8).
 
 The legs-only robot carries 12 servos, and its calibration marks the neck and
 arms (IDs 13–17) not fitted.
 The 17-joint port is done on the bus side and verified on the host (issue
-#81); a 17-servo `pose` on the bench and a 17-joint policy (#86) are what
-remain (§8).
+#81), and a policy that drives the arms deploys and runs in the SIL (#370).
+A 17-servo `pose` on the bench, the arms' calibration in the plant's frame,
+and an arm policy trained at the robot's stiffness remain (§8).
 
 ## 1. Job description
 
@@ -895,8 +898,8 @@ value is the bench measurement (#73), so the check is on the pattern.
 ### 5.8 Bus joints and policy joints
 
 The robot carries 17 servos; the policy it runs may drive fewer (the v6 legs'
-12 today, a 17-joint one after #86). So the firmware keeps two
-joint sets and never confuses them:
+12 today; a run that drives the arms 16, holding the neck). So the firmware
+keeps two joint sets and never confuses them:
 
 | | bus joints | policy joints |
 |---|---|---|
@@ -1151,11 +1154,25 @@ joint all look the same from outside. `obsdump` measures them.
   - a 17-servo `pose` and `home` on the bench, and the 17-servo SYNC READ
     time from `stat`;
   - every direction sign, measured on the robot;
-  - a policy trained on the robot's plant (#86). `tools/gen_obs_spec.py`
-    already handles one (the 12 leg joints as the policy, the held neck and
-    arms with their targets, the per-servo stiffness; the SIL suite runs it
-    on a robot config), and the firmware already holds the held servos.
-    What deploying a 17-joint one still changes, enforced at compile time:
-    the SIL ABI's `action`/`obs` widths (12/165 today);
+  - a trained policy that drives the arms, on the robot (#370). The deploy
+    chain handles one: `make deploy RUN=<run> POLICY=v6ar` generates its 16
+    policy joints (the legs, then `L_shoulder, L_elbow, R_shoulder, R_elbow`
+    on servos 16, 17, 14, 15), frame 67, network input 201, action 16, the
+    held neck, and SIL widths 16/201; the host suite and the SIL library
+    build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
+    the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
+    measured) the worst tick comes to ~15.6 ms of the 20. The profile
+    carries an untrained test net. Two compile-time checks keep an arm
+    policy off the ESP32 until they are met:
+    - **the arms' frame** (`mech_envelope.h`): the arms' calibration and
+      envelope rows are in their home frame, the policy commands the
+      plant's. Both must move to the plant's frame (servo-map.md §3.2; the
+      shoulders' 290 deg policy range fits the encoder only with the zero
+      off-centre), with `home` still folding the arms (#368);
+    - **the arms' stiffness** (`servo_gains.h`): every get-up run so far
+      trained the neck and arms at 1x; the robot's are STS3215s at P 32,
+      2.8x. The `asbuilt` preset covers them since 2026-11-29.
+    The w19k get-up student runs the SIL column through the firmware's
+    path all the same ([training.md](training.md) §9);
   - the Plan B gain values (#73) in `main/servo_gains.h`;
   - the bench tools in `tools/` that hard-code the prototype's calibration.

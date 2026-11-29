@@ -11,8 +11,9 @@ Walking and get-ups both train there (§11, §13). Distilled students of a legs
 walk run on the ESP32 at 50 Hz, as float and int8 nets (profiles `v6legs` and
 `v6legs256`, §9); the deployed one, `robot_legs_walk16_act_s128r24`, holds the
 built legs standing ([first-policy-stand.md](first-policy-stand.md)). Walking
-on the floor is not yet shown on hardware, and a policy for all 17 joints and
-its firmware are open (§13). What the robot is:
+on the floor is not yet shown on hardware. The firmware deploys a policy that
+drives the arms (profile `v6ar`, §9); one trained at the robot's arm
+stiffness, on the robot, is open (§13). What the robot is:
 [DESIGN.md](../DESIGN.md).
 
 Related: [AGENTS.md](../AGENTS.md) (working practices, bench safety),
@@ -1110,6 +1111,24 @@ run the way the robot runs it (coast to π/2, 12 Hz shaper), it holds x1.5 loop 
 ([experiments/policy/int8-256](../experiments/policy/int8-256/2026-11-02-int8-256.md)).
 Until 2026-11-02 the profile held the walk14 (256, 256) student as a timing and parity
 test net (§6.1 of the firmware design); the timing does not depend on the weights.
+
+**`v6ar`**: a policy that drives the arms, on the robot's full plant
+(`build/v6/sim/bimo_biped_v6ar_meas.xml`, `--robot --robot-arms`): 16 policy
+joints, the 12 of `v6legs` then `L_shoulder, L_elbow, R_shoulder, R_elbow` (servos
+16, 17, 14, 15), the neck held at 0; frame 67, network 201 → 128 → 128 → 32. It
+carries an untrained test net (`tools/make_test_policy_run.py --out
+v6ar_getup_testnet` with the get-up recipe and `--servo-kp-scale asbuilt`)
+until a get-up trained at the robot's arm stiffness exists: every get-up run
+so far trained the neck and arms at × 1, which `servo_gains.h` refuses at
+compile time. Its ESP32 image also waits on the arms' calibration in the
+plant's frame ([firmware-design.md](firmware-design.md) §8). Through the SIL
+library (a local profile on its run) the w19k get-up student
+`robot_getup_w19k_s128r24an3` gets up as it does in python: SIL column
+2026-11-29, prone 8/8, prone-fall 8/8, supine-ph 7/8 (one seed not up by the
+deadline, no falls), against python's 8/8 on each; the firmware's net
+matches brax to 1e-6 on the library's own observations. To deploy a trained
+one: `make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name
+<run> --sil`.
 
 **`v6legs`**: the robot's legs-only body, `build/v6/sim/bimo_biped_v6legs.xml`,
 `--robot`, action map `full`. 12 policy joints in the sim's actuator order —

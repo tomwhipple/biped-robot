@@ -8,7 +8,8 @@
 //
 // Plain C layout so python can ctypes it. Every array is fixed-width for a
 // given build, and the widths ARE the compiled policy's (obs_spec.h: bus,
-// cmd, act and obs widths 17/7/12/165 for the v6 legs' walk policies): one
+// cmd, act and obs widths 17/7/12/165 for the v6 legs' walk policies,
+// 17/7/16/201 for a run that drives the arms, profile v6ar): one
 // library per policy profile (firmware/host/Makefile POLICY). sil_spec()
 // reports every width, and the python harness sizes its ctypes structs from
 // the same obs_spec.h and refuses a library whose widths differ, so a layout

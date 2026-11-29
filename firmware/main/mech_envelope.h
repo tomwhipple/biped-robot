@@ -132,6 +132,29 @@ constexpr bool policyDrivesTheRobotLegs() {
 static_assert(detail::policyDrivesTheRobotLegs(),
               "mech envelope: the compiled policy does not drive the v6 legs");
 
+// The arm rows above are in the arms' HOME frame (zero = the owner's home
+// pose), not the plant's. A policy that drives the arms (profile v6ar)
+// commands plant angles, so the arms' calibration and these rows must move to
+// the plant's frame before one can build (docs/servo-map.md 3.2, #368).
+namespace detail {
+constexpr bool isArmJoint(const char* name) {
+    return obs::detail::sameName(name, "L_shoulder") ||
+           obs::detail::sameName(name, "L_elbow") ||
+           obs::detail::sameName(name, "R_shoulder") ||
+           obs::detail::sameName(name, "R_elbow");
+}
+constexpr bool policyDrivesNoArm() {
+    for (int j = 0; j < obs::kNumJoints; ++j) {
+        if (isArmJoint(obs::kJointNames[j])) return false;
+    }
+    return true;
+}
+}  // namespace detail
+static_assert(detail::policyDrivesNoArm(),
+              "the compiled policy drives the arms, but the arms' calibration "
+              "and envelope rows are in their home frame, not the plant's "
+              "(docs/servo-map.md 3.2, #368)");
+
 // The envelope must CONTAIN the policy range: a policy target the act path
 // can emit must never be something the bench refuses.
 namespace detail {

@@ -19,6 +19,8 @@
 
 namespace {
 
+constexpr int kNumLegJoints = 12;   // six per leg (the v6 legs)
+
 // Policy index of the joint called `name`, or -1.
 int jointIndex(const char* name) {
     for (int j = 0; j < obs::kNumJoints; ++j) {
@@ -26,6 +28,9 @@ int jointIndex(const char* name) {
     }
     return -1;
 }
+
+// Does the policy drive the arms (the shoulders and elbows after the legs)?
+bool drivesArms() { return jointIndex("L_shoulder") >= 0; }
 
 // The servo ID of the policy joint called `name`, or 0 when the policy does
 // not drive it.
@@ -40,10 +45,16 @@ void testSpecMatchesVectors() {
     CHECK_EQ(obs::kFrameDim, obs_vectors::kFrameDim);
     CHECK_EQ(obs::kObsDim, obs::kFrameDim * obs::kHistLen);
     // The joint count is the plant's: six per leg on the v6 robot's legs,
-    // hip yaw and ankle roll included.
-    CHECK_EQ(obs::kNumJoints, 12);
+    // hip yaw and ankle roll included, and a run that drives the arms adds
+    // the four arm joints (the neck stays held).
+    const bool arms = drivesArms();
+    CHECK_EQ(obs::kNumJoints, kNumLegJoints + (arms ? 4 : 0));
     CHECK(jointIndex("L_ankle_roll") >= 0);
     CHECK(jointIndex("R_ankle_roll") >= 0);
+    for (const char* a : {"L_shoulder", "L_elbow", "R_shoulder", "R_elbow"}) {
+        CHECK_EQ(jointIndex(a) >= 0, arms);
+    }
+    CHECK(jointIndex("neck_yaw") < 0);
     CHECK(obs::kImuObs);
     // action_map "full" is the only map actionToAngles implements (the
     // generator and the exporter both refuse anything else).
@@ -64,7 +75,8 @@ void testServoIdMapIsAPermutation() {
     // The sim's action order: left leg then right, proximal to distal, hip
     // yaw first.
     CHECK(strcmp(obs::kJointNames[0], "L_hip_yaw") == 0);
-    CHECK(strcmp(obs::kJointNames[obs::kNumJoints / 2], "R_hip_yaw") == 0);
+    // The arms, when the policy drives them, come after both legs.
+    CHECK(strcmp(obs::kJointNames[kNumLegJoints / 2], "R_hip_yaw") == 0);
     CHECK_EQ(servoIdOf("L_hip_yaw"), 9);
     CHECK_EQ(servoIdOf("L_hip_roll"), 51);    // STS3250
     CHECK_EQ(servoIdOf("L_hip_pitch"), 2);
@@ -77,6 +89,12 @@ void testServoIdMapIsAPermutation() {
     CHECK_EQ(servoIdOf("R_ankle"), 8);
     CHECK_EQ(servoIdOf("L_ankle_roll"), 12);
     CHECK_EQ(servoIdOf("R_ankle_roll"), 11);
+    // The arms (0: a legs policy does not drive them).
+    const bool arms = drivesArms();
+    CHECK_EQ(servoIdOf("R_shoulder"), arms ? 14 : 0);
+    CHECK_EQ(servoIdOf("R_elbow"), arms ? 15 : 0);
+    CHECK_EQ(servoIdOf("L_shoulder"), arms ? 16 : 0);
+    CHECK_EQ(servoIdOf("L_elbow"), arms ? 17 : 0);
 }
 
 void testFramesMatchTheSim() {

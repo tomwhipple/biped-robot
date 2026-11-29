@@ -445,10 +445,29 @@ void testClampToVolume() {
 #endif
 }
 
+// The vectors' watchdog outputs were clamped to the deployed set's envelope.
+// A policy profile trained on another (a get-up's) checks them only when its
+// compiled envelope is that one; its own clamp is pinned by its set's
+// cmd_envelope_vectors.h.
+bool watchdogEnvelopeIsTheVectors() {
+    const float compiled[5] = {kVFwdMin, kVFwdMax, kVBackMin, kVBackMax, kWMax};
+    for (int i = 0; i < 5; ++i) {
+        if (!sameBits(compiled[i], V::kWdEnvelope[i])) return false;
+    }
+    return sameBits(kDeployedVolume.fwd, V::kWdVolume[0]) &&
+           sameBits(kDeployedVolume.back, V::kWdVolume[1]) &&
+           sameBits(kDeployedVolume.lat, V::kWdVolume[2]);
+}
+
 void testWatchdog() {
     Watchdog dog;
     CHECK(dog.valid());
     CHECK(!Watchdog(500.0f, 100.0f).valid());    // 0 < stale < relax
+    const bool outputs = watchdogEnvelopeIsTheVectors();
+    if (!outputs) {
+        printf("  watchdog: this set's envelope is not the deployed one: "
+               "accept/state checked, outputs not\n");
+    }
 
     for (size_t i = 0; i < V::kNumWatchdog; ++i) {
         const auto& s = V::kWatchdog[i];
@@ -467,7 +486,7 @@ void testWatchdog() {
                          s.state);
                 testutil::fail(__FILE__, __LINE__, msg);
             }
-        } else {
+        } else if (outputs) {
             float vx = 0.0f, wz = 0.0f;
             dog.command(s.now_ms, vx, wz);
             CHECK_NEAR(vx, s.out_vx, 1e-6);
