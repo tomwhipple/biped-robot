@@ -60,6 +60,7 @@ include_directories(
     ${COMPONENTS}/flailguard/include
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
+    ${COMPONENTS}/benchloop/include
     ${COMPONENTS}/balance/include
     ${COMPONENTS}/gaitplay/include
     ${COMPONENTS}/flightrec/include
@@ -145,6 +146,11 @@ target_compile_options(wcli_twin PRIVATE ${SAN_COMPILE} -fno-exceptions -fno-rtt
 target_link_options(wcli_twin PRIVATE ${SAN_LINK})
 find_package(Threads REQUIRED)
 target_link_libraries(wcli_twin PRIVATE Threads::Threads)
+
+# The bench loop's own task (#297): the reply hold and the loop's text ring,
+# with threads standing in for the two tasks.
+bimo_test(test_benchloop test_benchloop.cpp ${COMPONENTS}/benchloop/benchloop.cpp)
+target_link_libraries(test_benchloop PRIVATE Threads::Threads)
 
 # The observation dump: main/, but ESP-IDF-free on purpose (see obs_dump.h).
 bimo_test(test_obsdump test_obsdump.cpp

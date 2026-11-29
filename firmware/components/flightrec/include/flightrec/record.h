@@ -40,7 +40,7 @@ enum class Type : uint8_t {
 // Who produced a TICK.
 enum class Source : uint8_t {
     kCtrl = 1,        // the 50 Hz control loop (core 1), armed
-    kBenchPose = 2,   // the bench smooth-pose streamer (poseTick: pose/home/balance)
+    kBenchPose = 2,   // the bench smooth-pose streamer (poseTick on the bench loop task: pose/home/balance/track)
     kBenchIdle = 3,   // benched, nothing streaming: the low-rate idle sample
 };
 
@@ -173,7 +173,7 @@ struct Tick {
 
 struct Event {
     Ev code = Ev::kCmd;
-    uint8_t src = 0;           // 0 = housekeeping (core 0), 1 = ctrl (core 1)
+    uint8_t src = 0;           // 0 = housekeeping (core 0), 1 = ctrl (core 1), 2 = the bench loop (core 1)
     int32_t a = 0, b = 0;
     uint16_t len = 0;
     char text[kMaxText] = {};

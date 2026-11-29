@@ -62,9 +62,9 @@ the stance side, `u` = hike, `hip_rad` / `hip_ticks` = the joint correction).
 | producer | when | one record per | feedback read |
 |---|---|---|---|
 | `ctrl` (core 1) | armed (`run` / wireless ARM), every tick incl. RELAX / ESTOP / FALLEN | 50 Hz tick | the tick's own SYNC READ — no extra bus traffic |
-| `housekeeping`, source `pose` | a bench smooth stream: `pose ... s<ms>`, `pose ... B<L\|R>` (and its hold), `pose ... S<L\|R>` (and its fade), `home` and its play take-up | stream tick (`poseTick`) | one SYNC READ of the fitted servos, **after** the goal write |
-| `housekeeping`, source `idle` | benched, nothing streaming | `rec idle` Hz (default 10) | one SYNC READ |
-| `housekeeping`, events | always (while `rec` is on) | event | — |
+| `benchloop` (core 1), source `pose` | a bench smooth stream: `pose ... s<ms>`, `pose ... B<L\|R>` (and its hold), `pose ... S<L\|R>` (and its fade), `home` and its play take-up, `track play` | stream tick (`poseTick`) | one SYNC READ of the fitted servos, **after** the goal write |
+| `benchloop`, source `idle` | benched, nothing streaming | `rec idle` Hz (default 10) | one SYNC READ |
+| `housekeeping` (CLI lines, their replies, link edges) and `benchloop` (mode and balance changes, the loop's prints), events | always (while `rec` is on) | event | — |
 
 Every TICK carries all of the following, at the record's own rate:
 
@@ -130,7 +130,7 @@ rest ≈ 0.2 ms — about 11 ms of 20.
 **Bench.** A 12-servo SYNC READ is ≈ 3.4 ms on the bus (12 × 21-byte replies
 at 1 Mbaud is 2.5 ms of wire). It runs after the stream tick's goal write, so
 it never sits between the attitude read and the goals going out, and the
-housekeeping loop takes exactly the time it spent back out of that
+bench loop takes exactly the time it spent back out of that
 iteration's 10 ms sleep: the stream's — and so the bench balance loop's —
 tick phase is the same with the recorder on as off (to the 1 ms FreeRTOS
 tick). A read slower than 8 ms means a silent servo (each costs a 3 ms
@@ -188,7 +188,7 @@ TICK body: 164 B fixed + 20 B × njoint (12 fitted: a 440 B datagram):
 Joint flags: 1 answered this tick, 2 nominal valid, 4 goal valid, 8 written
 this tick, 16 driven (in the stream / by the policy).
 
-EVENT body: u8 code, u8 src (0 housekeeping, 1 ctrl), u16 len, i32 a, i32 b,
+EVENT body: u8 code, u8 src (0 housekeeping, 1 ctrl, 2 benchloop), u16 len, i32 a, i32 b,
 then `len` ≤ 180 bytes of text. Codes: 1 cmd, 2 out, 3 arm edge (a = level),
 4 home edge, 5 rec, 6 mode (a = run|ctrl-owns-bus<<1, b = ArmResult),
 7 balance state (a = old, b = new), 8 link state (a = old, b = new),

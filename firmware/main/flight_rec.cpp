@@ -1,4 +1,4 @@
-// Flight recorder runtime: the two producer rings, the sender task, NVS
+// Flight recorder runtime: the three producer rings, the sender task, NVS
 // config. See flight_rec.h for the contract and docs/flight-recorder.md.
 #include "flight_rec.h"
 
@@ -8,6 +8,7 @@
 #include <new>
 
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -47,10 +48,14 @@ constexpr int64_t kBackoffUs = 250000;
 constexpr int kSenderPeriodMs = 4;
 constexpr int64_t kHelloPeriodUs = 1000000;
 
-// Rings: 16 x 578 B each. ctrl makes 50/s, the sender drains every 4 ms, so
-// 16 slots is 320 ms of WiFi/scheduler stall before ctrl drops anything.
+// Rings: 16 x 578 B each, one per producer task. ctrl makes 50/s, the sender
+// drains every 4 ms, so 16 slots is 320 ms of WiFi/scheduler stall before ctrl
+// drops anything. The bench loop's ring (its ~43 Hz bench ticks and its
+// events) comes from the heap at start(): static DRAM is full.
+using HouseRing = flightrec::Ring<16>;
 flightrec::Ring<16> g_ring_ctrl;
-flightrec::Ring<16> g_ring_house;
+HouseRing g_ring_house;
+HouseRing* g_ring_bench = nullptr;
 
 std::atomic<bool> g_enabled{false};
 std::atomic<uint32_t> g_ip{0};          // host order
@@ -58,6 +63,7 @@ std::atomic<uint16_t> g_port{flightrec::kDefaultPort};
 std::atomic<int> g_idle_hz{kDefaultIdleHz};
 uint32_t g_boot_id = 0;
 TaskHandle_t g_house_task = nullptr;
+TaskHandle_t g_bench_task = nullptr;
 
 std::atomic<uint32_t> g_seq{0};
 std::atomic<uint32_t> g_sent{0};
@@ -75,7 +81,7 @@ std::atomic<uint32_t> g_bench_records{0};
 std::atomic<uint32_t> g_idle_records{0};
 std::atomic<uint32_t> g_events{0};
 
-// Housekeeping-only state.
+// Bench-loop-task-only state (recordBench, houseTick, idleDue).
 int64_t g_backoff_until = 0;
 int g_slow_missing = 0;         // consecutive slow reads with a servo missing
 int64_t g_next_idle = 0;
@@ -85,11 +91,31 @@ int g_last_mode = -1;
 // ctrl-only state.
 uint8_t g_last_link_state = 0xFF;
 // The records being built, one per producer, in static storage rather than
-// on the producers' stacks (housekeeping has 4 KB, and a Tick is ~0.6 KB).
-// Each is touched by its one producer task only; placement new resets it.
+// on the producers' stacks (a Tick is ~0.6 KB). Each is touched by its one
+// producer task only; placement new resets it. The bench tick is the bench
+// loop task's.
 flightrec::Tick g_ctrl_tick;
 flightrec::Tick g_house_tick;
 scsbus::Feedback g_house_fb[obs::kNumBusJoints];
+
+// A core-0/benched producer of events: housekeeping (CLI lines, their output,
+// link edges) or the bench loop (its ticks, its prints, mode and balance
+// changes). Each has its own ring and its own scratch, so neither ever waits
+// on the other (bench_loop.h).
+// The scratch is raw storage (placement new per event), so it sits in .bss.
+struct Scratch {
+    alignas(flightrec::Event) unsigned char e[sizeof(flightrec::Event)];
+    char line[flightrec::kMaxText + 1];
+};
+Scratch g_scratch_house;
+Scratch g_scratch_bench;
+struct Producer {
+    HouseRing* ring;
+    uint8_t src;                               // flightrec::Event::src
+    Scratch* scratch;
+};
+Producer g_prod_house{&g_ring_house, 0, &g_scratch_house};
+Producer g_prod_bench{nullptr, 2, &g_scratch_bench};
 
 constexpr int kSenderStackWords = 3072;
 StackType_t g_sender_stack[kSenderStackWords];
@@ -107,7 +133,10 @@ flightrec::Header header(int64_t t_boot_us) {
 }
 
 void noteMax(std::atomic<uint32_t>& m, uint32_t v) {
-    if (v > m.load(std::memory_order_relaxed)) m.store(v, std::memory_order_relaxed);
+    // Two producers note into g_max_push_house: compare-and-swap, so neither's max is lost.
+    uint32_t cur = m.load(std::memory_order_relaxed);
+    while (v > cur && !m.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {
+    }
 }
 
 template <size_t N>
@@ -136,8 +165,20 @@ void pushEvent(flightrec::Ring<N>& ring, const flightrec::Event& e) {
     g_events.fetch_add(1, std::memory_order_relaxed);
 }
 
-bool onHouseTask() {
-    if (g_house_task != nullptr && xTaskGetCurrentTaskHandle() == g_house_task) {
+// The calling task's producer, or nullptr (counted) for any other task.
+Producer* producer() {
+    const TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    if (g_house_task != nullptr && me == g_house_task) return &g_prod_house;
+    if (g_bench_task != nullptr && me == g_bench_task && g_prod_bench.ring != nullptr) {
+        return &g_prod_bench;
+    }
+    g_drop_task.fetch_add(1, std::memory_order_relaxed);
+    return nullptr;
+}
+
+bool onBenchTask() {
+    if (g_bench_task != nullptr && xTaskGetCurrentTaskHandle() == g_bench_task &&
+        g_ring_bench != nullptr) {
         return true;
     }
     g_drop_task.fetch_add(1, std::memory_order_relaxed);
@@ -270,6 +311,7 @@ void senderTask(void*) {
         // recording empty.
         drain(g_ring_ctrl, sock);
         drain(g_ring_house, sock);
+        if (g_ring_bench != nullptr) drain(*g_ring_bench, sock);
         const int64_t now = esp_timer_get_time();
         if (g_enabled.load() && now >= next_hello) {
             next_hello = now + kHelloPeriodUs;
@@ -291,6 +333,11 @@ void start() {
     g_boot_id = esp_random();
     if (g_boot_id == 0) g_boot_id = 1;
     loadConfig();
+    // Without it the bench loop's records and events are dropped and counted
+    // (drop_task), and everything else records as before.
+    void* mem = heap_caps_malloc(sizeof(HouseRing), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (mem != nullptr) g_ring_bench = new (mem) HouseRing();
+    g_prod_bench.ring = g_ring_bench;
     // Below the IMU sampler (4) and the link tasks (5), above housekeeping (2):
     // the rings drain promptly while the CLI is busy, and nothing that keeps
     // the robot safe ever waits on a send.
@@ -376,33 +423,39 @@ void recordCtrl(const CtrlView& v) {
     noteMax(g_max_push_ctrl, static_cast<uint32_t>(esp_timer_get_time() - t_in));
 }
 
-// -- housekeeping (core 0) -----------------------------------------------------
+// -- housekeeping (core 0) and the bench loop (core 1) ----------------------------
 void bindHouseTask() { g_house_task = xTaskGetCurrentTaskHandle(); }
+void bindBenchTask() { g_bench_task = xTaskGetCurrentTaskHandle(); }
 
 void event(Ev code, const char* text, int32_t a, int32_t b) {
-    if (!enabled() || !onHouseTask()) return;
+    if (!enabled()) return;
+    Producer* pr = producer();
+    if (pr == nullptr) return;
     const int64_t t_in = esp_timer_get_time();
-    // static, like g_house_tick: this runs deep inside CLI commands (via the
-    // sink), on a 4 KB stack. Housekeeping only (checked above).
-    static flightrec::Event e;
-    new (&e) flightrec::Event();
+    // The producer's own scratch, like g_house_tick: this runs deep inside CLI
+    // commands and ticks (via the sink), where a 0.3 KB local is not free.
+    flightrec::Event& e = *new (pr->scratch->e) flightrec::Event();
     e.code = code;
+    e.src = pr->src;
     e.a = a;
     e.b = b;
     flightrec::setText(e, text);
-    pushEvent(g_ring_house, e);
+    pushEvent(*pr->ring, e);
     noteMax(g_max_push_house, static_cast<uint32_t>(esp_timer_get_time() - t_in));
 }
 
 void outputText(const char* text, int32_t chan) {
-    if (!enabled() || text == nullptr || !onHouseTask()) return;
+    if (!enabled() || text == nullptr) return;
+    Producer* pr = producer();
+    if (pr == nullptr) return;
     // One event per line; empty lines are dropped.
     const char* p = text;
-    static char line[flightrec::kMaxText + 1];   // housekeeping only, 4 KB stack
+    char* line = pr->scratch->line;   // the producer's own
+    constexpr size_t kLineCap = sizeof(Scratch::line);
     while (*p) {
         size_t n = strcspn(p, "\r\n");
         if (n > 0) {
-            const size_t m = n < sizeof line - 1 ? n : sizeof line - 1;
+            const size_t m = n < kLineCap - 1 ? n : kLineCap - 1;
             memcpy(line, p, m);
             line[m] = 0;
             event(Ev::kOut, line, chan);
@@ -435,7 +488,7 @@ bool idleDue() {
 }
 
 uint32_t recordBench(scsbus::Bus* bus, const BenchView& v) {
-    if (!enabled() || !onHouseTask()) return 0;
+    if (!enabled() || !onBenchTask()) return 0;
     const int64_t t_in = esp_timer_get_time();
     flightrec::Tick& t = *new (&g_house_tick) flightrec::Tick();
     t.source = v.source;
@@ -456,8 +509,8 @@ uint32_t recordBench(scsbus::Bus* bus, const BenchView& v) {
         fillImu(t, s, have && s.valid, v.t0_us);
     }
 
-    // The fitted set from the live calibration (only the CLI writes it, on
-    // this very task).
+    // The fitted set from the live calibration (only the CLI writes it, with
+    // the bench lock held -- as this task holds it now, bench_loop.h).
     int fit_bus[obs::kNumBusJoints];
     uint8_t fit_id[obs::kNumBusJoints];
     const int nfit = fittedBusJoints(calibration(), fit_bus, fit_id);
@@ -525,7 +578,7 @@ uint32_t recordBench(scsbus::Bus* bus, const BenchView& v) {
         event(Ev::kBalState, nullptr, g_last_bal_state, v.bal.state);
         g_last_bal_state = v.bal.state;
     }
-    if (pushTick(g_ring_house, t, v.t0_us)) {
+    if (pushTick(*g_ring_bench, t, v.t0_us)) {
         (v.source == Source::kBenchIdle ? g_idle_records : g_bench_records)
             .fetch_add(1, std::memory_order_relaxed);
     }

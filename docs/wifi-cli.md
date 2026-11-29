@@ -159,7 +159,8 @@ unauthenticated link frame on port 4210 and needs no Wi-Fi CLI session.
 ## Safety
 
 - **The same gates as the tether.** An allowed line runs through the very
-  same `cli::execute()` on the housekeeping task: `claimBus` (bench mode, bus
+  same `cli::execute()` on the housekeeping task, with the bench lock held
+  (`main/bench_loop.h`; the bench loop's ticks never run inside a line): `claimBus` (bench mode, bus
   handed back), `torqueGate` (no blind goal writes), the mechanical-envelope
   clamp, `balLanding`. Tether and Wi-Fi lines share one queue and run one at
   a time, so a Wi-Fi line can never land inside another bus command, and the

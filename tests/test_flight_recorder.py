@@ -268,3 +268,31 @@ def test_csv_and_plot(tmp_path):
     out = str(tmp_path / "p.png")
     assert R.main(["plot", path, "--joints", "R_knee,L_knee", "--out", out]) == 0
     assert os.path.getsize(out) > 10_000
+
+
+def test_reader_bench_gaps_finds_the_stall_and_its_command(tmp_path):
+    """#297: `flight_reader.py gaps` is the bench check for the bench loop's own task: a stall of the loop is a gap
+    between two bench pose ticks whose tick counter advanced by 1; the CLI line sent at it is named."""
+    col = C.Collector(str(tmp_path), log=lambda m: None)
+    rx0 = T0 + 4000
+    col.handle(hello(0), rx0)
+    seq, t_boot, k = 1, 5_000_000, 0
+    for i in range(60):
+        dt = 115_000 if i == 30 else 23_000        # one 115 ms stall, as on 2026-11-16
+        if i == 29:
+            h = dict(boot_id=BOOT, seq=seq, t_utc_us=T0 + t_boot - 5_000_000, t_boot_us=t_boot + 1000)
+            col.handle(F.encode_event(h, dict(code=F.EV_CMD, text="imu")), rx0 + t_boot)
+            seq += 1
+        t_boot += dt
+        k += 1
+        h = dict(boot_id=BOOT, seq=seq, t_utc_us=T0 + t_boot - 5_000_000, t_boot_us=t_boot)
+        col.handle(F.encode_tick(h, dict(source=F.SRC_BENCH_POSE, flags=F.TF_TRAJ | F.TF_FB_READ, tick=k,
+                                         joints=[], bal=dict())), rx0 + t_boot)
+        seq += 1
+    path = os.path.join(str(tmp_path), col.rotate("end")["file"])
+    g = R.bench_gaps(R.load(path))
+    assert g["pairs"] == 59 and g["max_ms"] == 115.0 and g["over_80"] == 1 and g["over_30"] == 1
+    assert g["p50_ms"] == 23.0
+    assert [x["cmds"] for x in g["gaps"]] == [["imu"]]
+    assert R.main(["gaps", path, "--fail-over", "80"]) == 1
+    assert R.main(["gaps", path, "--fail-over", "120"]) == 0

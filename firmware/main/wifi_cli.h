@@ -7,10 +7,11 @@
 // 4213: it feeds datagrams to wcli::Server and sends the output chunks. A
 // line the Server accepts is posted to the SAME queue the tether's lines go
 // to (link_task.cpp), so it runs on the housekeeping task, through the same
-// cli::execute(), in turn with tether lines -- never concurrently with any
-// other bus command. Output comes back through the sink here. A FreeRTOS
-// mutex guards the Server; neither the control loop (core 1) nor the UART
-// link task ever takes it.
+// cli::execute() under the bench lock (bench_loop.h), in turn with tether
+// lines -- never concurrently with any other bus command or a bench loop
+// iteration. Output comes back through the sink here. A FreeRTOS mutex guards
+// the Server; neither the control loop, nor the bench loop (core 1), nor the
+// UART link task ever takes it.
 //
 // The key lives in NVS ("bimo"/"wcli_key", 32 bytes) and is set over the
 // TETHER only: `wcli key <64 hex>` (bench mode). No key, no Wi-Fi CLI: every
@@ -28,11 +29,12 @@ void startWifiCli();
 // -- housekeeping task only ---------------------------------------------------
 // Run one Wi-Fi line (queued by the wcli task with its command seq): the
 // at-most-once check, the bench-only/allowlist gate, the flight-recorder
-// event, cli::execute() with the Wi-Fi sink, and the DONE marker.
+// event, cli::execute() with the Wi-Fi sink (bench::runLine: under the bench
+// lock, the reply after it while the loop plays), and the DONE marker.
 void wcliExecute(const char* line, uint32_t seq);
-// Text the housekeeping loop printed outside any command (pose/balance/home
-// verdicts, link edges): copied to the Wi-Fi client while one is listening.
-// Never blocks -- the balance loop runs on this task.
+// Text printed outside any command (the bench loop's pose/balance/home/track
+// verdicts and TS lines, drained by housekeeping; link edges): copied to the
+// Wi-Fi client while one is listening. Never blocks.
 void wcliAsyncOutput(const char* text);
 // Once per housekeeping iteration: make pending async output sendable, and
 // log session changes to the flight recorder.

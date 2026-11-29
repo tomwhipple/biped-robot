@@ -24,6 +24,7 @@
 #include "scsbus/bus.h"
 #include "scsbus/gains.h"
 #include "wcli/wcli.h"
+#include "bench_loop.h"
 #include "board.h"
 #include "cal_store.h"
 #include "flight_rec.h"
@@ -48,7 +49,11 @@
 namespace cli {
 namespace {
 
-char g_line[128];      // one owner (the housekeeping task), no heap
+// "Housekeeping task only", below and throughout this file, means: touched
+// only with the BENCH LOCK held (bench_loop.h). Housekeeping holds it for each
+// CLI line and link edge, the bench loop task for each iteration of its ticks,
+// so one task at a time is in here -- the rule these comments were written to.
+char g_line[128];      // one owner at a time (the bench lock's holder), no heap
 
 // True while execute() runs a line that came over the Wi-Fi CLI
 // (wifi_cli.cpp). Housekeeping task only, like everything here.
@@ -3234,6 +3239,24 @@ void cmdStat(Sink out) {
     say(out, "bus: %d of %d servos fitted (cal)\r\n",
         robot::fittedBusJoints(robot::calibration(), nullptr, nullptr),
         obs::kNumBusJoints);
+    // The bench loop's own task (bench_loop.h, #297): the maxima are since the
+    // last `stat`, which resets them -- `stat`, walk, `stat` measures the walk.
+    {
+        robot::bench::Stats b{};
+        robot::bench::takeStats(b);
+        say(out, "bench loop: %lu iterations, period max %.1f ms, lock wait max %.1f ms "
+                 "(since the last stat; %lu over 5 ms since boot)\r\n",
+            static_cast<unsigned long>(b.iterations), static_cast<double>(b.period_max_us) / 1000.0,
+            static_cast<double>(b.wait_max_us) / 1000.0, static_cast<unsigned long>(b.waits_over_5ms));
+        say(out, "  replies held while playing %lu, sent under the lock %lu; loop lines dropped %lu\r\n",
+            static_cast<unsigned long>(b.held_writes), static_cast<unsigned long>(b.sent_locked),
+            static_cast<unsigned long>(b.text_dropped));
+        say(out, "  stack free: bench loop %lu B, housekeeping %lu B; heap free %lu B (min %lu B)\r\n",
+            static_cast<unsigned long>(b.stack_free_bytes),
+            static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)),
+            static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+            static_cast<unsigned long>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+    }
 #if BIMO_POWER_LITE
     railStatus(out);
 #endif
@@ -4564,6 +4587,10 @@ void streamTask(void*) {
     const int64_t t0 = esp_timer_get_time();
     const int ticks = c.ms / 20 + 25;                      // the sweep + 0.5 s of hold
     for (int k = 0; k <= ticks && s_sn < kStreamMax; ++k) {
+        // The bus has one driver while benched: the bench lock's holder
+        // (bench_loop.h). Per tick, so the bench loop (the recorder's idle
+        // read, the guards) still runs between this task's transactions.
+        robot::bench::lock();
         const float t = (esp_timer_get_time() - t0) / 1e6f;
         scsbus::Feedback fb{};
         const bool ok = bus->readFeedback(c.id, fb) == scsbus::Status::kOk;
@@ -4583,6 +4610,7 @@ void streamTask(void*) {
         const int32_t tg[1] = {tgt};
         const uint16_t sp[1] = {spd};
         bus->syncWritePositions(ids, tg, sp, 1, acc);
+        robot::bench::unlock();
         StreamLog& L = s_slog[s_sn];
         L.t_ms = static_cast<uint16_t>(t * 1000);
         L.tgt = static_cast<int16_t>(tgt);
@@ -4643,14 +4671,19 @@ void cmdStream(Sink out, int argc, char** argv) {
 
 // True (and says why) while the bench pose stream -- a `pose`, `balance`,
 // `track play`, or a trace tail -- is running. Those run in cli::poseTick on
-// the housekeeping task, the same task that executes every CLI line, so a
-// command that blocks there blocks the loop for as long as it runs (#297).
+// the bench loop task, which needs the bench lock every iteration; a CLI line
+// runs with that lock held, so a command that blocks blocks the loop for as
+// long as it runs (#297). Its reply no longer does (bench_loop.h).
 static bool benchLoopBusy(Sink out, const char* what) {
     if (!s_traj_active && !s_track_on && !s_trace_on) return false;
-    say(out, "imu %s: refused -- the bench loop is playing (%s) on this task, and this would stall it; "
-             "`track stop` / let it finish first\r\n", what, s_track_on ? "a track" : "a pose stream");
+    // Two writes: the whole line is longer than say()'s 128 B buffer.
+    say(out, "imu %s: refused -- the bench loop is playing (%s) and this would hold its lock past a tick; ", what,
+        s_track_on ? "a track" : "a pose stream");
+    out("`track stop` / let it finish first\r\n");
     return true;
 }
+
+bool benchLoopPlaying() { return s_traj_active || s_track_on || s_trace_on; }
 
 // The same rule for every CLI line (#297): while the bench loop plays, a line
 // that can block this task for more than ~10 ms (half a 20 ms tick) is refused
@@ -4661,7 +4694,7 @@ static bool benchLoopRefuses(Sink out, const char* line, const char* cmd) {
     if (!s_traj_active && !s_track_on && !s_trace_on) return false;
     const char* why = wcli::benchLoopRefusal(line);
     if (!why) return false;
-    say(out, "%s: refused -- the bench loop is playing (%s) on this task and this would stall it: ", cmd,
+    say(out, "%s: refused -- the bench loop is playing (%s) and this would hold its lock past a tick: ", cmd,
         s_track_on ? "a track" : "a pose stream");
     out(why);
     // A pose stream outlives its move while `balance` or the trim holds: say how to end that too.

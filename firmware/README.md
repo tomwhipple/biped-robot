@@ -175,7 +175,9 @@ firmware/
     board.h             the pinout, from the vendor schematic
     app_main.cpp        NVS, UARTs, IMU, calibration restore, torque off, start tasks
     ctrl_task.cpp       core 1, 50 Hz: sense, guard, observe, act (owns the bus when armed)
-    link_task.cpp       core 0: UART0 reader (`link`) and the `housekeeping` task
+    link_task.cpp       core 0: UART0 reader (`link`) and the `housekeeping` task (the CLI)
+    bench_loop.cpp      core 1: the bench loop task (poseTick, the bench guards, the bench
+                        flight record) and the bench lock it shares with the CLI (#297)
     wifi_link.cpp       core 0: WiFi station, UDP commands in, telemetry beacon out
     wifi_cli.cpp        core 0: the authenticated Wi-Fi CLI on UDP 4213 (docs/wifi-cli.md)
     imu_sampler.cpp     core 0: 250 Hz IMU read + fusion, tick-averaged gyro
@@ -193,7 +195,7 @@ firmware/
     shared.h            the only cross-core state, and the rules for it
     power_rail.cpp      power lite (a build option): SERVO_EN, ESTOP_N, RAIL_V; the rail's
                         hardware half and the reset fail-safe
-    pack_sense.cpp      the INA219's pack voltage, 10 Hz on housekeeping, bounded I2C reads
+    pack_sense.cpp      the INA219's pack voltage, 10 Hz on the bench loop, bounded I2C reads
   components/
     railguard/          power lite's rail state machine: arm, drops, E-stop latch,
                         stuck rail (pure, host-tested)
@@ -218,7 +220,9 @@ firmware/
     flailguard/         the armed loop's judge of the policy (pose, rate, tilt, chatter) -> hold + disarm
     flightrec/          flight-recorder wire format (tick/event/hello) and the lock-free ring
     wcli/               the Wi-Fi CLI: SHA-256/HMAC, wire codec, session logic, allowlist
-  host/                 host build: Makefile + CMakeLists, 15 test suites, the SIL
+    benchloop/          what the CLI's task and the bench loop task hand each other: the
+                        held reply, the loop's text ring (pure, host-tested with threads)
+  host/                 host build: Makefile + CMakeLists, 21 test suites, the SIL
                         library (sil.h, sil_lib.cpp, sil_net.cpp), wcli_twin,
                         vectors/flail_vectors.h
 build/policy/<set>/     generated (make policy): obs/, policy/, linkproto/, vectors/,

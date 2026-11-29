@@ -1,0 +1,309 @@
+// The bench loop's own task (#297): the reply hold, the loop's text ring, and
+// the reason for both -- with two threads standing in for the housekeeping
+// task (CLI lines) and the bench-loop task (cli::poseTick and the other
+// ticks), a reply that waits 400 ms on its sink (a full Wi-Fi client window,
+// wifiSay's wait) must not hold the bench lock while it waits.
+//
+// components/benchloop/include/benchloop/benchloop.h is the code under test;
+// main/bench_loop.cpp composes it the same way (runHeld around cli::execute,
+// HeldReply::write as the line's sink, TextRing for the loop's own prints).
+#include <stdio.h>
+#include <string.h>
+
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "benchloop/benchloop.h"
+#include "test_util.h"
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// -- a sink that remembers every call ------------------------------------------
+std::vector<std::string> g_calls;
+void recordSink(const char* s) { g_calls.emplace_back(s); }
+
+void testHeldReplyPassesThroughWhileIdle() {
+    char buf[64];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    g_calls.clear();
+    h.begin(&recordSink);
+    h.write("scanning ...\r\n", false);
+    CHECK_EQ(g_calls.size(), 1);                 // live, as before the change: progress shows
+    h.write("found 12\r\n", false);
+    CHECK_EQ(g_calls.size(), 2);
+    h.end();
+    CHECK_EQ(g_calls.size(), 2);                 // nothing was held
+    CHECK_EQ(h.heldWrites(), 0);
+    CHECK_EQ(h.sentLocked(), 0);
+}
+
+void testHeldReplyHoldsWhilePlayingAndSendsInOrder() {
+    char buf[64];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    g_calls.clear();
+    h.begin(&recordSink);
+    h.write("a\r\n", true);
+    h.write("b\r\n", true);
+    CHECK_EQ(g_calls.size(), 0);                 // nothing goes out under the lock
+    CHECK_EQ(h.pending(), 6);
+    h.end();
+    CHECK_EQ(g_calls.size(), 1);                 // one send, after the lock
+    CHECK(g_calls[0] == "a\r\nb\r\n");
+    CHECK_EQ(h.heldWrites(), 2);
+    CHECK_EQ(h.sentLocked(), 0);
+    CHECK(!h.inLine());
+
+    // the loop stops mid-line (e.g. the command ended the track): the held
+    // text goes first, then the live write -- the order printed
+    g_calls.clear();
+    h.begin(&recordSink);
+    h.write("held\r\n", true);
+    h.write("live\r\n", false);
+    CHECK_EQ(g_calls.size(), 2);
+    CHECK(g_calls[0] == "held\r\n");
+    CHECK(g_calls[1] == "live\r\n");
+    h.end();
+    CHECK_EQ(g_calls.size(), 2);
+}
+
+void testHeldReplyOverflowIsSentAndCounted() {
+    char buf[16];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    g_calls.clear();
+    h.begin(&recordSink);
+    h.write("0123456789\r\n", true);             // 12 + NUL fits in 16
+    CHECK_EQ(g_calls.size(), 0);
+    h.write("abcd\r\n", true);                   // 12 + 6 + NUL does not: the first goes now
+    CHECK_EQ(g_calls.size(), 1);
+    CHECK(g_calls[0] == "0123456789\r\n");
+    CHECK_EQ(h.sentLocked(), 1);
+    h.write("this line is longer than the buffer\r\n", true);   // flushes "abcd", then goes as is
+    CHECK_EQ(g_calls.size(), 3);
+    CHECK(g_calls[1] == "abcd\r\n");
+    CHECK(g_calls[2] == "this line is longer than the buffer\r\n");
+    CHECK_EQ(h.sentLocked(), 2);
+    h.end();
+    CHECK_EQ(g_calls.size(), 3);
+    // nothing is lost and nothing is reordered: the concatenation is what was printed
+    std::string all;
+    for (const auto& c : g_calls) all += c;
+    CHECK(all == "0123456789\r\nabcd\r\nthis line is longer than the buffer\r\n");
+}
+
+void testHeldReplyOutsideALineDrops() {
+    char buf[16];
+    benchloop::HeldReply h;
+    h.attach(buf, sizeof buf);
+    g_calls.clear();
+    h.write("stray\r\n", true);
+    h.write("stray\r\n", false);
+    CHECK_EQ(g_calls.size(), 0);
+    h.end();
+    CHECK_EQ(g_calls.size(), 0);
+    // an empty write while holding is nothing
+    h.begin(&recordSink);
+    h.write("", true);
+    h.end();
+    CHECK_EQ(g_calls.size(), 0);
+}
+
+// -- TextRing -------------------------------------------------------------------
+void testTextRingOrderWrapAndDrops() {
+    benchloop::TextRing<32> r;
+    char out[64];
+    CHECK(r.empty());
+    CHECK_EQ(r.pop(out, sizeof out), 0);
+    CHECK(r.push("pose: done\r\n"));             // 12 + NUL = 13
+    CHECK(r.push("TS L 1\r\n"));                 // 8 + NUL = 9 -> 22 of 32
+    CHECK(!r.push("balance ABORT\r\n"));         // 16 more: no room, dropped whole
+    CHECK_EQ(r.dropped(), 1);
+    CHECK_EQ(r.pop(out, sizeof out), 12);
+    CHECK(!strcmp(out, "pose: done\r\n"));
+    CHECK(r.push("balance ABORT\r\n"));          // wraps around the end of the buffer
+    CHECK_EQ(r.pop(out, sizeof out), 8);
+    CHECK(!strcmp(out, "TS L 1\r\n"));
+    CHECK_EQ(r.pop(out, sizeof out), 15);
+    CHECK(!strcmp(out, "balance ABORT\r\n"));
+    CHECK(r.empty());
+    CHECK(r.push(""));                           // an empty string is not stored, not a drop
+    CHECK(r.empty());
+    CHECK_EQ(r.dropped(), 1);
+    // longer than the whole ring: dropped, the ring untouched
+    CHECK(!r.push("0123456789012345678901234567890123456789"));
+    CHECK_EQ(r.dropped(), 2);
+    CHECK(r.empty());
+    // a small out buffer cuts the string, but the whole string is consumed
+    CHECK(r.push("abcdefgh"));
+    CHECK(r.push("next"));
+    char tiny[4];
+    CHECK_EQ(r.pop(tiny, sizeof tiny), 8);
+    CHECK(!strcmp(tiny, "abc"));
+    CHECK_EQ(r.pop(out, sizeof out), 4);
+    CHECK(!strcmp(out, "next"));
+}
+
+// One producer thread (the loop) and one consumer thread (housekeeping),
+// many wraps: every string arrives once, whole, in order, or is counted dropped.
+void testTextRingTwoThreads() {
+    static benchloop::TextRing<256> r;
+    constexpr int kN = 20000;
+    std::atomic<bool> done{false};
+    std::thread prod([&] {
+        char s[48];
+        for (int i = 0; i < kN; ++i) {
+            snprintf(s, sizeof s, "line %d of the loop %s\r\n", i, (i % 3) ? "x" : "xxxxxxxxxx");
+            r.push(s);                           // never waits: a full ring drops
+            if ((i & 255) == 0) std::this_thread::yield();
+        }
+        done.store(true);
+    });
+    int got = 0, last = -1, bad = 0;
+    char out[64];
+    for (;;) {
+        const size_t n = r.pop(out, sizeof out);
+        if (n == 0) {
+            if (done.load() && r.empty()) break;
+            std::this_thread::yield();
+            continue;
+        }
+        int i = -1;
+        char tail[16] = {};
+        if (sscanf(out, "line %d of the loop %15s", &i, tail) != 2) ++bad;
+        if (i <= last) ++bad;                    // order
+        const char* want = (i % 3) ? "x" : "xxxxxxxxxx";
+        if (strcmp(tail, want) != 0) ++bad;      // whole, not torn
+        last = i;
+        ++got;
+    }
+    prod.join();
+    CHECK_EQ(bad, 0);
+    CHECK_EQ(static_cast<uint32_t>(got) + r.dropped(), static_cast<uint32_t>(kN));
+    CHECK(got > 0);
+}
+
+// -- the reason: a slow reply must not stall the loop ---------------------------------
+//
+// The bench lock as the firmware uses it, plus how long the loop waited for it.
+struct TestLock {
+    std::mutex mu;
+    void take() { mu.lock(); }
+    void give() { mu.unlock(); }
+};
+
+TestLock g_lock;
+benchloop::HeldReply g_held;
+std::atomic<bool> g_playing{true};
+std::atomic<int> g_sink_calls{0};
+std::atomic<int> g_sink_ms{400};
+
+// The line's channel sink: a client whose window is full (wifiSay waits).
+void slowSink(const char*) {
+    ++g_sink_calls;
+    std::this_thread::sleep_for(std::chrono::milliseconds(g_sink_ms.load()));
+}
+// The line's sink as main/bench_loop.cpp makes it: through the hold, which
+// asks the loop's state (cli::benchLoopPlaying) under the lock.
+void heldSay(const char* s) { g_held.write(s, g_playing.load()); }
+// The same line WITHOUT the hold: the reply goes out under the lock, as it did
+// while the loop and the CLI shared one task.
+void directSay(const char* s) { slowSink(s); }
+
+// Runs the "loop" on its own thread at a 10 ms period, every iteration under
+// the lock, while the "CLI" runs `lines` lines whose replies each wait
+// g_sink_ms. Returns the longest time the loop waited for the lock, ms.
+double longestLockWait(bool hold, int lines) {
+    std::atomic<bool> stop{false};
+    std::atomic<long long> worst_us{0};
+    std::atomic<int> iterations{0};
+    std::thread loop([&] {
+        while (!stop.load()) {
+            const auto t0 = Clock::now();
+            g_lock.take();
+            const auto t1 = Clock::now();
+            ++iterations;          // the tick: poseTick and friends
+            g_lock.give();
+            const long long w = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+            if (w > worst_us.load()) worst_us.store(w);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    });
+    char buf[256];
+    g_held.attach(buf, sizeof buf);
+    for (int i = 0; i < lines; ++i) {
+        benchloop::runHeld(g_lock, g_held, &slowSink, [&] {
+            // a command the gate allows while a track plays: RAM work, one reply line
+            (hold ? heldSay : directSay)("track: playing, 12 frames queued\r\n");
+        });
+    }
+    // let the loop run a few more iterations after the last line
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    stop.store(true);
+    loop.join();
+    CHECK(iterations.load() > 0);
+    return static_cast<double>(worst_us.load()) / 1000.0;
+}
+
+void testASlowReplyDoesNotStallTheLoop() {
+    g_sink_ms.store(400);
+    g_playing.store(true);
+    g_sink_calls.store(0);
+    // The control: the reply sent under the lock stalls the loop for the
+    // whole wait -- the 2026-11-25 stall's shape, with wifiSay's wait.
+    const double direct = longestLockWait(false, 2);
+    CHECK(direct >= 350.0);
+    CHECK_EQ(g_sink_calls.load(), 2);
+    // The change: held under the lock, sent after it. The loop waits only for
+    // the command's own work (here: microseconds). 150 ms is generous for a
+    // loaded machine running the other gates; the control is 400.
+    g_sink_calls.store(0);
+    const double held = longestLockWait(true, 2);
+    CHECK(held < 150.0);
+    CHECK_EQ(g_sink_calls.load(), 2);            // every reply still sent, once
+    printf("  slow reply (400 ms): loop's longest lock wait %.1f ms held vs %.1f ms sent under the lock\n",
+           held, direct);
+    // Idle loop: the reply passes straight through, under the lock, as before
+    // (nothing plays, so nothing is stalled; progress of a long command shows).
+    g_playing.store(false);
+    g_sink_ms.store(200);
+    g_sink_calls.store(0);
+    const double idle = longestLockWait(true, 1);
+    CHECK(idle >= 50.0);
+    CHECK_EQ(g_sink_calls.load(), 1);
+    g_playing.store(true);
+}
+
+void testMaxGauge() {
+    benchloop::MaxGauge g;
+    CHECK_EQ(g.take(), 0);
+    g.note(5);
+    g.note(3);
+    CHECK_EQ(g.peek(), 5);
+    g.note(9);
+    CHECK_EQ(g.take(), 9);
+    CHECK_EQ(g.take(), 0);                       // reset by the read
+    g.note(2);
+    CHECK_EQ(g.take(), 2);
+}
+
+}  // namespace
+
+int main() {
+    testHeldReplyPassesThroughWhileIdle();
+    testHeldReplyHoldsWhilePlayingAndSendsInOrder();
+    testHeldReplyOverflowIsSentAndCounted();
+    testHeldReplyOutsideALineDrops();
+    testTextRingOrderWrapAndDrops();
+    testTextRingTwoThreads();
+    testASlowReplyDoesNotStallTheLoop();
+    testMaxGauge();
+    return testutil::report("benchloop");
+}
