@@ -5,6 +5,43 @@
 is left on. A research agent searched for documented replacements on 2026-11-19; "opened"
 means it downloaded the maker's document and read the numbers.*
 
+## Chosen 2026-11-29: BatterySpace PCB-LI3S10A (Tom, #371)
+
+Tom chose and ordered the BatterySpace PCB-LI3S10A (#3511) for pack protection. Its product
+page gives:
+
+| item | value |
+|---|---|
+| under-voltage trip | 2.50 ±0.1 V a cell, after 10–300 ms |
+| under-voltage release | 3.0 ±0.1 V a cell |
+| over-current trip | 20 ±5 A (15–25 A), after 50–300 ms |
+| short-circuit delay | 200–800 µs |
+| continuous current | 10 A |
+| on-resistance | ≤ 20 mΩ |
+| overcharge | 4.25 V a cell |
+
+What follows from the numbers:
+
+- **The trip is below OVONIC's 3.0 V floor** (2.4–2.6 V a cell, the level OVONIC calls
+  likely unrecoverable). The board is the backstop, not the protection at 3.0 V a cell: the
+  firmware's pack guard on the INA219 (lands below 10.0 V) is.
+- **The get-up's 12 A for about 2 s** is above the 10 A continuous rating but below the lowest
+  over-current trip (15 A). Bench-check it (bringup.md 1.7); do not assume it.
+- **The short-circuit delay (200 µs at the least) is longer than the relay's inrush**
+  (52–132 µs), so the inrush should not trip it. A margin of about 1.5×; bench-check it.
+
+**Which lead it switches (drawing, 3511-drawing.jpg, read 2026-11-30).** The drawing is
+headed "P- = Charge- / Discharge -". The board has pads B-, B1–B4 and P-, and **no P+ pad**.
+The MOSFET banks (Q1A–D, Q2A–D) and three sense resistors (RS1–RS3) sit between the B- pad and
+the P- pad. So it switches the negative lead, as the power lite is wired: W1 to B-, W2 to P-,
+and the pack's + goes straight from J1, as with the ShillehTek. Its balance taps are
+numbered the other way round from the ShillehTek's: the diagram puts B2 after cell 1 (3.7 V),
+B3 after cell 2 (7.4 V) and B4 at B+ (11.1 V). So **W3 goes to B2, W4 to B3, W5 to B4**.
+The drawing does not settle what the B1 pad is (probably the cell-1 negative tap, the same
+net as B-); it is not wired, and a continuity check B1 to B- before fitting will say. It
+also does not say anything about waking from sleep or recovery after a trip (bringup.md 1.2,
+1.5, 1.6), so those stay to be measured. The board's maker and IC are not named.
+
 ## What the replacement must do
 
 - **Cut the pack off at low voltage, at no less than 3.0 V a cell (9.0 V).** OVONIC's

@@ -196,6 +196,12 @@ This decides what happens in the robot after a low-battery cut-off.
 3. If not: wake it as in 1.2, steps 3.1–3.5 (the supply as the charger). Record whether that
    brings it back.
 
+*Chosen to replace the ShillehTek (#371): the BatterySpace PCB-LI3S10A, which releases at 3.0 V
+a cell (about 9.0 V on the supply) and switches P− too. Its drawing shows no wake step; 1.2 is
+still the one to try if it stays off. Its balance pads are B2, B3, B4 (3.7, 7.4, 11.1 V), so
+W3 → B2, W4 → B3, W5 → B4; see
+[the options record](../../docs/design-v6/2026-11-19-bms-replacement-options.md).*
+
 ### 1.6 A power cycle: the pack swap
 
 Every battery swap unplugs the pack (J1 and J2), so the BMS loses all power. It must come
