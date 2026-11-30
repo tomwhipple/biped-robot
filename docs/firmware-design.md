@@ -710,9 +710,10 @@ Ticks are Catmull-Rom between frames, φ linear.
 - **Rolling append.** `track add` takes up to 4 frames a line (42 hex digits
   each), during playback too. The queue holds 128 frames (12.8 s at 10 Hz;
   the host stays two steps ahead, at most 81 frames at 4 s a step). It is
-  allocated from the heap at the first `track` command (4.7 KB), so an image
-  that never plays a track pays nothing. A static 256-frame queue took the
-  image to 99.8 % of static DRAM.
+  allocated from the heap at the first `track` command (6.5 KB with the arm
+  channel's 4 goals a frame; 5.3 KB before), so an image that never plays a
+  track pays nothing. A static 256-frame queue took the image to 99.8 % of
+  static DRAM.
 - **Ending.** `track stop`, or a queue that runs dry AT a step end, finishes
   the step, drops the rest and moves to that step end's rest pose (min-jerk,
   `track rest <ms>`, default 1 s). A queue that runs dry mid-step holds the
@@ -750,7 +751,19 @@ Ticks are Catmull-Rom between frames, φ linear.
   `tools/getup_track.py` builds the supine get-up's legs this way: 122 frames
   for its 28.3 s, all queued before play, within 0.5° of the reference
   (record: [docs/design-v6/2026-11-30-getup-track-playback.md](design-v6/2026-11-30-getup-track-playback.md)).
-  The track carries the 12 legs only: no neck, no arms.
+  The neck is never in a track.
+- **Arm channel** (#84 step 2, opt-in). A 54-digit frame is a 42-digit one
+  plus the 4 arm goals (`R_shoulder R_elbow L_shoulder L_elbow`, ticks), 3
+  frames a line. A track is all leg frames or all arm frames: `track add`
+  refuses a mix, and refuses any arm frame while an arm is NOT FITTED in
+  `cal` (#368). A leg track is what it was, byte for byte. An arm track's
+  arms are interpolated, held, stopped and rested like the legs, clamped to
+  `mech_envelope.h` each tick, and led in from where they are (min-jerk);
+  `track play` also needs the 4 arms fitted and torqued and refuses while
+  any arm is more than 20° from its first goal, unless `armlead` is given:
+  a joint-space lead-in from the folded arms to the get-up's overhead start
+  swings the shoulders back through +90°, into the floor when supine.
+  Record: [docs/design-v6/2026-11-30-getup-arm-channel.md](design-v6/2026-11-30-getup-arm-channel.md).
 - **Telemetry.** One line per single support, printed when it ends:
   `TS <n> <L|R> in <deg> out <deg> e <deg> T <deg> hike <deg> ok|ABORT[ Tback][ G <ms>]` (peak
   lean toward the swing foot and toward the stance side; e, T and hike at the
