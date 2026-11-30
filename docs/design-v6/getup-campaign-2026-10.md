@@ -4718,3 +4718,94 @@ No student falls on a dir probe at G 1.0 on D or on E. stand is 0 falls on every
   effect holds on <= 2 of 7. Then the gap is not state coverage, and the next step is the student's capacity or command coverage.
 - **DA6** reads as the dose. It "beats" an3 if it meets the effect on more gap pairs at the same no-cost count.
 - The deploy-candidate rule is unchanged, and it now applies to stock and DART students alike.
+
+### Night of 2026-11-29 (evaluated 2026-11-30)
+
+**DART distillation is KILLED: every one of the 40 DART students (`an3` and `an6`) stops walking. The stride1 0.6 "gap" it was
+meant to close was never a deployable command: the firmware clamps each link frame to the run's trained envelope, so a prec
+policy on the robot sees at most vx 0.24 m/s. At 0.24 m/s, all 30 X2 / B stock students and all 30 of their teachers are 0/8 on
+the refit stride, on D and on C. With that rule the deploy-candidate pool grows from 5 to 12 students. The candidate stays B seed
+14; the runner-up is the new X2 seed 28 (`_s14`).** Nothing here needs the robot. The robot is down until the power board is fixed (#362).
+
+**The runner.** 56 jobs, all exit 0, on main (19a8508 → 2cd3249; origin verified before every job). The 32 DART distils ran first,
+then 8 X2 teacher blocks (s11–s18, seeds 25–32), each with a stock and an an3 student. s18 was capped at 161M of 300M. Nothing was left
+queued. **No fixer runs** (the last fixer entry is 11-27).
+
+**Merged / branched.** Main gained #374 (the opt-in mass-split plant, gate Round 9). Its record says "tonight's training does not
+change". It changes grade.py's `shift_when_up` by 0.15–0.45, which is not a candidate criterion, so it adds no grading plant here. Main also gained
+#375, #378, #376 (arm deploy, `asbuilt` arms at 2.8×; no legs effect), #368 / #371 (arms and power docs), and the get-up track
+player (#84 step 1). I added **`stride1 0.24 refit`** to grade.py, on branch `grade/stride1-envelope` (PR on #137). It is the probe the firmware's
+`clampToEnvelope` turns `stride1 0.6` into (`kVFwdMax` = `cmd_v_range[1]` = 0.24, `tools/gen_envelope.py`). grade.py itself does not
+clamp. That is why `stride1 0.6` fed every prec policy a command 2.5× outside its band.
+
+**Grading.** grade.py on main 2cd3249 (+ the new probe), 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (`x1.5`, `stride1 0.6 refit`),
+`COMPASS=only` on D. `stride1 0.24 refit` was run on D and C for all 30 teachers, 30 stock students, 30 an3 and 10 an6 students. G 1.25 on D
+was run for the 8 new stock students, and G 1.5 on D for the 4 new candidates. Outputs, `pair.py`, `cand.py` and `mkq.sh` are in `/tmp/plan1130/`.
+
+| | stock student (30) | an3 student (30) | an6 student (10) |
+|---|---|---|---|
+| dir side L / side R at G 1.0, D | +0.33 to +0.50 / −0.10 to −0.55 | **−0.00 to +0.09 / −0.03 to −0.08** | −0.02 to +0.03 / ≤ 0.06 |
+| dir turn L at G 1.0, D | +65 to +98° | **−5 to +19°** | −27 to +2° |
+| WALKS (dx2.5 ≥ 0.30, D) | 16 of 30 | **0 of 30** | 0 of 10 |
+| stride1 0.24 refit D / C, falls | 0/0 on 30 of 30 | D 0 on 28 of 30, C 0 on 30 | 0/0 on 10 of 10 |
+| distil val_mse, round 23 (X2 s12) | 0.00045 | 0.0063 | 0.0138 (X2 s0) |
+| rollout falls per round (X2 s12) | ~450 | ~1400 | ~2300 |
+
+**The pre-committed test** (11-29):
+- **DA effect:** an3 `stride1 0.6 refit` D + C ≤ 2/16 on ≥ 5 of the 7 gap pairs. As written, it meets on 3 of 7 (X2 14, s3; B s3). But
+  those three students do not walk (side ±0.05 m, dx2.5 0.08–0.12), and a student that passes by not walking does not count
+  (the WALKS rule, 11-05). So it meets on **0 of 7**. **No cost:** 0 of 22 pairs (all lose directions). That triggers the **kill** (≤ 2 of 7).
+- **DA6** (noise 0.6) is worse on every column.
+- **R** (X2 seeds 25–32): stock students keep six directions on 8 of 8 at G 1.0 (side R −0.41 to −0.49). Compass is 13–17. x1.5 on D is 0/8 on 8 of 8 (C 8/8 on s17).
+  G 1.25 falls are 0 on 5 of 8 (s13 4, s17 6, s18 5).
+
+**Why DART failed here** (it worked for get-up): at noise 0.3 the noisy rollouts fall about 3× as often. The dataset fills with
+recovery states, and the (128,128) student fits the teacher 14× worse (val_mse). What it keeps is the stand. Get-up is quasi-static
+and tolerates the noise; a 0.75 Hz gait does not. I am not testing a smaller dose: the stride gap that motivated it is not a
+deployable command (below), and the teachers' x1.5 is not better than their students' (11-28).
+
+**What the night shows: the stride1 0.6 misses were a grading artefact, not a distillation gap.** The firmware clamps the link frame to
+the trained envelope before the observation (firmware/README.md, "The operator command's path"). For a prec policy, `stride1 0.6`
+on the robot is therefore a one-cycle 0.24 m/s stride. On that probe, all 30 teachers and all 30 stock students are 0/8 on D and on C. The 11-28 finding ("16 of 28 students miss") was out-of-envelope extrapolation of the student's command input,
+where the (512,256,128) teacher happens to generalise.
+
+**Deploy candidates, re-cut** (the 11-26 rule with `stride1 0.24 refit` D / C 0/8 in place of `stride1 0.6 refit`):
+
+| student (seed) | x1.5 D/C | G 1.25 / 1.5 falls | compass | dx2.5 G1.0/1.25 | stride1 0.6 D/C (info) |
+|---|---|---|---|---|---|
+| **B 14** (`prec109_…_band`) | 0/0 | 0 / **15** | 17 | 0.29 / 0.37 | 0/0 |
+| X2 28 (`prec107_…_s14`, new) | 0/0 | 0 / 18 | 16 | 0.33 / 0.41 | 0/0 |
+| X2 22 (`_s8`) | 0/0 | 0 / 22 | 14 | 0.28 / 0.39 | 0/0 |
+| X2 29 (`_s15`, new) | 0/0 | 0 / 22 | 14 | 0.29 / 0.38 | 3/0 |
+| B 22 (`band_s8`, new under the rule) | 0/0 | 0 / 31 | 14 | 0.28 / 0.37 | 5/7 |
+| X2 23, 24 (`_s9`, `_s10`) | 0/0 | 0 / 33 | 15 | 0.31 / 0.41, 0.27 / 0.34 | 0/0, 1/1 |
+| X2 18 (`_s4`), 30 (`_s16`) | 0/2, 0/0 | 0 / 35 | 15 | 0.29 / 0.42, 0.27 / 0.31 | 0/0 |
+| B 16 (`band_s2`) | 0/0 | 0 / 36 | 16 | 0.31 / 0.35 | 0/0 |
+| X2 26 (`_s12`, new) | 0/0 | 0 / 41 | 17 | 0.35 / 0.40 | 0/0 |
+| X2 14 (seed 14, new under the rule) | 0/0 | 0 / 48 | 15 | 0.29 / 0.31 | 0/4 |
+
+That is 12 candidates (9 X2, 3 B) of 30 stock students. The other 18 miss on directions / G 1.25 (12), x1.5 (6), compass (4) or WALKS (1); some miss several.
+
+**Decision (rule 0 and rule 4, mine).**
+- **DART is killed** on the legs line, as pre-committed. Legs distils stay stock (noise 0, seed 0, 24 rounds).
+- **The deploy-candidate rule now uses `stride1 0.24 refit`** (the firmware-clamped command). `stride1 0.6 refit` is still reported,
+  as information only. This is a correction of the grader to the firmware, not a new variable.
+- **The X2 line adds no variables** (rule 4: its 3 deploy-readiness nights are spent, and the robot is down, #362). Tonight is
+  replicates only. The plan sizes how much the **distil seed alone** moves a candidate verdict, and it grows the pool.
+- **Get-up stays parked** under Tom's 11-05 rule. #377 and #365 ask for get-up night slots, so I asked Tom on #137 whether the rule
+  may lift while stride has no sim variable left.
+- `fallback.job` stays X2, at seed 47 (`_s33`; the previous one is `/tmp/plan1130/fallback.prev`).
+
+**Tonight (2026-11-30; queued, BRANCH=main; 32 jobs = 8 distils + 12 × (teacher + distil); pre-flight passed 32/32):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| DS | `<teacher>_s128r24d1` for B 14, X2 28 / 22 / 29 / 26 (candidates) and X2 17 / 25, B 19 (near misses) | the stock `_s128r24` of the same teacher | none (distil `--seed 1`) | how often the distil seed alone flips a candidate verdict |
+| R | `prec107_…_mir_s21`–`_s32` (seeds 35–46), each + `_s128r24` | X2 | none (seeds) | candidate pool, EXTRA; the last block may stay queued |
+
+**Pre-committed:**
+- **DS:** if the seed-1 student's candidate verdict differs from the seed-0 student's on ≥ 3 of the 8 teachers, the distil is a
+  lottery. Then deploy selection distils each finalist teacher at least twice and takes the student that passes, and future replicate
+  blocks carry two distils. If it differs on ≤ 1 of 8, one distil per teacher is enough. On 2 of 8, run one more distil seed
+  on the same 8.
+- **R:** no test. Each new stock student is graded on the candidate rule above and added to the pool.
