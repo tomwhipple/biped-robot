@@ -4,6 +4,7 @@
     tools/cam_relay.py                      # the mira presets, on Tailscale :8647
     tools/cam_relay.py --source cam=v4l2:/dev/video0,size=640x480,fps=10
     tools/cam_relay.py --source test=lavfi:testsrc  # a synthetic source
+    tools/cam_relay.py --source test=lavfi:testsrc,epoch=now  # ... with fake capture times
 
 Serves each named source in the house MJPEG convention -- multipart/x-mixed-
 replace, Content-Length on every part, newest frame wins -- which is what
@@ -13,6 +14,27 @@ other two servers). One process, one port, one URL per source:
     http://HOST:8647/<name>        the stream
     http://HOST:8647/<name>.jpg    the newest frame, once (a quick look)
     http://HOST:8647/              JSON: each source, running or not, why
+
+CAPTURE TIMES. Each part of a stamped source carries `X-Timestamp-Ns: <n>`,
+the frame's capture instant in nanoseconds since the Unix epoch (UTC), before
+its Content-Length; a client that does not know the header skips it. For a
+v4l2 source that is the kernel's buffer time -- the V4L2 driver stamps each
+buffer on CLOCK_MONOTONIC when its DMA completes, and `-ts mono2abs` maps it
+onto CLOCK_REALTIME (chrony-disciplined on mira), exactly as
+tools/cam_record.sh stamps its .pts -- so it is the exposure to about a
+millisecond, not the moment a frame reached this process (tens of ms later:
+USB transfer, ffmpeg, the HTTP hop). ffmpeg writes those times as a second
+output, `framecrc` lines (pts in a 1 us time base, and the packet size) on an
+extra pipe, flushed per packet; the relay pairs them with the JPEGs by order
+and checks each pair by size (a JPEG ends at its EOI, the packet may carry a
+few padding bytes after it). A frame whose time does not arrive within
+STAMP_WAIT_S, or whose size does not match, is sent WITHOUT the header (the
+recorder then stamps it on receipt) and counted in the status's `unstamped`.
+The header belongs to the frame it is sent with: newest-frame-wins skips
+frames, never re-pairs them. RTSP sources (the Sony) are not stamped: an H.264
+re-encode has no capture time to give. `lavfi:<graph>,epoch=E` is a fake
+capture source for tests: its frame k is stamped E + k/fps seconds (E a UTC
+epoch in seconds, or `now` for the time ffmpeg starts), through the same pipe.
 
 ON DEMAND. A source's ffmpeg is started by its first viewer and stopped
 `--idle` seconds (10) after its last one leaves. Nothing holds a camera nobody
@@ -34,7 +56,8 @@ SOURCE KINDS
 RECORDING (--record-dir DIR). While a source runs, every frame it delivers is
 also written to DIR/<UTC stamp>_<name>.mp4 with DIR/<UTC stamp>_<name>.pts (one
 line per frame, milliseconds since the epoch on mira's NTP-disciplined clock:
-mkvtimestamp_v2, as tools/sony_record.sh writes), so what a console displayed
+mkvtimestamp_v2, as tools/sony_record.sh writes; the capture time when the
+source is stamped, else the time the relay received the frame), so what a console displayed
 can be replayed against the telemetry. The recording follows the viewers (it
 exists only while someone watches), never blocks the stream, and a frame that
 the encoder cannot keep up with is dropped from the file and counted. The
@@ -46,10 +69,12 @@ A source that stops delivering sends NOTHING -- it never repeats its last frame
 hard way: a frozen frame that looks live).
 """
 import argparse
+import collections
 import http.server
 import json
 import os
 import queue
+import selectors
 import subprocess
 import sys
 import threading
@@ -60,6 +85,8 @@ BOUNDARY = "camrelayframe"
 SOI, EOI = b"\xff\xd8", b"\xff\xd9"
 MAX_CLIENTS = 4
 MAX_FRAME = 8 << 20
+STAMP_WAIT_S = 0.5      # longest a frame waits for its capture time
+STAMP_SLACK = 256       # bytes a packet may run past its JPEG's EOI (UVC pads)
 
 # The cameras on mira (see docs/bench-console.md).
 PRESETS = [
@@ -73,10 +100,11 @@ class Spec:
     def __init__(self, text):
         name, _, rest = text.partition("=")
         if not name or not rest or "/" in name or "." in name:
-            raise ValueError(f"bad --source {text!r}: want NAME=KIND:TARGET[,size=WxH][,fps=N]")
+            raise ValueError(f"bad --source {text!r}: want NAME=KIND:TARGET[,size=WxH][,fps=N][,epoch=E]")
         parts = rest.split(",")
         self.name, self.target = name, parts[0]
         self.size, self.fps, self.q = None, 10, 5
+        self.epoch = None
         for opt in parts[1:]:
             k, _, v = opt.partition("=")
             if k == "size":
@@ -88,6 +116,13 @@ class Spec:
                 self.fps = int(v)
             elif k == "q":
                 self.q = int(v)
+            elif k == "epoch":
+                if v != "now":
+                    try:
+                        float(v)
+                    except ValueError:
+                        raise ValueError(f"bad epoch {v!r}: seconds or 'now'") from None
+                self.epoch = v
             else:
                 raise ValueError(f"unknown option {k!r}")
         if not 1 <= self.fps <= 30:
@@ -100,19 +135,39 @@ class Spec:
             self.kind, self.arg = "lavfi", self.target[6:]
         else:
             raise ValueError(f"unknown source kind in {self.target!r}")
+        if self.epoch is not None and self.kind != "lavfi":
+            raise ValueError("epoch= is for lavfi test sources only")
 
-    def ffmpeg_cmd(self, ffmpeg="ffmpeg"):
+    @property
+    def stamped(self):
+        """Does this source know each frame's capture time?"""
+        return self.kind == "v4l2" or self.epoch is not None
+
+    def ffmpeg_cmd(self, ffmpeg="ffmpeg", stamp_fd=None):
+        """The ffmpeg command line: JPEGs on stdout, and for a stamped source
+        given `stamp_fd`, one framecrc line per frame on that fd."""
         base = [ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error"]
         out = ["-f", "image2pipe", "-"]
+        stamps = stamp_fd is not None and self.stamped
+        side = ["-flush_packets", "1", "-f", "framecrc", f"pipe:{stamp_fd}"]
         if self.kind == "v4l2":
-            cmd = base + ["-f", "v4l2", "-input_format", "mjpeg",
-                          "-framerate", str(self.fps)]
+            cmd = base + ["-f", "v4l2"]
+            if stamps:
+                # the kernel's buffer time, CLOCK_MONOTONIC -> CLOCK_REALTIME
+                cmd += ["-ts", "mono2abs"]
+            cmd += ["-input_format", "mjpeg", "-framerate", str(self.fps)]
             if self.size:
                 cmd += ["-video_size", self.size]
             # mjpeg2jpeg: UVC frames often omit the Huffman tables; this adds
             # them so every part is a standalone JPEG.
-            return cmd + ["-i", self.arg, "-c:v", "copy",
-                          "-bsf:v", "mjpeg2jpeg"] + out
+            copy = ["-c:v", "copy", "-bsf:v", "mjpeg2jpeg"]
+            if not stamps:
+                return cmd + ["-i", self.arg] + copy + out
+            # -copyts keeps the epoch times (ffmpeg would rebase them to 0);
+            # the same packets, through the same bsf, go to both outputs, so
+            # the framecrc sizes are the JPEGs' sizes (plus UVC padding).
+            return cmd + ["-i", self.arg, "-copyts", "-map", "0:v"] + copy + out \
+                + ["-map", "0:v"] + copy + side
         vf = f"fps={self.fps}"
         if self.size:
             vf += "," + "scale=" + self.size.replace("x", ":")
@@ -126,8 +181,17 @@ class Spec:
                 g += f":size={self.size}"
             src = ["-re", "-f", "lavfi", "-i", g]
             vf = f"fps={self.fps}"
-        return base + src + ["-an", "-vf", vf, "-c:v", "mjpeg",
-                             "-q:v", str(self.q), "-bsf:v", "mjpeg2jpeg"] + out
+        enc = ["-c:v", "mjpeg", "-q:v", str(self.q), "-bsf:v", "mjpeg2jpeg"]
+        if not stamps:
+            return base + src + ["-an", "-vf", vf] + enc + out
+        # The fake capture clock: frame k at epoch + k/fps, in a 1 us time base
+        # (the encoder's default 1/fps would round it). Two identical encoders
+        # behind a split, so the framecrc sizes are the JPEGs' sizes.
+        e = f"{time.time():.6f}" if self.epoch == "now" else self.epoch
+        enc = ["-fps_mode", "passthrough", "-enc_time_base", "1/1000000"] + enc
+        fc = f"[0:v]{vf},settb=AVTB,setpts=PTS+{e}/TB,split[a][b]"
+        return base + src + ["-an", "-filter_complex", fc, "-map", "[a]"] + enc \
+            + out + ["-map", "[b]"] + enc + side
 
 
 def split_jpegs(buf):
@@ -142,6 +206,83 @@ def split_jpegs(buf):
             return frames, buf[s:]
         frames.append(buf[s:e + 2])
         buf = buf[e + 2:]
+
+
+class Stamper:
+    """Pairs a source's JPEGs (ffmpeg's stdout, in order) with its framecrc
+    lines (the stamp pipe, in the same order): `frames()` -> each JPEG with its
+    capture time in UTC ns, or None when it has none (see CAPTURE TIMES)."""
+
+    def __init__(self, wait_s=STAMP_WAIT_S, slack=STAMP_SLACK):
+        self.wait_s, self.slack = wait_s, slack
+        self.pending = collections.deque()      # (jpeg, monotonic time seen)
+        self.stamps = collections.deque()       # (capture ns, packet size)
+        self.buf = b""
+        self.tb = (1, 1000000)                  # framecrc's "#tb 0: N/D"
+        self.ended = False                      # the stamp pipe closed
+        self.unstamped = 0
+        self.orphans = 0                        # stamps whose JPEG never came
+
+    def feed(self, data):
+        """Bytes off the stamp pipe; b"" when it closed."""
+        if not data:
+            self.ended = True
+            return
+        self.buf += data
+        *lines, self.buf = self.buf.split(b"\n")
+        for raw in lines:
+            line = raw.decode("ascii", "replace").strip()
+            if line.startswith("#tb 0:"):
+                n, _, d = line[6:].strip().partition("/")
+                if n.isdigit() and d.isdigit() and int(n) and int(d):
+                    self.tb = (int(n), int(d))
+                continue
+            f = [x.strip() for x in line.split(",")]
+            if len(f) < 5 or f[0] != "0":
+                continue                        # comments, other streams
+            try:
+                pts, size = int(f[2]), int(f[4])
+            except ValueError:
+                continue
+            self.stamps.append((pts * self.tb[0] * 1_000_000_000 // self.tb[1],
+                                size))
+
+    def add(self, jpegs, now):
+        for j in jpegs:
+            self.pending.append((j, now))
+
+    def frames(self, now):
+        """The JPEGs that are ready to send, oldest first, as (jpeg, ns|None).
+        A JPEG waits for its stamp at most `wait_s`."""
+        out = []
+        while self.pending:
+            jpeg, seen = self.pending[0]
+            if self.stamps:
+                ns, size = self.stamps[0]
+                extra = size - len(jpeg)
+                if extra < 0:                   # a stamp for a frame we lost
+                    self.stamps.popleft()
+                    self.orphans += 1
+                    continue
+                self.pending.popleft()
+                self.stamps.popleft()
+                if extra > self.slack:          # not this frame's packet
+                    ns = None
+                    self.unstamped += 1
+                out.append((jpeg, ns))
+            elif self.ended or now - seen >= self.wait_s:
+                self.pending.popleft()
+                self.unstamped += 1
+                out.append((jpeg, None))
+            else:
+                break
+        return out
+
+    def next_deadline(self, now):
+        """Seconds until the oldest waiting JPEG must go out anyway."""
+        if not self.pending:
+            return None
+        return max(0.0, self.pending[0][1] + self.wait_s - now)
 
 
 class FrameRecorder:
@@ -211,6 +352,8 @@ class Source:
         self.clients = 0
         self.proc = None
         self.jpeg, self.seq, self.t_frame = None, 0, 0.0
+        self.cap_ns = None                      # the capture time of self.jpeg
+        self.unstamped = 0
         self.error = ""
         self.starts = 0
         self.idle_since = None
@@ -235,18 +378,27 @@ class Source:
 
     def _start(self):
         self.error = ""
-        self.jpeg = None
+        self.jpeg, self.cap_ns = None, None
         self.stopping = False
+        rfd = wfd = None
+        if self.spec.stamped:
+            rfd, wfd = os.pipe()
         try:
             self.proc = subprocess.Popen(
-                self.spec.ffmpeg_cmd(self.ffmpeg), stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+                self.spec.ffmpeg_cmd(self.ffmpeg, wfd), stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                pass_fds=() if wfd is None else (wfd,))
         except OSError as e:
             self.proc, self.error = None, f"cannot start ffmpeg: {e}"
+            if rfd is not None:
+                os.close(rfd)
             return
+        finally:
+            if wfd is not None:
+                os.close(wfd)                     # the child holds its copy
         self.starts += 1
         p = self.proc
-        threading.Thread(target=self._pump, args=(p,), daemon=True).start()
+        threading.Thread(target=self._pump, args=(p, rfd), daemon=True).start()
         threading.Thread(target=self._errs, args=(p,), daemon=True).start()
         log(f"{self.spec.name}: started ffmpeg pid {p.pid}")
         if self.record_dir:
@@ -257,6 +409,21 @@ class Source:
                 self.rec = None
                 log(f"{self.spec.name}: cannot record: {e}")
 
+    def _deliver(self, frames):
+        """Frames, oldest first, as (jpeg, capture ns or None)."""
+        if not frames:
+            return
+        now = time.time()
+        rec = self.rec
+        if rec is not None:
+            for jpeg, ns in frames:
+                rec.add(jpeg, now if ns is None else ns / 1e9)
+        with self.cv:
+            self.jpeg, self.cap_ns = frames[-1]   # latest wins, with its time
+            self.seq += 1
+            self.t_frame = now
+            self.cv.notify_all()
+
     def _errs(self, p):
         last = b""
         for line in p.stderr:
@@ -265,27 +432,47 @@ class Source:
         if last and p is self.proc:
             self.error = last.decode(errors="replace")[-200:]
 
-    def _pump(self, p):
+    def _pump(self, p, stamp_fd=None):
+        """ffmpeg's JPEGs (and, for a stamped source, their capture times off
+        `stamp_fd`) into the newest-frame slot and the recorder."""
         buf = b""
-        while True:
-            chunk = p.stdout.read1(65536)
-            if not chunk:
-                break
-            buf += chunk
-            frames, buf = split_jpegs(buf)
-            if len(buf) > MAX_FRAME:
-                buf = b""
-            if frames:
-                rec = self.rec
-                if rec is not None:
-                    now = time.time()
-                    for f in frames:
-                        rec.add(f, now)
-                with self.cv:
-                    self.jpeg = frames[-1]        # latest wins
-                    self.seq += 1
-                    self.t_frame = time.time()
-                    self.cv.notify_all()
+        stamper = Stamper() if stamp_fd is not None else None
+        sel = selectors.DefaultSelector()
+        out_fd = p.stdout.fileno()
+        sel.register(out_fd, selectors.EVENT_READ)
+        if stamp_fd is not None:
+            sel.register(stamp_fd, selectors.EVENT_READ)
+        try:
+            while out_fd is not None:
+                timeout = stamper.next_deadline(time.monotonic()) if stamper else None
+                for key, _ in sel.select(timeout):
+                    chunk = os.read(key.fd, 65536)
+                    if key.fd == stamp_fd:
+                        stamper.feed(chunk)
+                        if not chunk:
+                            sel.unregister(stamp_fd)
+                        continue
+                    if not chunk:
+                        sel.unregister(out_fd)
+                        out_fd = None
+                        if stamper is not None:
+                            stamper.ended = True  # what is left goes unstamped
+                        continue
+                    buf += chunk
+                    got, buf = split_jpegs(buf)
+                    if len(buf) > MAX_FRAME:
+                        buf = b""
+                    if stamper is None:
+                        self._deliver([(j, None) for j in got])
+                    else:
+                        stamper.add(got, time.monotonic())
+                if stamper is not None:
+                    self._deliver(stamper.frames(time.monotonic()))
+                    self.unstamped = stamper.unstamped
+        finally:
+            sel.close()
+            if stamp_fd is not None:
+                os.close(stamp_fd)
         p.wait()
         rec, self.rec = self.rec, None
         if rec is not None:
@@ -324,9 +511,10 @@ class Source:
                     self._start()
 
     def wait_frame(self, last_seq, timeout):
+        """(seq, jpeg, capture ns or None) of the newest frame."""
         with self.cv:
             self.cv.wait_for(lambda: self.seq != last_seq, timeout)
-            return self.seq, self.jpeg
+            return self.seq, self.jpeg, self.cap_ns
 
     def status(self):
         with self.cv:
@@ -335,7 +523,8 @@ class Source:
                     "age_s": None if not self.t_frame
                     else round(time.time() - self.t_frame, 2),
                     "error": self.error, "target": self.spec.target,
-                    "size": self.spec.size, "fps": self.spec.fps}
+                    "size": self.spec.size, "fps": self.spec.fps,
+                    "stamped": self.spec.stamped, "unstamped": self.unstamped}
 
 
 def log(msg):
@@ -372,12 +561,14 @@ def make_server(sources, bind, port):
                 if once:
                     with src.cv:
                         src.cv.wait_for(lambda: src.jpeg is not None, 8.0)
-                        jpeg = src.jpeg
+                        jpeg, ns = src.jpeg, src.cap_ns
                     if jpeg is None:
                         self.send_error(504, src.error or "no frame")
                         return
                     self.send_response(200)
                     self.send_header("Content-Type", "image/jpeg")
+                    if ns is not None:
+                        self.send_header("X-Timestamp-Ns", str(ns))
                     self.send_header("Content-Length", str(len(jpeg)))
                     self.end_headers()
                     self.wfile.write(jpeg)
@@ -391,13 +582,16 @@ def make_server(sources, bind, port):
                 seq = 0
                 while True:
                     # Wake to notice a vanished client; send ONLY new frames.
-                    n, jpeg = src.wait_frame(seq, 1.0)
+                    n, jpeg, ns = src.wait_frame(seq, 1.0)
                     if n == seq or jpeg is None:
                         self.wfile.flush()
                         continue
                     seq = n
+                    # Content-Length stays the last header (clients that
+                    # predate the stamp look for it right before the body).
+                    stamp = "" if ns is None else f"X-Timestamp-Ns: {ns}\r\n"
                     self.wfile.write(
-                        f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+                        f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n{stamp}"
                         f"Content-Length: {len(jpeg)}\r\n\r\n".encode()
                         + jpeg + b"\r\n")
             except (BrokenPipeError, ConnectionResetError, OSError):

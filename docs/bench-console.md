@@ -114,8 +114,27 @@ newest frame wins):
 - **A webcam serves one reader**: `tools/cam_live.py` (the side-by-side
   composite, :8646) and `tools/cam_record.sh` cannot run while the relay is
   viewing the same device.
+- **Capture times.** Each part from a webcam carries `X-Timestamp-Ns: <n>`
+  (before its Content-Length): the frame's capture instant, UTC nanoseconds,
+  from the kernel's V4L2 buffer time (`-ts mono2abs`, the clock
+  `tools/cam_record.sh` stamps its `.pts` with; the two agree to within the
+  `.pts` file's millisecond rounding, checked on the EMEET reading both from
+  one ffmpeg). ffmpeg writes the times as `framecrc` lines on a second pipe and
+  the relay pairs them with the JPEGs by order, checked by size; a frame
+  whose time is missing or does not match goes out without the header and is
+  counted in the status's `unstamped`. robo-control's recorder
+  (`robo/logger/video.py`) uses the header as each frame's `capture_ns` and
+  marks the file `timestamp_source: camera`; without it, it stamps on
+  receipt. The Sony (`/sony`, RTSP re-encoded) has no capture time and sends
+  no header. Clients that do not know the header ignore it.
+- **Receipt is about 40 ms late.** On the EMEET at 1280x720, a robo-control
+  session on mira received each frame 39.5 ms (median; 33-46 ms, 117 frames,
+  2026-11-29) after its capture time: the USB transfer, ffmpeg and the local
+  HTTP hop. That is the error a receipt-stamped recording carries.
 - `--source NAME=KIND:TARGET[,size=WxH][,fps=N]` overrides the presets;
-  `lavfi:testsrc` gives a synthetic source that opens no hardware.
+  `lavfi:testsrc` gives a synthetic source that opens no hardware, and
+  `lavfi:testsrc,epoch=E` a fake capture source whose frame k is stamped
+  E + k/fps seconds (`epoch=now`: from when it starts).
 
 ## Serial bridge (`tools/board_bridge.py`, UDP 8650)
 
@@ -178,7 +197,7 @@ Nothing the bench view shows is ephemeral:
 | what | where | clock |
 |---|---|---|
 | bench datagrams the panel accepted, verbatim, plus `cam` rows naming each pane's source | the console's session file `hw_sessions/<stamp>-<host>.jsonl` (the usual recorder, on by default; `--no-record` opts out) as `{"t","utc","dir":"bench","d":{...}}` and `{"dir":"cam","pane","src","url"}` rows, beside the beacon `tlm` and command `cmd` rows | `utc` = the console host's NTP clock |
-| camera frames | on mira, `cam_relay.py --record-dir DIR`: `DIR/<UTC stamp>_<source>.mp4` + `.pts` (epoch ms per frame, as `tools/sony_record.sh`) while someone watches | mira's NTP clock |
+| camera frames | on mira, `cam_relay.py --record-dir DIR`: `DIR/<UTC stamp>_<source>.mp4` + `.pts` (epoch ms per frame, as `tools/sony_record.sh`: the capture time for a webcam, the relay's receipt time for the Sony) while someone watches | mira's NTP clock |
 | the serial transcript | on mira, the bridge's log | UTC stamp per line |
 
 The `utc` columns, `.pts` and log stamps are all NTP wall time, so a frame, a
@@ -210,8 +229,9 @@ re-framed, and the relay never touches the serial port.
 
 `tests/test_board_bridge.py` (parser against the real `hw_sessions`
 transcripts, the poller on a fake clock, the bridge against a pty standing in
-for the board), `tests/test_cam_relay.py` (ffmpeg test patterns only, including the recording; the
-v4l2 and RTSP command lines are checked as strings, never run),
+for the board), `tests/test_cam_relay.py` (ffmpeg test patterns only, including the recording
+and a fake capture source for the `X-Timestamp-Ns` path; the v4l2 and RTSP
+command lines are checked as strings, never run),
 `firmware/host/test_client.cpp` (JSON reader, model, time series, UDP link)
 and `tests/test_gui_bench_e2e.py` (the real `bimo_gui --headless` against the
 real bridge and relay, including the session file's `bench` and `cam` rows). The window itself is the one part with no automated
