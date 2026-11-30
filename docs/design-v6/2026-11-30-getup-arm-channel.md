@@ -6,7 +6,8 @@
 > PR #382), which specified this channel. Code: `gaitplay/track.h`,
 > `firmware/main/cli.cpp` (`track`), `firmware/host/sil_gait.cpp`,
 > `tools/getup_track.py --arms`; tests: `firmware/host/test_gaitplay.cpp`,
-> `tests/test_getup_track.py`.
+> `tests/test_getup_track.py`; the run's report:
+> [getup-arm-channel-2026-11-30.json](getup-arm-channel-2026-11-30.json).
 
 ## What was built
 
@@ -86,7 +87,20 @@ reference: legs max 0.53°, arms **max 1.76°, rms 0.12°** over 1417 ticks; lag
 0; the last frame holds. A mixed track and a 53-digit frame are refused.
 
 **On the plant, open loop** (`--validate --plant 216`,
-`sim/getup_track_replay.py`): PLANT_RESULT
+`sim/getup_track_replay.py`): the legs AND the arms as
+the firmware played them (124 frames, legs 0.6°, arms 2°), the 216-condition
+grid, standing judged 2 s after the last target (5 min on 6 CPU workers):
+
+| servo set | reference (all 17 joints) | track legs + track arms | track legs, arms held at home |
+|---|---|---|---|
+| design | 144/216 (fric 0.05: 24/72, 0.35: 60/72, 0.5: 60/72) | **144/216**, the same conditions | 0/216 |
+| as built | 60/216 (0/72, 24/72, 36/72) | **61/216** (0/72, 24/72, 37/72) | 0/216 |
+
+The played program stands everywhere the reference stands, on both servo
+sets; it differs in one condition only, where it stands and the reference
+does not (as built, fric 0.5, μ 0.5, play 4, stall 0.85, mass 110 %, tilt
+10°). The looser fit (legs 0.6°, arms 2°) costs nothing on the plant. Report:
+[getup-arm-channel-2026-11-30.json](getup-arm-channel-2026-11-30.json).
 
 ## Conflicts with the flash-pending PRs
 
