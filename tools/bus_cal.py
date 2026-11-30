@@ -1,4 +1,4 @@
-"""The 17-servo bus map + calibration blob v3, shared by every bench tool.
+"""The 17-servo bus map + calibration blob v4, shared by every bench tool.
 
 Single source of truth for "which servos are on the robot, under which IDs,
 with what zero/direction." Before this module every tool hard-coded the
@@ -250,7 +250,7 @@ class BusCal:
 #
 # We accept either `fitted` or `NOT FITTED` as the final token; older blobs
 # (v1/v2) always print `fitted` for their 10 rows and never print a row at
-# all for unfitted joints. Blob v3 always emits 17 rows.
+# all for unfitted joints. Blob v4 always emits 17 rows.
 #
 _CAL_ROW_RE = re.compile(
     r"^\s*(\w+)\s+id\s+(\d+)\s+zero\s+(-?\d+)\s+dir\s+([+-]?\d+)\s+"
@@ -366,7 +366,7 @@ def fetch_cal(
     Returns (cal, source_description_for_log).
 
     Fallback chain:
-      1. NVS-loaded v3 blob (clean parse, source='nvs').
+      1. NVS-loaded v4 blob (clean parse, source='nvs').
       2. Firmware DEFAULTS header (clean parse, source='defaults') —
          the board booted uncalibrated; we surface that, callers decide.
       3. `allow_asbuilt_fallback=True` AND the parse failed: the asbuilt

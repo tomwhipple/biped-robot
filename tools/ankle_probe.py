@@ -8,7 +8,7 @@ changes sign, the shaft position step across it (a jump = gearbox lash inside
 the servo; a glide = play outside it), and the torso's peak rate.
     .venv/bin/python tools/ankle_probe.py hw_sessions/<day>/ankleR.csv --leg R
 
-Calibration comes from the board's `cal show` (blob v3, 17-servo bus map);
+Calibration comes from the board's `cal show` (blob v4, 17-servo bus map);
 the asbuilt prototype table is the fallback. Pose strings are 17-wide in
 bus order.
 """
@@ -34,7 +34,7 @@ def cmd(c, until, timeout=3.0, tries=3):
         if re.search(until, o): time.sleep(0.15); return o
     return o
 
-# Calibration from the board (`cal show`, blob v3, 17-servo bus map); the
+# Calibration from the board (`cal show`, blob v4, 17-servo bus map); the
 # asbuilt table is the fallback only when the bus stays a 10-servo prototype.
 CAL, CAL_SOURCE = fetch_cal(lambda c, until: cmd(c, until))
 log.write(f'# cal source: {CAL_SOURCE}\n'); log.flush()

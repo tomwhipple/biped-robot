@@ -1,4 +1,4 @@
-"""Offline tests for tools/bus_cal.py — the 17-servo bus map + cal v3 blob.
+"""Offline tests for tools/bus_cal.py — the 17-servo bus map + cal v4 blob.
 
 Covers:
   * The static BUS map matches bus_map.h (the source of truth in firmware);

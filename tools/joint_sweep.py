@@ -1,6 +1,6 @@
 """Single-joint load sweep on the standing robot: free play = the low-load band.
 
-Calibration comes from the board's `cal show` (blob v3, 17-servo bus map);
+Calibration comes from the board's `cal show` (blob v4, 17-servo bus map);
 the asbuilt prototype table is the fallback when `cal show` cannot be parsed.
 """
 import serial, time, re, csv, math, sys, argparse, os
@@ -68,7 +68,7 @@ def imu():
 def ang(a,b):
     na=math.sqrt(sum(x*x for x in a)); nb=math.sqrt(sum(x*x for x in b))
     return math.degrees(math.acos(max(-1,min(1,sum(x*y for x,y in zip(a,b))/(na*nb)))))
-# Calibration from the board (blob v3, 17-servo bus map). ALL_FITTED is every
+# Calibration from the board (blob v4, 17-servo bus map). ALL_FITTED is every
 # fitted BusJoint (used to verify the move gate before sweeping), CAL the
 # --joints subset, WATCH the --watch subset.
 CAL_FULL, CAL_SOURCE = fetch_cal(lambda c, until: cmd(c, until))

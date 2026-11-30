@@ -574,7 +574,8 @@ void testImuMaths() {
 // The blob format is plain data, so it is testable here even though the NVS
 // side of cal_store only compiles under ESP-IDF.
 void testCalBlob() {
-    // v3: bus-indexed, every servo on the bus, with the fitted set.
+    // v4: bus-indexed, every servo on the bus, with the fitted set, every
+    // row in the plant's frame.
     obs::Calibration cal;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         cal.zero_steps[b] = 1000 + b * 37;
@@ -583,7 +584,7 @@ void testCalBlob() {
     }
     robot::CalBlob blob{};
     robot::calPack(cal, blob);
-    CHECK_EQ(blob.version, 3);
+    CHECK_EQ(blob.version, 4);
     CHECK_EQ(blob.joints, obs::kNumBusJoints);
 
     obs::Calibration back;
@@ -642,6 +643,94 @@ void testCalBlob() {
     // ... and calPack records the CURRENT bus map, so a fresh cal round-trips.
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         CHECK_EQ(blob.servo_id[b], obs::kBusServoId[b]);
+    }
+
+    // v3 -> v4 (the automatic boot migration, #368): the same layout, the
+    // legs and the neck byte-exact, the arms' rows kept for `cal show` but
+    // NOT FITTED -- they were in the arms' home frame, and `home` now drives
+    // a plant-frame angle (home_pose.h), so a v3 arm row is never driven.
+    {
+        obs::Calibration c3;
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            c3.zero_steps[b] = 1900 + b * 11;
+            c3.dir[b] = (b % 2) ? -1 : 1;
+            c3.fitted[b] = 1;                  // the robot: all 17 fitted
+        }
+        robot::CalBlob v3blob{};
+        robot::calPack(c3, v3blob);
+        v3blob.version = 3;                    // as a v3 build wrote it
+        v3blob.crc = robot::calCrc32(&v3blob, sizeof v3blob - sizeof v3blob.crc);
+        obs::Calibration g3 = guard;
+        CHECK(!robot::calUnpack(v3blob, g3));  // a v4 build never loads v3 as is
+        CHECK(g3.zero_steps[0] == sentinel);
+        obs::Calibration m;
+        CHECK(robot::calUnpackV3(v3blob, m));
+        int arms = 0;
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(m.zero_steps[b], c3.zero_steps[b]);   // every value kept
+            CHECK_EQ(m.dir[b], c3.dir[b]);
+            if (robot::isArmBusJoint(b)) {
+                ++arms;
+                CHECK_EQ(m.fitted[b], 0);                   // arms unfitted
+            } else {
+                CHECK_EQ(m.fitted[b], c3.fitted[b]);        // legs, neck exact
+            }
+        }
+        CHECK_EQ(arms, 4);
+        CHECK(robot::isArmBusJoint(obs::busIndexOfId(14)));
+        CHECK(robot::isArmBusJoint(obs::busIndexOfId(17)));
+        CHECK(!robot::isArmBusJoint(obs::busIndexOfId(13)));   // the neck
+        CHECK(!robot::isArmBusJoint(-1));
+        // Re-saved as v4, the legs and the neck are byte-exact with the v3
+        // blob (zero, dir, fitted, servo id); only the arms' fitted bytes,
+        // the version and the CRC differ.
+        robot::CalBlob v4blob{};
+        robot::calPack(m, v4blob);
+        CHECK_EQ(v4blob.version, 4);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(v4blob.zero_steps[b], v3blob.zero_steps[b]);
+            CHECK_EQ(v4blob.dir[b], v3blob.dir[b]);
+            CHECK_EQ(v4blob.servo_id[b], v3blob.servo_id[b]);
+            CHECK_EQ(v4blob.fitted[b],
+                     robot::isArmBusJoint(b) ? 0 : v3blob.fitted[b]);
+        }
+        obs::Calibration m4;
+        CHECK(robot::calUnpack(v4blob, m4));
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(m4.zero_steps[b], m.zero_steps[b]);
+            CHECK_EQ(m4.fitted[b], m.fitted[b]);
+        }
+        // `cal set` on an arm then fits it, and v4 keeps it fitted.
+        const int r_el = obs::busIndexOfName("R_elbow");
+        m4.zero_steps[r_el] = 3186;
+        m4.dir[r_el] = 1;
+        m4.fitted[r_el] = 1;
+        robot::calPack(m4, v4blob);
+        obs::Calibration m5;
+        CHECK(robot::calUnpack(v4blob, m5));
+        CHECK_EQ(m5.fitted[r_el], 1);
+        CHECK_EQ(m5.zero_steps[r_el], 3186);
+        // A v3 blob is held to every v4 check but its version.
+        robot::CalBlob v3bad = v3blob;
+        v3bad.crc ^= 1u;
+        CHECK(!robot::calUnpackV3(v3bad, g3));           // corrupt
+        v3bad = v3blob;
+        v3bad.servo_id[0] = v3bad.servo_id[1];
+        v3bad.crc = robot::calCrc32(&v3bad, sizeof v3bad - sizeof v3bad.crc);
+        CHECK(!robot::calUnpackV3(v3bad, g3));           // another map
+        CHECK(!robot::calUnpackV3(v4blob, g3));          // a v4 is not a v3
+        CHECK(g3.zero_steps[0] == sentinel);
+    }
+    // The defaults (`cal reset`, an uncalibrated boot): 2048 / +1 is no
+    // plant-frame arm row, so the arms are NOT FITTED; legs and neck fitted.
+    {
+        obs::Calibration d;
+        robot::calUnfitArms(d);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(d.zero_steps[b], 2048);
+            CHECK_EQ(d.dir[b], 1);
+            CHECK_EQ(d.fitted[b], robot::isArmBusJoint(b) ? 0 : 1);
+        }
     }
 
     // v2 -> v3 (the automatic boot migration): a prototype v2 blob, joint-

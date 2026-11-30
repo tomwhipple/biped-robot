@@ -7,7 +7,7 @@ minimum-jerk moves, N reps, both cameras recording, every hold read back.
 
 Per theta: pose down (s<ms>), settle, read every joint + tilt, pose back to
 zero, settle, read again. Calibration comes from the robot itself (`cal show`,
-calibration blob v3, 17-servo bus map); the asbuilt prototype table is the
+calibration blob v4, 17-servo bus map); the asbuilt prototype table is the
 fallback when the bus cannot be parsed. Guard: torso tilt beyond
 --tilt-abort or a joint stalled far from target -> `release` (torque off;
 gear friction holds the pose, Tom 2026-09-05) and exit 2. Ends with
@@ -80,7 +80,7 @@ def release():
     say("!! RELEASED (torque off)")
 
 # --- calibration from the robot itself -------------------------------------
-# The board's `cal show` (v3 blob: 17 rows, bus order, `fitted` flag)
+# The board's `cal show` (v4 blob: 17 rows, bus order, `fitted` flag)
 # is the only calibration this script trusts. On a parse failure the
 # fallback is the compiled-in prototype table (bus_cal.asbuilt_prototype_cal);
 # the script aborts unless the fitted set is exactly the ten leg+hip servos
