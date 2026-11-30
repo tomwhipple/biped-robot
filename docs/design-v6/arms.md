@@ -410,6 +410,32 @@ contract `YAW_BEARING_VARIANT` keeps. Nothing sets it.
    ([wiring.md](../wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1),
    #369).
 
+   The arm tie's two 3.0 × 1.6 mm slots cut the back web 18 mm below the
+   shoulder, near the root of the lever. The section there, measured off the
+   built solid (`arm_v6.check_lead_tie_section`, in the arm's audits):
+
+   | section at z −18 | area mm² | I sag mm⁴ | Z sag mm³ | Z lat mm³ |
+   |---|---|---|---|---|
+   | without the slots | 175.8 | 13 345 | 863 | 571 |
+   | with the slots | 168.1 | 12 204 | 818 | 564 |
+   | loss | 4.4 % | 8.6 % | **5.2 %** | 1.2 % |
+
+   At the get-up's worst shoulder peak, 2.46 N·m (the 12 V refit;
+   [getup-overload-2026-11-10.md](getup-overload-2026-11-10.md)), all of it
+   taken as bending at the section, the front fibre goes from 2.85 to
+   3.01 MPa. At the slots' ends, on the web, it is 5.68 MPa with an
+   ellipse's concentration (Kt 2.07). That is 8.8× under the ~50 MPa
+   PETG along the filament that the head's section study used (the arm
+   prints on its back, filament along the arm, and its 2.4–2.6 mm walls are
+   all perimeter). The slotted section still carries less nominal stress
+   than the plain shaft lower down: 3.5–3.9 MPa just above the jog
+   (z −105), where Z sag is 428. A 20 N knock at the hand goes from 10.6 to
+   10.7 MPa there; the access bore's band (§9 of
+   [shoulder-girdle.md](shoulder-girdle.md)) governs that case. Anywhere on
+   the web, slots would cost the same share of the section, so moving them
+   lower would gain nothing and lengthen the lead's free run. A 1.6 mm pad
+   on the web's inner face round them would win back only 2 points.
+
 ---
 
 ## Files

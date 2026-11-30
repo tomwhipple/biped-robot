@@ -297,7 +297,7 @@ def _elbow_fork():
 # ===========================================================================
 # 2. arm_upper_v6 -- shoulder horn to the elbow servo's grip channel
 # ===========================================================================
-def arm_upper_v6(side="L"):
+def arm_upper_v6(side="L", tie_slots=True):
     """Upper arm. Local frame: the SHOULDER axis is the Y axis at the origin,
     local y = 0 is the arm plane (== the elbow servo's mid-plane, so the arm
     is straight, no jog between the two joints); +x robot forward, the arm
@@ -410,7 +410,7 @@ def arm_upper_v6(side="L"):
     # (threaded through the C's open front) and out the other, round the lead:
     # this is the arm's side of the strain relief across the shoulder fold.
     # Through the web, so vertical in print (RY_XUP): plain slots.
-    for ty in V.ARM_LEAD_TIE_Y:
+    for ty in (V.ARM_LEAD_TIE_Y if tie_slots else ()):
         p -= parts.box(wx0 - 1, wx1 + 1, ty - V.LEAD_TIE_SLOT[1] / 2, ty + V.LEAD_TIE_SLOT[1] / 2,
                        V.ARM_LEAD_TIE_Z - V.LEAD_TIE_SLOT[0] / 2, V.ARM_LEAD_TIE_Z + V.LEAD_TIE_SLOT[0] / 2)
 
@@ -737,6 +737,77 @@ def mass_g(solid):
     return solid.volume * D.FILAMENT_RHO * D.PRINT_MASS_FACTOR
 
 
+# The arm tie's slots cut the back web 18 mm below the shoulder, near the
+# root of the 320 mm lever (#369). The section there is measured off the
+# built solid with and without them, as the head's section study measured its
+# own (docs/design-v6/shoulder-girdle.md section 9), against the loads that
+# study and the get-up use:
+SHOULDER_PEAK_NMM = 2460.0   # the get-up's worst shoulder peak, N mm: 2.46 N m on the
+                             # 12 V refit (2.25 at 11.1 V), getup-overload-2026-11-10.md
+HAND_KNOCK_N = 20.0          # a sideways force at the hand (section 9's case)
+PETG_ALONG_MPA = 50.0        # PETG along the filament (the head study's ~50 MPa);
+                             # the arm prints on its back, filament along the arm, and
+                             # its 2.4-2.6 mm walls are all perimeter at 3 walls
+SLOT_KT = 1.0 + 2.0 * (V.LEAD_TIE_SLOT[1] / 2) / (V.LEAD_TIE_SLOT[0] / 2)   # 2.07: an
+                             # ellipse's 1 + 2a/b, the slot long along the stress
+TIE_SECTION_MARGIN = 5.0     # the slotted section's get-up stress, concentration and all,
+                             # stays this far under PETG_ALONG_MPA, and the slots take
+TIE_SECTION_LOSS = 0.10      # no more than this of either section modulus. The 20 N knock
+                             # is printed, not gated here: it is the head's own design
+                             # case, and the access bore's band governs it (section 9)
+
+
+def section_props(solid, z, t=0.02):
+    """Bending properties of ``solid``'s cross-section at height ``z`` (L
+    frame), from a slab ``t`` thick: area, and the section moduli for the
+    sagittal moment (about y, the get-up's: the stress runs fore-aft in x) and
+    the lateral one (about x). Each modulus is taken to the section's
+    furthest fibre; ``z_aft`` is the sagittal one to the aft (web) face."""
+    from build123d import Box
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    s = solid & (Pos(0, 0, z) * Box(400, 400, t))
+    g = GProp_GProps()
+    BRepGProp.VolumeProperties_s(s.wrapped, g)
+    c, m, bb = g.CentreOfMass(), g.MatrixOfInertia(), s.bounding_box()
+    i_sag, i_lat = m.Value(2, 2) / t, m.Value(1, 1) / t
+    return dict(area=g.Mass() / t, i_sag=i_sag, i_lat=i_lat,
+                z_sag=i_sag / max(c.X() - bb.min.X, bb.max.X - c.X()),
+                z_aft=i_sag / (c.X() - bb.min.X),
+                z_lat=i_lat / max(c.Y() - bb.min.Y, bb.max.Y - c.Y()))
+
+
+def check_lead_tie_section(verbose=True):
+    """The upper arm's section through the arm tie's slots, with and without
+    them: the loss of section modulus and the stress at the get-up's shoulder
+    peak (all of it taken as bending at the section, an upper bound) and at a
+    20 N knock at the hand, the slots' own concentration on the web."""
+    z = V.ARM_LEAD_TIE_Z
+    lever = V.ARM_UPPER + V.ARM_FORE + z          # hand to the section, arm straight
+    plain = section_props(arm_upper_v6("L", tie_slots=False), z)
+    cut = section_props(arm_upper_v6("L"), z)
+    loss_sag = 1 - cut["z_sag"] / plain["z_sag"]
+    loss_lat = 1 - cut["z_lat"] / plain["z_lat"]
+    sag = SHOULDER_PEAK_NMM / cut["z_sag"]
+    web = SLOT_KT * SHOULDER_PEAK_NMM / cut["z_aft"]
+    lat = HAND_KNOCK_N * lever / cut["z_lat"]
+    ok = (max(loss_sag, loss_lat) <= TIE_SECTION_LOSS
+          and max(sag, web) * TIE_SECTION_MARGIN <= PETG_ALONG_MPA)
+    if verbose:
+        print(f"  section at z {z:+.1f}       area mm2   I sag mm4   Z sag mm3   Z lat mm3")
+        for k, p in (("without the slots", plain), ("with the slots", cut)):
+            print(f"  {k:22s} {p['area']:8.1f} {p['i_sag']:11.0f} {p['z_sag']:11.0f} {p['z_lat']:11.0f}")
+        print(f"  loss: Z sag {loss_sag:.1%}, I sag {1 - cut['i_sag'] / plain['i_sag']:.1%}, Z lat {loss_lat:.1%}")
+        print(f"  get-up peak {SHOULDER_PEAK_NMM / 1000:.2f} N m: {SHOULDER_PEAK_NMM / plain['z_sag']:.2f} -> "
+              f"{sag:.2f} MPa at the front fibre; {web:.2f} MPa at the slots' ends (Kt {SLOT_KT:.2f})")
+        print(f"  {HAND_KNOCK_N:.0f} N at the hand ({lever:.0f} mm): {HAND_KNOCK_N * lever / plain['z_lat']:.1f} -> "
+              f"{lat:.1f} MPa")
+        print(f"  {'PASS' if ok else 'FAIL'}  get-up: {max(sag, web):.2f} MPa, "
+              f"{PETG_ALONG_MPA / max(sag, web):.1f}x under {PETG_ALONG_MPA:.0f} MPa (need "
+              f">= {TIE_SECTION_MARGIN:.0f}x); loss {max(loss_sag, loss_lat):.1%} (<= {TIE_SECTION_LOSS:.0%})")
+    return ok
+
+
 def run_audits(built, verbose=True):
     """printability (in each part's declared orientation) + the deck pilots +
     the elbow ROM + the mass table. Returns True if nothing failed."""
@@ -763,6 +834,9 @@ def run_audits(built, verbose=True):
     band = check_elbow_rom()
     if not (band[0] <= -90.0 and band[1] >= 0.0):
         ok = False
+
+    print("\n== the arm tie's slots: the upper arm's section there (#369) ==")
+    ok &= check_lead_tie_section()
 
     print("\n== mass ==")
     per_arm = 0.0

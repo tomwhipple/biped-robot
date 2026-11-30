@@ -1329,7 +1329,9 @@ ARM_LEAD_TIE_Z = -18.0           # the arm tie's slot centres below the shoulder
                                  # above the end wall the head insert closes the C's front
 ARM_LEAD_TIE_Y = (2.7, 6.7)      # the two slots' centres across the web, inside the C (horn
                                  # plate's inner face 1.5 .. outboard flange's 7.9): 1.9..3.5
-                                 # and 5.9..7.5; the lead (centre y 4.7) lies across both
+                                 # and 5.9..7.5; the lead (centre y 4.7) lies across both. They
+                                 # take 5.2 % of the section's sagittal modulus there
+                                 # (arm_v6.check_lead_tie_section; docs/design-v6/arms.md)
 assert ARM_LEAD_TIE_Z + LEAD_TIE_SLOT[0] / 2 <= ARM_HEAD_WALL_Z[0] - 2.0, \
     "the arm tie's slots would reach the head's end wall"
 assert D.PLATE / 2 + 0.3 <= ARM_LEAD_TIE_Y[0] - LEAD_TIE_SLOT[1] / 2 and \
