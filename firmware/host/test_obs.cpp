@@ -5,6 +5,8 @@
 // regenerates, this test is what goes red.
 #include "../main/asbuilt_cal.h"
 #include "../main/cal_store.h"
+#include "../main/home_pose.h"
+#include "../main/mech_envelope.h"
 #include "imu/imu.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
@@ -357,6 +359,74 @@ void testBusAngleToStepsRaw() {
     cal.dir[neck] = -1;
     CHECK_EQ(obs::busAngleToStepsRaw(neck, 0.0f, cal), 1000);
     CHECK(obs::busAngleToStepsRaw(neck, 0.5f, cal) < 1000);
+}
+
+// The home pose (main/home_pose.h, #368): `home` drives each fitted servo to
+// its home angle in the plant's frame. The legs and the neck stay at their
+// calibrated zero; the elbows fold to -100 deg. The `cal set` rows in
+// docs/servo-map.md 3.2 put the home pose on tick 2048, where the arms were
+// `middle`d, so moving the arms' zero to the plant's 0 leaves home where it was.
+void testHomePose() {
+    obs::Calibration cal;
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        cal.zero_steps[b] = 1500 + 61 * b;           // arbitrary, distinct
+        cal.dir[b] = static_cast<int8_t>((b % 3) ? 1 : -1);
+    }
+    const int r_sh = obs::busIndexOfName("R_shoulder"),
+              r_el = obs::busIndexOfName("R_elbow"),
+              l_sh = obs::busIndexOfName("L_shoulder"),
+              l_el = obs::busIndexOfName("L_elbow");
+    CHECK(r_sh >= 0 && r_el >= 0 && l_sh >= 0 && l_el >= 0);
+    // The legs and the neck: home IS the calibrated zero, as before.
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (b == r_sh || b == r_el || b == l_sh || b == l_el) continue;
+        CHECK_EQ(robot::kHomeDeg[b], 0.0f);
+        CHECK_EQ(robot::homeSteps(b, cal), cal.zero_steps[b]);
+        CHECK_EQ(robot::zeroFromHomeTicks(b, 1234, cal.dir[b]), 1234);
+    }
+    // The elbows: -100 deg, the fold stop, under either sign.
+    CHECK_EQ(robot::kHomeDeg[r_el], -100.0f);
+    CHECK_EQ(robot::kHomeDeg[l_el], -100.0f);
+    CHECK_EQ(robot::homeOffsetSteps(r_el, +1), -1138);
+    CHECK_EQ(robot::homeOffsetSteps(l_el, -1), +1138);
+    // docs/servo-map.md 3.2's plant-frame rows: home lands on 2048.
+    struct Row { int b; int32_t zero; int dir; };
+    const Row rows[] = {
+        {r_el, 3186, +1}, {l_el, 910, -1},     // measured fold: -100
+        {r_sh, 1877, -1}, {l_sh, 2219, +1},    // ESTIMATED home: -15
+    };
+    for (const Row& r : rows) {
+        cal.zero_steps[r.b] = r.zero;
+        cal.dir[r.b] = static_cast<int8_t>(r.dir);
+        CHECK_EQ(robot::homeSteps(r.b, cal), 2048);
+        CHECK_EQ(robot::zeroFromHomeTicks(r.b, 2048, r.dir), r.zero);
+        CHECK_NEAR(obs::busStepsToAngle(r.b, 2048, cal), robot::homeRad(r.b),
+                   1e-3);
+    }
+    CHECK_NEAR(obs::busStepsToAngle(r_el, 2048, cal), -100.0f * robot::kDeg, 1e-3);
+    // The elbow envelope in the plant's frame: -100 (home, the fold stop) ..
+    // +79 (the encoder end from home), the bench's 0 .. +179.
+    CHECK_EQ(robot::kMechLo[r_el], -100.0f * robot::kDeg);
+    CHECK_EQ(robot::kMechHi[r_el], 79.0f * robot::kDeg);
+    CHECK_EQ(robot::kMechLo[l_el], robot::kMechLo[r_el]);
+    CHECK_EQ(robot::kMechHi[l_el], robot::kMechHi[r_el]);
+    CHECK_EQ(obs::busAngleToStepsRaw(r_el, robot::kMechLo[r_el], cal), 2048);
+    CHECK_EQ(obs::busAngleToStepsRaw(r_el, robot::kMechHi[r_el], cal), 4085);
+    CHECK_EQ(obs::busAngleToStepsRaw(l_el, robot::kMechLo[l_el], cal), 2048);
+    CHECK_EQ(obs::busAngleToStepsRaw(l_el, robot::kMechHi[l_el], cal), 11);
+    // Every home angle is inside its envelope row.
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        CHECK(robot::homeRad(b) >= robot::kMechLo[b]);
+        CHECK(robot::homeRad(b) <= robot::kMechHi[b]);
+    }
+    // A policy that drives the arms commands them in the same frame: its
+    // range sits inside the envelope (mech_envelope.h asserts it at compile
+    // time; profile v6ar is the build that has arm joints).
+    for (int j = 0; j < obs::kNumJoints; ++j) {
+        const int b = obs::policyToBus(j);
+        CHECK(robot::kMechLo[b] <= obs::kJointLo[j]);
+        CHECK(robot::kMechHi[b] >= obs::kJointHi[j]);
+    }
 }
 
 // The bus joint set (obs/bus_map.h) against the generated policy spec: the
@@ -989,6 +1059,7 @@ int main() {
     testAngleToSteps();
     testBusAngleToStepsRaw();
     testBusMap();
+    testHomePose();
     testVelocityEstimator();
     testCommandShaper();
     testGoalSpeed();

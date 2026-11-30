@@ -28,6 +28,7 @@
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
+#include "home_pose.h"
 #include "mech_envelope.h"
 #include "net_bench.h"
 #include "power_rail.h"
@@ -1581,9 +1582,10 @@ void cmdPose(Sink out, int argc, char** argv) {
 }
 
 // -- reset the servos ------------------------------------------------------
-// `home`: every joint to its CALIBRATED ZERO -- which on this robot is the
-// standing pose (asbuilt_cal.h: kJointDefault is all zeros, so each joint's
-// zero_steps IS where it stands) -- in one gentle broadcast frame.
+// `home`: every joint to its HOME angle (home_pose.h kHomeDeg) -- the
+// standing pose, which is plant 0 and so the calibrated zero for the legs and
+// the neck, with the arms folded (the elbows at their -100 deg fold stop;
+// Tom 2026-11-29, #368) -- in one gentle broadcast frame.
 //
 // This is the one bench command that deliberately turns torque ON before it
 // writes a goal, and that needs saying plainly, because everything else here
@@ -1660,15 +1662,15 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
             "Swap the pack, then `batt reset` -- see `batt`.\r\n");
         return linkproto::ArmResult::kHomeLowBatt;
     }
-    // Every FITTED bus joint to its calibrated zero -- the legs, and on the
-    // robot the ankle rolls, neck and arms too.
+    // Every FITTED bus joint to its home angle -- the legs, and on the robot
+    // the ankle rolls and the neck, at their calibrated zero; the arms folded.
     const obs::Calibration& cal = robot::calibration();
     int32_t tgt[obs::kNumBusJoints] = {};
     int n = 0;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         s_home_on[b] = cal.fitted[b] != 0;
         if (!s_home_on[b]) continue;
-        tgt[b] = clampToJointRange(obs::kBusServoId[b], cal.zero_steps[b], out);
+        tgt[b] = clampToJointRange(obs::kBusServoId[b], robot::homeSteps(b, cal), out);
         ++n;
     }
     // Torque first, then the goal -- the explicit two-step, just with both
@@ -1705,7 +1707,7 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
     if (!startSmooth(bus, tgt, s_home_on, dur_ms, out, "home")) {
         return linkproto::ArmResult::kHomeBusFailed;
     }
-    say(out, "home -> %d joints to their calibrated zero, SMOOTH over %ld ms "
+    say(out, "home -> %d joints to the home pose, SMOOTH over %ld ms "
              "(worst move %ld ticks): streaming\r\n",
         n, dur_ms, static_cast<long>(worst));
     const long slew_ms = dur_ms + 700L;
@@ -2895,7 +2897,10 @@ void cmdMode(Sink out, bool run) {
 //                  express at all.
 // Use `middle` first at the CAD-neutral pose, then `cal zero` to absorb the
 // residual the horn splines cannot -- the ST3215 horn seats on discrete teeth,
-// so a purely mechanical zero is never exact.
+// so a purely mechanical zero is never exact. The calibration is in the
+// plant's frame (zero_steps = the tick at plant 0); `cal zero` latches the
+// HOME pose (home_pose.h), which is plant 0 for the legs and the neck and
+// the fold for the arms, so it stores zero = pos - dir x home angle.
 void cmdCal(Sink out, int argc, char** argv) {
     // Joints are named by joint name (`L_knee`) or servo ID (`7`); rows are
     // bus joints, bus order (obs/bus_map.h).
@@ -2916,8 +2921,10 @@ void cmdCal(Sink out, int argc, char** argv) {
     if (!strcmp(argv[1], "zero")) {
         scsbus::Bus* bus = claimBus(out);
         if (!bus) return;
-        // Latch wherever the joints are RIGHT NOW as angle zero. Only correct
-        // when the robot is physically held at the CAD-neutral pose. With no
+        // Latch wherever the joints are RIGHT NOW as the HOME pose (plant 0
+        // for the legs and the neck; the arms folded, home_pose.h). Only
+        // correct when the robot is physically held there, and for an arm
+        // only once its `cal dir` is right (the home angle is not 0). With no
         // joint named, every bus joint is tried, and the answer also sets
         // the fitted set: a servo that replies is fitted, one that does not
         // is marked NOT FITTED (a 10-servo prototype comes out as its ten leg joints).
@@ -2946,11 +2953,29 @@ void cmdCal(Sink out, int argc, char** argv) {
                 }
                 continue;
             }
-            cal.zero_steps[b] = pos;
+            const int32_t zero = robot::zeroFromHomeTicks(b, pos, cal.dir[b]);
+            if (zero < 0 || zero > 4095) {
+                // Plant 0 is off the encoder from here: re-centre the servo
+                // (`middle`) nearer the middle of the joint's range first.
+                say(out, "  %-12s at %ld, home %.0f deg (dir %+d) puts plant 0 "
+                    "at %ld, off the encoder -- left unchanged\r\n",
+                    obs::kBusJointNames[b], static_cast<long>(pos),
+                    static_cast<double>(robot::kHomeDeg[b]), cal.dir[b],
+                    static_cast<long>(zero));
+                continue;
+            }
+            cal.zero_steps[b] = zero;
             cal.fitted[b] = 1;
             ++done;
-            say(out, "  %-12s zero <- %ld\r\n", obs::kBusJointNames[b],
-                static_cast<long>(pos));
+            if (robot::kHomeDeg[b] != 0.0f) {
+                say(out, "  %-12s zero <- %ld (home %.0f deg at %ld, dir %+d)\r\n",
+                    obs::kBusJointNames[b], static_cast<long>(zero),
+                    static_cast<double>(robot::kHomeDeg[b]),
+                    static_cast<long>(pos), cal.dir[b]);
+            } else {
+                say(out, "  %-12s zero <- %ld\r\n", obs::kBusJointNames[b],
+                    static_cast<long>(zero));
+            }
         }
         say(out, "%d joint(s) zeroed -- NOT saved yet, run `cal save`\r\n",
             done);
@@ -5294,7 +5319,7 @@ void banner(Sink out) {
     out("  reg <id> <addr> [1|2]  READ a servo register (PID 21-23, deadzone 26/27, acc 41)\r\n");
     out("  gains [id [P D]]     position-loop P/D (21/22): check all vs expected,\r\n"
         "                       read one, or write one (torque OFF, EEPROM, verified)\r\n");
-    out("  home [steps/s]       every joint to its calibrated zero (the stand),\r\n");
+    out("  home [steps/s]       every joint to the home pose (the stand, arms folded),\r\n");
     out("                       then torque RELEASED (friction holds) -- works after a fall\r\n");
     out("  release [id] | torque [id]   no id = broadcast\r\n");
     out("  middle <id>          latch the current angle as 2048, torque off\r\n");

@@ -26,6 +26,7 @@ three agree).
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
@@ -71,6 +72,31 @@ BUS_PORTS: Tuple[str, ...] = tuple(b[2] for b in BUS)
 # the IDs must be unique (bus_map.h's busIdsAreUniqueAndValid()).
 assert len(set(BUS_IDS)) == N_BUS, f"duplicate servo id in BUS: {BUS_IDS}"
 assert all(1 <= _i <= 253 for _i in BUS_IDS), BUS_IDS
+
+# The home pose, plant frame, degrees, by bus joint name: where the firmware's
+# `home` drives each joint (0 for the legs and the neck; the arms folded, the
+# elbows at their -100 fold stop). Read from firmware/main/home_pose.h's
+# kHomeDeg, its one source, so correcting a shoulder estimate is one edit
+# there. A pose that does not name a joint holds it here (pose_ticks).
+HOME_H = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
+                      "firmware", "main", "home_pose.h")
+
+
+def read_home_deg(path: str = HOME_H) -> Dict[str, float]:
+    """kHomeDeg out of home_pose.h, keyed by bus joint name."""
+    with open(path) as f:
+        text = f.read()
+    m = re.search(r"kHomeDeg\[obs::kNumBusJoints\]\s*=\s*\{(.*?)\};", text, re.S)
+    if not m:
+        raise RuntimeError(f"kHomeDeg not found in {path}")
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    vals = [float(v) for v in re.findall(r"(-?\d+(?:\.\d*)?)f\b", body)]
+    if len(vals) != N_BUS:
+        raise RuntimeError(f"{path}: {len(vals)} kHomeDeg rows for {N_BUS} bus joints")
+    return dict(zip(BUS_NAMES, vals))
+
+
+HOME_DEG: Dict[str, float] = read_home_deg()
 
 # The 10-servo prototype's policy order. This is what `pose`-with-10-targets
 # means and what the legacy tools' CAL tables were indexed by. The bus-side
@@ -126,6 +152,11 @@ class BusJoint:
         """Encoder ticks to joint-space angle in degrees, sim frame."""
         return (ticks - self.zero_steps) * self.direction / TICKS_PER_DEG
 
+    def home_ticks(self) -> int:
+        """The home pose's ticks (HOME_DEG): the zero for the legs and the
+        neck, the fold for the arms."""
+        return self.deg_to_ticks(HOME_DEG[self.name])
+
 
 @dataclass
 class BusCal:
@@ -133,9 +164,9 @@ class BusCal:
 
     `joints[i]` is bus index i (servo BUS_IDS[i]). The two pose-assembly helpers produce the
     17-wide bus-order list the firmware's `pose` wants; per-joint targets
-    start at the calibrated zero so a joint the caller does not name is
-    held at its standing pose. The firmware skips fitted==False rows on
-    the wire, so writing their zero is safe but a no-op.
+    start at the home pose (HOME_DEG) so a joint the caller does not name is
+    held where `home` puts it: the stand, the arms folded. The firmware skips
+    fitted==False rows on the wire, so writing them is safe but a no-op.
 
     Source marker: 'nvs' when the firmware said "loaded from NVS at boot";
     'defaults' when it said DEFAULTS (a fresh, uncalibrated cal); 'asbuilt'
@@ -166,21 +197,23 @@ class BusCal:
     ) -> List[int]:
         """Build the 17-wide servo-ID-order tick list for firmware pose.
 
-        `offsets_deg` maps joint name -> sim-frame degree offset from zero.
-        Names not in `offsets_deg` are held at their calibrated zero.
+        `offsets_deg` maps joint name -> sim-frame angle in degrees (the
+        offset from zero). Names not in `offsets_deg` are held at their home
+        angle (HOME_DEG: the calibrated zero for the legs and the neck, the
+        fold for the arms).
 
-        `only` (optional) restricts the move to those joints; other FITTED
-        joints also get their zero (same as today), but UNFITTED joints
-        always do (the firmware skips them on the wire anyway).
+        `only` (optional) restricts the move to those joints; every other
+        joint gets its home angle (the firmware skips UNFITTED ones on the
+        wire anyway).
 
         Always returns exactly 17 ints (matches kNumBusJoints).
         """
         offsets_deg = offsets_deg or {}
         out: List[int] = []
         for j in self.joints:
-            tgt_deg = offsets_deg.get(j.name, 0.0)
+            tgt_deg = offsets_deg.get(j.name, HOME_DEG[j.name])
             if only is not None and j.name not in only:
-                tgt_deg = 0.0
+                tgt_deg = HOME_DEG[j.name]
             out.append(j.deg_to_ticks(tgt_deg))
         assert len(out) == N_BUS
         return out

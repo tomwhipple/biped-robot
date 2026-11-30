@@ -66,18 +66,23 @@ inline constexpr float kDeg = 0.0174532925f;
 //                +27.9 L / -26.9 R (the roll and pitch servo cases meet), the
 //                inner side free past 46 -- so +-25 sits 2-3 deg inside it
 //  neck yaw   +-90   plant range (build/v6/sim/bimo_biped_v6ar.xml); not probed
-//  ARMS (14-17): zero is the owner's HOME pose, NOT the plant's 0 (Tom
-//                2026-11-16: "elbows backward, forearms pulled up" -- each
-//                servo `middle`d there, so home = 2048; cal zero 2048, dir
-//                R_sh -1 / R_el +1 / L_sh +1 / L_el -1). Measured on the
-//                bench 2026-11-16 (arms on the desk, 20-tick steps, stop at
-//                25 ticks lag or 30 % load; docs/servo-map.md 3.2/3.3):
+//  ARMS (14-17): in the PLANT's frame, like every other row (zero_steps is
+//                the tick at plant 0, not at the owner's home pose; #368).
+//                Measured on the bench 2026-11-16 in the arms' home frame
+//                (Tom: "elbows backward, forearms pulled up" -- each servo
+//                `middle`d there, so home = 2048; arms on the desk, 20-tick
+//                steps, stop at 25 ticks lag or 30 % load; docs/servo-map.md
+//                3.2/3.3) and carried over by the home pose's plant angle
+//                (home_pose.h kHomeDeg: the elbows -100, the plant's fold):
 //  shoulder   NO software limit (Tom 2026-11-16): +-360 here never clamps,
-//                the encoder's 0..4095 is the only bound. Swept 179 deg free
-//                one way; the desk, not the joint, stopped the other at -127
-//  elbow      0 .. +179: 0 = home = the FOLD HARD STOP (load 23 % 3.5 deg
-//                into it); the open side runs free through +179.3, the end of
-//                the encoder range from home, on both elbows
+//                in any frame; the encoder's 0..4095 is the only bound. Swept
+//                179 deg free one way; the desk, not the joint, stopped the
+//                other at -127 (home frame)
+//  elbow      -100 .. +79: -100 = home = the FOLD HARD STOP (load 23 % 3.5
+//                deg into it); the open side runs free through +179.3 from
+//                home (plant +79.3), the end of the encoder range from home,
+//                on both elbows. The plant's policy range (-100 .. +10) sits
+//                inside it
 inline constexpr float kMechLo[obs::kNumBusJoints] = {
     -45.0f * kDeg,   //  1 R_hip_roll   abduction
     -120.0f * kDeg,  //  2 R_hip_pitch  flexion
@@ -93,9 +98,9 @@ inline constexpr float kMechLo[obs::kNumBusJoints] = {
     -25.0f * kDeg,   // 12 L_ankle_roll
     -90.0f * kDeg,   // 13 neck_yaw     (not on the legs-only body)
     -360.0f * kDeg,  // 14 R_shoulder  no software limit (Tom 2026-11-16)
-    0.0f * kDeg,     // 15 R_elbow     fold hard stop = home, measured
+    -100.0f * kDeg,  // 15 R_elbow     fold hard stop = home, measured
     -360.0f * kDeg,  // 16 L_shoulder  no software limit (Tom 2026-11-16)
-    0.0f * kDeg,     // 17 L_elbow     fold hard stop = home, measured
+    -100.0f * kDeg,  // 17 L_elbow     fold hard stop = home, measured
 };
 inline constexpr float kMechHi[obs::kNumBusJoints] = {
     30.0f * kDeg,    //  1 R_hip_roll   adduction
@@ -112,9 +117,9 @@ inline constexpr float kMechHi[obs::kNumBusJoints] = {
     25.0f * kDeg,    // 12 L_ankle_roll
     90.0f * kDeg,    // 13 neck_yaw
     360.0f * kDeg,   // 14 R_shoulder
-    179.0f * kDeg,   // 15 R_elbow     free through +179.3 (encoder end)
+    79.0f * kDeg,    // 15 R_elbow     free through +79.3 (encoder end)
     360.0f * kDeg,   // 16 L_shoulder
-    179.0f * kDeg,   // 17 L_elbow     free through +179.3 (encoder end)
+    79.0f * kDeg,    // 17 L_elbow     free through +79.3 (encoder end)
 };
 
 namespace detail {
@@ -131,29 +136,6 @@ constexpr bool policyDrivesTheRobotLegs() {
 // with no ankle rolls, like the 10-DOF prototype's) has no envelope here.
 static_assert(detail::policyDrivesTheRobotLegs(),
               "mech envelope: the compiled policy does not drive the v6 legs");
-
-// The arm rows above are in the arms' HOME frame (zero = the owner's home
-// pose), not the plant's. A policy that drives the arms (profile v6ar)
-// commands plant angles, so the arms' calibration and these rows must move to
-// the plant's frame before one can build (docs/servo-map.md 3.2, #368).
-namespace detail {
-constexpr bool isArmJoint(const char* name) {
-    return obs::detail::sameName(name, "L_shoulder") ||
-           obs::detail::sameName(name, "L_elbow") ||
-           obs::detail::sameName(name, "R_shoulder") ||
-           obs::detail::sameName(name, "R_elbow");
-}
-constexpr bool policyDrivesNoArm() {
-    for (int j = 0; j < obs::kNumJoints; ++j) {
-        if (isArmJoint(obs::kJointNames[j])) return false;
-    }
-    return true;
-}
-}  // namespace detail
-static_assert(detail::policyDrivesNoArm(),
-              "the compiled policy drives the arms, but the arms' calibration "
-              "and envelope rows are in their home frame, not the plant's "
-              "(docs/servo-map.md 3.2, #368)");
 
 // The envelope must CONTAIN the policy range: a policy target the act path
 // can emit must never be something the bench refuses.

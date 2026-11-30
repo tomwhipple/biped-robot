@@ -266,12 +266,43 @@ def test_parse_defaults_source_when_not_stored():
 
 # -- pose-tick assembly -------------------------------------------------------
 
-def test_pose_ticks_all_zero_when_no_offsets():
+def test_pose_ticks_home_when_no_offsets():
+    """No offsets: the home pose -- the legs and the neck at their zero, the
+    arms folded (firmware/main/home_pose.h)."""
     cal = parse_cal_show(V3_ALL_FITTED_NVS)
     ticks = cal.pose_ticks()
     assert len(ticks) == 17
     for j, t in zip(cal.joints, ticks):
-        assert t == j.zero_steps
+        assert t == j.home_ticks()
+        if j.name in ("R_shoulder", "R_elbow", "L_shoulder", "L_elbow"):
+            assert t != j.zero_steps
+        else:
+            assert t == j.zero_steps
+
+
+def test_home_deg_is_the_firmwares():
+    """HOME_DEG is home_pose.h's kHomeDeg: 0 off the arms, the elbows at the
+    -100 fold stop, the shoulders at the (estimated) folded rest."""
+    home = bus_cal.HOME_DEG
+    assert list(home) == list(BUS_NAMES)
+    for name, deg in home.items():
+        if name not in ("R_shoulder", "R_elbow", "L_shoulder", "L_elbow"):
+            assert deg == 0.0, name
+    assert home["R_elbow"] == home["L_elbow"] == -100.0
+    assert home["R_shoulder"] == home["L_shoulder"] == -15.0
+
+
+def test_plant_frame_arm_rows_put_home_on_2048():
+    """docs/servo-map.md 3.2's `cal set` rows for the arms (plant 0 = zero)
+    put the home pose on tick 2048, where the arms were `middle`d: moving
+    the zero to the plant's frame does not move home."""
+    rows = {"R_shoulder": (1877, -1), "R_elbow": (3186, +1),
+            "L_shoulder": (2219, +1), "L_elbow": (910, -1)}
+    for name, (zero, d) in rows.items():
+        b = BUS_NAMES.index(name)
+        j = bus_cal.BusJoint(name, b, BUS[b][1], BUS[b][2], zero, d, True)
+        assert j.home_ticks() == 2048, name
+        assert j.ticks_to_deg(2048) == pytest.approx(bus_cal.HOME_DEG[name], abs=0.1)
 
 
 def test_pose_ticks_offset_conversion():
@@ -281,10 +312,10 @@ def test_pose_ticks_offset_conversion():
     expected = int(round(1070 + (-1) * 10.0 * bus_cal.TICKS_PER_DEG))
     knee_idx = cal.by_name("L_knee").bus_index
     assert ticks[knee_idx] == expected
-    # Everything else at its zero.
+    # Everything else at its home angle.
     for b, t in enumerate(ticks):
         if b != knee_idx:
-            assert t == cal.joints[b].zero_steps
+            assert t == cal.joints[b].home_ticks()
 
 
 def test_pose_ticks_round_trip():

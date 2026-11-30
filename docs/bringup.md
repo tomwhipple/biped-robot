@@ -217,7 +217,7 @@ reads 1 when torque is on.
    - Confirm that `move` refuses on a released servo.
 2. **Reset to the stand.** `home` does the following:
    1. Enables torque.
-   2. Slews every joint to its calibrated zero on a minimum-jerk profile (2.5–8 s).
+   2. Slews every joint to its home angle on a minimum-jerk profile (2.5–8 s): the calibrated zero for the legs and the neck, the arms folded (`firmware/main/home_pose.h`, [servo-map.md §3](servo-map.md#3-calibration-zero-direction-envelope)).
    3. Takes up hip-roll play with a 5° out-and-back on each hip.
    4. Reads every joint back, which must be within 12 ticks (~1°).
    5. **Releases torque**. Gear friction holds the stand.

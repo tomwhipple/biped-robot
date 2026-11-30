@@ -334,7 +334,7 @@ so an uncalibrated robot is diagnosable the moment a console opens;
 ## Reset the servos (`HOME`)
 
 `HOME` (bit 4) is the consoles' **RESET SERVOS**: every joint to its
-calibrated zero, the standing pose. It is the one request honoured while the
+home angle, the standing pose with the arms folded. It is the one request honoured while the
 robot is benched, fallen or E-stopped — the states in which every other
 channel correctly refuses to move anything, and exactly the states a robot
 on the floor is in. (On a power-lite image a commander's `ESTOP` press drops the

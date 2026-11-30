@@ -993,8 +993,9 @@ void ctrlTask(void*) {
                 const int h = obs::heldIndexOfBus(b);
                 if (h >= 0) {
                     // A servo the deployed run HOLDS at a trained target
-                    // (obs_spec.h kHeldTarget: the robot's neck, its arms 15
-                    // deg back): reached from the takeover pose along the
+                    // (obs_spec.h kHeldTarget, plant frame like the
+                    // calibration: the robot's neck, its arms folded 15 deg
+                    // forward): reached from the takeover pose along the
                     // same ramp as the policy's joints, then held there.
                     float tgt = obs::kHeldTarget[h];
                     if (tgt < kMechLo[b]) tgt = kMechLo[b];
