@@ -499,9 +499,10 @@ p += v dt
 - **Home** (the wireless `HOME` edge, or typed `home`). Housekeeping benches
   the loop, waits for the handover, then — refused without calibration or
   while the pack guard holds torque off — enables torque and streams a
-  minimum-jerk move of every fitted servo to its calibrated zero (clamped to
-  the mechanical envelope; duration from the longest move at 300 steps/s,
-  2.5–8 s). It then rolls each hip 5° out and back to take up roll play,
+  minimum-jerk move of every fitted servo to its home angle (`main/home_pose.h`:
+  the calibrated zero, plant 0, for the legs and the neck; the arms folded,
+  the elbows at −100°), clamped to the mechanical envelope (duration from
+  the longest move at 300 steps/s, 2.5–8 s). It then rolls each hip 5° out and back to take up roll play,
   reads every fitted servo back (±12 ticks) and **releases torque**; gear friction
   holds the stand. It reports `HOME_PENDING` while moving, then
   `DISARMED_HOME` or `HOME_NOT_REACHED`. It never arms.
@@ -1162,16 +1163,17 @@ joint all look the same from outside. `obsdump` measures them.
     build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
     the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
     measured) the worst tick comes to ~15.6 ms of the 20. The profile
-    carries an untrained test net. Two compile-time checks keep an arm
-    policy off the ESP32 until they are met:
-    - **the arms' frame** (`mech_envelope.h`): the arms' calibration and
-      envelope rows are in their home frame, the policy commands the
-      plant's. Both must move to the plant's frame (servo-map.md §3.2; the
-      shoulders' 290 deg policy range fits the encoder only with the zero
-      off-centre), with `home` still folding the arms (#368);
-    - **the arms' stiffness** (`servo_gains.h`): every get-up run so far
-      trained the neck and arms at 1x; the robot's are STS3215s at P 32,
-      2.8x. The `asbuilt` preset covers them since 2026-11-29.
+    carries an untrained test net. The arms' calibration and envelope rows
+    are in the plant's frame, which the policy commands, and `home` folds
+    the arms to their home angle (`main/home_pose.h`; #368), so
+    `mech_envelope.h` accepts the arm policy range. What still keeps an arm
+    policy off the robot:
+    - **the arms' stiffness** (`servo_gains.h`, compile time): every get-up
+      run so far trained the neck and arms at 1x; the robot's are STS3215s
+      at P 32, 2.8x. The `asbuilt` preset covers them since 2026-11-29;
+    - **the shoulders' encoder** (the robot's calibration): the 290 deg
+      shoulder policy range fits the encoder only with the zero off-centre,
+      and the shoulders' home angle is an estimate (servo-map.md §3.2).
     The w19k get-up student runs the SIL column through the firmware's
     path all the same ([training.md](training.md) §9);
   - the Plan B gain values (#73) in `main/servo_gains.h`;

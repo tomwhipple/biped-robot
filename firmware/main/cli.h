@@ -43,8 +43,8 @@ bool bootGainCheck(Sink out);
 void linkMode(bool run, Sink out);
 
 // The wireless "reset the servos" request (kFlagHome). Benches the loop,
-// waits for the bus handover, then drives every joint to its calibrated zero
-// -- the standing pose. Housekeeping-task only, like every other bus command
+// waits for the bus handover, then drives every joint to its home angle
+// (home_pose.h) -- the standing pose, the arms folded. Housekeeping-task only, like every other bus command
 // here. See cmdHome for why this one deliberately turns torque back ON.
 void linkHome(Sink out);
 // Called from the housekeeping loop every iteration: once a home's slew

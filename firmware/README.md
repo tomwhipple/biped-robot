@@ -300,7 +300,7 @@ because a flash write stalls the control tick.
 | `trace` | dump the per-servo trace recorded during the last `pose` stream |
 | `reg <id> <addr> [1\|2]` | read a servo register |
 | `gains [id [P D]]` | position-loop P/D (registers 21/22): no id checks every driven servo against `main/servo_gains.h` (the arm gate); `<id>` reads one; `<id> <P> <D>` writes one, only with its torque off (EEPROM unlock, write, lock, read back; no goal) |
-| `home [steps/s]` | every joint to its calibrated zero, hip play take-up, readback, torque released |
+| `home [steps/s]` | every joint to its home angle (`main/home_pose.h`: the stand, the arms folded), hip play take-up, readback, torque released |
 | `release [id]` / `torque [id]` | torque off / on; no id = broadcast |
 | `middle <id>` | latch the current angle as the servo's 2048 (register 40 ← 128), torque off |
 | `volt` | pack voltage: the INA219's (no servo needed), then off the servos |
