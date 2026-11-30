@@ -146,7 +146,11 @@ There are two mechanisms, and they are not interchangeable (`cli.cpp`, "calibrat
 `run` and `home` refuse while the calibration is missing, or was measured under
 another servo map; `run` also refuses while a joint the policy drives is not
 fitted. A board calibrated before the 17-servo port boots with
-`cal: migrated v2 -> v3`: its values carry over, IDs 1–10 fitted.
+`cal: migrated v2 -> v4`: its values carry over, IDs 1–10 fitted. A board
+saved by a v3 build (before the arms moved to the plant's frame, #368) boots
+with `cal: migrated v3 -> v4 (arms not fitted ...)`: the legs and the neck
+carry over exactly, and the arms stay NOT FITTED until their plant-frame rows
+are typed in with `cal set` ([servo-map.md §3.2](servo-map.md#32-direction-signs)).
 
 ### Directions
 

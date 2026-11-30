@@ -396,6 +396,16 @@ void cmdMove(Sink out, int argc, char** argv) {
         out("ticks must be 0-4095 (2048 == middle)\r\n");
         return;
     }
+    // An arm that is NOT FITTED has no row known to be in the plant's frame
+    // (#368), so its envelope clamp below would be in the wrong frame too.
+    {
+        const int b = obs::busIndexOfId(static_cast<int>(id));
+        if (robot::isArmBusJoint(b) && !robot::calibration().fitted[b]) {
+            say(out, "REFUSED: %s is NOT FITTED -- `cal set` its plant-frame row "
+                "first (docs/servo-map.md 3.2, #368)\r\n", obs::kBusJointNames[b]);
+            return;
+        }
+    }
     if (!torqueGate(bus, out, static_cast<uint8_t>(id))) return;
     balStop(out, "move"); trimStop(out, "move");
     const uint8_t ids[1] = {static_cast<uint8_t>(id)};
@@ -2928,6 +2938,9 @@ void cmdCal(Sink out, int argc, char** argv) {
         // joint named, every bus joint is tried, and the answer also sets
         // the fitted set: a servo that replies is fitted, one that does not
         // is marked NOT FITTED (a 10-servo prototype comes out as its ten leg joints).
+        // An arm that is NOT FITTED is skipped: its row is not known to be in
+        // the plant's frame (a v3 blob, the defaults, `cal reset`; #368), and
+        // only `cal set` fits an arm. A fitted arm is re-trimmed in place.
         int only = -1;
         if (argc >= 3) {
             only = parseBusJoint(argv[2]);
@@ -2940,6 +2953,12 @@ void cmdCal(Sink out, int argc, char** argv) {
         int done = 0;
         for (int b = 0; b < obs::kNumBusJoints; ++b) {
             if (only >= 0 && b != only) continue;
+            if (robot::isArmBusJoint(b) && !cal.fitted[b]) {
+                say(out, "  %-12s NOT FITTED -- left unchanged: an arm is fitted "
+                    "only by `cal set <joint> <plant-0 zero> <dir>` (#368)\r\n",
+                    obs::kBusJointNames[b]);
+                continue;
+            }
             int32_t pos = 0;
             if (bus->readPosition(obs::kBusServoId[b], pos) !=
                 scsbus::Status::kOk) {
@@ -3022,6 +3041,14 @@ void cmdCal(Sink out, int argc, char** argv) {
             out("usage: cal fit <joint name|servo id> <0|1>\r\n");
             return;
         }
+        if (f == 1 && robot::isArmBusJoint(b) && !cal.fitted[b]) {
+            // Its row is not known to be in the plant's frame (#368): `home`
+            // would drive it to a plant angle it does not mean.
+            say(out, "REFUSED: %s is fitted only by `cal set <joint> <plant-0 "
+                "zero> <dir>` (docs/servo-map.md 3.2, #368)\r\n",
+                obs::kBusJointNames[b]);
+            return;
+        }
         cal.fitted[b] = static_cast<uint8_t>(f);
         say(out, "%s %s -- run `cal save`\r\n", obs::kBusJointNames[b],
             f ? "fitted" : "NOT FITTED");
@@ -3029,25 +3056,25 @@ void cmdCal(Sink out, int argc, char** argv) {
     }
     if (!strcmp(argv[1], "migrate")) {
         // Normally unnecessary -- boot migrates a v2 blob, and a v1 blob that
-        // matches the compiled as-built table (asbuilt_cal.h), to v3 by
+        // matches the compiled as-built table (asbuilt_cal.h), to v4 by
         // itself. This is the manual path for everything else: a v1 blob
         // with UNKNOWN values loads into the live cal only, and a human
         // decides before `cal save`.
         if (!claimBus(out)) return;
         obs::Calibration old;
         if (!robot::calLoadV1(old)) {
-            out("no readable v1 blob in NVS (already v2/v3, empty, or corrupt)\r\n");
+            out("no readable v1 blob in NVS (already v2/v3/v4, empty, or corrupt)\r\n");
             return;
         }
         cal = old;
         if (robot::calIsAsBuilt(cal)) {
             const bool ok = robot::calSave(cal);
             robot::g_cal_from_nvs = ok;
-            say(out, "v1 blob matches the as-built table -- saved as v3: "
+            say(out, "v1 blob matches the as-built table -- saved as v4: "
                 "%s\r\n", ok ? "ok" : "FAILED");
             return;
         }
-        robot::g_cal_from_nvs = false;        // not blessed until saved as v3
+        robot::g_cal_from_nvs = false;        // not blessed until saved as v4
         for (int b = 0; b < obs::kNumBusJoints; ++b) {
             if (!cal.fitted[b]) continue;
             say(out, "  %-12s id %2d  zero %4ld  dir %+d\r\n",
@@ -3076,9 +3103,11 @@ void cmdCal(Sink out, int argc, char** argv) {
     if (!strcmp(argv[1], "reset")) {
         if (!claimBus(out)) return;
         cal = obs::Calibration();
+        robot::calUnfitArms(cal);     // 2048 is no plant-frame arm row (#368)
         robot::calErase();
         robot::g_cal_from_nvs = false;
-        out("cal reset to defaults (zero 2048, dir +1, all fitted) and erased\r\n");
+        out("cal reset to defaults (zero 2048, dir +1; the legs and neck fitted, "
+            "the arms NOT FITTED until `cal set`) and erased\r\n");
         return;
     }
     out("usage: cal [show] | zero [joint] | dir <joint> <1|-1> | set <joint> <zero> <1|-1>\r\n"

@@ -434,19 +434,24 @@ p += v dt
   neutral pose first, then `cal zero` to absorb the residual the horn
   splines cannot. Procedure: [bringup.md](bringup.md); the values:
   [servo-map.md](servo-map.md).
-- **Servo blob** (`main/cal_store.h`): magic `BMC1`, version 3, indexed by
-  bus joint: the joint count (17), `zero_steps`, `dir` and `fitted` per bus
+- **Servo blob** (`main/cal_store.h`): magic `BMC1`, version 4, indexed by
+  bus joint, every row in the plant's frame: the joint count (17), `zero_steps`, `dir` and `fitted` per bus
   joint, the bus map (`kBusServoId`) it was measured under, CRC-32. A
   joint-count or map mismatch rejects it: the robot boots uncalibrated and
   arming is refused.
 - **Fitted** says which bus servos this robot carries. The loop, `pose`,
   `home`, `ping`, `volt` and the gain check touch fitted servos only, and
   `run` refuses unless every policy joint is fitted. `cal zero` over all
-  joints sets it from who answers; `cal fit` sets it by hand.
+  joints sets it from who answers; `cal fit` sets it by hand. An arm (14-17)
+  is fitted only by `cal set`, a plant-frame row typed in (#368): `cal zero`
+  and `cal fit` leave an unfitted arm unfitted, `move` refuses it, and the
+  defaults (`cal reset`, an uncalibrated boot) have the arms not fitted.
 - **Migration.** A version-2 blob (the prototype's: 10 policy joints with
   their servo map) proves its map, so boot migrates it exactly: each servo's
   zero and direction on its bus joint, IDs 1–10 fitted, 11–17 not, re-saved
-  as v3 under the same key. No re-calibration. A version-1 blob, which
+  as v4 under the same key. No re-calibration. A version-3 blob (same layout;
+  its arm rows in the arms' home frame) migrates exactly for the legs and the
+  neck, with the arms kept but not fitted, re-saved as v4. A version-1 blob, which
   carries no map, is adopted only if it equals the compiled as-built table
   exactly; `cal migrate` is the manual path.
 - **`main/asbuilt_cal.h`** holds that as-built table as a reference for the

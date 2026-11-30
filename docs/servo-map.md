@@ -255,7 +255,7 @@ cal zero [joint]                  # latch the current position as the home pose 
 cal dir <joint> <1|-1>
 cal set <joint> <zero> <1|-1>     # type a row in by hand, when the robot cannot be posed
 cal fit <joint> <0|1>             # say by hand whether this robot carries the servo
-cal save | load | reset           # reset erases NVS and returns to 2048 / +1, all fitted
+cal save | load | reset           # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
 cal migrate                       # explicit v1-blob path; see below
 ```
 
@@ -268,17 +268,19 @@ out as its 12 leg joints). `cal fit` sets it by hand.
 
 **How calibration is stored.**
 
-- The servo calibration is a versioned NVS blob (`firmware/main/cal_store.h`, magic "BMC1", version 3). It holds, for every bus joint:
+- The servo calibration is a versioned NVS blob (`firmware/main/cal_store.h`, magic "BMC1", version 4: every row in the plant's frame). It holds, for every bus joint:
   - the joint count (17);
   - `zero_steps`, `dir` and `fitted`;
   - the bus map (`kBusServoId`) it was measured under;
   - a CRC-32.
 - The boot load rejects a blob in any of these cases, and the robot then boots uncalibrated:
-  - it was measured under a different servo map (so every v3 calibration saved before the 2026-10-23 as-assembled map is rejected: recalibrate the v6 body);
+  - it was measured under a different servo map (so every calibration saved before the 2026-10-23 as-assembled map is rejected: recalibrate the v6 body);
   - its joint count is different;
   - it is corrupt.
 - An uncalibrated robot refuses `run` and `home`.
-- **A version-2 blob migrates at boot, exactly, with no re-calibration.** v2 was the prototype's: indexed by its 10 policy joints, with their servo map. Boot checks that map, puts each value on its JOINT's bus index — by name, because the bus map's IDs changed with the v6 assembly (`kLegacyJointNames`) — marks those ten fitted and the rest not, and re-saves the result as v3 under the same NVS key. The boot log says `cal: migrated v2 -> v3`.
+- **A version-2 blob migrates at boot, exactly, with no re-calibration.** v2 was the prototype's: indexed by its 10 policy joints, with their servo map. Boot checks that map, puts each value on its JOINT's bus index — by name, because the bus map's IDs changed with the v6 assembly (`kLegacyJointNames`) — marks those ten fitted and the rest not, and re-saves the result as v4 under the same NVS key. The boot log says `cal: migrated v2 -> v4`.
+- **A version-3 blob migrates at boot: the legs and the neck exactly, the arms NOT FITTED** (#368). v3 has v4's layout, but its arm rows (14–17) were in the arms' home frame, and `home` drives a plant-frame angle, so an arm row of unknown frame is never driven. Boot keeps every value (`cal show` lists them), marks the four arms NOT FITTED, and re-saves as v4. The boot log says `cal: migrated v3 -> v4 (arms not fitted until re-calibrated in the plant frame, #368)`.
+- **An arm is fitted only by `cal set`**, its plant-frame row typed in (§3.2), and stays fitted through `cal save` and boot. `cal zero` re-trims a fitted arm (held at its home pose) but skips an unfitted one, `cal fit <arm> 1` is refused on an unfitted arm, and `move` refuses an unfitted arm. The defaults have the arms NOT FITTED: an uncalibrated boot, and `cal reset`.
 - A v1 blob cannot prove its map. It migrates automatically only if it exactly equals the compiled reference table, `firmware/main/asbuilt_cal.h`. Otherwise `cal migrate` loads it into the live calibration for a human to check against §3.1 before `cal save`.
 - The IMU calibration (bias, mount, gyro scale) is a separate blob. It does not depend on the servo map.
 - **Re-zero after any horn or mechanical work.** Horn screws work loose.
@@ -349,7 +351,7 @@ isolation:
   | `L_shoulder` | 16 | 2219 (estimate) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
   | `L_elbow` | 17 | 910 | −1 | −100° | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
 
-  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board:
+  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them:
 
   ```
   cal set 14 1877 -1

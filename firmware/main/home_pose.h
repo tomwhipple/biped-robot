@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 
+#include "cal_store.h"
 #include "mech_envelope.h"
 #include "obs/actuation.h"
 #include "obs/bus_map.h"
@@ -92,15 +93,9 @@ inline int32_t zeroFromHomeTicks(int b, int32_t pos, int dir) {
 }
 
 namespace detail {
-constexpr bool isArmJointName(const char* name) {
-    return obs::detail::sameName(name, "L_shoulder") ||
-           obs::detail::sameName(name, "L_elbow") ||
-           obs::detail::sameName(name, "R_shoulder") ||
-           obs::detail::sameName(name, "R_elbow");
-}
 constexpr bool homeIsZeroOffTheArms() {
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
-        if (!isArmJointName(obs::kBusJointNames[b]) && kHomeDeg[b] != 0.0f) {
+        if (!isArmBusJoint(b) && kHomeDeg[b] != 0.0f) {
             return false;
         }
     }
