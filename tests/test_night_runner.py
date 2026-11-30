@@ -60,6 +60,18 @@ exec /usr/bin/date "${args[@]}"
 }
 
 
+def scripts_path(shims):
+    """PATH for the scripts under test: `python3` is this interpreter (absolute
+    path, via a symlink in the shims dir) and asdf shim dirs are dropped, so a
+    faked HOME cannot make asdf's python3 shim exit 126 (#375)."""
+    shims.mkdir(parents=True, exist_ok=True)
+    py = shims / "python3"
+    if not py.exists():
+        py.symlink_to(sys.executable)
+    keep = [d for d in os.environ["PATH"].split(os.pathsep) if "/.asdf/" not in d]
+    return os.pathsep.join([str(shims), *keep])
+
+
 def sh(path, text, mode=0o755):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -137,7 +149,7 @@ class World:
         (self.n / "queue" / name).write_text(body)
 
     def env(self, **kw):
-        return {**ENV0, "HOME": str(self.home), "PATH": f"{self.shims}:{os.environ['PATH']}",
+        return {**ENV0, "HOME": str(self.home), "PATH": scripts_path(self.shims),
                 "RIG": str(self.rig), "LC_ALL": "C", "COLLECT_SCRIPT": "/bin/true",
                 "DAY_START_BY": "23:59", "DAY_END_BY": "tomorrow 12:00", **kw}
 
@@ -350,7 +362,7 @@ def test_night_arm_cron_lines(tmp_path):
     (night / "queue").mkdir(parents=True)
     for f in ("night_run", "night_stop", "plan_morning", "ensure_queue"):
         sh(night / f"{f}.sh", "#!/bin/sh\n")
-    env = {**ENV0, "PATH": f"{shims}:{os.environ['PATH']}", "FAKE_TAB": str(tab), "FAKE_NIGHT": str(night)}
+    env = {**ENV0, "PATH": scripts_path(shims), "FAKE_TAB": str(tab), "FAKE_NIGHT": str(night)}
     # (the ssh shim points only the script's `-x` existence checks at the fake dir)
     r = subprocess.run(["bash", str(repo / "infra" / "night_arm.sh"), "--out", "x"],
                        env=env, capture_output=True, text=True, timeout=60)
