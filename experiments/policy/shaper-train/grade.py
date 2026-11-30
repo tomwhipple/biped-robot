@@ -187,6 +187,11 @@ for _v in (0.4, 0.3):
     PROBES[f"stride1 {_v} refit"] = dict(cmd_schedule=stride(_v), run_s=8.0, **_R)
     PROBES[f"stride1 {_v} mu0.4 refit"] = dict(cmd_schedule=stride(_v), run_s=8.0, **_R, **_MU)
 PROBES["steps5 0.3 refit"] = dict(cmd_schedule=stride(0.3, cycles=2.5), run_s=10.0, **_R)
+# 2026-11-30: the firmware clamps a link frame to the deployed run's trained envelope
+# (clampToEnvelope; kVFwdMax = cmd_v_range[1] = 0.24 m/s for the prec line). So on the robot
+# `stride1 0.6` reaches a prec policy as a one-cycle 0.24 m/s stride; this is that probe
+# (grade.py itself does not clamp, so `stride1 0.6` feeds the policy an unreachable 0.6).
+PROBES["stride1 0.24 refit"] = dict(cmd_schedule=stride(0.24), run_s=8.0, **_R)
 PROBES["stride1 0.3 refit dqlag"] = dict(PROBES["stride1 0.3 refit"], dq_obs=DQ_ROBOT)
 PROBES["steps5 0.3 refit dqlag"] = dict(PROBES["steps5 0.3 refit"], dq_obs=DQ_ROBOT)
 
