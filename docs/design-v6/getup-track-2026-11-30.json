@@ -1,0 +1,196 @@
+{
+ "ref": "sim/getup_ref_v6ar_ik.npz",
+ "cal": "dry-run",
+ "motions": [
+  "lie",
+  "sit up",
+  "fold",
+  "brace",
+  "tuck",
+  "push",
+  "crouch hold",
+  "ik rise 0",
+  "ik rise 1",
+  "ik rise 2",
+  "ik rise 3",
+  "ik rise 4",
+  "ik rise 5",
+  "ik rise 6",
+  "ik rise 7",
+  "ik rise 8",
+  "straight"
+ ],
+ "duration_s": 28.32,
+ "frames": 122,
+ "lines": 33,
+ "tol_deg": 0.5,
+ "fit_err_deg": 0.439,
+ "envelope_clamps": [],
+ "firmware_clamps": 0,
+ "arms_not_played": {
+  "R_shoulder": [
+   0.0,
+   180.0
+  ],
+  "R_elbow": [
+   -60.0,
+   0.0
+  ],
+  "L_shoulder": [
+   0.0,
+   180.0
+  ],
+  "L_elbow": [
+   -60.0,
+   0.0
+  ]
+ },
+ "arms_encoder_reach": {
+  "R_shoulder": [
+   -195.0,
+   164.9
+  ],
+  "R_elbow": [
+   -280.0,
+   79.9
+  ],
+  "L_shoulder": [
+   -195.0,
+   164.9
+  ],
+  "L_elbow": [
+   -280.0,
+   79.9
+  ]
+ },
+ "firmware_play": {
+  "max_deg": 0.439,
+  "rms_deg": 0.054,
+  "max_vs_unclamped_deg": 0.439,
+  "per_joint": {
+   "L_hip_pitch": {
+    "max_deg": 0.439,
+    "at_ms": 3000,
+    "rms_deg": 0.092,
+    "max_vs_unclamped_deg": 0.439
+   },
+   "L_knee": {
+    "max_deg": 0.439,
+    "at_ms": 8140,
+    "rms_deg": 0.082,
+    "max_vs_unclamped_deg": 0.439
+   },
+   "L_ankle": {
+    "max_deg": 0.352,
+    "at_ms": 11000,
+    "rms_deg": 0.05,
+    "max_vs_unclamped_deg": 0.352
+   },
+   "R_hip_pitch": {
+    "max_deg": 0.439,
+    "at_ms": 3000,
+    "rms_deg": 0.092,
+    "max_vs_unclamped_deg": 0.439
+   },
+   "R_knee": {
+    "max_deg": 0.439,
+    "at_ms": 8140,
+    "rms_deg": 0.082,
+    "max_vs_unclamped_deg": 0.439
+   },
+   "R_ankle": {
+    "max_deg": 0.352,
+    "at_ms": 11000,
+    "rms_deg": 0.05,
+    "max_vs_unclamped_deg": 0.352
+   }
+  },
+  "motion_end_err_deg": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "lag_ms": 0,
+  "after_end_holds": true
+ },
+ "plant": {
+  "summary": {
+   "design/ref": {
+    "stood": 144,
+    "of": 216,
+    "by_fric": {
+     "0.05": "24/72",
+     "0.35": "60/72",
+     "0.5": "60/72"
+    },
+    "stood_t_median": 24.02
+   },
+   "design/track+arms": {
+    "stood": 144,
+    "of": 216,
+    "by_fric": {
+     "0.05": "24/72",
+     "0.35": "60/72",
+     "0.5": "60/72"
+    },
+    "stood_t_median": 24.02
+   },
+   "design/track": {
+    "stood": 0,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "0/72",
+     "0.5": "0/72"
+    },
+    "stood_t_median": null
+   },
+   "asbuilt/ref": {
+    "stood": 60,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "24/72",
+     "0.5": "36/72"
+    },
+    "stood_t_median": 23.12
+   },
+   "asbuilt/track+arms": {
+    "stood": 60,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "24/72",
+     "0.5": "36/72"
+    },
+    "stood_t_median": 23.12
+   },
+   "asbuilt/track": {
+    "stood": 0,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "0/72",
+     "0.5": "0/72"
+    },
+    "stood_t_median": null
+   }
+  },
+  "disagree": [],
+  "n_conds": 216
+ }
+}

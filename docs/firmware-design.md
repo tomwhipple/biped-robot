@@ -743,6 +743,14 @@ Ticks are Catmull-Rom between frames, φ linear.
   held ms, timeouts) since the last `track play`. A track with no `kGate`
   frame, or `liftgate off`, plays as without the gate. A `track stop` during
   a hold ends it at once (both feet down).
+- **Scripted motions** (the get-up, #84). A program need not be a gait: with
+  φ 0 and no kLift the trim never engages (`track play ... notrim`), and with
+  kStepEnd on each motion's last frame and no kRest frame a stop (or the end
+  of the queue) finishes the motion in progress and holds its end pose.
+  `tools/getup_track.py` builds the supine get-up's legs this way: 122 frames
+  for its 28.3 s, all queued before play, within 0.5° of the reference
+  (record: [docs/design-v6/2026-11-30-getup-track-playback.md](design-v6/2026-11-30-getup-track-playback.md)).
+  The track carries the 12 legs only: no neck, no arms.
 - **Telemetry.** One line per single support, printed when it ends:
   `TS <n> <L|R> in <deg> out <deg> e <deg> T <deg> hike <deg> ok|ABORT[ Tback][ G <ms>]` (peak
   lean toward the swing foot and toward the stance side; e, T and hike at the
