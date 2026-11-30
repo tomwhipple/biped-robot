@@ -176,14 +176,15 @@ WEB_REC_TOP = 25.5                    # ... from the beam's top up to here at th
 # the elbow lead's opening through the AFT tie's web (#198; Tom, 2026-11-04:
 # "aft is correct"). The shoulder-to-elbow lead rises out of the inboard
 # wall's notch (x -12..0), runs aft inside the girdle to the tie, out through
-# this opening, round the pod's aft lug and down the back of the upper arm's
-# web. It sits at the recess's outboard end, so its outboard face is the
-# recess's own and the 6.5 mm of web between it and the pod's inboard wall
-# stays whole; its floor is the beam's top, so the beam stays whole too. The
-# lead's plug has to pass (whichever end is threaded through): D.WIRE_PLUG_W
-# 9 wide, with the arm's own 11 mm cable-window size across the opening. It
-# is SQUARE, 11 x 11 (Tom, 2026-11-06: "make the opening square, not 'house
-# shaped'"): its flat top is an 11 mm span in the thin wall, supported from
+# this opening onto the girdle tie's saddle behind it (#369), across the
+# shoulder fold behind the pod and down the back of the upper arm's web. It
+# sits at the recess's outboard end, so its outboard face is the recess's own
+# and the 6.5 mm of web between it and the pod's inboard wall stays whole;
+# its floor is the beam's top, so the beam stays whole too. The lead's plug
+# has to pass (whichever end is threaded through): D.WIRE_PLUG_W 9 wide, with
+# the arm's own 11 mm cable-window size across the opening. It is SQUARE,
+# 11 x 11 (Tom, 2026-11-06: "make the opening square, not 'house shaped'"):
+# its flat top is an 11 mm span in the thin wall, supported from
 # the sill in print (SUPPORT_NOTE, support_enforcers()).
 LEAD_SLOT_Y = (WEB_REC_Y[1] - 11.0, WEB_REC_Y[1])   # |y| 45 .. 56
 LEAD_SLOT_Z = (TIE_H, TIE_H + 11.0)                 # z 10 .. 21: square
@@ -192,6 +193,27 @@ LEAD_SLOT_Z = (TIE_H, TIE_H + 11.0)                 # z 10 .. 21: square
 # and its ceiling is that wall's 1.6 mm, not a tunnel through the band
 assert LEAD_SLOT_Z[1] < WEB_REC_TOP - ROOF_RISE * (TIE_X[1] - TIE_X[0] - WEB_T), \
     "the elbow lead's opening would cut into the web recess's roof"
+# the GIRDLE TIE of the elbow lead's strain relief (#369; the arm's is in
+# arm_v6, the pair in dimensions_v6's LEAD_TIE block): a solid saddle on the
+# deck behind each opening, as wide as the opening and topped flush with its
+# floor, so the lead runs straight out of the opening onto it. A cable tie
+# goes through the tunnel along y under the saddle's top and round the lead
+# lying on it, which clamps the lead on the girdle's side of the fold. The
+# tunnel is a slot for the strap (LEAD_TIE_SLOT: 3.0 fore-aft, 1.6 tall) with
+# a ROOF_RISE gable, so it prints unsupported base down; its floor clears the
+# rail's top (BASE_T), which runs past the saddle's outboard face, so the
+# strap leaves the tunnel over it.
+TIE_SADDLE_X = (TIE_X[0] - 7.5, TIE_X[0])           # -43.5 .. -36, aft of the tie: no further
+                                                    # aft than the pod's lugs (LUG_X), so the
+                                                    # girdle's footprint does not grow
+TIE_SADDLE_Y = LEAD_SLOT_Y                          # |y| 45 .. 56, the opening's own sides
+TIE_SADDLE_TOP = LEAD_SLOT_Z[0]                     # 10: the opening's floor
+TIE_TUNNEL_X = sum(TIE_SADDLE_X) / 2.0              # -39.75
+TIE_TUNNEL_Z = (BASE_T + 0.4, BASE_T + 0.4 + V.LEAD_TIE_SLOT[1])    # 4.4 .. 6.0, then the gable
+assert TIE_SADDLE_TOP - (TIE_TUNNEL_Z[1] + ROOF_RISE * V.LEAD_TIE_SLOT[0] / 2) >= 2.0, \
+    "the saddle's top would be thinner than 2 mm over the tie's tunnel"
+assert TIE_SADDLE_X[1] - TIE_SADDLE_X[0] - V.LEAD_TIE_SLOT[0] >= 2 * 2.0, \
+    "the saddle's walls either side of the tie's tunnel would be thinner than 2 mm"
 BRIDGE_OK = 8.0        # check_printability: a ceiling this wide bridges with no support
 ENF_INSET = 0.25       # an enforcer box keeps this far inside an opening's faces (torso_v8's)
 ENF_INTO = 0.3         # ... and reaches this far into its ceiling
@@ -216,6 +238,7 @@ CHEEK_X = (CHEEK_SCREW_X[0] - CSK_MOUTH_R - V.GIRDLE_CHEEK_EDGE,
 REBATE_X = (CHEEK_X[0] - V.GIRDLE_CHEEK_CLR, CHEEK_X[1] + V.GIRDLE_CHEEK_CLR)
 LUG_X = (REBATE_X[0] - V.GIRDLE_RIM_W, REBATE_X[1] + V.GIRDLE_RIM_W)                   # -43.51, +18.51
 LUG_Y0 = GRIP_Y0 - V.GIRDLE_LUG_D                                                       # 90.25
+assert TIE_SADDLE_X[0] >= LUG_X[0], "the saddle would reach further aft than the pods' lugs"
 CHEEK_Z = (2 * _AZ - POD_TOP, POD_TOP)                                                  # 1.40, 31.32
 assert CHEEK_Z[0] + 1.5 <= _AZ - D.CASE_HOLE_LAT - CSK_MOUTH_R, \
     "the cheek's bottom edge would come within 1.5 mm of its lowest countersinks"
@@ -404,6 +427,18 @@ def lead_slot(sgn):
     return parts.box(TIE_X[0] - 1.0, TIE_X[1] + 1.0, y0, y1, *LEAD_SLOT_Z)
 
 
+def lead_tie_saddle(sgn):
+    """The elbow lead's girdle tie (#369), +y side (sgn +1) or -y: the saddle
+    behind the opening, less the cable tie's tunnel through it along y."""
+    y0, y1 = sorted((sgn * TIE_SADDLE_Y[0], sgn * TIE_SADDLE_Y[1]))
+    s = parts.box(*TIE_SADDLE_X, y0, y1, 0, TIE_SADDLE_TOP)
+    hw = V.LEAD_TIE_SLOT[0] / 2
+    x, (z0, z1) = TIE_TUNNEL_X, TIE_TUNNEL_Z
+    s -= parts.wedge_y([(x - hw, z0), (x + hw, z0), (x + hw, z1),
+                        (x, z1 + ROOF_RISE * hw), (x - hw, z1)], y0 - 1, y1 + 1)
+    return s
+
+
 def support_enforcers():
     """shoulder_girdle_v6's support-enforcer boxes, model frame (it prints
     IDENT, base down), rounded as cad/v6/print_settings.json carries them:
@@ -470,6 +505,7 @@ def shoulder_girdle_v6(pads=True):
             p -= parts.wedge_y(recess, sgn * WEB_REC_Y[0], sgn * WEB_REC_Y[1])
             if outer < 0:
                 p -= lead_slot(sgn)
+                p += lead_tie_saddle(sgn)   # the lead's girdle tie, behind the opening (#369)
 
     # --- the neck tube: the head's mount, rising BETWEEN the pods
     p += parts.box(NCX0 - NC_WALL, NCX1 + NC_WALL, -(NC_HY + NC_WALL),

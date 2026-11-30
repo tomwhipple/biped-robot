@@ -32,7 +32,7 @@ hip_roll     hip_yoke_L             servo_hip_roll_L              0.00      0.00
 hip_roll     hip_yoke_L~seats       servo_hip_roll_L              0.00      0.58   -55.0  ok   same pair minus the disc seats: arms, pads, both flanges get the full buffer
 hip_pitch    thigh_L                hip_yoke_L                    0.00      0.70  -120.0  ok   thigh grip plates vs the yoke arms, front wall vs the roll flange (0.7 mm v5 rule; sets ROM hip_pitch)
 hip_pitch    servo_hip_pitch_L      hip_yoke_L                    0.00      0.00  -120.0  ok   pitch servo case turning between the yoke's pitch arms, seated on its discs: must not intersect
-hip_pitch    thigh_L                servo_hip_pitch_L             0.00      0.00    37.5  ok   grip channel vs its own servo: seated, must not intersect
+hip_pitch    thigh_L                servo_hip_pitch_L             0.00      0.00   -15.0  ok   grip channel vs its own servo: seated, must not intersect
 hip_pitch    thigh_L                yaw_carrier_L                 0.00     17.60  -120.0  ok   thigh top vs the carrier at deep flexion
 hip_pitch    thigh_L                pelvis_v8                     0.00     65.42  -120.0  ok   thigh vs the pelvis at deep flexion
 hip_pitch    thigh_L                torso_v8                      0.00     45.88  -120.0  ok   thigh vs the torso at deep flexion
@@ -47,15 +47,15 @@ knee         foot_L                 switch_pod_v8                 0.00     43.77
 ankle_pitch  ankle_link_L           shin_L                        0.00      0.70   -40.0  ok   ankle link grip plates vs the shin fork (0.7 mm)
 ankle_pitch  servo_ankle_pitch_L    shin_L                        0.00      0.00   -40.0  ok   ankle pitch servo case vs the shin's fork and bottom end wall
 ankle_pitch  foot_L                 shin_L                        0.00     35.64    40.0  ok   foot tabs / cradle vs the shin tines at +-40
-ankle_roll   foot_L                 ankle_link_L                  0.00      0.50   -12.5  ok   foot tabs vs the ankle link tines (0.7 mm), sole vs the web
+ankle_roll   foot_L                 ankle_link_L                  0.00      0.50   -25.0  ok   foot tabs vs the ankle link tines (0.7 mm), sole vs the web
 ankle_roll   servo_ankle_roll_L     ankle_link_L                  0.00      0.00   -25.0  ok   THE 54 mm pair: roll servo case sweep under the link
 ankle_roll   servo_ankle_roll_L     servo_ankle_pitch_L           0.00      1.05    25.0  ok   roll case vs the pitch servo hanging above it
 neck         head                   torso_v8                      0.00     35.20   -90.0  ok   head shell vs the deck through +-90
 neck         head                   servo_neck                    0.00      0.00   -90.0  ok   head base vs the neck servo case (rides on its horn)
 neck         head                   shoulder_girdle_v6            0.00      2.10   -90.0  ok   head shell vs the neck-mount top through +-90 (>= 1.5 mm by design)
 neck         head                   neck_floor                    0.00     35.20   -90.0  ok   head vs the neck servo's floor plate through +-90
-hip_yaw      yaw_carrier_L          bearing_outer_L               0.00      4.86   -22.5  ok   turning carrier vs the fixed outer race through +-45
-hip_yaw      servo_hip_roll_L       bearing_outer_L               0.00     10.15   -22.5  ok   roll servo (inside the hub) vs the fixed outer race
+hip_yaw      yaw_carrier_L          bearing_outer_L               0.00      4.86   -45.0  ok   turning carrier vs the fixed outer race through +-45
+hip_yaw      servo_hip_roll_L       bearing_outer_L               0.00     10.15    45.0  ok   roll servo (inside the hub) vs the fixed outer race
 hip_yaw      bearing_inner_L        yaw_bearing_housing           0.00      4.00    45.0  ok   turning inner race vs the housing's shoulder (d1)
 hip_yaw      bearing_inner_L        pelvis_v8                     0.00      1.80   -45.0  ok   turning inner race vs the cell block's rim
 hip_yaw      yaw_carrier_L          yaw_bearing_housing           0.00      6.06    45.0  ok   turning carrier vs the housing through +-45
@@ -192,7 +192,7 @@ static       switches_mock          power_cover_v8                0.00      3.49
 static       switches_mock          power_board_mock              0.00      8.83          ok   the toggles vs the board's parts, outside the bay through the cap (K1) (>= 5.0 mm)
 static       switches_mock          bms_mock                      0.00     12.32          ok   the toggles vs the BMS (outside the bay) (>= 5.0 mm)
 static       switches_mock          power_bracket_v8              0.00     14.00          ok   the toggles vs the BMS bracket (outside the bay) (>= 10.0 mm)
-static       switch_pod_v8          shoulder_girdle_v6            0.00     41.26          ok   the switch pod's well vs the neck's mount (>= 5.0 mm)
+static       switch_pod_v8          shoulder_girdle_v6            0.00     37.07          ok   the switch pod's well vs the neck's mount (>= 5.0 mm)
 static       pack_mock              torso_v8                      0.00      0.50          ok   pack between the torso's ribs (>= 0.4 mm)
 static       pi4_mock               torso_v8                      0.00      0.00          ok   Pi 4B on its standoffs: must not intersect
 static       gd_mock                torso_v8                      0.00     10.49          ok   General Driver on the Pi as a HAT: must not intersect
@@ -225,7 +225,7 @@ interleg     foot_L                 foot_R                        0.00      2.67
 interleg     ankle_link_L           ankle_link_R                  0.00     14.50          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
 interleg     shin_L                 shin_R                        0.00     10.90          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
 interleg     thigh_L                thigh_R                       0.00     22.42          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
-=> ALL CLEAR  (239 s)
+=> ALL CLEAR  (479 s)
 check_assembly_v6 (default build: arms): PASS
 
 =================== check_assembly_v6 (ARMS=0) ===================
@@ -261,7 +261,7 @@ hip_roll     hip_yoke_L             servo_hip_roll_L              0.00      0.00
 hip_roll     hip_yoke_L~seats       servo_hip_roll_L              0.00      0.58   -55.0  ok   same pair minus the disc seats: arms, pads, both flanges get the full buffer
 hip_pitch    thigh_L                hip_yoke_L                    0.00      0.70  -120.0  ok   thigh grip plates vs the yoke arms, front wall vs the roll flange (0.7 mm v5 rule; sets ROM hip_pitch)
 hip_pitch    servo_hip_pitch_L      hip_yoke_L                    0.00      0.00  -120.0  ok   pitch servo case turning between the yoke's pitch arms, seated on its discs: must not intersect
-hip_pitch    thigh_L                servo_hip_pitch_L             0.00      0.00    37.5  ok   grip channel vs its own servo: seated, must not intersect
+hip_pitch    thigh_L                servo_hip_pitch_L             0.00      0.00   -15.0  ok   grip channel vs its own servo: seated, must not intersect
 hip_pitch    thigh_L                yaw_carrier_L                 0.00     17.60  -120.0  ok   thigh top vs the carrier at deep flexion
 hip_pitch    thigh_L                pelvis_v8                     0.00     65.42  -120.0  ok   thigh vs the pelvis at deep flexion
 hip_pitch    thigh_L                torso_v8                      0.00     45.88  -120.0  ok   thigh vs the torso at deep flexion
@@ -276,15 +276,15 @@ knee         foot_L                 switch_pod_v8                 0.00     43.77
 ankle_pitch  ankle_link_L           shin_L                        0.00      0.70   -40.0  ok   ankle link grip plates vs the shin fork (0.7 mm)
 ankle_pitch  servo_ankle_pitch_L    shin_L                        0.00      0.00   -40.0  ok   ankle pitch servo case vs the shin's fork and bottom end wall
 ankle_pitch  foot_L                 shin_L                        0.00     35.64    40.0  ok   foot tabs / cradle vs the shin tines at +-40
-ankle_roll   foot_L                 ankle_link_L                  0.00      0.50   -12.5  ok   foot tabs vs the ankle link tines (0.7 mm), sole vs the web
+ankle_roll   foot_L                 ankle_link_L                  0.00      0.50   -25.0  ok   foot tabs vs the ankle link tines (0.7 mm), sole vs the web
 ankle_roll   servo_ankle_roll_L     ankle_link_L                  0.00      0.00   -25.0  ok   THE 54 mm pair: roll servo case sweep under the link
 ankle_roll   servo_ankle_roll_L     servo_ankle_pitch_L           0.00      1.05    25.0  ok   roll case vs the pitch servo hanging above it
 neck         head                   torso_v8                      0.00     35.20   -90.0  ok   head shell vs the deck through +-90
 neck         head                   servo_neck                    0.00      0.00   -90.0  ok   head base vs the neck servo case (rides on its horn)
 neck         head                   neck_collar                   0.00      2.10   -90.0  ok   head shell vs the neck-mount top through +-90 (>= 1.5 mm by design)
 neck         head                   neck_floor                    0.00     35.20   -90.0  ok   head vs the neck servo's floor plate through +-90
-hip_yaw      yaw_carrier_L          bearing_outer_L               0.00      4.86   -22.5  ok   turning carrier vs the fixed outer race through +-45
-hip_yaw      servo_hip_roll_L       bearing_outer_L               0.00     10.15   -22.5  ok   roll servo (inside the hub) vs the fixed outer race
+hip_yaw      yaw_carrier_L          bearing_outer_L               0.00      4.86   -45.0  ok   turning carrier vs the fixed outer race through +-45
+hip_yaw      servo_hip_roll_L       bearing_outer_L               0.00     10.15    45.0  ok   roll servo (inside the hub) vs the fixed outer race
 hip_yaw      bearing_inner_L        yaw_bearing_housing           0.00      4.00    45.0  ok   turning inner race vs the housing's shoulder (d1)
 hip_yaw      bearing_inner_L        pelvis_v8                     0.00      1.80   -45.0  ok   turning inner race vs the cell block's rim
 hip_yaw      yaw_carrier_L          yaw_bearing_housing           0.00      6.06    45.0  ok   turning carrier vs the housing through +-45
@@ -387,7 +387,7 @@ interleg     foot_L                 foot_R                        0.00      2.67
 interleg     ankle_link_L           ankle_link_R                  0.00     14.50          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
 interleg     shin_L                 shin_R                        0.00     10.90          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
 interleg     thigh_L                thigh_R                       0.00     22.42          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
-=> ALL CLEAR  (137 s)
+=> ALL CLEAR  (257 s)
 check_assembly_v6 (ARMS=0): PASS
 
 =================== audit_torso (report) ===================
@@ -560,27 +560,18 @@ check_assembly_v6 (ARMS=0): PASS
   **BEAM         46 mm2    1.8 x  22.9 mm  at z  18.0  through-wall strip, 23 mm between anchors
     bore-top      5 mm2    3.1 x   1.4 mm  at z  28.4  over 1.8 mm cavity
     bore-top      5 mm2    3.1 x   1.4 mm  at z  40.9  over 1.8 mm cavity
-  **THIN       51.6 mm2  wall < 0.85 mm  around (0, 9, 52)
-  **THIN       15.3 mm2  wall < 0.85 mm  around (20, -30, 43)
-  **THIN        5.8 mm2  wall < 0.85 mm  around (-20, -29, 44)
+  **THIN       59.9 mm2  wall < 0.85 mm  around (-20, 0, 45)
+  **THIN       30.8 mm2  wall < 0.85 mm  around (21, 0, 60)
+  **THIN       11.5 mm2  wall < 0.85 mm  around (20, -30, 42)
   **THIN       15.3 mm2  wall < 0.85 mm  around (20, 30, 42)
-  **THIN        5.8 mm2  wall < 0.85 mm  around (-20, 29, 44)
-    thin-note    1.3 mm2  wall < 0.85 mm  around (14, -10, 56)
-    thin-note    1.1 mm2  wall < 0.85 mm  around (23, 7, 58)
-  **THIN        8.7 mm2  wall < 0.85 mm  around (18, 9, 57)
-  **THIN        3.6 mm2  wall < 0.85 mm  around (12, 9, 57)
   **THIN       38.7 mm2  wall < 0.85 mm  around (-23, -27, 22)
   **THIN       38.7 mm2  wall < 0.85 mm  around (-21, -29, 22)
   **THIN        7.7 mm2  wall < 0.85 mm  around (20, -29, 7)
   **THIN       26.4 mm2  wall < 0.85 mm  around (20, -29, 25)
   **THIN       18.0 mm2  wall < 0.85 mm  around (21, -29, 25)
-    thin-note    2.7 mm2  wall < 0.85 mm  around (24, -7, 57)
-    thin-note    2.5 mm2  wall < 0.85 mm  around (16, -9, 56)
-    thin-note    1.1 mm2  wall < 0.85 mm  around (17, -9, 56)
-    thin-note    1.1 mm2  wall < 0.85 mm  around (17, 9, 56)
-    thin-note    1.3 mm2  wall < 0.85 mm  around (13, 9, 56)
+    thin-note    1.5 mm2  wall < 0.85 mm  around (10, -9, 56)
     thin-note    1.5 mm2  wall < 0.85 mm  around (10, 9, 56)
-  **THIN       19.7 mm2  wall < 0.85 mm  around (21, 29, 25)
+  **THIN       18.6 mm2  wall < 0.85 mm  around (21, 29, 25)
   **THIN        5.1 mm2  wall < 0.85 mm  around (20, 29, 7)
   **THIN       26.4 mm2  wall < 0.85 mm  around (20, 29, 25)
   **THIN       38.7 mm2  wall < 0.85 mm  around (-23, 27, 22)
@@ -600,37 +591,36 @@ check_assembly_v6 (ARMS=0): PASS
     CEILING      10 mm2    6.0 x   1.5 mm  at z  12.8  over 2.1 mm cavity
     CEILING      10 mm2    6.0 x   1.5 mm  at z  38.8  over 2.1 mm cavity
   **LEDGE      1895 mm2   43.0 x  55.0 mm  at z   2.7  anchored one side (25% ring)
-  **THIN       57.5 mm2  wall < 0.85 mm  around (0, 9, 52)
-  **THIN       18.9 mm2  wall < 0.85 mm  around (20, -29, 42)
-  **THIN       86.3 mm2  wall < 0.85 mm  around (-20, -29, 22)
-  **THIN       19.4 mm2  wall < 0.85 mm  around (20, 29, 42)
-  **THIN       86.3 mm2  wall < 0.85 mm  around (-20, 29, 22)
-  **THIN        4.3 mm2  wall < 0.85 mm  around (22, -9, 57)
-    thin-note    1.5 mm2  wall < 0.85 mm  around (15, -7, 58)
-  **THIN        8.5 mm2  wall < 0.85 mm  around (17, -8, 57)
-  **THIN       24.5 mm2  wall < 0.85 mm  around (17, 8, 57)
-    thin-note    0.8 mm2  wall < 0.85 mm  around (24, 10, 56)
+  **THIN       59.9 mm2  wall < 0.85 mm  around (-20, 0, 45)
+  **THIN       38.6 mm2  wall < 0.85 mm  around (21, 0, 60)
+    thin-note    1.0 mm2  wall < 0.85 mm  around (13, -7, 58)
+  **THIN       15.9 mm2  wall < 0.85 mm  around (20, -29, 43)
+  **THIN       16.4 mm2  wall < 0.85 mm  around (20, 29, 43)
+  **THIN        7.8 mm2  wall < 0.85 mm  around (12, -9, 57)
+  **THIN        6.9 mm2  wall < 0.85 mm  around (17, -9, 57)
+    thin-note    1.0 mm2  wall < 0.85 mm  around (24, 10, 56)
+  **THIN        6.9 mm2  wall < 0.85 mm  around (17, 9, 57)
+    thin-note    1.9 mm2  wall < 0.85 mm  around (14, 9, 57)
+  **THIN       38.7 mm2  wall < 0.85 mm  around (-23, -27, 22)
+  **THIN       38.7 mm2  wall < 0.85 mm  around (-21, -29, 22)
   **THIN        7.7 mm2  wall < 0.85 mm  around (20, -29, 7)
   **THIN       26.4 mm2  wall < 0.85 mm  around (20, -29, 25)
   **THIN       22.1 mm2  wall < 0.85 mm  around (21, -29, 25)
-    thin-note    0.8 mm2  wall < 0.85 mm  around (19, -6, 58)
-  **THIN        5.1 mm2  wall < 0.85 mm  around (24, -8, 57)
-  **THIN       11.0 mm2  wall < 0.85 mm  around (16, -8, 56)
-    thin-note    0.9 mm2  wall < 0.85 mm  around (11, -8, 56)
-    thin-note    0.8 mm2  wall < 0.85 mm  around (15, 4, 58)
-  **THIN        3.3 mm2  wall < 0.85 mm  around (15, -0, 58)
-    thin-note    1.6 mm2  wall < 0.85 mm  around (14, -3, 58)
-    thin-note    0.8 mm2  wall < 0.85 mm  around (17, -3, 59)
-    thin-note    0.8 mm2  wall < 0.85 mm  around (19, 6, 58)
-    thin-note    1.6 mm2  wall < 0.85 mm  around (24, 8, 56)
-    thin-note    1.8 mm2  wall < 0.85 mm  around (22, 8, 56)
-  **THIN        5.3 mm2  wall < 0.85 mm  around (17, 9, 56)
-  **THIN        7.6 mm2  wall < 0.85 mm  around (14, 8, 57)
+    thin-note    1.9 mm2  wall < 0.85 mm  around (21, -30, 42)
+    thin-note    2.0 mm2  wall < 0.85 mm  around (18, -9, 56)
+  **THIN        3.4 mm2  wall < 0.85 mm  around (16, -9, 56)
+    thin-note    1.5 mm2  wall < 0.85 mm  around (10, -9, 56)
+    thin-note    0.9 mm2  wall < 0.85 mm  around (15, -1, 58)
+    thin-note    2.0 mm2  wall < 0.85 mm  around (18, 9, 56)
+  **THIN        3.4 mm2  wall < 0.85 mm  around (16, 9, 56)
     thin-note    1.5 mm2  wall < 0.85 mm  around (10, 9, 56)
-    thin-note    2.7 mm2  wall < 0.85 mm  around (21, 29, 5)
-  **THIN       22.2 mm2  wall < 0.85 mm  around (21, 29, 25)
+    thin-note    0.9 mm2  wall < 0.85 mm  around (21, 29, 5)
+  **THIN       19.7 mm2  wall < 0.85 mm  around (21, 29, 25)
+    thin-note    1.9 mm2  wall < 0.85 mm  around (21, 30, 42)
   **THIN        5.1 mm2  wall < 0.85 mm  around (20, 29, 7)
   **THIN       26.4 mm2  wall < 0.85 mm  around (20, 29, 25)
+  **THIN       38.7 mm2  wall < 0.85 mm  around (-23, 27, 22)
+  **THIN       38.7 mm2  wall < 0.85 mm  around (-21, 29, 22)
 
 == head_face  [face plate flat on bed, camera bosses up]
   first-layer contact     185 mm2  (49.7% of 6x62 bbox)
@@ -658,44 +648,41 @@ SAG RISKS FOUND:
   head         LEDGE      1895 mm2   43.0 x  55.0 mm  at z   2.7  anchored one side (25% ring)
   head         BEAM         90 mm2    1.8 x  50.0 mm  at z  54.0  through-wall strip, 50 mm between anchors
   head         BEAM         46 mm2    1.8 x  22.9 mm  at z  18.0  through-wall strip, 23 mm between anchors
-  head         THIN       51.6 mm2  wall < 0.85 mm  around (0, 9, 52)
-  head         THIN       15.3 mm2  wall < 0.85 mm  around (20, -30, 43)
-  head         THIN        5.8 mm2  wall < 0.85 mm  around (-20, -29, 44)
+  head         THIN       59.9 mm2  wall < 0.85 mm  around (-20, 0, 45)
+  head         THIN       30.8 mm2  wall < 0.85 mm  around (21, 0, 60)
+  head         THIN       11.5 mm2  wall < 0.85 mm  around (20, -30, 42)
   head         THIN       15.3 mm2  wall < 0.85 mm  around (20, 30, 42)
-  head         THIN        5.8 mm2  wall < 0.85 mm  around (-20, 29, 44)
-  head         THIN        8.7 mm2  wall < 0.85 mm  around (18, 9, 57)
-  head         THIN        3.6 mm2  wall < 0.85 mm  around (12, 9, 57)
   head         THIN       38.7 mm2  wall < 0.85 mm  around (-23, -27, 22)
   head         THIN       38.7 mm2  wall < 0.85 mm  around (-21, -29, 22)
   head         THIN        7.7 mm2  wall < 0.85 mm  around (20, -29, 7)
   head         THIN       26.4 mm2  wall < 0.85 mm  around (20, -29, 25)
   head         THIN       18.0 mm2  wall < 0.85 mm  around (21, -29, 25)
-  head         THIN       19.7 mm2  wall < 0.85 mm  around (21, 29, 25)
+  head         THIN       18.6 mm2  wall < 0.85 mm  around (21, 29, 25)
   head         THIN        5.1 mm2  wall < 0.85 mm  around (20, 29, 7)
   head         THIN       26.4 mm2  wall < 0.85 mm  around (20, 29, 25)
   head         THIN       38.7 mm2  wall < 0.85 mm  around (-23, 27, 22)
   head         THIN       38.7 mm2  wall < 0.85 mm  around (-21, 29, 22)
   head_shell   CEILING    3143 mm2   50.0 x  62.0 mm  at z  44.0  roof of a through-void
   head_shell   LEDGE      1895 mm2   43.0 x  55.0 mm  at z   2.7  anchored one side (25% ring)
-  head_shell   THIN       57.5 mm2  wall < 0.85 mm  around (0, 9, 52)
-  head_shell   THIN       18.9 mm2  wall < 0.85 mm  around (20, -29, 42)
-  head_shell   THIN       86.3 mm2  wall < 0.85 mm  around (-20, -29, 22)
-  head_shell   THIN       19.4 mm2  wall < 0.85 mm  around (20, 29, 42)
-  head_shell   THIN       86.3 mm2  wall < 0.85 mm  around (-20, 29, 22)
-  head_shell   THIN        4.3 mm2  wall < 0.85 mm  around (22, -9, 57)
-  head_shell   THIN        8.5 mm2  wall < 0.85 mm  around (17, -8, 57)
-  head_shell   THIN       24.5 mm2  wall < 0.85 mm  around (17, 8, 57)
+  head_shell   THIN       59.9 mm2  wall < 0.85 mm  around (-20, 0, 45)
+  head_shell   THIN       38.6 mm2  wall < 0.85 mm  around (21, 0, 60)
+  head_shell   THIN       15.9 mm2  wall < 0.85 mm  around (20, -29, 43)
+  head_shell   THIN       16.4 mm2  wall < 0.85 mm  around (20, 29, 43)
+  head_shell   THIN        7.8 mm2  wall < 0.85 mm  around (12, -9, 57)
+  head_shell   THIN        6.9 mm2  wall < 0.85 mm  around (17, -9, 57)
+  head_shell   THIN        6.9 mm2  wall < 0.85 mm  around (17, 9, 57)
+  head_shell   THIN       38.7 mm2  wall < 0.85 mm  around (-23, -27, 22)
+  head_shell   THIN       38.7 mm2  wall < 0.85 mm  around (-21, -29, 22)
   head_shell   THIN        7.7 mm2  wall < 0.85 mm  around (20, -29, 7)
   head_shell   THIN       26.4 mm2  wall < 0.85 mm  around (20, -29, 25)
   head_shell   THIN       22.1 mm2  wall < 0.85 mm  around (21, -29, 25)
-  head_shell   THIN        5.1 mm2  wall < 0.85 mm  around (24, -8, 57)
-  head_shell   THIN       11.0 mm2  wall < 0.85 mm  around (16, -8, 56)
-  head_shell   THIN        3.3 mm2  wall < 0.85 mm  around (15, -0, 58)
-  head_shell   THIN        5.3 mm2  wall < 0.85 mm  around (17, 9, 56)
-  head_shell   THIN        7.6 mm2  wall < 0.85 mm  around (14, 8, 57)
-  head_shell   THIN       22.2 mm2  wall < 0.85 mm  around (21, 29, 25)
+  head_shell   THIN        3.4 mm2  wall < 0.85 mm  around (16, -9, 56)
+  head_shell   THIN        3.4 mm2  wall < 0.85 mm  around (16, 9, 56)
+  head_shell   THIN       19.7 mm2  wall < 0.85 mm  around (21, 29, 25)
   head_shell   THIN        5.1 mm2  wall < 0.85 mm  around (20, 29, 7)
   head_shell   THIN       26.4 mm2  wall < 0.85 mm  around (20, 29, 25)
+  head_shell   THIN       38.7 mm2  wall < 0.85 mm  around (-23, 27, 22)
+  head_shell   THIN       38.7 mm2  wall < 0.85 mm  around (-21, 29, 22)
   head_face    LEDGE        11 mm2    3.0 x   3.1 mm  at z  21.5  anchored one side (31% ring)
   head_face    LEDGE        11 mm2    3.0 x   3.1 mm  at z  21.5  anchored one side (31% ring)
   head_face    BEAM         90 mm2    1.8 x  50.0 mm  at z  50.0  through-wall strip, 50 mm between anchors

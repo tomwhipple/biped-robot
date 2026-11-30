@@ -805,8 +805,10 @@ outboard, with the cheek off.
    face and leave up through the open-topped notch in the pod's inboard wall.
    One of them is the shoulder-to-elbow lead (about 380 mm, [wiring.md](wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1)): run it aft
    inside the girdle and out through the square opening in the aft tie beside
-   the pod (its print support cleared out), plug first, and leave it hanging
-   behind the pod for the arm.
+   the pod (its print support cleared out), plug first, over the saddle
+   behind the opening, and leave it hanging behind the pod for the arm. Thread
+   a 2.5 mm zip tie through the saddle's tunnel now, loose: it is cinched in
+   §11d once the lead's length to the arm is set.
 2. **Push the servo in along the shoulder axis from outboard**, **no idler
    disc** (§2): case length fore-aft with the cable end aft, width vertical,
    horn outboard. Rest it on the pod's floor, between the end walls, and slide
@@ -861,12 +863,27 @@ letter faces out and reads upright with the arm hanging.
    case runs up the arm. **6 × M2.5 × 8 flat-heads**: four from outboard, two
    from inboard. Plug the shoulder-to-elbow lead in first and take it out
    through the web window just above the case. Its other end comes from the
-   slot in the girdle's aft tie, round the pod's aft lug, and down the back
-   of the upper arm's web.
+   opening in the girdle's aft tie, across the shoulder fold behind the pod,
+   and down the back of the upper arm's web.
+4. **Tie the lead each side of the shoulder fold** (its strain relief,
+   [wiring.md](wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1)). Mark the
+   lead 120 mm apart: one mark on the girdle's saddle, behind the opening, the
+   other on the back of the upper arm's web over its two tie slots, just
+   under the head.
+   - **Arm tie:** a 2.5 mm zip tie in through one slot from the back, along
+     the web's inner face (reach in through the arm's open front) and out
+     the other, round the lead. Cinch it.
+   - **Girdle tie:** cinch the tie already in the saddle's tunnel round the
+     lead lying on the saddle's top, at its mark.
+   - Swing the shoulder through its whole range by hand, −90° (forward) to
+     +200° (folded up past vertical): the lead must not pull tight anywhere,
+     and the loop must not catch between the arm and the pod. Hanging, the
+     45 mm of slack is the fold loop; dress it behind the pod, inboard of the
+     arm.
 
    ![Elbow servo into the upper arm](assembly/v6_18_elbow_servo.png)
 
-4. **Forearm onto the elbow servo.** Lift it up so its fork tines pass either
+5. **Forearm onto the elbow servo.** Lift it up so its fork tines pass either
    side of the servo's output end onto the two discs, with the elbow straight:
    - horn side **4 × M3 × 5**;
    - idler side **4 × M3 × 6**.
@@ -1063,11 +1080,14 @@ do not redo it from here.
   **(check on first fit, #207)**.
 - **Shoulder to elbow:** the lead rises out of the notch in the pod's inboard
   wall, runs aft inside the girdle and leaves through the slot in the aft
-  tie's web beside the pod (square, 11 × 11 mm; the plug passes), then
-  goes round the pod's aft lug and down the back of the upper arm's web to
-  the window above the elbow servo's case (#198). **The stock 150 mm lead is
-  too short for it: it is 312 mm of route plus a 23 mm fold loop, so buy
-  about 380 mm leads and trim on the bench** (wiring.md). The drawing
+  tie's web beside the pod (square, 11 × 11 mm; the plug passes) over the
+  girdle tie's saddle, crosses the shoulder fold behind the pod to the arm
+  tie's two slots under the upper arm's head, and runs down the back of its
+  web to the window above the elbow servo's case (#198, #369). The two ties
+  hold it 120 mm apart, the free run the fold needs at its worst (+200°)
+  with room for the bends. **The stock 150 mm lead is too short for it: it
+  is 286 mm of route plus a 45 mm fold loop, so buy about 380 mm leads and
+  trim on the bench** (wiring.md). The drawing
   [wiring-general-driver.svg](wiring-general-driver.svg) still says about
   200 mm; wiring.md is the newer figure.
 
@@ -1080,7 +1100,9 @@ do not redo it from here.
   - That means knee 130°, hip pitch −120°, and the shoulder through its whole
     −90° … +200°: its lead crosses a joint that folds 290°.
   - Fold each joint to its limit before cinching the zip ties.
-- **Strain relief for the arm leads is not designed yet.**
+- **Strain relief:** the shoulder-to-elbow lead is tied each side of the
+  shoulder fold, at the girdle's saddle and the upper arm's two web slots
+  (§11d). The elbow servo's lead crosses no joint.
 
 ## 13. First power-up and zero calibration
 

@@ -539,8 +539,12 @@ target.
   Its flat top is supported by the slicer from the opening's sill, inside an
   enforcer box, and the support is cleared out after printing
   ([PRINT_LIST](cad/PRINT_LIST.md)). The shoulder-to-elbow lead rises out of the pod's
-  inboard notch, runs aft through it, round the pod's aft lug and down the
-  back of the upper arm (#198).
+  inboard notch, runs aft through it, crosses the shoulder fold behind the pod
+  and runs down the back of the upper arm (#198). It is tied each side of the
+  fold (#369): to a saddle on the deck behind the opening, topped flush with
+  its floor, with a tunnel for a 2.5 mm zip tie, and through two slots in the
+  upper arm's web under its head, 120 mm of lead apart
+  ([wiring.md](docs/wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1)).
 - **Each pod's outboard grip plate is its own print, the cheek**
   (`shoulder_cheek_v6`, 3.3 g, 58 × 30 × 2.4 mm, square-edged). It is
   symmetric about the shoulder axis, so one part fits both pods.

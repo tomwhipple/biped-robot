@@ -320,7 +320,8 @@ the CAD constants and cross-checked against the built assembly mocks
 (`python cad/v6/lead_lengths.py` and its `--assembly` sweep; the hop model and
 every routing caveat are in that file's docstring). "loop" is the fold loop
 the lead needs to cross the joint named (arc over the joint's ROM at the
-cable's own standoff), already folded into "need". Verdicts are against the
+cable's own standoff), already folded into "need"; the shoulder → elbow hop's
+is set by its strain relief instead (below). Verdicts are against the
 150 mm stock lead with a 20 mm plug tail. The first
 hops were measured from the General Driver's ports H5/H6, as the plan was before
 power lite; the 30 mm board→splitter stub on top of the first hop was an
@@ -340,7 +341,7 @@ J4–J7 to the first servo are not measured** (#207, [assembly.md §12](assembly
 | *as planned from H5/H6, via a splitter:* port → deck opening between the boards (upper branches) | 50 | — | 50 | 90 | ✓ |
 | deck opening → neck (port A) | 47 | — | 47 | 90 | ✓ |
 | shoulder lead leaving the pod (A: neck → R shoulder; B: deck opening → L shoulder) | 71 / 68 | — | 71 / 68 | 120 / 110 | ✓ |
-| **shoulder → elbow (both arms)**, along its route through the girdle's aft slot | **312** | **23** | **335** | **~380** | **NO — does not fit stock** |
+| **shoulder → elbow (both arms)**, along its route through the girdle's aft opening, tied each side of the fold | **286** | **45** | **331** | **~380** | **NO — does not fit stock** |
 
 What the CAD says about the two named geometry problems:
 
@@ -350,24 +351,50 @@ What the CAD says about the two named geometry problems:
   axis, so its connector sits 146 mm below the shoulder axis. The lead crosses
   the **shoulder fold, −90°…+200° (290° of sweep)**: it leaves the
   girdle's open notch upward (the notch is cut open to the pod top), runs aft
-  through the elbow lead's slot in the aft tie beside the pod
-  (`shoulder_girdle_v6.lead_slot`), round the pod's aft lug, and down the
-  back of the upper arm's web to the window just above the elbow servo's case
-  (`arm_v6.py`).
-  There is **no strain relief drawn at the fold**. The span is the length of
-  the route: a polyline through the CAD's corners at the hanging pose
-  (`_elbow_route` in `cad/v6/lead_lengths.py`: up the notch, inboard over the
-  wall, down to the slot's floor, aft through it, round the aft lug, outboard
-  past the cheek, down the arm's back web, through its window into the elbow
-  plug), 312 mm; the 23 mm is the shoulder fold's loop. It is not a swept
-  measurement. The straight plug-to-plug minimum between the two servos'
-  connectors (assembly mocks) is 130 mm. Buy ~380 mm leads and trim on the bench.
+  through the elbow lead's opening in the aft tie beside the pod
+  (`shoulder_girdle_v6.lead_slot`), crosses the fold behind the pod, and runs
+  down the back of the upper arm's web to the window just above the elbow
+  servo's case (`arm_v6.py`).
+  The span is the length of the route at the hanging pose: the two runs the
+  ties below fix (`_elbow_route` in `cad/v6/lead_lengths.py`: up the notch,
+  inboard over the wall, down to the opening's floor, aft through it onto the
+  saddle, 72 mm; from the arm tie down the arm's back web, through its window
+  into the elbow plug, 139 mm), plus the free run between the ties hanging,
+  75 mm: 286 mm. The loop is the ties' 120 mm spacing less those 75 mm. The
+  straight plug-to-plug minimum between the two servos' connectors (assembly
+  mocks) is 130 mm. Buy ~380 mm leads, mark the two tie points 120 mm apart,
+  and trim on the bench.
   [wiring-general-driver.svg](wiring-general-driver.svg) still says about 200 mm
   (152 mm with the fold's loop) for this hop; that figure is older than this one,
   and this page and [assembly.md §12d](assembly.md#12d-what-the-cad-provides) are
-  the ones to follow. Near the shoulder's −90° end the
-  arm lies aft across the lead's outboard run, so the lead rides over the arm's
-  back web there; that is checked on the bench, not in the CAD.
+  the ones to follow.
+- **Its strain relief is two cable ties, one each side of the fold (#369),**
+  so a pull on the lead at the fold ends at a tie, not at a plug, and the run
+  across the fold is a fixed length. Both take the BOM's 2.5 mm zip ties.
+  - The **girdle tie** is a saddle behind each opening
+    (`shoulder_girdle_v6.lead_tie_saddle`): a block 7.5 mm fore-aft, as wide
+    as the opening (11 mm) and topped flush with its floor, so the lead runs
+    straight out onto it. The tie goes through a tunnel across it
+    (3.0 × 1.6 mm with a self-supporting peak, 4.4 mm off the deck) and round
+    the lead lying on top.
+  - The **arm tie** is two slots, 3.0 × 1.6 mm, through the upper arm's back
+    web at the head, 18 mm below the shoulder axis and just under the head's
+    end wall (`dimensions_v6.ARM_LEAD_TIE_*`). The tie goes in through one,
+    along the web's inner face (threaded through the open front of the U) and
+    out the other, round the lead lying down the back of the web.
+  - **Between the two ties the lead runs free for 120 mm**
+    (`dimensions_v6.LEAD_FREE_RUN`). `fold_run()` in
+    `cad/v6/lead_lengths.py` sizes it by sweeping the shoulder through its
+    ROM every 10°: at each angle, the shortest path a 5 mm lead can take from
+    tie to tie round the girdle's pod, the torso and the turned upper arm. It
+    is 75 mm hanging, under 80 mm from −20° to +110°, 103 mm at the forward
+    end (−90°), and longest at the fold-up end, 110 mm at +200°; the 120 mm spacing adds 10 mm for the
+    bends' radii, which that path does not have. Hanging, the 45 mm left over
+    is the fold loop: dress it as a loop behind the pod, inboard of the arm.
+    The path ignores the hand and forearm, which stay 120 mm and more below
+    the arm tie.
+
+  ![The strain relief in the CAD, left side: the girdle tie's saddle behind the aft tie's opening; the arm tie's two slots under the upper arm's head; the lead's shortest free run between the ties, hanging and at the fold-up end](design-v6/figs/lead_strain_relief_v6.png)
 - **The lead never crosses the elbow.** The elbow servo turns with the upper
   arm (the forearm forks round its discs), so shoulder plug to elbow plug is
   one piece on one link below the shoulder.

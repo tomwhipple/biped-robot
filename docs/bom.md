@@ -254,9 +254,9 @@ board. The parts of that plan that are still bought are marked below.
   connector.
 - **Servo extension leads.** Per-hop lengths from the v6 CAD are in
   [wiring.md](wiring.md) (`cad/v6/lead_lengths.py`, #77): every hop rides a
-  stock 150 mm lead except **shoulder → elbow, both arms**: 312 mm along its
-  route through the girdle's aft slot, plus the shoulder fold's loop: buy two
-  ~380 mm leads for it.
+  stock 150 mm lead except **shoulder → elbow, both arms**: 286 mm along its
+  route through the girdle's aft opening, plus the 45 mm shoulder fold loop
+  its two ties leave: buy two ~380 mm leads for it.
 
 ## 5. Hip-yaw bearing
 
@@ -347,7 +347,7 @@ made.
 | foam pad | 1 | in the 4.0 mm between the pack and the neck floor, which holds the pack down through it | |
 | thread-locker, medium strength (removable) | 1 | on the M3 disc screws (the design calls for thread-locked horn screws); keep it off the printed parts | |
 | retaining compound | — | §5 | |
-| zip ties, 2.5 mm | 1 pack | cable dressing | |
+| zip ties, 2.5 mm | 1 pack | cable dressing; four tie the shoulder-to-elbow leads each side of the shoulder fold ([wiring.md](wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1)) | |
 | glue stick, isopropyl alcohol | — | glue is the release layer for PETG on the PEI plate; degrease the plate with IPA | glue ships with the printer |
 | desiccant / dry box | — | keep PETG and TPU dry | |
 

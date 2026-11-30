@@ -404,6 +404,15 @@ def arm_upper_v6(side="L"):
     # (leg link's, end for end): the elbow servo's lead leaves to the back of
     # the arm here and runs up the web to the shoulder.
     p -= parts.box(wx0 - 1, wx1 + 1, *V.ARM_CABLE_WINDOW_Y, *V.ARM_CABLE_WINDOW_Z)
+    # --- the lead's ARM TIE (#369): two slots through the back web at the head,
+    # just under its end wall, one each side of the lead lying down the back.
+    # A cable tie goes in through one from the back, along the web's inner face
+    # (threaded through the C's open front) and out the other, round the lead:
+    # this is the arm's side of the strain relief across the shoulder fold.
+    # Through the web, so vertical in print (RY_XUP): plain slots.
+    for ty in V.ARM_LEAD_TIE_Y:
+        p -= parts.box(wx0 - 1, wx1 + 1, ty - V.LEAD_TIE_SLOT[1] / 2, ty + V.LEAD_TIE_SLOT[1] / 2,
+                       V.ARM_LEAD_TIE_Z - V.LEAD_TIE_SLOT[0] / 2, V.ARM_LEAD_TIE_Z + V.LEAD_TIE_SLOT[0] / 2)
 
     # --- holes: the shoulder disc bolt circle through the horn plate
     # (only through the INBOARD flange: the access bore already opened the

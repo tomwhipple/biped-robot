@@ -54,7 +54,8 @@ Model
                    leads leave upwards at the trench band: the bus-in lead
                    over the pod top and along the housing skin to the GD
                    slot, the elbow lead aft through the aft tie's slot
-                   (shoulder_girdle_v6.lead_slot) and round the pod.
+                   (shoulder_girdle_v6.lead_slot), onto its tie saddle, and across
+                   the shoulder fold behind the pod.
     elbow          arm_v6.elbow_servo_mock: the case rides the UPPER arm,
                    running up it from the elbow axis, cable end toward the
                    shoulder, so the trench band is 11.75..16.35 mm ABOVE the
@@ -62,11 +63,13 @@ Model
                    pair): plug face at y +/-(ARM_Y - 16.75). The lead leaves
                    through the upper arm's web window just past the case's
                    cable end (elbow axis +37..+48) and runs up the back of
-                   the web to the shoulder, round the pod's aft lug and in
-                   through the girdle's aft-tie slot (#198). This hop crosses only the
+                   the web to the arm tie under the shoulder (#369), across
+                   the shoulder fold to the girdle tie and in through the
+                   girdle's aft-tie opening (#198). This hop crosses only the
                    SHOULDER fold (the arm below sweeps -90..+200 about the
-                   shoulder): the elbow servo turns with the upper arm. NO
-                   strain relief is drawn at the shoulder.
+                   shoulder): the elbow servo turns with the upper arm. The
+                   two ties fix the free run across the fold at
+                   LEAD_FREE_RUN, which fold_run() sizes by sweeping the ROM.
 * Board end: the GD's servo bus edge is UP under the deck (dims.py:750);
   the leg leads go aft over it through its wall's top windows, the upper
   leads up through the board's deck slot; PORT is modelled at the
@@ -75,14 +78,18 @@ Model
   so board->splitter is SPLITTER_LEAD of allowance, not a CAD number.
 * What is NOT drawn (flagged, not invented): no raceway on the yaw carrier
   for the yaw->roll hop, no routed channel in the leg links (the webs carry
-  cable WINDOWS only), and no strain relief at the shoulder fold.
+  cable WINDOWS only).
 
 Fold loops: pi * (2.0 cable standoff + WIRE_BUNDLE/2) * ROM/180, in their
-own column, never silently folded into a span.
+own column, never silently folded into a span. The shoulder->elbow hop is
+the exception, because its strain relief fixes its loop: there the loop is
+the tie spacing (dimensions_v6.LEAD_FREE_RUN) less the free run at the
+hanging pose, and the spacing covers the swept maximum (fold_run).
 
 Runs:    python cad/v6/lead_lengths.py
 Test:    tests/test_lead_lengths.py pins every row against these constants.
 """
+import functools
 import math
 import os
 import sys
@@ -144,45 +151,176 @@ SHOULDER_EXIT = {"A": (V.ARM_SHOULDER_X - CONN_MID, -V.GIRDLE_WALL_Y0,
 SHOULDER_ELBOW_STRAIGHT = 129.5   # the assembly-measured plug-to-plug minimum, for reference only
 
 
-def _elbow_route(sgn=+1.0):
-    """The shoulder -> elbow lead's route (#198), as a polyline of corners
-    through the CAD constants, left side (sgn +1; the right mirrors it): up the
-    pod's inboard notch to the pod top, inboard over the wall to the lead slot
-    in the aft tie (shoulder_girdle_v6.lead_slot), down to the slot's floor
-    and aft through it, out round the pod's aft lug, outboard past the cheek
-    to the upper arm's window column, down the back of the arm's web to the
-    window just above the elbow servo's case, and through it to the elbow
-    plug. At the hanging pose, a lead 2.5 mm off every surface (its own
-    radius); the corners are CAD constants, not a swept measurement."""
+def _girdle_tie(sgn=+1.0):
+    """The lead's centre where the girdle tie holds it (#369): on the saddle
+    behind the aft tie's opening (shoulder_girdle_v6.lead_tie_saddle), over
+    the tie's tunnel, lying on the saddle's top (the opening's floor)."""
     import shoulder_girdle_v6 as SG
+    return (SG.TIE_TUNNEL_X, sgn * sum(SG.LEAD_SLOT_Y) / 2.0,
+            DECK_TOP_Z + SG.TIE_SADDLE_TOP + D.WIRE_BUNDLE / 2.0)
+
+
+def _arm_tie(sgn=+1.0, shoulder=0.0):
+    """The lead's centre where the arm tie holds it (#369): on the back of the
+    upper arm's web, over the two tie slots under the head's end wall, with the
+    shoulder at ``shoulder`` degrees (+ swings the arm backward, 0 = hanging;
+    dimensions_v6.ARM_ROM)."""
+    xa = V.ARM_WEB_X[0] - D.WIRE_BUNDLE / 2.0
+    za = V.ARM_LEAD_TIE_Z
+    t = math.radians(shoulder)
+    return (V.ARM_SHOULDER_X + math.cos(t) * xa + math.sin(t) * za,
+            sgn * (V.ARM_Y + sum(V.ARM_LEAD_TIE_Y) / 2.0),
+            V.ARM_SHOULDER_Z - math.sin(t) * xa + math.cos(t) * za)
+
+
+def _elbow_route(sgn=+1.0):
+    """The shoulder -> elbow lead's route (#198, #369), left side (sgn +1; the
+    right mirrors it), as the two polylines through CAD corners that the two
+    ties fix, (girdle run, arm run). The GIRDLE RUN: up the pod's inboard
+    notch to the pod top, inboard over the wall to the lead slot in the aft
+    tie (shoulder_girdle_v6.lead_slot), down to the slot's floor, aft through
+    it onto the saddle to the girdle tie. The ARM RUN: from the arm tie down
+    the back of the arm's web to the window just above the elbow servo's case,
+    and through it to the elbow plug. A lead 2.5 mm off every surface (its own
+    radius), at the hanging pose. Between the two ties is the free run across
+    the shoulder fold, fold_run()."""
     top = DECK_TOP_Z
-    r = D.WIRE_BUNDLE / 2.0
     x_p = V.ARM_SHOULDER_X - CONN_MID                  # plug / notch column
-    y_slot = sgn * sum(SG.LEAD_SLOT_Y) / 2.0
-    z_run = top + SG.TIE_H + r + 1.0                   # the lead rests on the slot's floor
-    x_out = SG.LUG_X[0] - r                            # round the pod's aft lug rim
-    y_arm = sgn * (V.ARM_Y + sum(V.ARM_CABLE_WINDOW_Y) / 2.0)
-    x_web = V.ARM_WEB_X[0] - r                         # the web's back
+    g = _girdle_tie(sgn)
+    a = _arm_tie(sgn)
     z_win = top + V.ARM_AXIS_Z + sum(V.ARM_CABLE_WINDOW_Z) / 2.0
-    return [(x_p, sgn * V.GIRDLE_WALL_Y0, top + V.ARM_AXIS_Z),   # the plug
-            (x_p, sgn * V.GIRDLE_WALL_Y0, top + _POD_TOP),       # up the notch
-            (x_p, y_slot, top + _POD_TOP),                       # inboard over the wall
-            (x_p, y_slot, z_run),                                # down to the slot's floor
-            (x_out, y_slot, z_run),                              # aft through the slot
-            (x_out, y_arm, z_run),                               # outboard past the cheek
-            (x_web, y_arm, z_run),                               # forward to the arm's web
-            (x_web, y_arm, z_win),                               # down its back
-            ELBOW_WIN["B" if sgn > 0 else "A"]]                  # through the window to the plug
+    girdle = [(x_p, sgn * V.GIRDLE_WALL_Y0, top + V.ARM_AXIS_Z),   # the plug
+              (x_p, sgn * V.GIRDLE_WALL_Y0, top + _POD_TOP),       # up the notch
+              (x_p, g[1], top + _POD_TOP),                         # inboard over the wall
+              (x_p, g[1], g[2]),                                   # down to the slot's floor
+              g]                                                   # aft through it onto the saddle
+    arm = [a,
+           (a[0], a[1], z_win),                                    # down the web's back
+           ELBOW_WIN["B" if sgn > 0 else "A"]]                     # through the window to the plug
+    return girdle, arm
 
 
 def _route_length(pts):
     return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
 
+
 ELBOW_WIN = {"A": (V.ARM_SHOULDER_X, -(V.ARM_Y - PLUG_R),
                    V.ARM_ELBOW_Z + CONN_MID),
              "B": (V.ARM_SHOULDER_X, +(V.ARM_Y - PLUG_R),
                    V.ARM_ELBOW_Z + CONN_MID)}
-SHOULDER_ELBOW_SPAN = _route_length(_elbow_route())     # the hop's length, both sides alike
+# the two runs the ties fix, both sides alike
+SHOULDER_ELBOW_FIXED = sum(_route_length(r) for r in _elbow_route())
+
+
+@functools.lru_cache(maxsize=None)
+def fold_run(step=10.0, grid=2.0):
+    """The lead's FREE RUN across the shoulder fold, between the girdle tie and
+    the arm tie (#369): the shortest path a lead of radius WIRE_BUNDLE/2 can
+    take between them with the shoulder at each angle of its ROM, every
+    ``step`` degrees, left side (the right is its mirror). The tie spacing,
+    dimensions_v6.LEAD_FREE_RUN, has to cover the longest of these, and what
+    it leaves over at the hanging pose is the fold loop.
+
+    Model: a voxel grid (``grid`` mm) of what the lead cannot enter, each
+    solid grown by the lead's radius: the girdle's pod with its lugs, its rail,
+    the aft tie and clavicle bands, the saddle, the torso below the deck top,
+    the shoulder horn's disc in the arm-to-girdle gap, and the upper arm's
+    head and shaft as boxes, turned to the angle. The opening the lead
+    arrives through is closed (the lead before the tie fills it). Shortest
+    path by Dijkstra over the 26-neighbour graph, then pulled taut along lines
+    of sight. A geometric minimum for a lead that bends freely: it ignores
+    bend radius and the hand and forearm (120 mm and more below the arm
+    tie). Returns {"hang": mm at shoulder 0, "max": mm, "at": deg of the max,
+    "per_deg": {deg: mm}, "paths": {deg: [the taut path's corners]}}."""
+    import numpy as np
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import dijkstra
+    import shoulder_girdle_v6 as SG
+
+    r = D.WIRE_BUNDLE / 2.0 - 0.1            # grow each solid by the lead's radius
+    top = DECK_TOP_Z
+    ax_z = V.ARM_SHOULDER_Z
+    xs = np.arange(-90.0, 70.0 + grid, grid)
+    ys = np.arange(35.0, 135.0 + grid, grid)
+    zs = np.arange(top - 70.0, top + 80.0 + grid, grid)
+    X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
+
+    def box(x0, x1, y0, y1, z0, z1, x=X, y=Y, z=Z):
+        return ((x > x0 - r) & (x < x1 + r) & (y > y0 - r) & (y < y1 + r)
+                & (z > z0 - r) & (z < z1 + r))
+
+    pz = lambda a, b: (top + a, top + b)     # noqa: E731  pelvis z -> world z
+    fixed = box(SG.POD_X[0], SG.POD_X[1], SG.WY0, SG.LUG_Y0, *pz(0, SG.POD_TOP))
+    fixed |= box(SG.LUG_X[0], SG.LUG_X[1], SG.LUG_Y0, SG.GRIP_Y1, *pz(0, SG.POD_TOP))
+    fixed |= box(*SG.RAIL_X, SG.RAIL_Y0, SG.WY1, *pz(0, SG.BASE_T))
+    fixed |= box(*SG.TIE_X, 0, SG.WY1, *pz(0, SG.POD_TOP))
+    fixed |= box(*SG.CLAV_X, 0, SG.WY1, *pz(0, SG.POD_TOP))
+    fixed |= box(*SG.TIE_SADDLE_X, *SG.TIE_SADDLE_Y, *pz(0, SG.TIE_SADDLE_TOP))
+    fixed |= box(V.HOUSING_X[0], V.HOUSING_X[1], 0, V.HOUSING_HW, top - 400, top)
+    fixed |= ((np.hypot(X - V.ARM_SHOULDER_X, Z - ax_z) < D.HORN_BOSS_D / 2 + 2.0)
+              & (Y > SG.GRIP_Y1 - r) & (Y < V.ARM_Y))
+
+    shape = X.shape
+    lin = np.arange(X.size).reshape(shape)
+    offs = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)
+            if (i, j, k) > (0, 0, 0)]
+
+    def node(p):
+        return tuple(int(round((v - a[0]) / grid)) for v, a in zip(p, (xs, ys, zs)))
+
+    def clear(p, q, free):
+        n = int(max(abs(a - b) for a, b in zip(p, q)) / (grid / 2)) + 2
+        return all(free[node([a + t * (b - a) for a, b in zip(p, q)])]
+                   for t in np.linspace(0.0, 1.0, n))
+
+    g0 = _girdle_tie(+1.0)
+    out, paths = {}, {}
+    deg = V.ARM_ROM["shoulder"][0]
+    while deg <= V.ARM_ROM["shoulder"][1] + 1e-9:
+        t = math.radians(deg)
+        xw, zw = X - V.ARM_SHOULDER_X, Z - ax_z
+        xa, za = math.cos(t) * xw - math.sin(t) * zw, math.sin(t) * xw + math.cos(t) * zw
+        ya = Y - V.ARM_Y
+        arm = box(V.ARM_WEB_X[0], V.ARM_HEAD_FRONT_X, -D.PLATE / 2 - D.HORN_BOSS_H,
+                  V.ARM_SHAFT_Y[1], -40.0, 12.0, xa, ya, za)
+        arm |= box(V.ARM_WEB_X[0], V.ARM_FRONT_X, *V.ARM_SHAFT_Y, -V.ARM_UPPER - 15.0, -40.0,
+                   xa, ya, za)
+        free = ~(fixed | arm)
+        a0 = _arm_tie(+1.0, deg)
+        gi, ai = node(g0), node(a0)
+        free[gi] = free[ai] = True           # the ties hold the lead against a surface
+        rows, cols, w = [], [], []
+        for off in offs:
+            sa = tuple(slice(max(0, -d), n - max(0, d)) for n, d in zip(shape, off))
+            sb = tuple(slice(max(0, d), n - max(0, -d)) for n, d in zip(shape, off))
+            m = free[sa] & free[sb]
+            rows.append(lin[sa][m])
+            cols.append(lin[sb][m])
+            w.append(np.full(int(m.sum()), grid * math.sqrt(sum(o * o for o in off))))
+        graph = csr_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))),
+                           shape=(X.size, X.size))
+        dist, pred = dijkstra(graph, directed=False, indices=lin[gi], return_predecessors=True)
+        n = lin[ai]
+        assert np.isfinite(dist[n]), f"no path for the lead at shoulder {deg:+.0f}"
+        path = []
+        while n >= 0:
+            i, j, k = np.unravel_index(n, shape)
+            path.append((xs[i], ys[j], zs[k]))
+            n = pred[n]
+        path = [g0] + path[::-1][1:-1] + [a0]
+        taut, i = [path[0]], 0                # pull it taut: the furthest corner in sight
+        while i < len(path) - 1:
+            j = len(path) - 1
+            while j > i + 1 and not clear(path[i], path[j], free):
+                j -= 1
+            taut.append(path[j])
+            i = j
+        out[round(deg, 1)] = _route_length(taut)
+        paths[round(deg, 1)] = [tuple(float(v) for v in q) for q in taut]
+        deg += step
+    at = max(out, key=out.get)
+    return {"hang": out[0.0], "max": out[at], "at": at, "per_deg": out, "paths": paths}
+
 
 # joint ROM (assembly degrees) each leg hop crosses:
 ROM_LEG = {("hip yaw", "hip roll"): 90.0,        # hip yaw +-45
@@ -190,7 +328,7 @@ ROM_LEG = {("hip yaw", "hip roll"): 90.0,        # hip yaw +-45
            ("hip pitch", "knee"): 210.0,         # hip pitch -120..+90
            ("knee", "ankle"): 225.0,             # knee -95..+130
            ("ankle", "ankle roll"): 80.0}        # ankle pitch +-40
-SHOULDER_FOLD = 290.0    # -90..+200 (the arm sweeps it, the lead rides it)
+SHOULDER_FOLD = 290.0    # -90..+200 (the arm sweeps it, the lead rides it; fold_run sweeps it)
 
 NOTE_YAW_ROLL = ("no raceway drawn on the yaw carrier for this hop; "
                  "straight-line minimum down the cell face")
@@ -203,12 +341,14 @@ NOTE_NECK = ("out the neck floor's window toward +y, up through the deck "
              "aperture beside the neck tube")
 NOTE_SH_IN = ("exits UP through the girdle's open notch (shoulder_girdle_v6"
               ".py:216), along the deck to the General Driver's slot")
-NOTE_ARM = ("span is the ROUTE (_elbow_route): up the pod notch, aft through "
-            "the girdle's aft-tie slot, round the pod's aft lug, down the "
-            "upper arm's web to the elbow plug (the straight plug-to-plug "
-            "minimum, --assembly, is 129.5); crosses the shoulder fold "
-            "(290 deg) only -- the elbow servo rides the upper arm; NO "
-            "strain relief drawn at the shoulder")
+NOTE_ARM = ("span is the ROUTE at the hanging pose (_elbow_route + fold_run): "
+            "up the pod notch, aft through the girdle's aft-tie opening to the "
+            "girdle tie, the free run across the shoulder fold to the arm tie, "
+            "down the upper arm's web to the elbow plug (the straight "
+            "plug-to-plug minimum, --assembly, is 129.5); loop = the tie "
+            "spacing LEAD_FREE_RUN less the free run at the hanging pose; "
+            "crosses the shoulder fold (290 deg) only -- the elbow servo "
+            "rides the upper arm")
 
 
 def _leg(side):
@@ -289,11 +429,12 @@ def rows():
             notes[("deck slot", f"{side_lbl} shoulder")] = NOTE_SH_IN
         chain(side, up, {}, notes=notes)
         # the shoulder -> elbow hop rides the arm across the shoulder fold;
-        # its span is the assembly-measured number, not the constants
-        # straight-line (see the note by SHOULDER_ELBOW_SPAN):
+        # its span is the route the two ties fix plus the free run between
+        # them at the hanging pose, not the constants' straight line, and its
+        # loop is what the tie spacing leaves over there (fold_run):
         last = out[-1]
-        last["span"] = _route_length(_elbow_route(+1.0 if side == "B" else -1.0))
-        last["loop"] = _fold(SHOULDER_FOLD)
+        last["span"] = SHOULDER_ELBOW_FIXED + fold_run()["hang"]
+        last["loop"] = V.LEAD_FREE_RUN - fold_run()["hang"]
         last["note"] = NOTE_ARM
     return out
 

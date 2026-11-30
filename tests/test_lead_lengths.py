@@ -31,13 +31,25 @@ def test_no_hop_exceeds_stock_but_the_arm():
             assert need <= LL.STOCK_LEAD, f"{r['a']} -> {r['b']} needs {need:.0f} > 150"
 
 
-def test_arm_hop_is_the_measured_span():
+def test_arm_hop_is_the_tied_route():
+    # only the shoulder fold rides this hop (the elbow servo is on the upper
+    # arm, so the lead never crosses the elbow), and its strain relief fixes
+    # the run across it: span = the two tied runs + the free run hanging,
+    # loop = the tie spacing less that free run
+    fr = LL.fold_run()
     for r in LL.rows():
         if r["b"] in ("R elbow", "L elbow"):
-            assert abs(r["span"] - LL.SHOULDER_ELBOW_SPAN) < 1e-9
-            # only the shoulder fold rides this hop: the elbow servo is on
-            # the upper arm, so the lead never crosses the elbow
-            assert abs(r["loop"] - LL._fold(LL.SHOULDER_FOLD)) < 1e-9
+            assert abs(r["span"] - (LL.SHOULDER_ELBOW_FIXED + fr["hang"])) < 1e-9
+            assert abs(r["span"] + r["loop"] - (LL.SHOULDER_ELBOW_FIXED + LL.V.LEAD_FREE_RUN)) < 1e-9
+
+
+def test_tie_spacing_covers_the_shoulder_rom():
+    # #369: the free run between the girdle tie and the arm tie has to reach
+    # at every shoulder angle, and the spacing keeps room for the bends
+    fr = LL.fold_run()
+    assert set(fr["per_deg"]) >= {-90.0, 0.0, 200.0}
+    assert fr["max"] + 5.0 <= LL.V.LEAD_FREE_RUN <= fr["max"] + 15.0, fr
+    assert fr["hang"] < fr["max"]
 
 
 def test_spans_stable():

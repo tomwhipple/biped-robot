@@ -400,11 +400,15 @@ contract `YAW_BEARING_VARIANT` keeps. Nothing sets it.
 6. **Elbow ROM is −100…+10°, not the plant's ±150°.**
 7. **The robot is now 223 mm wide** at the elbow forks (it was 216 at the
    feet). Doorways, the print bed, and the carrying case all got smaller.
-8. **Cable routing is drawn only as a window.** Each shoulder servo's lead
-   exits inboard through the cradle's trench window onto the deck top; each
-   elbow servo's lead runs up the inside of the C through the cable windows in
-   both links. Neither is strain-relieved yet, and the shoulder lead crosses a
-   joint that folds 290°.
+8. **Cable routing.** Each shoulder servo's leads leave up through the
+   girdle pod's open notch; the shoulder-to-elbow lead runs aft through the
+   aft tie's opening, crosses the shoulder fold (290°) behind the pod and runs
+   down the back of the upper arm's web to its cable window above the elbow
+   servo. It is strain-relieved by two cable ties, one each side of the fold:
+   a saddle behind the opening on the girdle, two slots through the upper
+   arm's web under the head, 120 mm of free lead between them
+   ([wiring.md](../wiring.md#per-hop-lead-lengths-from-the-v6-cad-arms1),
+   #369).
 
 ---
 

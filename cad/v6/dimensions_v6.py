@@ -1312,6 +1312,34 @@ ARM_CABLE_WINDOW_Y = (-3.0, 6.0) # inside the widening web at its narrow end (y 
 # the bottom END WALL of the upper arm's open span: 2 mm past the cable
 # window, as on the leg link, so the lead leaves through the web below it
 ARM_LOW_WALL_Z = (-ARM_UPPER - LL_TOP_WALL_Z[1], -ARM_UPPER - LL_TOP_WALL_Z[0])        # (-110, -107.6)
+# The shoulder-to-elbow lead's STRAIN RELIEF at the shoulder fold (#369): one
+# cable tie each side of the fold, so the lead's run across the joint is a
+# fixed length and a pull on it reaches a tie, not a plug. The GIRDLE TIE is a
+# saddle on the aft tie beside each pod (shoulder_girdle_v6.lead_tie_saddle):
+# the lead lies on it as it leaves the elbow lead's opening, and the tie goes
+# through a tunnel under it. The ARM TIE is two slots through the upper arm's
+# back web at the head, just under the head's end wall, where the C is open at
+# the front to thread the tie (arm_v6.arm_upper_v6). Both take the common
+# 2.5 x 1.0 mm strap (the BOM's 2.5 mm zip ties).
+LEAD_TIE_STRAP = (2.5, 1.0)                     # the cable tie's strap, width x thickness
+LEAD_TIE_SLOT = (LEAD_TIE_STRAP[0] + 0.5, LEAD_TIE_STRAP[1] + 0.6)   # (3.0, 1.6) the slot it passes
+ARM_LEAD_TIE_Z = -18.0           # the arm tie's slot centres below the shoulder axis: the slots
+                                 # (z -19.5..-16.5) stop 3.3 under the end wall (-13.2), in the
+                                 # head's open C. As near the axis as the tie can be threaded:
+                                 # above the end wall the head insert closes the C's front
+ARM_LEAD_TIE_Y = (2.7, 6.7)      # the two slots' centres across the web, inside the C (horn
+                                 # plate's inner face 1.5 .. outboard flange's 7.9): 1.9..3.5
+                                 # and 5.9..7.5; the lead (centre y 4.7) lies across both
+assert ARM_LEAD_TIE_Z + LEAD_TIE_SLOT[0] / 2 <= ARM_HEAD_WALL_Z[0] - 2.0, \
+    "the arm tie's slots would reach the head's end wall"
+assert D.PLATE / 2 + 0.3 <= ARM_LEAD_TIE_Y[0] - LEAD_TIE_SLOT[1] / 2 and \
+    ARM_LEAD_TIE_Y[1] + LEAD_TIE_SLOT[1] / 2 <= ARM_SHAFT_Y[1] - ARM_RAIL_T - 0.3, \
+    "an arm tie slot would break into a flange: the tie has to pass inside the C"
+LEAD_FREE_RUN = 120.0            # the lead's free run between the two ties, mm: the longest
+                                 # shortest path it needs anywhere in the shoulder's ROM
+                                 # (lead_lengths.fold_run: 110.4, at +200, the fold-up end,
+                                 # on any grid from 1.25 to 2 mm) and ~10 for the bends'
+                                 # radii, which that path does not have
 ARM_FORE_JOG_Z = (-24.0, -52.0)  # forearm: fork tines -> shaft, narrowing band
 # the forearm's END WALL, where its fork tines end. At the elbow's fold limit
 # the servo case reaches 14.7 mm below the elbow axis inside the fork and the

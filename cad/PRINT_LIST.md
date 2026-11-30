@@ -57,9 +57,9 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 | `head_shell` | 1 | 26.1 | 62 × 60 × 50 | base (horn plate) down; the dome is ≥ 45° | none expected | from `head.py` |
 | `head_face` | 1 | 8.6 | 62 × 56 × 6 | flat, camera bosses up | no | |
 | `neck_floor` | 1 | 4.0 | 46 × 45 × 5 | flat, bottom face down, pads and lugs up | no | the neck servo's seat (#90): screwed up into the neck tube's four bosses; the stator screws go up through it |
-| `shoulder_girdle_v6` | 1 | 88.1 | 200 × 62 × 33 | base down | **in the elbow lead's two openings only**: an enforcer box each in `print_settings.json` (manual supports, snug, from the sill) | carries both shoulder servos and the neck tube (with the four bosses for `neck_floor`); each pod is open outboard until its cheek goes on; the trapezius webs are thin walls, not windows, but for the elbow lead's square opening (11 × 11 mm) through the aft tie beside each pod |
+| `shoulder_girdle_v6` | 1 | 88.1 | 200 × 62 × 33 | base down | **in the elbow lead's two openings only**: an enforcer box each in `print_settings.json` (manual supports, snug, from the sill) | carries both shoulder servos and the neck tube (with the four bosses for `neck_floor`); each pod is open outboard until its cheek goes on; the trapezius webs are thin walls, not windows, but for the elbow lead's square opening (11 × 11 mm) through the aft tie beside each pod, with the lead's tie saddle behind it |
 | `shoulder_cheek_v6` | 2 | 3.0 | 58 × 30 × 2.4 | flat, outer face down | no | one part for both pods: each pod's outboard grip plate, screwed to the pod's end lugs once the servo is in ([assembly §11c](../docs/assembly.md)) |
-| `arm_upper_v6_L`, `_R` | 1 + 1 | 27.8 | 169 × 38 × 29 | on its back, web face down | no (manual supports with no enforcer box, to share the `arms` plate) | a mirror pair, L / R debossed on the outboard rail; open-front U with two end walls; grips the elbow servo |
+| `arm_upper_v6_L`, `_R` | 1 + 1 | 27.8 | 169 × 38 × 29 | on its back, web face down | no (manual supports with no enforcer box, to share the `arms` plate) | a mirror pair, L / R debossed on the outboard rail; open-front U with two end walls; grips the elbow servo; two zip-tie slots in the web under the head for the elbow lead |
 | `arm_head_insert_v6_L`, `_R` | 1 + 1 | 1.8 | 30 × 9 × 24 | flat, outboard face down | no | a mirror pair, not labelled (its lip goes on the horn plate's side); glued into the upper arm's head, closing its U at the front and top ([assembly §11d](../docs/assembly.md)); its own `arm_head_inserts` plate |
 | `arm_fore_v6_L`, `_R` | 1 + 1 | 41.5 | 182 × 44 × 27 | on its back, web face down | **under the two elbow pads only**, build plate only: an enforcer box per pad in `print_settings.json` (manual supports, snug) | a mirror pair, L / R debossed on the outboard rail; the elbow fork, an end wall, 12 mm hand knuckle |
 
@@ -155,6 +155,8 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
     per pad (`arm_v6.support_enforcers()`, pinned by `tests/test_slice.py`).
   - The upper arms need no support. The plate's manual supports leave them
     unsupported; auto supports would put a column under the shoulder head.
+    The two zip-tie slots through each upper arm's web under the head (the
+    elbow lead's arm tie, #369) are vertical in this orientation.
 - **`shoulder_girdle_v6`**
   - It is 200 mm long, so **centre it on the bed**.
   - **Supports in the elbow lead's two openings only.** Each opening through
@@ -166,7 +168,9 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
     each opening after the print. The rest of the part needs none: the
     trapezius webs are otherwise thin walls, every other roof (the web
     recesses, the platform detents) rises at 50°, and the neck tube's aft wall
-    is closed. The `girdle_neck` plate (the girdle, the neck floor and the
+    is closed. The saddle behind each opening (the elbow lead's girdle tie,
+    #369) is a solid block on the bed; the tunnel through it for the zip tie
+    has a 50° peak, so it needs no support either. The `girdle_neck` plate (the girdle, the neck floor and the
     cheek twice, square in one row) slices with those manual supports; the
     neck floor and the cheeks have no box, so they print unsupported. The
     plate took 3 h 00 m and 92 g with supports off; it has not been re-sliced
