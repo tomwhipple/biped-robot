@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-11-30 card: night 40 -- DART distillation kills walking (killed); the stride1 0.6 misses were outside the firmware's command
+# envelope: at the clamped 0.24 m/s every teacher and stock student is 0/8; the candidate pool grows to 12; tonight replicates only.
+fig_1130 = "\\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24', ['sidestep_L'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24_sidestep_L',
+                 'X2 seed 26, stock student: steps to the left as its teacher does'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3', ['sidestep_L'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3_sidestep_L',
+                 'the same teacher distilled with DART noise 0.3: the student barely leaves the spot'),
+] if f)
 # 2026-11-29 card: night 39 -- the left-spring training arm (S) and the band at new seeds (B') both fail their tests; the stride1 0.6
 # misses are a distillation gap (teachers 0/8, students fall); tonight DART distils of the existing teachers + X2 replicates.
 fig_1129 = "\\n    ".join(f for f in [
@@ -1343,6 +1353,25 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·30 · night 40: DART distillation stops the walk; the stride misses were outside the robot's command range</span></p>
+    <p><b>Last night re-distilled 22 existing teachers with DART noise (0.3, and 0.6 on 10 of them) and trained 8 more X2 seeds.</b>
+    DART is out. All 40 noisy students stop walking: they step sideways about 0.05 m where the normal students step 0.4 m, and they
+    turn about 10° where the normal students turn 90°. With noise in the data the rollouts fall three times as often, and the small
+    student learns the stand.</p>
+    <p><b>The finding of the morning:</b> the one-stride probe (stride1 0.6), which most students failed, asks for 0.6 m/s. The firmware
+    clamps every command to the range the policy was trained on, which is 0.24 m/s for this line. So on the robot that stride arrives
+    at 0.24 m/s. At 0.24 m/s, <b>all 30 teachers and all 30 normal students are 0 of 8</b> on both lateral plants. There was no
+    distillation gap; the grader was asking for a command the robot can never send. With the corrected probe, 12 students
+    pass the deploy bar (it was 5). The candidate stays B seed 14 (15 falls of 56 at 1.5x gain), and the runner-up is the new X2
+    seed 28 (18).</p>
+    <p><b>Tonight</b> adds no new training variable, because the robot is down (power board). It distils 8 teachers a second time
+    with a different seed, to see how much the distil alone changes a verdict, and it trains 12 more X2 seeds for the pool.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1130}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·11·29 · night 39: the soft-left training and the band both fail; the stride misses come from distillation</span></p>
     <p><b>Last night trained X2 on the soft left leg (S, 6 seeds) and re-tested the stand band at new seeds (B', 5 seeds).</b>
