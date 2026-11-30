@@ -65,8 +65,11 @@
 # Pushes that run gates queue on one lock per user per machine (flock;
 # PREPUSH_NOLOCK=1 skips it), so two worktrees' gates never run side by side.
 #
-# Enable once per clone:
-#   git config core.hooksPath .githooks
+# Before any of that, on every push (docs only included), the hook checks that
+# AGENTS.md's common rules are the ones the three robot repos share
+# (tools/check_common_rules.sh, `make common-rules`; robo-control#33).
+#
+# Enable once per clone: `make hooks` (git config core.hooksPath .githooks).
 
 set -u
 
@@ -209,6 +212,12 @@ else
 fi
 
 [ "${PREPUSH_CLASSIFY_ONLY:-0}" = "0" ] || exit 0
+
+# Every push: the common rules at the top of AGENTS.md (a few ms, no build).
+if ! sh "$ROOT/tools/check_common_rules.sh"; then
+  echo "Pre-push gate FAILED: AGENTS.md's common rules (make common-rules). Push blocked." >&2
+  exit 1
+fi
 
 echo "== pre-push: making sure everything compiles, links and passes =="
 

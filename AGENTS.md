@@ -3,38 +3,93 @@
 *For anyone — human or agent — making changes here. The design is
 [DESIGN.md](DESIGN.md); how training works is [docs/training.md](docs/training.md).*
 
-## Workflow & status
+<!-- BEGIN common-rules: the same text in biped-robot, robo-control and rover-bot (robo-control#33). Change it in all three together, with the hash in tools/check_common_rules.sh; make prepush checks it. -->
+## Common rules (every robot repo)
 
-**Project status lives in GitHub issues** — the current state of the work,
-what's planned and what's next; the design documents hold only the current
-design. Each issue says enough for someone else (human or AI) to pick it up
-cold: the goal, what's done (commits, PRs and records linked), what's next, and
-what blocks it. Update the issue when its status changes. Everything being
-worked on or planned has one.
+The robot repos, [biped-robot](https://github.com/tomwhipple/biped-robot),
+[robo-control](https://github.com/tomwhipple/robo-control) and
+[rover-bot](https://github.com/tomwhipple/rover-bot), share this section word for word; this repo's own
+rules follow it. The owner is Tom (GitHub `tomwhipple`). A change to another of these repos follows
+that repo's AGENTS.md.
+
+**Identity.** Agents on the lab server (mira) work on GitHub as `hermes-tmw`. The Mac session does its
+own GitHub work under its own account once one exists.
+
+**Worktrees.** Never work in a main checkout: it is what the owner runs. Each task gets a fresh
+worktree on a new branch from the current default branch (`git fetch`, then
+`git worktree add <dir> -b <branch> origin/main`), removed once its work has landed. Never reset, clean,
+stash or switch branches in a worktree someone else made.
+
+**Landing a change.**
+- A change goes on a branch named `<type>/<issue>-<slug>` (`fix/41-lease-timeout`; the type is `feat`,
+  `fix`, `docs`, `test`, `tools`, `infra` or the area it touches) and lands through a pull request whose
+  description says `Fixes #N` (`Part of #N` when it does not finish the issue).
+- Doc touch-ups (a typo, a wording fix, a corrected number) go straight to the default branch, without
+  a branch or pull request, through the pre-push hook like any push.
+- Before landing, rebase onto the current default branch. `make prepush` must pass on that rebased
+  head, the exact tree that lands; the pull request says what it reported.
+- Land by rebase or fast-forward only: `gh pr merge --rebase`, or push the tested commit to the default
+  branch as a fast-forward (`git push origin <sha>:main`). No merge commits, no squash.
+- Agents land their own work. An open pull request is not waiting on the owner; only `needs-owner`
+  holds it. If something breaks after landing, fix it forward the same day or revert it.
+
+**`needs-owner`.** A pull request that lists something only the owner can check before it lands (on
+the robot or the bench, a print, a flash, a purchase, a look in CAD or on his Mac, a decision the repo
+gives no basis for) carries the `needs-owner` label, starts its description with a
+`**Tom:** <what to check>` line and is assigned to him. Agents never land a pull request labelled
+`needs-owner`: the owner lands it or removes the label. A check that can wait until after landing needs
+no label: land the change and put the check in the issue's **Next**.
+
+**The gate.** `make prepush` is the gate: every check that can run off the robot. The versioned
+pre-push hook, `.githooks/pre-push`, runs it before each push (a repo's hook may leave out the gates a
+push cannot affect, and says so); `make hooks` turns the hook on once per clone
+(`git config core.hooksPath .githooks`, which holds in every worktree). There is no CI: GitHub Actions
+runs no gate. A check whose tool is missing says so or fails; it never passes silently. Never
+`git push --no-verify`. `make prepush` also checks that this section is unchanged
+(`tools/check_common_rules.sh`).
+
+**Issues.** Status lives in GitHub issues and on the
+[Robots project](https://github.com/users/tomwhipple/projects/4) (In Progress while someone works on
+it, otherwise Todo; priorities are the owner's); documents hold the design, not status. Everything in
+progress or planned has an issue, and its body has one shape: **Goal**, **Done so far** (commits, pull
+requests and records linked), **Next**, **Blocked by** (what exactly, and by what), **Done when**. When
+the status changes, rewrite the body; never stack dated "Updated" notes, and comment only with new
+information. When the next step is the owner's, the body's first line is `**Tom:** <action>` and the
+issue is assigned to him; unassign him when it is not. Work that needs his Mac (something to look at,
+the game pad, macOS) gets the label `agent:mac`, not an assignment. A bloated issue is closed and split
+into clear new ones. Labels shared by the three repos: `needs-owner`, `agent:daytime` (for the daytime
+run), `agent:mac`, `hold` (leave it alone), `bug`, `enhancement`.
+
+**Hardware.** Agents work on code and in simulation, on the simulated twins. A real robot (its boards,
+servos, serial ports and cameras, the rover's Pi) is touched only in a session the owner has set up for
+it, under this repo's hardware rules; scheduled and unattended runs never touch it. Anything else that
+needs the robot is the owner's next step. Tests and simulations never reach a real robot or the lab's
+bus: they use a bus namespace and ports of their own.
+
+**Documents and data.** Design documents describe the current design only: no "was X, now Y"; history
+is in git, and dated records go where this repo keeps them. Recorded data (sessions, video, crash
+records) is never committed, except a small example a document needs. A local tool gets a native
+window or a terminal, never a web UI.
+<!-- END common-rules -->
 
 ## Branching
 
-**Meaningful changes go on a branch with a pull request.** A new capability, a
-plant or reward change, a firmware change that will be flashed, a rework of how
-something is done — those get a branch, so there is a place to see them whole.
+The landing rule is the common one above. Besides doc touch-ups, these go straight to `main` here too:
+a report, a regenerated artifact, a number corrected after a bench session. A new capability, a plant
+or reward change, a firmware change that will be flashed, a rework of how something is done: those get
+a branch, so there is a place to see them whole.
 
 When a PR's primary work is a change or addition of a physical component, include 
 rendered images to illustrate the change in the PR message so the reviewer can 
 understand the change.
 
-Small ones do not. A typo, a doc touch-up, a report, a regenerated artifact, a
-number corrected after a bench session: commit those straight to `main`.
+The PR is a record of a substantial change, not a review: the real gates are the ones below, and the
+physical ones: a part that prints and fits, a bench measurement.
 
-**Most changes here will not be reviewed.** The PR is a record of a substantial
-change, not a gate waiting on an approval that is not coming — open it, and do
-not sit blocked on it. The real gates are the ones below, and the physical
-ones: a part that prints and fits, a bench measurement.
-
-The one exception is a **significant change to a printed part** — a new or
-reshaped part, a new joint, a layout change: show it to the owner in CAD (and
-its print layout, when asked) before it merges to `main`. Commit, push the
-branch and open its PR meanwhile. Small CAD fixes (a clearance, a corrected
-number) need no look.
+One kind of change waits for the owner: a **significant change to a printed part** — a new or
+reshaped part, a new joint, a layout change. Show it to the owner in CAD (and its print layout, when
+asked) before it merges to `main`; its PR carries `needs-owner`. Commit, push the branch and open its
+PR meanwhile. Small CAD fixes (a clearance, a corrected number) need no look.
 
 Keep local `main` in sync with `origin/main`: fetch and rebase before working,
 push after. `origin/main` moves often — expect to rebase mid-task, and re-check
@@ -44,11 +99,11 @@ Commit at each real milestone without being asked.
 
 ## Documentation
 
-The design documents (README, DESIGN.md, `docs/*.md`, the READMEs) describe
-**the current design and the current understanding only** — no "was X, now
-Y", no version narrative. When a change lands, update the doc it affects to the
-new state. History lives in git. Dated records — decision records, studies,
-bench-session write-ups, lessons learned — are welcome, but they go in
+The design documents here are the README, DESIGN.md, `docs/*.md` and the
+READMEs; they hold the current understanding as well as the current design.
+When a change lands, update the doc it affects to the new state. Dated records
+— decision records, studies, bench-session write-ups, lessons learned — are
+welcome, but they go in
 `docs/design-v6/` (records and evidence for the current design) or
 `docs/archive/` (everything older), never inside a design document. An
 experiment keeps everything specific to it (its tool, rig CAD, figures and
@@ -57,16 +112,13 @@ build into `build/<rig>-v<n>/`.
 
 ## The gates
 
-Run these *before* committing, and report what they said. GitHub Actions CI is
-disabled; the **versioned pre-push hook is the gate**. Enable it once per
-clone:
-
-```bash
-git config core.hooksPath .githooks
-```
+Run these *before* committing, and report what they said. The **versioned
+pre-push hook is the gate** (common rules); `make hooks` enables it once per
+clone (`git config core.hooksPath .githooks`).
 
 The hook runs each gate as its make target, so the target runs it the same
-way by hand; `make prepush` runs every gate the hook can.
+way by hand; `make prepush` runs every gate the hook can. Every push, docs only
+included, first checks the common rules (`make common-rules`).
 
 The hook first builds what every gate reads, alone (`make generated`: the
 plant, the policy sets, the test vectors), then runs the gates that share
@@ -97,6 +149,7 @@ breaks `--dist loadgroup` (pytest-dev/pytest-xdist #1386, #1407).
 | `make tidy`, `make tidy-gui`                                           | `.clang-tidy`, WarningsAsErrors                                                                                                                                                                                                              | C/C++ pushes, when clang-tidy is installed                      |
 | `make cppcheck`                                                        | whole-program, fails on any finding                                                                                                                                                                                                          | C/C++ pushes, when cppcheck is installed                        |
 | `make firmware`, `make firmware-powerlite` (`idf.py build`, into `build/firmware*`) | the ESP32 target links, with the power-lite build option off and on                                                                                                                                                          | C/C++ pushes, when ESP-IDF is found (`SKIP_ESP32=1` to skip)    |
+| `make common-rules` (`tools/check_common_rules.sh`)                     | the common rules at the top of this file are the ones the three robot repos share                                                                                                                                                         | every push, before the other gates                              |
 | `make check-cad` (`cad/run_checks.sh`)                                 | swept-ROM interference on the armless and `ARMS=1` builds; printability reports                                                                                                                                                              | not in the hook: run it for any CAD change                      |
 
 A **docs-only push** changes nothing but files no gate reads: anything under
@@ -106,8 +159,7 @@ anywhere, anything under `firmware/`, or the root `.clang-tidy`. Other pushes
 skip the C/C++ gates. The hook prints which gates a push gets.
 `PREPUSH_ALL=1 git push` forces every gate, and so does any push the hook
 cannot diff. A toolchain-guarded gate prints a SKIP note when its tool is
-absent — a skip is visible, never silent. `git push --no-verify` skips
-everything; know why.
+absent — a skip is visible, never silent.
 
 ## Generated files are generated
 
@@ -297,8 +349,8 @@ learned by breaking something:
 
 ## Local tools are native tools
 
-**No web UI for a local tool. Not a Flask page, not a served MJPEG stream, not
-a browser tab — ever.** A tool that drives the sim on this laptop gets a native
+Native windows only (common rules): not a Flask page, not a served MJPEG
+stream, not a browser tab. A tool that drives the sim on this laptop gets a native
 window (Qt: `sim/joint_puppet.py`) or a terminal. A browser panel was built
 and rejected twice; the detour existed only to dodge a macOS main-thread
 problem that Qt solves directly.

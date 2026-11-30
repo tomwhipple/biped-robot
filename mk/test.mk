@@ -1,5 +1,5 @@
 ##@ Tests: the pre-push hook runs these, one gate per target
-.PHONY: test test-py sil-lib pytest sil-suite generated prepush
+.PHONY: test test-py sil-lib pytest sil-suite generated prepush common-rules hooks
 
 test: ## every test: the host checks, then the pytest suites
 	$(MAKE) host
@@ -40,6 +40,15 @@ sil-suite: plant-data $(POLICY_DATA) ## sim/sil: the firmware's control code aga
 generated: plant-data $(POLICY_DATA) $(HOST_VECTORS) ## everything the gates build from: the plant, the policy sets, the test vectors (the pre-push hook makes it first)
 
 prepush: ## every gate the pre-push hook can run, in its order
+	$(MAKE) common-rules
 	$(MAKE) test
 	$(MAKE) lint
 	$(MAKE) firmware
+
+common-rules: ## AGENTS.md's common rules are the ones all three robot repos share (tools/check_common_rules.sh; the hook runs it on every push)
+	@sh tools/check_common_rules.sh
+
+# core.hooksPath is relative, so it holds in every worktree of the clone.
+hooks: ## enable the versioned pre-push hook (.githooks/pre-push) for every worktree of this clone
+	git config core.hooksPath .githooks
+	@echo "pre-push hook enabled (core.hooksPath = .githooks); make prepush runs its gates by hand"
