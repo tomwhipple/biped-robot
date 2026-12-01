@@ -139,6 +139,16 @@ the output. B1, T1 and T2 open.
   it needs more than the 45.4 mm free beside the fuses. Its B− and P− pads are also in
   different places. The bracket needs redrawing (#371).
 
+## The activation button (Tom, the same day)
+
+![The button in its bag](figs/2026-12-01-activation-button.jpg)
+
+Tom chose a button he has: a RadioShack 275-1549 "SPDT Momentary Mini Switch", a panel-mount
+push-button with a threaded bushing and three solder lugs marked NC, COM and NO. Its bag gives
+"Contacts rated 3A at 125VAC, 1A at 250VAC" and no DC rating or drawing. It is wired COM and NO,
+with the 470 Ω in series, so it carries 27 mA at most. Its bushing, body, lugs, cap and nut
+are to be measured before the CAD is trusted.
+
 ## Next
 
 Tracked in #371: the activation button, the 12 A check with the robot as the load, the
