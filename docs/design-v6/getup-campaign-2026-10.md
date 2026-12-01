@@ -4809,3 +4809,78 @@ That is 12 candidates (9 X2, 3 B) of 30 stock students. The other 18 miss on dir
   blocks carry two distils. If it differs on ≤ 1 of 8, one distil per teacher is enough. On 2 of 8, run one more distil seed
   on the same 8.
 - **R:** no test. Each new stock student is graded on the candidate rule above and added to the pool.
+
+### Night of 2026-11-30 (evaluated 2026-12-01)
+
+**The distil seed alone flips the deploy-candidate verdict on 4 of 8 teachers. That is the pre-committed "lottery" branch: from
+tonight every finalist teacher is distilled at least twice, and replicate blocks carry two distils. The flips are threshold noise
+(1–4 of 8 falls on `dir back` / `dir fwd` at G 1.25, compass 13 against the bar 14). The X2 seeds 35–44 add 6 new candidates.
+The candidate stays B seed 14 (seed-0 student, 15/56 at G 1.5).** Simulation only. The robot is down until the power board
+arrives (#362, #371).
+
+**The runner.** 28 jobs, all exit 0, on main 136f114 (origin verified before every job): 8 DS distils, then 10 X2 teacher + stock
+distil blocks (s21–s30, seeds 35–44). s30 was capped at 247M of 300M. s31 did not fit (106M of 300M) and stayed queued with s32; I
+moved both blocks to `queue/held/` and re-queued them under tonight's numbering with two distils each. **No fixer runs** (the last
+fixer entry is 11-27). Nothing merged or branched this morning: main has had no stride-relevant change since #384 (no open PR bears
+on stride; #383, #355, #360, #325 are firmware / host work for the robot's return).
+
+**Grading.** grade.py on main 136f114, 8 seeds, SHAPE_HZ=8: plant D (full SUB + `stride1 0.24 refit`), C (`x1.5`, `stride1 0.24 /
+0.6 refit`), `COMPASS=only` on D, G 1.25 and G 1.5 on D (walk + dir). I re-graded the 8 seed-0 students in the same pass: their
+numbers reproduce yesterday's exactly (B 14 G 1.5 15, X2 28 18, X2 22 22, X2 29 22, X2 26 41), so the grader is deterministic and
+the d0 / d1 differences below are the distil's. Outputs, `cand.py` and `mkq.sh` are in `/tmp/plan1201/`.
+
+**DS: seed-0 vs seed-1 distil of the same teacher** (candidate rule of 11-29: six directions at G 1.0 and 1.25, G 1.25 ≤ 2 falls,
+x1.5 D/C ≤ 2, compass ≥ 14, `stride1 0.24 refit` D/C 0, walk dx2.5 ≥ 0.30):
+
+| teacher | d0 verdict (G 1.25 / G 1.5 falls, compass) | d1 verdict (G 1.25 / G 1.5 falls, compass) | flip |
+|---|---|---|---|
+| B 14 (`band`) | pass (0 / 15, 17) | miss: dir back 3/8 at G 1.25 (3 / 12, 17) | **yes** |
+| X2 28 (`_s14`) | pass (0 / 18, 16) | miss: dir fwd 4/8 at G 1.25 (4 / 34, 15) | **yes** |
+| X2 22 (`_s8`) | pass (0 / 22, 14) | miss: dir back 1/8, compass 13, dx2.5 0.29 (1 / 42, 13) | **yes** |
+| X2 29 (`_s15`) | pass (0 / 22, 14) | pass (0 / 18, 15) | no |
+| X2 26 (`_s12`) | pass (0 / 41, 17) | pass (0 / 36, 15) | no |
+| X2 17 (`_s3`) | miss: dir back 2/8 at G 1.25 (2 / 29, 17) | **pass** (0 / 36, 18) | **yes** |
+| X2 25 (`_s11`) | miss: compass 13 (0 / 28) | miss: compass 13, dir fwd 2/8 (2 / 22) | no |
+| B 19 (`band_s5`) | miss: compass 12 (0 / 21) | miss: compass 12, dir back 4/8 (4 / 32) | no |
+
+All 16 students: x1.5 D/C 0/0, `stride1 0.24 refit` D/C 0/0, six directions at G 1.0 with no falls. The G 1.5 tie-break moves by
+3 to 20 falls of 56 between the two distils of one teacher (median 6.5). `stride1 0.6 refit` (information only) moves from 0/0 to 8/8
+on X2 28.
+
+**Verdict (pre-committed 11-29: ≥ 3 of 8 flips = the distil is a lottery).** 4 of 8. Every flip is a small fall count on one
+dir probe at G 1.25 or a compass point, so the per-student rule sits inside the distillation's noise. Deploy selection now distils
+each finalist teacher at least twice and takes the student that passes, and replicate blocks carry two distils.
+
+**R (X2 seeds 35–44, stock students).** Six directions at G 1.0 on 10 of 10 (side R −0.38 to −0.49 m); compass 13–17; x1.5 D 0/8 on
+10 of 10, C 0/8 on 9 (X2 38 3/8); `stride1 0.24 refit` D / C 0/0 on 10 of 10; G 1.25 0 falls on 8 of 10 (X2 35 4, X2 43 7; both on
+dir back); G 1.5 17–52. **New candidates: 6 of 10**: X2 41 (`_s27`) 21, X2 42 (`_s28`) 29, X2 39 (`_s25`) 31, X2 44 (`_s30`, teacher capped at 247M) 32,
+X2 37 (`_s23`) 34, X2 40 (`_s26`) 37. Misses: X2 35 and 43 (`_s21`, `_s29`: dir back at G 1.25), X2 36 (`_s22`: compass 13), X2 38 (`_s24`: x1.5 on C 3/8).
+
+**Deploy candidates** (students that pass; the 7 pool members from 11-29 that have only a seed-0 distil are not re-listed and keep
+their 11-29 numbers): B 14 d0 **15**; X2 29 d1 18 and d0 22 (**the only low-G 1.5 teacher with both students passing**); X2 28 d0 18;
+X2 41 21; X2 22 d0 22; X2 42 29; X2 39 31; X2 44 32; X2 37 34; X2 26 d1 36 and d0 41; X2 17 d1 36; X2 40 37. Teachers with
+at least one passing stock student: 19 of 40.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays B 14's seed-0 student** (`robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24`). The student is
+  the artifact that gets flashed, and its grade is deterministic. But its sibling misses, and picking the best of many noisy students
+  favours luck. So I name **X2 29 (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18)** as the runner-up:
+  it is the only teacher in the low-G 1.5 group whose two distils both pass.
+- **The X2 training line adds no variables** (rule 4; the robot is down). Tonight is the second distils and replicates.
+- **Get-up stays parked.** Tom has not answered the 11-30 question on #137 (#377 / #365 night slots). I do not re-ask.
+- `fallback.job` is X2 at seed 56 (`_s42`), with a note to distil it twice. The previous one is in `/tmp/plan1201/fallback.prev`.
+
+**Tonight (2026-12-01; queued, BRANCH=main; 50 jobs = 17 distils + 11 × (teacher + 2 distils); pre-flight passed 50/50):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| DS2 | `<teacher>_s128r24d1` for the 7 pool teachers with one distil (X2 14, 18, 23, 24, 30; B 16, 22), the 6 new candidates (X2 37, 39, 40, 41, 42, 44) and the 4 near misses (X2 35, 36, 38, 43) | the stock `_s128r24` of the same teacher | none (distil `--seed 1`) | every finalist distilled twice; a second sample of the flip rate |
+| R | `prec107_…_mir_s31`–`_s41` (seeds 45–55), each + `_s128r24` + `_s128r24d1` | X2 | none (seeds) | candidate pool with two distils per teacher (EXTRA; the last block may stay queued) |
+
+**Pre-committed:**
+- **Flip rate**, over all teachers with two distils by tomorrow morning (the 8 above + 17 DS2 + the finished R blocks): if the two
+  verdicts agree on **≥ 75 %**, the per-student rule stands and selection takes the best passing student of a twice-distilled teacher.
+  If they agree on **< 75 %**, the rule is inside the distil noise. Then a teacher counts as a candidate only if **both** of its
+  students pass, ranked by their mean G 1.5 falls. And the next night tests one distillation variable aimed at the variance:
+  `--rounds 48` (24 now), two seeds each, on the same teachers.
+- **R:** no test. Each new teacher is graded on the candidate rule with both students.

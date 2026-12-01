@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-01 card: night 41 -- the distil seed alone flips the deploy verdict on 4 of 8 teachers (threshold noise at gain 1.25);
+# every finalist is now distilled twice; 6 new candidates from X2 seeds 35-44; tonight second distils + replicates.
+fig_1201 = "\\n    ".join(f for f in [
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24', ['backward_1m'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m',
+                 'B seed 14, seed-0 distil: the candidate'),
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1', ['backward_1m'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m',
+                 'the same teacher, seed-1 distil: misses the bar on backward steps at 1.25x gain'),
+] if f)
 # 2026-11-30 card: night 40 -- DART distillation kills walking (killed); the stride1 0.6 misses were outside the firmware's command
 # envelope: at the clamped 0.24 m/s every teacher and stock student is 0/8; the candidate pool grows to 12; tonight replicates only.
 fig_1130 = "\\n    ".join(f for f in [
@@ -1353,6 +1363,23 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·01 · night 41: which student you get depends on the distillation seed</span></p>
+    <p><b>Last night distilled 8 teachers a second time (same teacher, different distil seed) and trained 10 more X2 seeds.</b>
+    The second student's deploy verdict differs from the first's on 4 of the 8 teachers. Two of the top three candidates lose it, and
+    one near miss gains it. Every flip is small: 1 to 4 falls of 8 on one walking-direction probe at 1.25x loop gain, or one compass
+    point. So the pass/fail bar sits inside the noise of distillation. From tonight every finalist teacher is distilled at least twice.</p>
+    <p>The 10 new X2 seeds are healthy: all six directions on all 10, no stride falls, and 6 of them pass the deploy bar. The candidate
+    stays B seed 14's first student (15 falls of 56 at 1.5x gain). The runner-up is X2 seed 29, the only strong teacher whose two
+    students both pass (18 and 22).</p>
+    <p><b>Tonight</b> adds no training variable (the robot is down, waiting on the power board). It gives 17 more teachers their second
+    distil, and trains 11 more X2 seeds with two distils each. If the two students still disagree on more than a quarter of the teachers,
+    a teacher will count only when both of its students pass, and the next night tests longer distillation (48 rounds).
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1201}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·11·30 · night 40: DART distillation stops the walk; the stride misses were outside the robot's command range</span></p>
     <p><b>Last night re-distilled 22 existing teachers with DART noise (0.3, and 0.6 on 10 of them) and trained 8 more X2 seeds.</b>
