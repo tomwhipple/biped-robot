@@ -19,10 +19,11 @@ gets power.**
   12.5 V, nor with the load lifted. The listing's "release at 3.0 V" did not happen.
 - **It comes up off.** As delivered, after the supply was switched off and on, and after the
   supply's + lead was unclipped and reclipped, the output was off.
-- **A one-second link from B− to P− turns it on**, and it stays on. Nothing else tried did.
-  The product page says nothing about activation.
+- **A one-second link from B− to P− turns it on**, and it stays on. The link also works
+  through 470 Ω. Nothing else tried did. The product page says nothing about activation.
 
-So the robot needs a way to make that link: a push-button across B− and P− (W1 and W2). And a
+So the robot needs a way to make that link: a push-button with 470 Ω in series, across B− and
+P− (W1 and W2). And a
 drained pack cannot switch the robot back on by itself when its voltage rebounds.
 
 **Not settled here:** whether it carries the get-up's 12 A (no load resistor on the bench),
@@ -88,6 +89,8 @@ the output. B1, T1 and T2 open.
 | 1.6 | on by itself after the supply was off for 10 s | yes | **no, 0.054 V**; the link brought it back | no |
 | 1.6 | on by itself after the supply's + lead was off for 10 s | yes | **no**; the link brought it back | no |
 | — | the link made with the load unclipped from P− | — | on: 11.03 V with the load back | — |
+| — | powered up with nothing on P− (no load, no meter), the load connected 5 s later | — | still off | — |
+| — | the link made through 470 Ω, the load unclipped from P− | — | **on** with the load back | — |
 | — | one cell at 2.0 V, the others at 4.0 V (supply 10.0 V, a fourth 1 kΩ across one divider resistor), each cell in turn | cuts off | cut off, all three | yes |
 | 1.3 | standing current, off (before the link) | µA | 0 mV across 1 kΩ in the B− lead | — |
 | 1.3 | standing current, on | ≤ 150 µA a cell (listing) | **not valid:** 1.894 V and 4.251 V across the 1 kΩ | — |
@@ -104,17 +107,18 @@ the output. B1, T1 and T2 open.
   cell no longer read 3.7 V, so the two readings do not give a current. A resistor of 100 Ω or
   less in the B− lead would. At 2 mA, for example, a 4.2 Ah pack left plugged in with the
   board on would reach the board's own cut-off in about two months.
-- **Not run:** activation through a resistor; 1.7 (12 A for 2 s: no load resistor); the
-  short-circuit, over-current and over-charge cut-offs.
+- **Not run:** 1.7 (12 A for 2 s: no load resistor); the short-circuit, over-current and
+  over-charge cut-offs.
 
 ## What it means for the robot
 
 - **Wiring:** W1 to B−, W2 to P−, W3 to B2, W4 to B3, W5 to B4. B1, T1 and T2 stay open.
-- **An activation push-button across B− and P−.** The board is on the pack's side of the main
-  switch, so it comes up off at every pack change and stays off after every cut-off. The link
-  worked with the load connected and with it unclipped (the robot's main switch off). Held
-  down, a plain button bypasses the protection; a resistor in series would prevent that, and
-  whether the board activates through one is not tested.
+- **An activation push-button with 470 Ω in series, across B− and P−.** The board is on the
+  pack's side of the main switch, so it comes up off at every pack change and stays off after
+  every cut-off, and it does not turn itself on with nothing on P−. Through 470 Ω the link
+  works with the load unclipped, which is the robot with its main switch off: press the
+  button, then switch on. The resistor keeps a held button from bypassing the protection (it
+  passes 27 mA at most), and with a load connected it cannot pull P− down to B−.
 - **A cut-off cannot undo itself.** A pack that rebounds past 9.0 V at rest does not switch the
   logic back on, the question the options record left open. The robot stays dark until the
   button is pressed.
