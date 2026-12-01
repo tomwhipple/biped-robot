@@ -146,8 +146,30 @@ the output. B1, T1 and T2 open.
 Tom chose a button he has: a RadioShack 275-1549 "SPDT Momentary Mini Switch", a panel-mount
 push-button with a threaded bushing and three solder lugs marked NC, COM and NO. Its bag gives
 "Contacts rated 3A at 125VAC, 1A at 250VAC" and no DC rating or drawing. It is wired COM and NO,
-with the 470 Ω in series, so it carries 27 mA at most. Its bushing, body, lugs, cap and nut
-are to be measured before the CAD is trusted.
+with the 470 Ω in series, so it carries 27 mA at most.
+
+![The button taken apart, on the cutting mat's inch rule](figs/2026-12-01-activation-button-parts.jpg)
+
+Its sizes, **estimated from this photo** against the mat's 1/8 in ticks (11.1 px/mm beside the
+parts; ±0.5 mm, the parts standing a few millimetres over the mat). They are to be calipered
+before anything is printed to them:
+
+| | estimate |
+|---|---|
+| bushing thread | 5.7–6.0 mm across, about 0.75 mm pitch: it reads as M6 × 0.75, not 1/4 in (the keyed washer's bore is 6.2 mm, the nut's 5.1 mm) |
+| bushing length | about 10 mm from the body, with one nut left on it; about 6 mm of thread above that nut |
+| plunger | 2.7 mm across (2.3 mm at its tip), standing 8.8 mm past the bushing's end, released |
+| cap | about 8.7 mm across, its skirt's bore about 7.5 mm; its length is not in this view (about 8 mm in the bag photo) |
+| nut | 7.5–8 mm across flats, about 2 mm thick |
+| lock washer | about 10.3 mm across, internal teeth |
+| keyed washer | about 12 mm across, 6.2 mm bore, a bent locating tab about 6 mm from the axis |
+| body | about 14 mm along the row of lugs, about 13 mm from the bushing's base to the plastic's shoulder, then 3.5 mm of barriers between the lugs; its third dimension is not in this view |
+| lugs | three in a row at about 4.8 mm pitch, about 3.5–4 mm past the barriers |
+| behind the panel | about 20–21 mm from the bushing's base to the lugs' tips; allow 25 mm or more with the soldered leads |
+| overall | about 40 mm from the plunger's top to the lugs' tips, without the cap |
+
+The body is marked with a maker's logo, a part number that reads as 55PE106, "3A 125V AC",
+"1A 250V AC" and "NC COM NO" over "1 2 3".
 
 ## Next
 
