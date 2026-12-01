@@ -104,6 +104,33 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·01 · night 41: which student you get depends on the distillation seed</span></p>
+    <p><b>Last night distilled 8 teachers a second time (same teacher, different distil seed) and trained 10 more X2 seeds.</b>
+    The second student's deploy verdict differs from the first's on 4 of the 8 teachers. Two of the top three candidates lose it, and
+    one near miss gains it. Every flip is small: 1 to 4 falls of 8 on one walking-direction probe at 1.25x loop gain, or one compass
+    point. So the pass/fail bar sits inside the noise of distillation. From tonight every finalist teacher is distilled at least twice.</p>
+    <p>The 10 new X2 seeds are healthy: all six directions on all 10, no stride falls, and 6 of them pass the deploy bar. The candidate
+    stays B seed 14's first student (15 falls of 56 at 1.5x gain). The runner-up is X2 seed 29, the only strong teacher whose two
+    students both pass (18 and 22).</p>
+    <p><b>Tonight</b> adds no training variable (the robot is down, waiting on the power board). It gives 17 more teachers their second
+    distil, and trains 11 more X2 seeds with two distils each. If the two students still disagree on more than a quarter of the teachers,
+    a teacher will count only when both of its students pass, and the next night tests longer distillation (48 rounds).
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24</b> · B seed 14, seed-0 distil: the candidate<br>backward_1m 1/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>\n    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1</b> · the same teacher, seed-1 distil: misses the bar on backward steps at 1.25x gain<br>backward_1m 1/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·11·30 · night 40: DART distillation stops the walk; the stride misses were outside the robot's command range</span></p>
     <p><b>Last night re-distilled 22 existing teachers with DART noise (0.3, and 0.6 on 10 of them) and trained 8 more X2 seeds.</b>
     DART is out. All 40 noisy students stop walking: they step sideways about 0.05 m where the normal students step 0.4 m, and they
