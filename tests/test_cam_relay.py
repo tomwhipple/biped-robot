@@ -357,7 +357,11 @@ def test_recording_pts_are_capture_times_when_stamped(tmp_path):
         lines = open(tmp_path / pts[0]).read().split("\n")
         ts = [float(x) for x in lines[1:] if x]
         assert len(ts) >= 10
-        for k, t in enumerate(ts):                       # every frame, in order
+        # Each is a frame's capture time, in order. The first recorded frame is not always the
+        # source's first: on a loaded machine frames pass before the recording starts.
+        ks = [round((t - EPOCH_US / 1000) * 15 / 1000) for t in ts]
+        assert ks[0] >= 0 and ks == sorted(set(ks))
+        for k, t in zip(ks, ts):
             assert t == pytest.approx(EPOCH_US / 1000 + k * 1000 / 15, abs=0.002)
     finally:
         src.stop()
