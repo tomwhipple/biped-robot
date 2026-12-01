@@ -7,7 +7,12 @@
     frame gap fits the 12-bit ms field, each motion ends on a kStepEnd frame and `track stop` mid-motion
     finishes that motion and holds its end pose;
   * goals are clamped to mech_envelope.h before they become ticks, and reported;
-  * the arms are refused (NOT FITTED until #368; no arm channel in the track), and so is an unfitted leg.
+  * an unfitted leg is refused;
+  * the arm channel (#84 step 2, `--arms`): 54-digit frames carrying the 4 arm goals, refused while an arm
+    is NOT FITTED or the reference runs off an arm's encoder (the shoulders' +180 needs the re-centred
+    shoulder); the firmware plays the arms within --arm-tol-deg and the legs within their tolerance; the
+    leg-only output is unchanged by the arm channel; the arm start (overhead) is flagged as a lead-in the
+    firmware refuses from the folded home.
 
 The firmware-side tests skip (with the reason) when libctrl_sil is not built; the pre-push hook builds
 it before pytest (`make sil-lib`).
@@ -104,12 +109,35 @@ def test_goals_past_the_envelope_are_clamped_and_reported(ref):
     assert p["fw_clamped"] == []
 
 
-def test_arms_and_unfitted_legs_are_refused(ref):
+def _arm_cal(recentred=True):
+    """every joint fitted; the shoulders re-centred (the encoder's middle at plant +82.5: it reaches -97.5 ..
+    +262.4) or as mounted (home -15 at tick 2048: -195 .. +165); the elbows' middle at plant -10"""
+    rows = []
+    for name, sid, _ in BC.BUS:
+        z, d = GT.DRY_LEGS.get(name, (2048, 1))
+        if name.endswith("shoulder"):
+            z = 2048 - round((82.5 if recentred else -15.0) * 4096 / 360)
+        elif name.endswith("elbow"):
+            z = 2048 + round(10.0 * 4096 / 360)
+        rows.append(f"  {name:12s} id {sid:2d}  zero {z}  dir {d:+d}  {'NOT FITTED' if name == 'neck_yaw' else 'fitted'}")
+    return BC.parse_cal_show("\n".join(rows) + "\nloaded from NVS at boot\n")
+
+
+@pytest.fixture(scope="module")
+def arm_prog(ref):
+    return GT.build(ref, _arm_cal(), arms=True)
+
+
+def test_arms_and_unfitted_legs_are_refused(ref, tmp_path):
     with pytest.raises(GT.Refused, match="NOT FITTED.*#368"):
         GT.build(ref, GT.dry_cal(), arms=True)
-    with pytest.raises(GT.Refused, match="12 leg joints only") as e:
-        GT.build(ref, _all_fitted(), arms=True)
-    assert "NOT FITTED" not in str(e.value)
+    one = _arm_cal()
+    one.joints[BC.BUS_NAMES.index("L_elbow")] = BC.BusJoint(**dict(vars(one.by_name("L_elbow")), fitted=False))
+    with pytest.raises(GT.Refused, match="^L_elbow NOT FITTED"):
+        GT.build(ref, one, arms=True)
+    # as mounted, the shoulder's encoder ends at +165: the +180 fold-up is refused, with the reason
+    with pytest.raises(GT.Refused, match="R_shoulder.*0.0 .. 180.0 deg runs off the encoder.*re-centred"):
+        GT.build(ref, _arm_cal(recentred=False), arms=True)
     cal = GT.dry_cal()
     cal.joints[BC.BUS_NAMES.index("R_knee")] = BC.BusJoint(**dict(vars(cal.by_name("R_knee")), fitted=False))
     with pytest.raises(GT.Refused, match="R_knee is NOT FITTED"):
@@ -194,3 +222,100 @@ def test_holds_play_flat(prog, ref):
     assert np.array_equal(q[i0:i1 + 1], prog["ticks"][i0:i1 + 1])
     for k in GT.hold_knots(prog["ticks"]):
         assert k in prog["knots"]
+
+
+# ------------------------------------------------------------------ the arm channel (#84 step 2)
+def test_arm_frames_are_54_digits_legs_then_arms(arm_prog):
+    q = list(range(100, 116))
+    h = GT.hex_frame(0x7bc, GT.STEP_END, q)
+    assert len(h) == 54 and h[:42] == GT.hex_frame(0x7bc, GT.STEP_END, q[:12])
+    assert [int(h[42 + 3 * j:45 + 3 * j], 16) for j in range(4)] == q[12:]
+    with pytest.raises(ValueError):
+        GT.hex_frame(0, 0, [2048] * 13)
+    assert arm_prog["joints"] == GT.LEGS + GT.ARMS
+    assert GT.ARMS == ("R_shoulder", "R_elbow", "L_shoulder", "L_elbow")      # gaitplay::kArmJointNames
+    hx = GT.frame_hexes(arm_prog)
+    assert all(len(x) == 54 for x in hx)
+    lines = GT.session(arm_prog)
+    adds = [ln for ln in lines if ln.startswith("track add ")]
+    assert all(len(ln.split()) - 2 <= GT.PER_LINE_ARMS and len(ln) <= 192 for ln in adds)
+    assert sum(len(ln.split()) - 2 for ln in adds) == len(arm_prog["frames"])
+    assert lines[-1] == f"track play {GT.LEAD_MS} notrim"          # never `armlead`
+
+
+def test_the_whole_getup_with_arms_fits_the_queue(arm_prog, ref):
+    fr = arm_prog["frames"]
+    assert len(fr) <= GT.CAP and fr[-1][0] == ref["t_ms"][-1]
+    assert arm_prog["fit_err_ticks"] <= GT.TOL_DEG_ARMS_LEGS * 4096 / 360
+    assert arm_prog["arm_fit_err_ticks"] <= GT.ARM_TOL_DEG * 4096 / 360
+    assert arm_prog["clamps"] == [] and arm_prog["fw_clamped"] == []
+    for k in GT.hold_knots(arm_prog["ticks"][:, :12]):          # the legs' holds still play flat
+        assert k in arm_prog["knots"]
+
+
+def test_the_leg_program_is_unchanged_by_the_arm_channel(ref, prog):
+    # the same legs-only session with the arms fitted (and re-centred) as with them NOT FITTED
+    assert GT.build(ref, _arm_cal())["frames"] == prog["frames"]
+    assert all(len(h) == 42 for h in GT.frame_hexes(prog))
+
+
+def test_arm_goals_past_the_envelope_are_clamped_and_reported(ref):
+    deep = dict(ref, q=dict(ref["q"]))
+    deep["q"]["R_elbow"] = ref["q"]["R_elbow"] * 2.0           # -60 -> -120, past the fold stop at -100
+    p = GT.build(deep, _arm_cal(), arms=True)
+    (c,) = [c for c in p["clamps"] if c["joint"] == "R_elbow"]
+    assert c["limit_deg"] == -100.0 and c["worst_deg"] == pytest.approx(20.0, abs=0.01)
+    j = p["joints"].index("R_elbow")
+    lo, hi = p["tick_bounds"][j]
+    assert all(lo <= f[2][j] <= hi for f in p["frames"]) and p["fw_clamped"] == []
+
+
+def test_the_arm_start_is_flagged_as_a_refused_lead_in(arm_prog, tmp_path):
+    st = arm_prog["arm_start"]
+    for a in ("R_shoulder", "L_shoulder"):
+        assert st[a]["first_deg"] == 180.0 and st[a]["home_deg"] == -15.0
+        assert st[a]["through_plus90"] and st[a]["refused_from_home"]
+    assert not st["R_elbow"]["through_plus90"] and st["R_elbow"]["refused_from_home"]
+    # the firmware's lead-in limit is the tool's
+    src = open(os.path.join(ROOT, "firmware", "main", "cli.cpp")).read()
+    ticks = int(re.search(r"kTrackArmLeadTicks = (\d+);", src).group(1))
+    assert ticks == round(GT.ARM_LEAD_MAX_DEG * 4096 / 360)
+    f = tmp_path / "cal.txt"
+    c = _arm_cal()
+    f.write_text("\n".join(f"  {j.name:12s} id {j.servo_id:2d}  zero {j.zero_steps}  dir {j.direction:+d}  "
+                           f"{'fitted' if j.fitted else 'NOT FITTED'}" for j in c.joints) + "\nloaded from NVS at boot\n")
+    rep = tmp_path / "r.json"
+    assert GT.main(["--arms", "--cal-show", str(f), "--out", str(tmp_path / "s.trk"), "--json", str(rep)]) == 0
+    import json
+    r = json.loads(rep.read_text())
+    assert r["arm_start"]["L_shoulder"]["through_plus90"] and r["frames"] <= GT.CAP
+
+
+@needs_lib
+def test_the_firmware_plays_the_arms(arm_prog):
+    t, q, done = GT.play_firmware(arm_prog)
+    n = len(arm_prog["t_ms"])
+    assert q.shape[1] == 16
+    pred = GT.catmull_play([f[0] for f in arm_prog["frames"]], [f[2] for f in arm_prog["frames"]], arm_prog["t_ms"])
+    assert np.array_equal(q[:n], pred)                      # bit for bit what the host predicts, arms included
+    dpt = 360.0 / 4096.0
+    err = np.abs(q[:n] - arm_prog["ticks"]) * dpt
+    assert err[:, :12].max() <= GT.TOL_DEG_ARMS_LEGS
+    assert err[:, 12:].max() <= GT.ARM_TOL_DEG               # the arms within 2 deg of the reference
+    assert np.sqrt((err[:, 12:] ** 2).mean()) < 0.25
+    assert np.all(q[n:] == q[n - 1]) and done[n - 1:].all()
+
+
+@needs_lib
+def test_the_firmware_refuses_a_mixed_track(arm_prog, prog):
+    L = GT.sil_lib()
+    g = L.sil_gait_new(0.25, 1.0, 15.0, 14.0, 0.6, 15.0)
+    try:
+        a, b = GT.frame_hexes(arm_prog)[:2]
+        assert L.sil_gait_add(g, a.encode()) == 0
+        assert L.sil_gait_add(g, GT.frame_hexes(prog)[1].encode()) == -3      # a leg frame on an arm track
+        assert L.sil_gait_add(g, b.encode()) == 0
+        assert L.sil_gait_add(g, b[:53].encode()) == -1                       # 53 digits: malformed
+        assert L.sil_gait_is_arms(g) == 1
+    finally:
+        L.sil_gait_free(g)
