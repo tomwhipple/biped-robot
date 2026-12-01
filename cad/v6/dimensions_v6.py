@@ -699,7 +699,7 @@ assert BMS_X[1] >= PWRB_AFT_X + 1.5, "the board is too close to the cap"
 assert BMS_X[0] <= PWRB_PCB_X0 - max(p[5] for p in PWRB_PARTS if p[0].endswith("fuse")) - 2.0, \
     "the board must stand clear aft of the fuses' tops"
 assert BMS_Z[0] >= TORSO_BOT_Z + 1.9, "no room for the bracket's ledge (0.3 + 1.6) under the board"
-# its top is 1.55 over the +y top block's underside, so it must pass beside it
+# its top is 1.45 over the +y top block's underside, so it passes 5.7 beside it
 assert BMS_Y[1] <= PCAP_BLOCK_IN_Y - 1.0 or BMS_Z[1] <= PCAP_TOP_BLOCK_Z0 - 1.0, \
     "the board runs into the cap's +y top corner block"
 assert BMS_Z[1] + 0.3 + 1.6 <= -DECK_T - 1.0, "no room under the deck for the bracket's top hook"

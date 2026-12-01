@@ -140,7 +140,7 @@ board's I²C header P1.
 
 The power path runs pack → **power lite** ([pcb/power-lite](../pcb/power-lite/README.md),
 #207) → the servos, and through power lite's J3 → the General Driver's inlet H1.
-Power lite carries the BMS pads, the main switch's pads, the two fuses (F1, F2),
+Power lite carries the protection board's pads, the main switch's pads, the two fuses (F1, F2),
 the relay K1 with the E-stop, the bulk capacitor C1 and the four servo branches
 J4–J7. The General Driver's own 5 V buck feeds the Pi.
 
@@ -174,7 +174,9 @@ board. The parts of that plan that are still bought are marked below.
 | item | qty | spec / filter | have |
 |---|---|---|---|
 | **3S LiPo pack** | 1–2 | OVONIC 3S 4200 mAh 130C, XT60 (#107): 205 g weighed, listed 96 × 44.5 × 25.5 mm; **11.1 V, not 11.4 V HV** | ordered 2026-10-07 |
-| **3S protection board** | 1 | ≥ 15 A continuous; over-discharge cut-off ≈ 3.0 V/cell; balance leads. The torso holds a 56.8 × 44.8 × 4.0 mm one (the ShillehTek CF-3SJH25A-C, measured) on the BMS bracket in its power bay (#213) | |
+| **3S protection board** | 1 | BatterySpace PCB-LI3S10A (#3511): cuts off at about 2.5 V a cell, needs activating ([bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)). 60 × 34 × 2.5 mm (silkscreen, not calipered), on its bracket in the power bay (#371) | ordered 2026-11-29 |
+| activation button | 1 | RadioShack 275-1549 SPDT momentary panel-mount push-button, threaded bushing (M6 × 0.75 by the look), cap, nut and washers; reaches about 21 mm behind its panel; COM and NO across the protection board's B− and P− with a **470 Ω** inline: in the switch pod's −y guard pocket ([assembly.md §9c](assembly.md)). Its sizes are estimated from a photo: measure them | on hand |
+| inline 2-pin disconnect, small | 1 pair | in the activation button's 24 AWG pair, so the cap comes off; JST-PH size assumed (16 × 6 × 4.5 mm mated) | |
 | 3S balance extension lead | 1 | JST-XH 4-pin, female (into power lite's J2) to male (pins, takes the pack's balance plug), about 100 mm; parks its male end in `balance_park_v8` ([assembly.md §9c](assembly.md)). Its male end's body is taken as JST's B4B-XH-A (12.4 × 5.75 × 7.0 mm): measure it | |
 | main switch | 1 | heavy-duty SPST toggle, "20A 125VAC", two screw terminals, 11.8 mm bushing with 9.25 mm of thread and a keyway (its width and depth to measure), no washer, body 30 × 15.5 × 19 mm behind the panel, 27 mm with its terminals (Tom's, measured 2026-11-04): on W6/W7, in `switch_pod_v8` on the cap ([assembly.md §9c](assembly.md)) | on hand |
 | E-stop | 1 | E-Switch 100SP1T1B1M1QEH: miniature toggle, SPDT ON-NONE-ON, standard lever, 1/4-40 threaded bushing, solder lugs, silver contacts, epoxy seal, with its hardware ([100 series datasheet](datasheets/switches/e-switch-100-series.pdf)); body 12.70 × 6.86 × 8.89 mm, 12.9 mm behind the panel with its lugs. On J11 (a PHR-2 lead, 24–26 AWG) across terminals 2 and 3, beside the main switch in `switch_pod_v8` ([assembly.md §9c](assembly.md)) | |
@@ -197,12 +199,14 @@ board. The parts of that plan that are still bought are marked below.
   - An HV pack charges to 13.05 V, above the 12.6 V the servo listing and the
     board's silkscreen allow.
 - **Protection board**
-  - The ShillehTek CF-3SJH25A-C, characterised on the bench before it goes in
-    the robot (Tom, 2026-11-02:
-    [the power-lite options](design-v6/2026-11-02-power-lite-options.md)).
-  - The torso holds one 56.8 × 44.8 × 4.0 mm board (measured) on the BMS bracket over power
-    lite ([DESIGN.md §5.3](../DESIGN.md), [assembly.md §9c](assembly.md)); a
-    bigger one has no place.
+  - The BatterySpace PCB-LI3S10A (Tom, 2026-11-29:
+    [the replacement options](design-v6/2026-11-19-bms-replacement-options.md)),
+    characterised on the bench before it goes in the robot
+    ([2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)).
+  - The torso holds one 60 × 34 × 2.5 mm board, standing, on its bracket over
+    power lite ([DESIGN.md §5.3](../DESIGN.md), [assembly.md §9c](assembly.md));
+    one more than 45 mm across or wider than 34 mm standing has no place
+    without a new bracket.
   - The UART "smart" boards that give per-cell telemetry are the JBD SP04S010
     (80 × 60 × 12 mm) and the Daly R05J (100 × 65 × 13 mm).
 - **The Pi's 5 V** comes from the General Driver's own buck, through the
@@ -309,10 +313,10 @@ made.
 | M2.5 × 6 pan, machine | 4 | the General Driver onto the Pi's standoffs | |
 | 2 × 20 GPIO riser | 1 | the General Driver on the Pi, 17 mm board to board (`HAT_GAP`): part **open** | |
 | M2.5 heat-set insert, M2.5 × 5.7 × Ø4.0 | 4 | power lite's four bosses in the torso (Ø3.6 pilots, 6.5 deep; assumed: check against the inserts bought) | |
-| M2.5 × 15 male-female standoff, 6 mm male, 5 mm hex | 2 | power lite onto its +y bosses; the BMS bracket screws onto them | |
-| M2.5 × 6 button head, machine | 3 | power lite onto its −y bosses (2), the BMS bracket onto its top standoff (1) | |
-| M2.5 × 6 flat head (90° countersunk), machine | 1 | the BMS bracket onto its bottom standoff, flush under the BMS | |
-| double-sided foam tape, about 1 mm | 1 strip | a pad between the BMS and its bracket (its hooks hold it), the balance park onto the aft inner wall (#213) | |
+| M2.5 × 15 male-female standoff, 6 mm male, 5 mm hex | 2 | power lite onto its +y bosses; the protection board's bracket screws onto them | |
+| M2.5 × 6 button head, machine | 2 | power lite onto its −y bosses | |
+| M2.5 × 6 flat head (90° countersunk), machine | 2 | the protection board's bracket onto its two standoffs, flush under the board | |
+| double-sided foam tape, about 1 mm | 1 strip | a pad between the protection board and its bracket (its hooks hold it), the balance park onto the aft inner wall (#213) | |
 | M2 × 4 self-tap | 4 | Camera Module 3 onto the head face | |
 | **M3 button head, disc screws** | **116** = 56 × M3×5 + 52 × M3×6 + 8 × M3×8 | 4 per servo disc | **40 M3 × 6 on hand** |
 
