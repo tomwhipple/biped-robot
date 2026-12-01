@@ -51,6 +51,7 @@ def test_missing_vendor_file_is_a_noop(tmp_path):
     assert V not in env
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="MuJoCo rejects MUJOCO_GL=egl on macOS")
 def test_import_does_not_touch_env():
     # only `python eval_precision.py` switches; importers (tests, tools) keep theirs
     code = ("import os, sys; sys.path.insert(0, %r); os.environ['MUJOCO_GL']='egl';"
