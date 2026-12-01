@@ -7,7 +7,9 @@ means it downloaded the maker's document and read the numbers.*
 
 ## Chosen 2026-11-29: BatterySpace PCB-LI3S10A (Tom, #371)
 
-Tom chose and ordered the BatterySpace PCB-LI3S10A (#3511) for pack protection. Its product
+Tom chose and ordered the BatterySpace PCB-LI3S10A (#3511) for pack protection. Its bench
+check is [the 2026-12-01 record](2026-12-01-power-lite-pcm-bench.md): it cuts off at 2.5 V a
+cell, does not release on voltage, and must be activated at every power-up. Its product
 page gives:
 
 | item | value |

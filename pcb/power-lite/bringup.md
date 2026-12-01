@@ -196,11 +196,14 @@ This decides what happens in the robot after a low-battery cut-off.
 3. If not: wake it as in 1.2, steps 3.1–3.5 (the supply as the charger). Record whether that
    brings it back.
 
-*Chosen to replace the ShillehTek (#371): the BatterySpace PCB-LI3S10A, which releases at 3.0 V
-a cell (about 9.0 V on the supply) and switches P− too. Its drawing shows no wake step; 1.2 is
-still the one to try if it stays off. Its balance pads are B2, B3, B4 (3.7, 7.4, 11.1 V), so
-W3 → B2, W4 → B3, W5 → B4; see
-[the options record](../../docs/design-v6/2026-11-19-bms-replacement-options.md).*
+*Chosen to replace the ShillehTek (#371): the BatterySpace PCB-LI3S10A, which switches P− too.
+On the bench it cuts off at 2.5 V a cell (about 7.5 V on the supply), so sweep down to 7.0 V
+for it, not 7.5 V. It comes up off at every power-up and stays off after a cut-off, whatever
+the voltage; a one-second link from B− to P− with the supply on turns it on. Keep the supply
+on between steps, and trust only a reading taken with the load connected. It has no P+ pad:
+the load and the meter go from the supply's + to P−. Its balance pads are B2, B3, B4 (3.7,
+7.4, 11.1 V), so W3 → B2, W4 → B3, W5 → B4, and B1 stays open; see
+[its bench record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md).*
 
 ### 1.6 A power cycle: the pack swap
 

@@ -36,7 +36,12 @@ pack balance lead (J2) ─ BMS cell taps                                      �
   - Its thresholds are not documented. **On the bench it has no under-voltage cut-off**: its
     output stayed on down to 2.13 V a cell
     ([2026-11-19 record](../../docs/design-v6/2026-11-19-power-lite-bms-bench.md)). So it does
-    not protect the pack if the robot is left on, and a replacement is open (#207).
+    not protect the pack if the robot is left on.
+  - **Its replacement is the BatterySpace PCB-LI3S10A, bench-checked and not yet fitted
+    (#371).** It cuts off at 2.5 V a cell, each cell watched on its own, and stays off. It
+    comes up off at every power-up, and a one-second link from B− to P− turns it on, so it
+    needs a push-button across W1 and W2
+    ([2026-12-01 record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md)).
 - **The main switch** is a 20 A panel toggle on W6 and W7, in the power bay's switch pod
   (#213). It is marked 20 A 125 VAC, with no DC rating: carrying 15 A is within it, but
   breaking DC under load is not rated. So turn it off only after the E-stop has dropped the
@@ -429,7 +434,8 @@ The other parts use KiCad's stock models; LED1 uses the green one.
 
 ## Open
 
-- **The pack's under-voltage protection:** the ShillehTek BMS has none (above). A replacement
-  BMS with a maker's specification, or a cut-off on the board, is open (#207).
+- **The pack's under-voltage protection:** the ShillehTek BMS has none (above). The
+  BatterySpace PCB-LI3S10A replaces it once it has an activation button, a bracket that fits
+  its 60 × 34 mm, and a check that it carries the get-up's 12 A (#371).
 - **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses, the
   BMS on a bracket over its +y end, and the switches on the cap.
