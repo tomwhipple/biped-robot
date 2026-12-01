@@ -9,12 +9,14 @@
   front_cover_v8  the stack bay's front wall, screwed on. Printed flat.
   power_cover_v8  the power bay's cap, screwed on: deep enough for the power
                   board's relay. Printed outer face down.
-  power_bracket_v8 the BMS's tray, on two standoffs in the power board's +y
-                  holes; four hooks hold the BMS. Printed flat.
+  power_bracket_v8 the pack protection board's tray, on two standoffs in the
+                  power board's +y holes; a hook, two snaps and a stop hold
+                  the board. Printed flat.
   balance_park_v8 the cup that holds the free end of the balance lead's
                   extension, taped to the aft inner wall. Printed floor down.
   switch_pod_v8   the block on the cap that holds the main switch and the
-                  E-stop side by side, levers up. Printed aft face down.
+                  E-stop side by side, levers up, and the activation button
+                  in a guard pocket on its -y side. Printed aft face down.
   battery_door_v8 the +y skin over the battery layer and the power board's
                   J1: one screw, one tab. Printed flat, outer face down.
 
@@ -57,15 +59,19 @@ four bosses, as the torso was drawn for; its relay K1 stands 26.7 off it, so
 the bay's cover is a cap (power_cover_v8) 4.7 proud of the torso's aft end,
 on three of the torso's four skin screws and a tab in the fourth corner. The
 board sits on M2.5 machine screws and standoffs in heat-set inserts in the
-bosses (Tom, 2026-11-18). Its BMS rides the BMS bracket (power_bracket_v8),
-held by four hooks, on two M2.5 standoffs in the board's +y holes: over J1, J2 and
-the W pads its wires come from, beside the fuses, which pull straight out
-aft with the cap off. The torso itself is as it was: its skin holes,
-windows and deck pockets are drawn from the flat cover's seat
-(dimensions_v6 PCOV_SEAT_X), except the cap's fourth hole (+y, bottom), gone:
-the BMS's corner is where its block would be, so that corner has a tab. The
+bosses (Tom, 2026-11-18). The pack protection board (the PCB-LI3S10A, called
+the BMS in the code: dimensions_v6 BMS_*) rides its bracket (power_bracket_v8)
+on two M2.5 standoffs in the board's +y holes, held by a hook over its top
+edge, a snap under its bottom edge, a snap at its -y edge and a stop at its
++y edge, each on bare PCB edge: over J1, J2 and the W pads its wires come
+from, beside the fuses, which pull straight out aft with the cap off. The
+torso itself is as it was: its skin holes, windows and deck pockets are drawn
+from the flat cover's seat (dimensions_v6 PCOV_SEAT_X), except the cap's
+fourth hole (+y, bottom), gone, so that corner of the cap has a tab. The
 main switch and the E-stop hang side by side in the switch pod on the cap
-(dimensions_v6 SW_*, ES_*, SWP_*).
+(dimensions_v6 SW_*, ES_*, SWP_*), and the protection board's activation
+button hangs in the pod below the E-stop, through its -y side wall
+(dimensions_v6 BTN_*).
 
 WINDOWS have flat tops. Each one whose top (its model-bottom edge, the
 print-top in the deck-down torso) spans more than a bridge (BRIDGE_OK) gets
@@ -771,22 +777,23 @@ PCAP_SPIGOT = (1.6, 1.2)          # the cap's locating lip inside the torso: lon
 PCAP_VENT_Y = (-50.0, 50.0)       # its vent slots, either side of the switch pod (the bay is open below too)
 SWP_SCREWS_YZ = [(sy * (V.SWP_HW - V.SWP_SIDE / 2), ez) for sy in (1, -1) for ez in (-12.0, -62.0)]   # in the
                                   # switch pod's side walls' front edges
+BTN_VENT_NOTCH = 3.7              # the button guard's top fin stops this short of the cap's face, by its vent
 SWP_SCREW_L = 8.0                 # M2.5 x 8 flat head, in through the cap's plate from inside: 5.4 into an ear
 PCAP_SCREW_CLR = 0.15             # the screws' pilots stay COVER_SCREW_L - 2 deep, as the flat cover's
 # the TAB in the cap's +y bottom corner (Tom, 2026-11-18): a tongue as wide
 # as a corner block that reaches forward inside the +y skin, so that corner is
-# held to the skin like the other three. It stops 2.9 short of the BMS's PCB
-# (clear of the B1+ pad's solder there) and 1.2 under its parts (BMS_EDGE
-# over its bottom edge); the BMS stands on its ledge right over the torso's
-# bottom, so the tab could not also pass under the PCB itself
-PCAP_TAB_X1 = V.PBR_X[1] - (V.BMS_TAPE + V.BMS_PCB_T) - 2.9            # -71.31 its forward end
-PCAP_TAB_H = V.BMS_Z[0] + V.BMS_EDGE - 1.2 - V.TORSO_BOT_Z             # 2.75 tall
+# held to the skin like the other three (the torso has no skin hole there).
+# Its size is the printed cap's: the protection board ends 5.7 short of it in
+# y, so a cap printed before the board changed fits as it is
+PCAP_TAB_X1 = -71.31              # its forward end
+PCAP_TAB_H = 2.75                 # tall, off the torso's bottom
+assert (COVER_CLR, COVER_BLOCK[1]) == (V.PCAP_CLR, V.PCAP_BLOCK_W)
 
 
 def _pcap_blocks_yz():
     """The cap's three corner blocks. Its +y bottom corner has a tab instead
-    (PCAP_TAB_*): a block and its skin screw there would stand where the BMS's
-    lower +y corner is (dimensions_v6 BMS_*), so the torso has no hole there."""
+    (PCAP_TAB_*): the torso has no skin hole there (a block there would have
+    stood where the earlier BMS's lower +y corner was)."""
     return [(y, z) for y, z in _cover_blocks_yz() if not (y > 0 and z < (zt + zd) / 2)]
 
 
@@ -805,7 +812,7 @@ def power_cover_v8():
     skins; three corner blocks reach forward inside the skins to the torso's
     skin screws (dimensions_v6 PCOV_SCREW_*), pilots teardropped toward the
     print's up (+x), and a tab (PCAP_TAB_*) inside the +y skin in the fourth
-    corner, under the BMS. The switch pod screws onto its outer face from inside
+    corner. The switch pod screws onto its outer face from inside
     (SWP_SCREWS_YZ) over a notch in its bottom edge for the switches' wires
     (SW_PASS); a vent slot either side of the pod."""
     lo = Pos(0, 0, zt) * _cap_plan(V.HOUSING_BOT_HW)
@@ -838,46 +845,65 @@ def power_cover_v8():
     return c
 
 
-PBR_SCREW_L = 6.0                 # M2.5 x 6 machine screws into each standoff's female thread: 3.5 in
+PBR_SCREW_L = 6.0                 # M2.5 x 6 flat heads into each standoff's female thread: 3.5 in
 PBR_HOLES_YZ = [(y, z) for y, z in V.PWRB_HOLES_YZ if y > 0]           # H1 (top), H3 (bottom)
-PBR_EDGE_IN = (3.5, 2.5)          # the plate stops this far inside the BMS's -y edge (finger room at
-                                  # the fuses) and +y edge (the skin)
+PBR_EDGE_IN = (3.5, 2.5)          # the plate stops this far inside the board's -y edge (finger room at
+                                  # the fuses) and +y edge (its balance leads' way to J1)
 PBR_RIM_H = V.BMS_TAPE + V.BMS_PCB_T   # 2.5: the ledge and the hooks' risers stand to the PCB's aft face
 PBR_RIM_T = 1.6
 PBR_RIM_CLR = 0.3
 PBR_SPINE_HW = 4.5                # solid either side of the standoffs' line
-PBR_BAND = 4.0                    # the frame round its two windows
+PBR_BAND = 4.0                    # the frame round its windows
 PBR_PAD_HW = 3.8                  # round each standoff
 PWRB_SO_R = 2.9                   # a standoff's 5 mm (M2.5) hex, round its corners
-# The BMS's HOOKS (Tom, 2026-11-18: tabs with overhangs, so it stays on the
+# The board's HOOKS (Tom, 2026-11-18: tabs with overhangs, so it stays on the
 # bracket as the robot moves, tape or no tape). Each lip reaches PBR_HOOK_OVER
-# over the PCB's aft face, inside its part-free margin (BMS_EDGE, 2.0), its
-# catch face PBR_HOOK_CLR off it: the foam tape (now a pad between the PCB and
-# the plate, clear of the edges) presses the board back onto the catches.
-# The top hook is fixed; the bottom two and the -y one are snaps on beams cut
-# free of the plate, each with a 45 deg ramp facing the way the board comes.
-# The board goes in top edge first, tilted, under the top hook, then swings
-# in about it: the snaps' ramps let its bottom and -y edges by and they click
-# over them. To take it out, press the snaps off (the bottom two down, the -y
-# one outward) and swing it out. Every catch face is a ledge of 1.1 (<=
-# check_printability LEDGE_OK) as it prints, plate down.
+# over the PCB's aft face, only where its edge is bare (dimensions_v6
+# BMS_BARE), its catch face PBR_HOOK_CLR off it: the foam tape (a pad between
+# the PCB and the plate, clear of the edges) presses the board back onto the
+# catches. The top hook is fixed; the bottom one and the -y one are snaps on
+# beams cut free of the plate, each with a 45 deg ramp facing the way the
+# board comes; a plain stop (no lip) stands beside its +y edge. The board goes
+# in top edge first, tilted, under the top hook, then swings in about it: the
+# snaps' ramps let its bottom and -y edges by and they click over them. To
+# take it out, press the snaps off (the bottom one down, the -y one outward)
+# and swing it out. Every catch face is a ledge of 1.1 (<= check_printability
+# LEDGE_OK) as it prints, plate down.
 PBR_HOOK_OVER = 0.8
 PBR_HOOK_CLR = 0.1
 PBR_HOOK_T = 1.2                  # the lips' thickness (x)
 PBR_SLOT = 0.6                    # the printed slot round a snap beam
-PBR_TOP_HOOK_Y = (41.5, 46.5)     # over its top edge, between its P+ and B2 pads (the old top stop's place)
+# over its top edge (the photo's left edge, bare at py 0-13) by its +y corner,
+# clear of the top standoff's screw and its driver
+PBR_TOP_HOOK_Y = (V.bms_yz(0, 4.5)[0], V.bms_yz(0, 1.0)[0])          # 41.03..44.53
 PBR_PAD_Y = (PBR_HOLES_YZ[0][0] - PBR_PAD_HW, PBR_HOLES_YZ[0][0] + PBR_PAD_HW)    # 33.04..40.64
-# the bottom snaps, on the ledge's two outer stretches either side of the
-# bottom standoff's pad: (root's inner end y, hook y0, y1, beam thickness z).
-# Their hooks keep clear of the corner pads B3 and B1+.
-PBR_SNAPS_BOT = ((V.BMS_Y[0] + PBR_EDGE_IN[0] + 1.5, PBR_PAD_Y[0] - PBR_SLOT - 4.0, PBR_PAD_Y[0] - PBR_SLOT, 1.2),
-                 (V.BMS_Y[1] - PBR_EDGE_IN[1] - 1.5, PBR_PAD_Y[1] + PBR_SLOT, PBR_PAD_Y[1] + PBR_SLOT + 2.5, 1.0))
-# the -y snap: a beam standing along z beside the BMS's -y edge, rooted on a
-# bar off the plate at its bottom, its hook at its top end below F2 and
-# clear of W7's lead (the old side stop's place)
+# the bottom snap: the ledge's stretch -y of the bottom standoff's pad, rooted
+# at the pad, its hook under the bottom edge where it is bare (the photo's
+# right edge, py 20-25.5): (root's y, hook y0, y1, beam thickness z)
+PBR_SNAPS_BOT = ((PBR_PAD_Y[0] - PBR_SLOT, V.bms_yz(60, 25.5)[0], V.bms_yz(60, 20.5)[0], 1.0),)
+# the -y snap: a beam standing along z beside the board's -y edge, rooted on a
+# bar off the plate at its bottom, its hook at its top end below F2 and clear
+# of W7's lead, where that edge is bare (the photo's top edge, px 35.5-39.5)
 PBR_SNAP_SIDE_T = 1.2
 PBR_SNAP_SIDE_ROOT_Z = (-61.5, -60.0)
 PBR_SNAP_SIDE_HOOK_Z = (-49.0, -45.0)
+# the +y stop: a rib beside the +y edge where it is bare (the photo's bottom
+# edge, px 41.5-45.5), between B-'s lead and J1's
+PBR_STOP_Z = (V.BMS_Z[1] - 45.5, V.BMS_Z[1] - 41.5)                  # -55.05..-51.05
+PBR_STOP_T = 1.2
+
+
+def _bare(edge, a, b):
+    """True if [a, b] (photo coordinates along that edge) lies in a bare span."""
+    return any(s0 <= a and b <= s1 for s0, s1 in V.BMS_BARE[edge])
+
+
+assert _bare("left", V.BMS_Y[1] - PBR_TOP_HOOK_Y[1], V.BMS_Y[1] - PBR_TOP_HOOK_Y[0])
+assert all(_bare("right", V.BMS_Y[1] - h1, V.BMS_Y[1] - h0) for _, h0, h1, _ in PBR_SNAPS_BOT)
+assert _bare("top", V.BMS_Z[1] - PBR_SNAP_SIDE_HOOK_Z[1], V.BMS_Z[1] - PBR_SNAP_SIDE_HOOK_Z[0])
+assert _bare("bottom", V.BMS_Z[1] - PBR_STOP_Z[1], V.BMS_Z[1] - PBR_STOP_Z[0])
+# the top standoff's screw and a 7 mm driver on it clear the top hook
+assert PBR_TOP_HOOK_Y[0] >= PBR_HOLES_YZ[0][0] + D.ACCESS_D / 2, "the top hook is in the top screw's driver's way"
 
 
 def _xc():
@@ -890,7 +916,7 @@ def pbr_snap_strains():
     reach over the board (PBR_HOOK_OVER): a cantilever from its root to its
     hook's middle, t its thickness in the way it bends."""
     out = {}
-    for k, (root, h0, h1, t) in zip(("bottom -y", "bottom +y"), PBR_SNAPS_BOT):
+    for k, (root, h0, h1, t) in zip(("bottom",), PBR_SNAPS_BOT):
         out[k] = 1.5 * t * PBR_HOOK_OVER / abs((h0 + h1) / 2 - root) ** 2
     L = (sum(PBR_SNAP_SIDE_HOOK_Z) / 2) - PBR_SNAP_SIDE_ROOT_Z[1]
     out["-y edge"] = 1.5 * PBR_SNAP_SIDE_T * PBR_HOOK_OVER / L ** 2
@@ -898,15 +924,14 @@ def pbr_snap_strains():
 
 
 def power_bracket_v8(snaps=True):
-    """THE BMS BRACKET: a plate on the two M2.5 standoffs in the power
-    board's +y holes, held by an M2.5 x 6 button head at the top and an
-    M2.5 x 6 flat head at the bottom (under the BMS), and the BMS on it component side aft on a
-    foam pad (dimensions_v6 BMS_*), held by four hooks (PBR_HOOK_*): fixed
-    over its top edge, snaps under its bottom edge and at its -y edge. A ledge
-    under its bottom edge carries it. Two windows leave its bare side to the
-    air; its four corner pads overhang the plate, so their wires come up to
-    them from the board. snaps=False leaves the three snap lips off (the
-    install sweep: they ride aside by design)."""
+    """THE PROTECTION BOARD'S BRACKET: a plate on the two M2.5 standoffs in
+    the power board's +y holes, held by two M2.5 x 6 flat heads, countersunk
+    flush under the board, and the board on it component side aft on a foam
+    pad (dimensions_v6 BMS_*), held on bare PCB edge only (PBR_HOOK_*): a
+    fixed hook over its top edge, snaps under its bottom edge and at its -y
+    edge, a stop at its +y edge. A ledge under its bottom edge carries it. A
+    window leaves its bare side to the air. snaps=False leaves the snap lips
+    off (the install sweep: they ride aside by design)."""
     xf, xa = V.PBR_X
     xc = _xc()
     xl = xc - PBR_HOOK_T                                               # the lips' aft faces
@@ -920,17 +945,18 @@ def power_bracket_v8(snaps=True):
     p += box(xa, xf, *PBR_PAD_Y, V.BMS_Z[1] - 1.0, V.PWRB_TOP_Z)
     zw = (hz_bot + 3.2 + 1.6, V.BMS_Z[1] - PBR_BAND)
     for wy in ((y0 + PBR_BAND, hy - PBR_SPINE_HW), (hy + PBR_SPINE_HW, y1 - PBR_BAND)):
-        p -= box(xa - 1, xf + 1, *wy, *zw)
+        if wy[1] - wy[0] > 2.0:
+            p -= box(xa - 1, xf + 1, *wy, *zw)
     p += box(*xr, y0, y1, zl0, zl1)                                     # the ledge
-    # the bottom snaps: each stretch of the ledge outboard of the pad cut free
-    # (a slot over it, one at its free end) and thinned to its beam
+    # the bottom snap: the ledge's stretch -y of the pad cut free (a slot over
+    # it, one at its free end) and thinned to its beam
     for root, h0, h1, t in PBR_SNAPS_BOT:
         lo_end = root < h0                                             # rooted at the -y end
         free = (root, h1) if lo_end else (h0, root)
         gap = (h1, h1 + PBR_SLOT) if lo_end else (h0 - PBR_SLOT, h0)
         p -= box(xr[1] - 1, xf + 1, *free, zl1, zl1 + PBR_SLOT)        # over the beam
         p -= box(xr[1] - 1, xf + 1, *free, zl0 - 1, zl1 - t)           # under it: thinned to t
-        p -= box(xr[1] - 1, xf + 1, *gap, zl0 - 1, zl1 + PBR_SLOT)     # its free end off the pad
+        p -= box(xr[1] - 1, xf + 1, *gap, zl0 - 1, zl1 + PBR_SLOT)     # its free end off the stub
     # the top hook: the plate up over the top edge, a riser to the catch, the lip down over the PCB
     ty0, ty1 = PBR_TOP_HOOK_Y
     p += box(xa, xf, ty0, ty1, V.BMS_Z[1] - 1.0, zt0 + PBR_RIM_T)
@@ -945,6 +971,10 @@ def power_bracket_v8(snaps=True):
     p += box(xa, xf, ys0, ys1, PBR_SNAP_SIDE_ROOT_Z[0], PBR_SNAP_SIDE_HOOK_Z[1])
     p += box(xa + 0.3, xr[1], ys0, ys1, PBR_SNAP_SIDE_ROOT_Z[1], PBR_SNAP_SIDE_HOOK_Z[1])
     p += box(xf, xr[1], ys0 - 0.5, ys0, PBR_SNAP_SIDE_HOOK_Z[0] - 1.5, PBR_SNAP_SIDE_HOOK_Z[1])   # its tip, 0.5 thicker
+    # the +y stop: the plate out past the +y edge, a rib up beside it to the PCB's aft face
+    yp0 = V.BMS_Y[1] + PBR_RIM_CLR
+    p += box(xa, xf, y1 - 1.0, yp0 + PBR_STOP_T, *PBR_STOP_Z)
+    p += box(xa + 0.3, xr[1], yp0, yp0 + PBR_STOP_T, *PBR_STOP_Z)
     if snaps:
         for root, h0, h1, t in PBR_SNAPS_BOT:
             zo = V.BMS_Z[0] + PBR_HOOK_OVER
@@ -959,8 +989,7 @@ def power_bracket_v8(snaps=True):
         p -= wedge_z([(xl - 0.01, ys1), (xl - 0.01, yo + 0.01), (xl + (yo - ys1), yo + 0.01)], z0 - 1, z1 + 1)
     for sy, sz in PBR_HOLES_YZ:
         p -= cyl_x(D.CASE_SCREW_CLEAR / 2, xf + 1, xa - 1, sy, sz)
-        if sz == hz_bot:                                               # under the BMS: flush
-            p -= csk_x(sy, sz, xa, -1)
+        p -= csk_x(sy, sz, xa, -1)                                     # under the board: flush
     return p
 
 
@@ -1091,6 +1120,19 @@ def switch_pod_v8():
         V.SWP_TOP_Z - V.SW_KEY_L, V.SWP_TOP_Z + 2, V.SW_KEY_ANG)
     p -= _teardrop_z(V.ES_HOLE_D / 2, ze - 1, V.ES_SHELF_Z + 1, x, V.ES_Y) - _key_tab(
         x, V.ES_Y, V.ES_KEY_R, V.ES_HOLE_D / 2 + 0.5, V.ES_KEY_W, ze - 2, V.ES_SHELF_Z + 2, V.ES_KEY_ANG)
+    # the activation button (dimensions_v6 BTN_*): the guard pocket on the -y
+    # side wall, open outboard and closed in front by the cap's plate; the
+    # wall thinned to its panel by a recess; the bushing's hole and the keyed
+    # washer's tab hole (aft of the axis) in the panel, every bore teardropped
+    bx, bz, gw, ghz = V.BTN_X, V.BTN_Z, V.BTN_GUARD_WALL, V.BTN_GUARD_HZ
+    p += box(x0, x1, V.BTN_GUARD_Y, -hy + 0.5, bz - ghz - gw, bz + ghz + gw)
+    p -= box(x0 + gw, x1 + 1, V.BTN_GUARD_Y - 1, -hy, bz - ghz, bz + ghz)
+    vy = PCAP_VENT_Y[0]                                                  # the top fin stops short of the cap's vent
+    p -= box(x1 - BTN_VENT_NOTCH, x1 + 1, V.BTN_GUARD_Y - 1, vy + 2.0 + 2.0, bz + ghz - 0.1, bz + ghz + gw + 1)
+    py0, py1 = V.BTN_PANEL_Y
+    p -= teardrop_y(V.BTN_RECESS_D / 2, -hy - 1, py0, bx, bz, roll=90)
+    p -= teardrop_y(V.BTN_HOLE_D / 2, py0 - 1, py1 + 1, bx, bz, roll=90)
+    p -= teardrop_y(V.BTN_KEY_TAB_D / 2, py0 - 0.5, py0 + 1.5, bx - V.BTN_KEY_TAB_R, bz, roll=90)
     return p
 
 
@@ -1136,14 +1178,50 @@ def mock_switches():
                V.ES_SHELF_Z + V.ES_WASHER_T + V.ES_NUT_T, x, y)
     a = math.radians(V.ES_THROW_DEG)
     m += _rod((x, y, ztop - 0.5), (x, y + V.ES_TIP * math.sin(a), ze + V.ES_TIP * math.cos(a)), V.ES_LEVER_D / 2)
+    return m + mock_button()
+
+
+def mock_button():
+    """The activation button as it sits in the pod's -y side wall (dimensions_v6
+    BTN_*): its body's face on the panel's inner face, the body, the barriers
+    and three lugs (NC, COM, NO, top to bottom) inboard; the bushing out
+    through the panel with the keyed washer, the lock washer and the nut on
+    it; the plunger and the cap, released."""
+    bx, bz = V.BTN_X, V.BTN_Z
+    y0 = V.BTN_PANEL_Y[1]
+    hz, hx, dy = V.BTN_BODY
+    m = box(bx - hx / 2, bx + hx / 2, y0, y0 + dy, bz - hz / 2, bz + hz / 2)
+    m += box(bx - hx / 2 + 1.0, bx + hx / 2 - 1.0, y0 + dy, y0 + dy + V.BTN_BARRIER, bz - hz / 2 + 0.5,
+             bz + hz / 2 - 0.5)
+    yl = y0 + dy + V.BTN_BARRIER
+    for k in (-1, 0, 1):
+        m += box(bx - 1.0, bx + 1.0, yl, yl + V.BTN_LUG_L, bz + k * V.BTN_LUG_PITCH - 0.25,
+                 bz + k * V.BTN_LUG_PITCH + 0.25)
+    m += cyl_y(V.BTN_BUSH_D / 2, y0, V.BTN_BUSH_END_Y, bx, bz)
+    yk = V.BTN_PANEL_Y[0]
+    for d, t in ((V.BTN_KEY_D, V.BTN_KEY_T), (V.BTN_LOCK_D, V.BTN_LOCK_T),
+                 (2 * V.BTN_NUT_AF / 2 / math.cos(math.radians(30)), V.BTN_NUT_T)):
+        m += cyl_y(d / 2, yk, yk - t, bx, bz)
+        yk -= t
+    m += cyl_y(V.BTN_PLUNGER_D / 2, V.BTN_BUSH_END_Y, V.BTN_CAP_TOP_Y + V.BTN_CAP_TOP, bx, bz)
+    m += cyl_y(V.BTN_CAP_D / 2, V.BTN_CAP_TOP_Y, V.BTN_CAP_TOP_Y + V.BTN_CAP_L, bx, bz)
     return m
+
+
+def button_room():
+    """The room the activation button keeps behind its panel: BTN_BEHIND deep,
+    BTN_SIDE_CLR round its body's outline (its leads and the 470 ohm at its
+    NO lug are in it)."""
+    return box(V.BTN_X - V.BTN_ROOM_HX, V.BTN_X + V.BTN_ROOM_HX, *V.BTN_ROOM_Y,
+               V.BTN_Z - V.BTN_ROOM_HZ, V.BTN_Z + V.BTN_ROOM_HZ)
 
 
 def switch_keepouts():
     """{name: solid}: the room each switch keeps for its terminals, their lugs
     and wires (TERM_MARGIN round the body's outline; SW_ENV, ES_ENV deep), and
-    each lever's throw (each way, plus its girth, and TERM_MARGIN)."""
-    out = {}
+    each lever's throw (each way, plus its girth, and TERM_MARGIN); and the
+    activation button's room behind its panel (button_room)."""
+    out = {"activation button's room behind its panel": button_room()}
     t = V.TERM_MARGIN
     x, y = V.SW_AXIS_X, V.SW_Y
     zp = V.SWP_TOP_Z - V.SW_PANEL_T
@@ -1170,7 +1248,13 @@ def switch_keepouts():
 # with its switches; the E-stop's comes off at J11.
 DISC = (26.0, 11.0, 6.0)          # ASSUMED (an XT30 pair, mated): long (y), tall (z), thick (x) -- check it
 DISC_C = (V.PWRB_PCB_X0 - 16.0, -24.0, -51.0)   # its centre: over Q1/Q2 and the resistors, clear of J8
-LANE_Y = {"main": -11.0, "estop": -21.5}          # each pair's lane through the cap's passage (SW_PASS)
+LANE_Y = {"main": -11.0, "estop": -21.5}          # each pair's lane through the cap's passage (SW_PASS);
+                                                  # the button's pair shares the E-stop's
+# The activation button's pair comes off the cap the same way, through an
+# inline two-pin disconnect parked in the bay -y of the protection board
+DISC_BTN = (16.0, 6.0, 4.5)       # ASSUMED (a 2-pin JST-PH-style inline pair, mated): long (y), tall (z), thick (x)
+DISC_BTN_C = (V.PWRB_PCB_X0 - 24.2, -4.0, -59.5)  # its centre: between the cap and J11/J12/J3, -y of the board
+X_AFT = V.PWRB_PCB_X0 - 25.0                      # -73.41: the 24 AWG leads' run aft of the protection board
 
 
 def _pair14():
@@ -1191,11 +1275,19 @@ def wire_paths():
     dx, dy, dz = DISC_C
     w6, w7 = V.pwrb_yz(23, 9), V.pwrb_yz(31, 9)
     w1, w2 = V.pwrb_yz(23, 19), V.pwrb_yz(23, 26)
-    j11 = [p for p in V.PWRB_PARTS if p[0] == "J11"][0]
-    (j11y0, j11z0), (j11y1, j11z1) = V.pwrb_yz(j11[1], j11[3]), V.pwrb_yz(j11[2], j11[4])
+    w4 = V.pwrb_yz(11, 38.5)                                              # W3-W5, 4 apart in z
     y_up = 4.0                                                            # the main pair's run up over the fuses
-    z_top = (V.BMS_Z[1] + zd) / 2                                         # the BMS pair's run: mid-way, its top edge to the deck
     es_path = estop_lead_path()
+    # the protection board's pads (dimensions_v6 bms_yz): each lead's envelope
+    # ends at the board's edge or aft of its parts, its last few mm onto the pad
+    xp = V.BMS_X[1] - 0.7                                                 # a 14 AWG lead's axis on a pad
+    pm, bm = V.bms_yz(*V.BMS_FEAT["P- hole"]), V.bms_yz(*V.BMS_FEAT["B- hole"])
+    zj = sum(V.bms_yz(*V.BMS_FEAT[k])[1] for k in ("B2", "B4")) / 2      # J1's B2..B4, mid
+    jspan = abs(V.bms_yz(*V.BMS_FEAT["B2"])[1] - V.bms_yz(*V.BMS_FEAT["B4"])[1]) / 2
+    yb, ya = V.BMS_Y[1] + WIRE_14_T + 0.1, V.BMS_Y[0] - WIRE_14_T - 0.1   # just off its +y and -y edges
+    xw = x0 - 9.5                                                         # the runs between the power board and the bracket
+    w24x3 = 1.5 * V.WIRE_OD_24 + V.WIRE_MARGIN                            # three 24 AWG side by side
+    _, dby, dbz = DISC_BTN_C
     return [
         ("main switch's pair, in the pod and to the disconnect", [
             (xax, V.SW_Y, z_env), (xax, V.SW_Y, zch), (xax, LANE_Y["main"], zch),
@@ -1206,22 +1298,56 @@ def wire_paths():
             (x0 - 9.5, y_up, w6[1]), (x0 - 9.5, (w6[0] + w7[0]) / 2, w6[1]),
             (x0 - V.PWRB_LOW_H, (w6[0] + w7[0]) / 2, w6[1])],
          _pair14()),
-        # off lugs 2 and 3, down the pod to its channel, through the notch in
-        # the cap's bottom edge and across over J12 to J11
+        # off lugs 2 and 3, aft and down the pod behind the button, along its
+        # channel, through the notch in the cap's bottom edge and across over J12 to J11
         ("E-stop pair, in the pod and to J11", es_path, (WIRE_24,) * 3),
-        # out of W1 and W2 (7 apart in z), up past the bracket's top, over the
-        # BMS's top edge one behind the other, P-'s on along the edge
-        ("BMS's 14 AWG pair, W1/W2 over its top edge", [
-            (x0 - V.PWRB_LOW_H, w1[0], (w1[1] + w2[1]) / 2), (x0 - 9.5, w1[0], (w1[1] + w2[1]) / 2),
-            (x0 - 9.5, w1[0], z_top), (x0 - 21.0, w1[0], z_top), (x0 - 21.0, 26.5, z_top)],
-         [(WIRE_14_T, WIRE_14_T, WIRE_14_T + (w1[1] - w2[1]) / 2)] + [(WIRE_14_T,) * 3] * 3),
+        # the protection board's P- (14 AWG): off its top -y corner pad toward
+        # -y, forward over the fuses' holders, across behind the bracket and
+        # down to W2
+        ("protection board's P- lead (14 AWG), to W2", [
+            (xp, V.BMS_Y[0], pm[1]), (xp, ya, pm[1]), (xw, ya, pm[1]), (xw, w2[0], pm[1]),
+            (xw, w2[0], w2[1]), (x0 - V.PWRB_LOW_H, w2[0], w2[1])],
+         (WIRE_14_T,) * 3),
+        # B- (14 AWG): off its +y edge pad toward +y, up beside that edge, forward
+        # under J1's plug, across behind the bracket under J1 and up to W1 (it
+        # crosses P-'s lead there, one behind the other)
+        ("protection board's B- lead (14 AWG), to W1", [
+            (xp, V.BMS_Y[1], bm[1]), (xp, yb, bm[1]), (xp, yb, -33.0), (xw, yb, -33.0), (xw, w1[0], -33.0),
+            (xw, w1[0], w1[1]), (x0 - V.PWRB_LOW_H, w1[0], w1[1])],
+         (WIRE_14_T,) * 3),
+        # its balance taps B2-B4 (24 AWG): off J1 toward +y, forward beside the
+        # +y edge, across between the bracket's bottom standoff and the balance
+        # lead, and up to W3-W5
+        ("protection board's balance leads B2-B4, to W3-W5", [
+            (xp, V.BMS_Y[1], zj), (xp, V.BMS_Y[1] + w24x3 + 0.1, zj), (xp, V.BMS_Y[1] + w24x3 + 0.1, -60.4),
+            (xw, V.BMS_Y[1] + w24x3 + 0.1, -60.4), (xw, 27.0, -60.4), (xw, 27.0, w4[1]),
+            (x0 - V.PWRB_LOW_H, 27.0, w4[1])],
+         [(w24x3, w24x3, w24x3 + jspan)] + [(WIRE_24,) * 3] * 4 + [(WIRE_24, WIRE_24, WIRE_24 + 4.0)]),
+        # the activation button's pair: off its COM and NO lugs (the 470 ohm at
+        # NO), down to the pod's channel, along it in the E-stop's lane through
+        # the cap's notch, to its disconnect, and on aft of the protection
+        # board: B-'s up its +y side, P-'s up its -y edge to the top corner
+        ("activation button's pair, in the pod and to its disconnect", [
+            (V.BTN_X, V.BTN_ROOM_Y[1] - WIRE_24, V.BTN_Z), (V.BTN_X, V.BTN_ROOM_Y[1] - WIRE_24, zch),
+            (V.BTN_X, LANE_Y["estop"], zch), (X_AFT, LANE_Y["estop"], zch), (X_AFT, dby - DISC_BTN[0] / 2 - 2, zch),
+            (X_AFT, dby - DISC_BTN[0] / 2 - 2, dbz), (X_AFT, dby - DISC_BTN[0] / 2, dbz)],
+         (WIRE_24,) * 3),
+        ("activation button's lead, its disconnect to B-", [
+            (X_AFT, dby + DISC_BTN[0] / 2, dbz), (X_AFT, yb, dbz),
+            (X_AFT, yb, bm[1]), (X_AFT, V.BMS_Y[1], bm[1])],
+         (WIRE_24,) * 3),
+        ("activation button's lead, its disconnect to P-", [
+            (X_AFT, dby + DISC_BTN[0] / 2, dbz), (X_AFT, V.BMS_Y[0] + 4.0, dbz), (X_AFT, V.BMS_Y[0] + 4.0, pm[1])],
+         (WIRE_24,) * 3),
         ("balance extension, J2 to the park", balance_lead_path(),
          (BAL_LEAD_R / 2 + 1.5, BAL_LEAD_R + V.WIRE_MARGIN + 1.0, BAL_LEAD_R + V.WIRE_MARGIN + 1.0)),
     ]
 
 
 def estop_lead_path():
-    """The E-stop pair's route, as points (wire_paths)."""
+    """The E-stop pair's route, as points (wire_paths): aft from its lugs to
+    the pod's aft wall (ES_LEAD_X), down behind the activation button, along
+    the channel."""
     x0 = V.PWRB_PCB_X0
     j11 = [p for p in V.PWRB_PARTS if p[0] == "J11"][0]
     (j11y0, j11z0), (j11y1, j11z1) = V.pwrb_yz(j11[1], j11[3]), V.pwrb_yz(j11[2], j11[4])
@@ -1231,8 +1357,8 @@ def estop_lead_path():
     z_env = V.ES_SHELF_Z - V.SW_PANEL_T - V.ES_ENV
     zch = V.SWP_CH_Z
     ly = LANE_Y["estop"]
-    return [(xax, y23, z_env), (xax, y23, zch), (xax, ly, zch), (x0 - 25.0, ly, zch),
-            (x0 - 25.0, jy, zch), (x0 - 25.0, jy, jz), (x0 - j11[5], jy, jz)]
+    return [(xax, y23, z_env), (V.ES_LEAD_X, y23, z_env), (V.ES_LEAD_X, y23, zch), (V.ES_LEAD_X, ly, zch),
+            (x0 - 25.0, ly, zch), (x0 - 25.0, jy, zch), (x0 - 25.0, jy, jz), (x0 - j11[5], jy, jz)]
 
 
 def estop_lead_length():
@@ -1247,6 +1373,10 @@ def wire_envelopes():
     m = V.WIRE_MARGIN
     out["main switch's disconnect"] = box(dx - DISC[2] / 2 - m, dx + DISC[2] / 2 + m, dy - DISC[0] / 2 - m,
                                           dy + DISC[0] / 2 + m, dz - DISC[1] / 2 - m, dz + DISC[1] / 2 + m)
+    dx, dy, dz = DISC_BTN_C
+    out["activation button's disconnect"] = box(dx - DISC_BTN[2] / 2 - m, dx + DISC_BTN[2] / 2 + m,
+                                                dy - DISC_BTN[0] / 2 - m, dy + DISC_BTN[0] / 2 + m,
+                                                dz - DISC_BTN[1] / 2 - m, dz + DISC_BTN[1] / 2 + m)
     return out
 
 
@@ -1387,13 +1517,24 @@ def mock_pwrb_inserts():
     return m
 
 
+BMS_BARE_DEEP = 1.5                # how far in from the edge a bare span is bare (dimensions_v6 BMS_BARE)
+
+
 def mock_bms():
-    """The BMS (dimensions_v6 BMS_*): its PCB, bare side forward on the
-    bracket's tape, and its parts as one block inside a BMS_EDGE margin."""
-    xb, e = V.BMS_X[0], V.BMS_EDGE
-    m = box(xb - V.BMS_PCB_T, xb, *V.BMS_Y, *V.BMS_Z)
-    m += box(V.BMS_X[1], xb - V.BMS_PCB_T, V.BMS_Y[0] + e, V.BMS_Y[1] - e, V.BMS_Z[0] + e, V.BMS_Z[1] - e)
-    return m
+    """The pack protection board (dimensions_v6 BMS_*): its PCB, bare side
+    forward on the bracket's tape, and its parts as one layer BMS_PARTS_IN
+    inside its edges, less BMS_BARE_DEEP where the bracket's lips reach over
+    its bare edge."""
+    xb, e = V.BMS_X[0], V.BMS_PARTS_IN
+    (ya, yb), (za, zb_) = V.BMS_Y, V.BMS_Z
+    m = box(xb - V.BMS_PCB_T, xb, ya, yb, za, zb_)
+    parts = box(V.BMS_X[1], xb - V.BMS_PCB_T, ya + e, yb - e, za + e, zb_ - e)
+    k = BMS_BARE_DEEP
+    for cut in (box(-200, 200, *PBR_TOP_HOOK_Y, zb_ - k, zb_),
+                *[box(-200, 200, h0, h1, za, za + k) for _, h0, h1, _ in PBR_SNAPS_BOT],
+                box(-200, 200, ya, ya + k, *PBR_SNAP_SIDE_HOOK_Z)):
+        parts -= cut
+    return m + parts
 
 
 def mock_neck_servo():
@@ -1439,9 +1580,9 @@ def SCREWS():
                           kind=f"M2.5 x {V.PWRB_SO_L:.0f} male-female standoff, {STACK_MALE:.0f} mm male: "
                                "the power board into its boss's M2.5 heat-set insert", axis=(1, 0, 0),
                           pos=(V.PWRB_PCB_X0, hy, hz), length=STACK_MALE, clamp=V.PWRB_T, pilot=D.HEATSET_M25_L))
-            head = "flat head (90 deg countersunk), flush under the BMS" if hz < -30 else "button head"
             s.append(dict(name=f"pbr_{hy:+.0f}_{hz:+.0f}", part="power_bracket_v8",
-                          kind=f"M2.5x6 {head}, machine: the BMS bracket into the standoff", axis=(1, 0, 0),
+                          kind="M2.5x6 flat head (90 deg countersunk), machine, flush under the protection board: "
+                               "its bracket into the standoff", axis=(1, 0, 0),
                           pos=(V.PBR_X[1], hy, hz), length=PBR_SCREW_L, clamp=V.PBR_T, pilot=None))
         else:
             s.append(dict(name=f"pwrb_{hy:+.0f}_{hz:+.0f}", part="torso_v8",
@@ -1513,7 +1654,7 @@ def check_screw_access(pieces, verbose=True):
     pack and the door out (servicing a yaw servo -- on the bench they go in
     before the pelvis goes into the torso); the boards' screws with their
     bay's cover off (the Pi's standoffs before the General Driver goes on,
-    the BMS bracket's before the BMS goes on). Where 7 mm fails, the line
+    the protection board's bracket's before the board goes on). Where 7 mm fails, the line
     says whether a SLIM_DRIVER_D shank clears."""
     every = (pieces["pelvis_v8"] + pieces["torso_v8"] + pieces["power_cover_v8"]
              + pieces["front_cover_v8"] + pieces["battery_door_v8"])
@@ -1611,15 +1752,15 @@ def _door_swing(door, fixed, tol=0.5):
 
 # the power bay's clearances that are more than "no overlap": (name, a, b, mm)
 POWER_BAY_GAPS = (("the cap over the board's parts (K1 2.0 under its plate)", "cap", "board", 1.5),
-                  ("the BMS over the fuses, J1 and J2", "bms", "board", 2.0),
-                  ("the BMS under the cap (its +y top block)", "bms", "cap", 1.0),
-                  ("the BMS bracket over the board's parts", "bracket", "board", 2.0),
-                  ("the BMS bracket under the cap", "bracket", "cap", 1.0),
-                  ("the BMS and its bracket vs the battery door", "bms+bracket", "door", 1.0),
+                  ("the protection board over the fuses, J1 and J2", "bms", "board", 2.0),
+                  ("the protection board vs the cap (its +y top corner block beside it)", "bms", "cap", 1.0),
+                  ("the protection board's bracket over the power board's parts", "bracket", "board", 2.0),
+                  ("the protection board's bracket vs the cap", "bracket", "cap", 1.0),
+                  ("the protection board and its bracket vs the battery door", "bms+bracket", "door", 1.0),
                   ("the balance park and the pack's plug on it vs the door", "park+plug", "door", 1.0),
                   ("the pack's balance plug on the park vs J1's plug", "plug", "j1", 1.0),
                   ("the balance park vs the board's +y edge", "park", "board", 0.4),
-                  ("the balance lead vs the BMS bracket", "lead", "bracket", 1.0),
+                  ("the balance lead vs the protection board's bracket", "lead", "bracket", 1.0),
                   ("the switch pod vs the cap's vent slot", "pod", "vent", 2.0))
 
 
@@ -1734,8 +1875,9 @@ def check_fits(pieces):
         ok &= not bad
         print(f"    {nm}: {'PASS' if not bad else 'FAIL ' + str(bad)}, nearest {near[1]} {near[0]:.2f}")
     v = (sw & pod).volume + (sw & pc).volume
-    print(f"  seated switches in the pod: {v:.2f} mm3 ({'PASS' if v < 0.05 else 'FAIL'})")
+    print(f"  seated switches and the activation button in the pod: {v:.2f} mm3 ({'PASS' if v < 0.05 else 'FAIL'})")
     ok &= v < 0.05
+    ok &= check_button_and_fuses(pieces, ko, env)
     vent = box(V.PCAP_X[0] - 1, V.PCAP_X[1] + 1, PCAP_VENT_Y[0] - 2.0, PCAP_VENT_Y[0] + 2.0, zt + 12.0, zd - 12.0)
     solids = {"cap": pc, "board": mock_pwrb(), "bms": bms, "bracket": br, "bms+bracket": bms + br, "door": door,
               "park": park, "park+plug": park + male, "plug": male, "j1": mock_j1_plug(), "lead": lead,
@@ -1747,6 +1889,64 @@ def check_fits(pieces):
         good = d >= need
         ok &= good
         print(f"  gap {nm}: {d:.2f} mm (>= {need}) ({'PASS' if good else 'FAIL'})")
+    return ok
+
+
+FUSE_PULL = 12.0        # a fuse's way out: straight aft this far, its head's outline, 1.5 over and under it
+                        # (a finger and thumb on its flat faces) and 0.5 off its ends
+
+
+def fuse_pull_paths():
+    """{name: solid}: each blade fuse's head pulled straight out aft
+    FUSE_PULL, 1.5 over and under it for the fingers' grip, 0.5 off its ends."""
+    out = {}
+    for ref, bx0, bx1, by0, by1, h in V.PWRB_PARTS:
+        if ref.endswith("fuse"):
+            (ya, za), (yb, zb_) = V.pwrb_yz(bx0, by0), V.pwrb_yz(bx1, by1)
+            x = V.PWRB_PCB_X0 - h
+            out[ref] = box(x - FUSE_PULL, x + 4.0, min(ya, yb) - 0.5, max(ya, yb) + 0.5,
+                           min(za, zb_) - 1.5, max(za, zb_) + 1.5)
+    return out
+
+
+def check_button_and_fuses(pieces, ko, env):
+    """The activation button's room behind its panel (button_room, BTN_BEHIND
+    deep) clear of everything in the pod and the bay but its own leads; the
+    button itself clear of every keep-out but its own room; and each fuse's
+    way out (fuse_pull_paths) clear of the protection board, its bracket and
+    every lead. Each must not intersect (<= 0.01 mm3)."""
+    ok = True
+    room, btn = button_room(), mock_button()
+    others = {"torso": pieces["torso_v8"], "cap": pieces["power_cover_v8"], "pod": pieces["switch_pod_v8"],
+              "door": pieces["battery_door_v8"], "power board": mock_pwrb(), "protection board": mock_bms(),
+              "bracket": pieces["power_bracket_v8"], "main switch and E-stop": mock_switches() - btn,
+              **{k: v for k, v in ko.items() if "button" not in k},
+              **{k: v for k, v in env.items() if "button" not in k}}
+    bad = [(n, round((room & b).volume, 2)) for n, b in others.items() if (room & b).volume > 0.01]
+    near = min((room.distance_to(b), n) for n, b in others.items())
+    ok &= not bad
+    print(f"  the activation button's {V.BTN_BEHIND:.0f} mm behind its panel vs the pod, the bay and every other "
+          f"keep-out: {'PASS' if not bad else 'FAIL ' + str(bad)}, nearest {near[1]} {near[0]:.2f}")
+    bad = [(n, round((btn & k).volume, 2)) for n, k in {**ko, **env}.items()
+           if "button" not in n and (btn & k).volume > 0.01]
+    ok &= not bad
+    print(f"  the activation button vs every other keep-out: {'PASS' if not bad else 'FAIL ' + str(bad)}")
+    d = (btn & pieces["switch_pod_v8"]).volume
+    print(f"  the activation button in its pod: {d:.2f} mm3 ({'PASS' if d < 0.05 else 'FAIL'}); its cap "
+          f"{V.BTN_CAP_UNDER:.1f} under the guard's rim at y {V.BTN_GUARD_Y:.2f}")
+    ok &= d < 0.05
+    for f, path in fuse_pull_paths().items():
+        obst = {"protection board": mock_bms(), "bracket": pieces["power_bracket_v8"],
+                **{k: v for k, v in env.items() if "protection board" in k or "button" in k}}
+        bad = [(n, round((path & b).volume, 2)) for n, b in obst.items() if (path & b).volume > 0.01]
+        near = min((path.distance_to(b), n) for n, b in obst.items())
+        ok &= not bad
+        print(f"  {f}'s way out ({FUSE_PULL:.0f} mm aft, finger room) vs the protection board, its bracket, its "
+              f"leads and the button's: {'PASS' if not bad else 'FAIL ' + str(bad)}, nearest {near[1]} {near[0]:.2f}")
+        # the other leads: reported, not failed (the main switch's pair runs up aft of the fuses)
+        for n, b in env.items():
+            if n not in obst and (path & b).volume > 0.01:
+                print(f"    note: {n} crosses {f}'s way out ({(path & b).volume:.0f} mm3): move it aside to pull {f}")
     return ok
 
 
@@ -1992,7 +2192,7 @@ def power_bay_step(pieces, path, board_step=None):
                     ("battery_door_v8", pieces["battery_door_v8"]), ("pack", mock_pack()),
                     ("power_lite_board", board), ("heat_set_inserts_m2.5", mock_pwrb_inserts()),
                     ("standoffs_m2.5x15", mock_pwrb_standoffs()),
-                    ("power_bracket_v8", pieces["power_bracket_v8"]), ("bms_cf_3sjh25a", mock_bms()),
+                    ("power_bracket_v8", pieces["power_bracket_v8"]), ("pcm_pcb_li3s10a", mock_bms()),
                     ("balance_park_v8", pieces["balance_park_v8"]),
                     ("balance_extension_male_and_pack_plug", mock_balance_male()),
                     ("balance_extension_lead", mock_balance_lead()),

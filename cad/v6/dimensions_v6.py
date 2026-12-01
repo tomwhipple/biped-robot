@@ -632,43 +632,79 @@ HOUSING_X = (TORSO_AFT_X, HOUSING_FRONT_X)    # -75.01..+53.34 the torso, outer
 HOUSING_LEN = HOUSING_X[1] - HOUSING_X[0]                             # 128.35
 assert HOUSING_LEN <= D.BED, "torso does not fit the bed"
 assert PCAP_X[0] < TORSO_AFT_X, "the cap is the torso's aft end"
-# The BMS: ShillehTek CF-3SJH25A-C ("3S 12V 18650 Lithium Battery Protection
-# Board with Balancing 25A", Tom 2026-11-02), wired to the board's W1-W5 (no
-# connectors). MEASURED (Tom, 2026-11-19, caliper): its PCB is 56.8 x 44.8 mm
-# (its silkscreen says 56 x 45), 1.5 mm thick (the silkscreen says 1.2), and
-# its thickest part stands 4.0 mm with the PCB. The 2 mm part-free margin
-# round its edge is still assumed. No drawing, no mounting holes, only the four corner pads,
-# live at pack potential, with a plated hole each (DS-NA405). It goes component
-# side aft on the bracket, held by its hooks over a foam pad, 45 across (y), its P+/P-
-# edge up; its pads, approximate (datasheet figure 1): B- top -y, B2 top +y,
-# B3 bottom -y, B1+ bottom +y, P- and P+ along the top edge.
-BMS_L = 56.8                                  # tall (z), measured
-BMS_W = 44.8                                  # across (y), measured
-BMS_PCB_T = 1.5                               # measured, 2026-11-19
-BMS_H = 4.0                                   # overall: PCB + its thickest part, measured
-BMS_EDGE = 2.0                                # the part-free margin round its edge (assumed)
-BMS_MASS = 15.0                               # the listing's
+# The pack protection board, called the BMS here (BMS_*): BatterySpace's
+# PCB-LI3S10A (#3511, silkscreen PCM-L04S20-G72; #371, bench record
+# docs/design-v6/2026-12-01-power-lite-pcm-bench.md), wired to the power
+# board's W1-W5 (no connectors): W1 B-, W2 P- (14 AWG), W3 B2, W4 B3, W5 B4
+# (24 AWG); B1, T1 and T2 stay open. 60 x 34 mm, 2.5 mm overall (its silkscreen
+# and the photo's grid: NOT calipered), bare side flat. It stands 60 tall (z)
+# and 34 across (y) on its bracket (power_bracket_v8) beside the fuses, bare
+# side forward on foam tape, component side aft, rotated so that, seen from
+# aft, the photo's left edge (C1, C2, P-) is its top and the photo's bottom
+# edge (B-, J1) its +y edge: P- at its top -y corner, B- on its +y edge,
+# J1's balance taps low on its +y edge (bms_yz). 34 across, it ends 5.7 inboard
+# of the cap's +y corner blocks, so its top passes beside the +y top block
+# rather than under it.
+BMS_L = 60.0                                  # tall (z): TO MEASURE (silkscreen L60)
+BMS_W = 34.0                                  # across (y): TO MEASURE (silkscreen W34)
+BMS_PCB_T = 1.5                               # TO MEASURE (the record's "about 1.5")
+BMS_H = 2.5                                   # overall: PCB + its tallest part (Tom: about 2.4; 2.5 designed to)
+BMS_PARTS_IN = 0.3                            # its parts come this close to its edges (C1, C2, R27 in the photo)
+# ESTIMATE, none listed: FR-4 60 x 34 x 1.5 at 1.85 g/cm3 is 5.7 g; its copper,
+# solder and parts (four MOSFETs, two 2512 resistors, the chip) about 2 more
+BMS_MASS = 7.5
 BMS_TAPE = 1.0                                # foam tape, bracket .. its bare side
-# its bracket (power_bracket_v8): a plate on two M2.5 male-female standoffs
-# in the board's +y holes (H1, H3; 6 mm male into the bosses' M2.5 inserts),
-# screwed to them with M2.5 machine screws
+# its features, scaled from the front photo (figs/2026-12-01-pcm-board-front.jpg;
+# origin the component side's bottom-left corner as photographed, px along the
+# 60 mm edge, py along the 34; +-0.7 mm): every one TO MEASURE with calipers
+BMS_FEAT = {
+    "P- hole": (2.7, 31.5),                   # its pad about 6 x 6 in that corner
+    "B- hole": (35.5, 3.4),                   # its pad about px 31.5-39.5 on the bottom edge
+    "B1": (48.7, 2.5), "B2": (51.7, 2.5), "B3": (55.0, 2.5), "B4": (58.2, 2.5),   # J1 (B1 unused)
+    "T1a": (47.3, 32.2), "T1b": (50.0, 32.2), "T2a": (54.2, 32.2), "T2b": (56.9, 32.2),   # unused
+}
+BMS_PAD_N = 6.0                               # P-'s corner pad, square: TO MEASURE
+BMS_BPAD_PX = (31.5, 39.5)                    # B-'s pad along the bottom edge: TO MEASURE
+# Where its edges are bare PCB (no part and no pad within 1.5 mm; solder mask
+# over traces counts as bare), read from the photo, in photo coordinates. The
+# bracket's lips grip only these: TO MEASURE (look at the board)
+BMS_BARE = {"left": [(0.0, 13.0), (21.0, 27.0)],      # py spans (C1/C2 at 14-21, P- from 28)
+            "right": [(5.0, 11.5), (18.0, 29.0)],     # py spans (B4 below 4, R26/R27 at 12-17, T2 above 30)
+            "bottom": [(0.0, 12.0), (40.0, 46.5)],    # px spans (bus strip 12-39, B- 31.5-39.5, J1 from 47)
+            "top": [(34.5, 46.0)]}                    # px spans: parts 1.7 in (bus strip to 34, T1 from 46.5)
 PWRB_SO_L = 15.0                              # M2.5 x 15 standoffs
 PBR_T = 2.5
 PBR_X = (PWRB_PCB_X0 - PWRB_SO_L, PWRB_PCB_X0 - PWRB_SO_L - PBR_T)     # -63.41 on the standoffs, -65.91 aft face
-BMS_X = (PBR_X[1] - BMS_TAPE, PBR_X[1] - BMS_TAPE - BMS_H)             # -66.91 bare side .. -70.91 its parts
-# across: from 1.0 past F1/F2's end (their fuses pull straight out aft) to the +y skin
-BMS_Y = (PWRB_FUSE_END_Y + 1.0, PWRB_FUSE_END_Y + 1.0 + BMS_W)         # 11.53..56.33
+BMS_X = (PBR_X[1] - BMS_TAPE, PBR_X[1] - BMS_TAPE - BMS_H)             # -66.91 bare side .. -69.41 its parts
+# across: from 1.0 past F1/F2's end (their fuses pull straight out aft) toward the +y skin
+BMS_Y = (PWRB_FUSE_END_Y + 1.0, PWRB_FUSE_END_Y + 1.0 + BMS_W)         # 11.53..45.53
 # up from its bracket's ledge (0.3 under it, 1.6 thick), whose underside is
-# 0.05 over the torso's bottom: the 7.75 mm over its top edge, to the deck, is
-# for its 14 AWG pair to B- and P- (WIRE_* below), and its top stays clear
-# under the cap's +y top corner block
-BMS_Z = (TORSO_BOT_Z + 0.05 + 1.6 + 0.3, TORSO_BOT_Z + 0.05 + 1.6 + 0.3 + BMS_L)   # -69.55..-12.75
-assert BMS_Y[1] <= TORSO_IN_HW - 0.5, "the BMS does not fit beside the fuses"
-assert BMS_X[1] >= PWRB_AFT_X + 1.5, "the BMS is too close to the cap"
+# 0.05 over the torso's bottom
+BMS_Z = (TORSO_BOT_Z + 0.05 + 1.6 + 0.3, TORSO_BOT_Z + 0.05 + 1.6 + 0.3 + BMS_L)   # -69.55..-9.55
+
+
+def bms_yz(px, py):
+    """A point on the board in the photo's coordinates (BMS_FEAT) -> pelvis-local (y, z)."""
+    return BMS_Y[1] - py, BMS_Z[1] - px
+
+
+# the cap's +y corner blocks (torso_v8 COVER_CLR, COVER_BLOCK): their inboard face, and the top one's underside
+PCAP_CLR = 0.2
+PCAP_BLOCK_W = 6.0
+PCAP_BLOCK_IN_Y = TORSO_IN_HW - PCAP_CLR - PCAP_BLOCK_W                 # 51.26
+PCAP_TOP_BLOCK_Z0 = PCOV_SCREW_Z[0] - (PCAP_BLOCK_H - 3.0)             # -11.0
+assert BMS_Y[0] >= PWRB_FUSE_END_Y + 1.0, "the board is in the fuses' way out"
+assert BMS_Y[1] <= TORSO_IN_HW - 0.5, "the board does not fit beside the fuses"
+assert BMS_X[1] >= PWRB_AFT_X + 1.5, "the board is too close to the cap"
 assert BMS_X[0] <= PWRB_PCB_X0 - max(p[5] for p in PWRB_PARTS if p[0].endswith("fuse")) - 2.0, \
-    "the BMS must stand clear over the fuses' tops"
-assert BMS_Z[0] >= TORSO_BOT_Z + 1.9, "no room for the bracket's ledge (0.3 + 1.6) under the BMS"
-assert BMS_Z[1] <= PCOV_SCREW_Z[0] - (PCAP_BLOCK_H - 3.0) - 1.0, "the BMS is too close under the cap's +y top block"
+    "the board must stand clear aft of the fuses' tops"
+assert BMS_Z[0] >= TORSO_BOT_Z + 1.9, "no room for the bracket's ledge (0.3 + 1.6) under the board"
+# its top is 1.55 over the +y top block's underside, so it must pass beside it
+assert BMS_Y[1] <= PCAP_BLOCK_IN_Y - 1.0 or BMS_Z[1] <= PCAP_TOP_BLOCK_Z0 - 1.0, \
+    "the board runs into the cap's +y top corner block"
+assert BMS_Z[1] + 0.3 + 1.6 <= -DECK_T - 1.0, "no room under the deck for the bracket's top hook"
+for _k, (_px, _py) in BMS_FEAT.items():
+    assert 0.0 < _px < BMS_L and 0.0 < _py < BMS_W, _k
 # battery: OVONIC 3S 4200 mAh 130C XT60 (#107, ordered 2026-10-07), WEIGHED
 # 205 g (Tom, 2026-10-14); its size is still the listing's 96 x 44.5 x 25.5 mm
 # -- measure it. Transverse, centred on the cells, on the pelvis's ceiling (the
@@ -869,12 +905,86 @@ assert -SWP_HW + SWP_SIDE < SW_PASS[0][0] and SW_PASS[0][1] < SWP_HW - SWP_SIDE,
 assert ES_BODY[1] / 2 + TERM_MARGIN <= SWP_IN_X / 2 and SW_BODY[1] / 2 + TERM_MARGIN <= SWP_IN_X / 2
 assert ES_Y - ES_BODY[0] / 2 - TERM_MARGIN >= -SWP_HW + SWP_SIDE + 0.5, "the E-stop's body is in the end wall"
 assert SWP_HW + 6.0 <= HOUSING_BOT_HW, "the switch pod is wider than the torso"
+# --- THE ACTIVATION BUTTON (#371; Tom, 2026-12-01): the protection board
+# comes up off at every power-up and after every cut-off; a press of this
+# button links its B- and P- through 470 ohm and turns it on (press it with
+# the main switch off, then switch on). A RadioShack 275-1549 "SPDT Momentary
+# Mini Switch": a panel-mount push-button, threaded bushing, black cap, three
+# solder lugs (NC, COM, NO); COM and NO used, the 470 ohm soldered inline at
+# the NO lug. No drawing exists: every size below is estimated from Tom's
+# photos (bench record, "The activation button"; +-0.5 mm) and is TO MEASURE.
+# It reaches about 21 mm behind its panel, so it cannot sit over the board
+# (7.7 mm to the cap) nor beside it (about 10 mm to the +y skin): it hangs in
+# the SWITCH POD, through the pod's -y side wall, axis across the robot (y),
+# its body below the E-stop's, pressed from outside along +y. The wall is
+# thinned to a 3 mm panel by a round recess in its outer face, and a GUARD
+# POCKET on that side of the pod (its aft wall, a fin above and below, the
+# cap's plate in front, open outboard) keeps the cap BTN_CAP_UNDER under its
+# rim, as the pocket on top does for the levers.
+BTN_BUSH_D = 6.0                              # TO MEASURE: reads as M6 x 0.75, not 1/4 in
+BTN_HOLE_D = 6.5                              # the panel hole: takes M6 or 1/4 in
+BTN_BUSH_L = 10.0                             # TO MEASURE: the bushing past the body's face
+BTN_PLUNGER_D = 2.7                           # TO MEASURE
+BTN_PLUNGER_L = 8.8                           # TO MEASURE: past the bushing's end, released
+BTN_CAP_D = 8.7                               # TO MEASURE
+BTN_CAP_L = 8.0                               # TO MEASURE (the bag photo)
+BTN_CAP_TOP = 1.0                             # ASSUMED, TO MEASURE: the cap's top past the plunger's tip
+BTN_NUT_AF = 7.75                             # TO MEASURE (7.5-8)
+BTN_NUT_T = 2.0                               # TO MEASURE
+BTN_LOCK_D = 10.3                             # TO MEASURE: the internal-tooth lock washer
+BTN_LOCK_T = 0.6                              # ASSUMED, TO MEASURE
+BTN_KEY_D = 12.0                              # TO MEASURE: the keyed washer
+BTN_KEY_T = 0.8                               # ASSUMED, TO MEASURE
+BTN_KEY_TAB_R = 6.0                           # TO MEASURE: its bent tab's distance from the axis
+BTN_KEY_TAB_D = 1.6                           # the panel's hole for that tab (its width ASSUMED 1.0)
+BTN_BODY = (14.0, 10.0, 13.0)                 # along the lugs' row (z), across (x), deep (y): TO MEASURE;
+                                              # the 10.0 is in neither photo (ASSUMED)
+BTN_BARRIER = 3.5                             # TO MEASURE: the barriers between the lugs
+BTN_LUG_L = 4.0                               # TO MEASURE (3.5-4 past the barriers)
+BTN_LUG_PITCH = 4.8                           # TO MEASURE
+BTN_BEHIND = 25.0                             # the room kept behind the panel: about 21 with its lugs, 25 with the leads
+BTN_SIDE_CLR = 1.0                            # round the body's outline in that room
+BTN_PANEL_T = SW_PANEL_T                      # 3.0: the wall's inner 3 mm, the body's face on its inner face
+BTN_RECESS_D = BTN_KEY_D + 1.0                # 13.0, the recess in the wall's outer face, down to the panel
+# the stack on the outside: keyed washer, lock washer, nut, and thread past it
+assert BTN_PANEL_T + BTN_KEY_T + BTN_LOCK_T + BTN_NUT_T + SW_ENGAGE <= BTN_BUSH_L, \
+    "the button's bushing does not reach through the panel and its nut"
+assert BTN_PANEL_T + BTN_KEY_T + BTN_LOCK_T + BTN_NUT_T <= SWP_SIDE + 0.5 + BTN_BUSH_L
+assert BTN_BODY[2] + BTN_BARRIER + BTN_LUG_L + 2.0 <= BTN_BEHIND, "no room for the leads on its lugs"
+BTN_PANEL_Y = (-SWP_HW + SWP_SIDE - BTN_PANEL_T, -SWP_HW + SWP_SIDE)  # -34.06..-31.06 the panel
+BTN_ROOM_Y = (BTN_PANEL_Y[1], BTN_PANEL_Y[1] + BTN_BEHIND)            # -31.06..-6.06 the room behind it
+BTN_BUSH_END_Y = BTN_PANEL_Y[1] - BTN_BUSH_L                          # -41.06
+BTN_CAP_TOP_Y = BTN_BUSH_END_Y - BTN_PLUNGER_L - BTN_CAP_TOP          # -50.86 the cap's top, released
+BTN_CAP_UNDER = 1.5                           # the cap's top under the guard pocket's rim
+BTN_GUARD_Y = BTN_CAP_TOP_Y - BTN_CAP_UNDER                           # -52.36 the rim
+BTN_GUARD_HZ = 9.5                            # the pocket's half height: a fingertip on an 8.7 cap
+BTN_GUARD_WALL = SWP_WALL                     # 2.5 its fins and aft wall
+# where: its room keeps clear of everything else in the pod -- above, the
+# E-stop's body (ES_ENV) and its lead's turn aft (ES_LEAD_X, 3.4 round the
+# wires); below, the main switch's 14 AWG pair along the floor's channel
+# (5.4 round the pair); +y, the main switch's terminals' room (TERM_MARGIN
+# round its body); aft, the E-stop's lead going down; forward, the cap
+BTN_X = -88.0                                                         # its axis: the recess 1.8 inside the pod's front face
+BTN_Z = -52.8                                                         # its axis
+BTN_ROOM_HX = BTN_BODY[1] / 2 + BTN_SIDE_CLR                          # 6.0
+BTN_ROOM_HZ = BTN_BODY[0] / 2 + BTN_SIDE_CLR                          # 8.0
+ES_LEAD_X = SWP_X[0] + SWP_WALL + (WIRE_OD_24 + WIRE_MARGIN)          # -99.81 the E-stop's pair down the pod, aft of the button
+assert BTN_ROOM_Y[1] <= SW_Y - SW_BODY[0] / 2 - TERM_MARGIN, "the button's room runs into the main switch's terminals' room"
+assert BTN_Z + BTN_ROOM_HZ <= ES_SHELF_Z - SW_PANEL_T - ES_ENV - (WIRE_OD_24 + WIRE_MARGIN), \
+    "the button's room runs into the E-stop's body and its lead's turn"
+assert BTN_Z - BTN_ROOM_HZ >= SWP_CH_Z + WIRE_OD_14 + WIRE_MARGIN, "the button's room runs into the main pair's channel"
+assert BTN_X - BTN_ROOM_HX >= ES_LEAD_X + WIRE_OD_24 + WIRE_MARGIN, "the button's room runs into the E-stop's lead"
+assert BTN_X + BTN_ROOM_HX <= SWP_X[1], "the button's room runs into the cap"
+assert BTN_X + BTN_RECESS_D / 2 <= SWP_X[1] - 1.5, "the recess breaks the pod's front face"
+assert BTN_X - BTN_CAP_D / 2 >= SWP_X[0] + BTN_GUARD_WALL + 8.0, "no room aft of the cap for a fingertip"
+assert -BTN_GUARD_Y + 3.0 <= HOUSING_BOT_HW, "the button's guard reaches past the torso's side"
+assert BTN_GUARD_HZ >= BTN_RECESS_D / 2 + 2.0 and BTN_GUARD_HZ >= BTN_CAP_D / 2 + 4.0
 # power board envelope (the rollup's box, sim/build_v6_inertia.py)
 PWR_BOARD = (PWRB_OUTLINE[0], PWRB_T + PWRB_COMP, PWRB_OUTLINE[1])  # y, x, z
 PWR_X = (PWRB_COMP_X, PWRB_PCB_X1)
 PWR_Y = PWRB_Y
 PWR_Z = (PWRB_BOT_Z, PWRB_TOP_Z)
-# the BMS's (the rollup's box)
+# the pack protection board's (the rollup's box)
 BMS_BOX = (BMS_W, BMS_H, BMS_L)               # y, x, z
 BMS_C = ((BMS_X[0] + BMS_X[1]) / 2, (BMS_Y[0] + BMS_Y[1]) / 2, (BMS_Z[0] + BMS_Z[1]) / 2)
 # hip-yaw bearing HOUSING (yaw_bearing_housing.py): the bearings' outer-race

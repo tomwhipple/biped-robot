@@ -195,7 +195,7 @@ def part_power_cover():
 
 
 def part_power_bracket():
-    """The BMS's tray on two standoffs in the power board's +y holes (torso_v8.py)."""
+    """The pack protection board's tray on two standoffs in the power board's +y holes (torso_v8.py)."""
     s, ok = _try("torso_v8", "power_bracket_v8")
     if ok:
         return s
@@ -277,7 +277,7 @@ def mock_power_standoffs():
 
 
 def mock_bms():
-    """The BMS, ShillehTek CF-3SJH25A-C, on the bracket (torso_v8.mock_bms)."""
+    """The pack protection board, BatterySpace PCB-LI3S10A, on its bracket (torso_v8.mock_bms)."""
     import torso_v8
     return torso_v8.mock_bms()
 
