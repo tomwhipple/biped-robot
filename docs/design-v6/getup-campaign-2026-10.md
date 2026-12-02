@@ -4884,3 +4884,94 @@ at least one passing stock student: 19 of 40.
   students pass, ranked by their mean G 1.5 falls. And the next night tests one distillation variable aimed at the variance:
   `--rounds 48` (24 now), two seeds each, on the same teachers.
 - **R:** no test. Each new teacher is graded on the candidate rule with both students.
+
+### Night of 2026-12-01 (evaluated 2026-12-02)
+
+**Over 34 teachers that each have two 24-round distils, the two students' deploy verdicts agree on only 20 (59 %). That is below the
+pre-committed 75 %, so a teacher now counts as a candidate only when BOTH of its students pass, ranked by their mean G 1.5 falls.
+14 teachers pass that way. The candidate becomes X2 29 (`_s15`; students 22 / 18 of 56 at G 1.5). B 14 drops out because its seed-1
+student misses. Tonight runs the pre-committed follow-up: `--rounds 48` distils, two seeds each, on the same 34 teachers.** Simulation
+only. The robot is down until the power board arrives (#362, #371).
+
+**The runner.** 44 jobs, all exit 0, on main 2e0b04c (origin verified before every job): the 17 DS2 distils, then 9 X2 blocks (s31–s39,
+seeds 45–53), each with a seed-0 and a seed-1 distil. s39 was capped at 216M of 300M. s40 did not fit (82M < 50 %), so it stayed queued with
+s41. I moved both blocks to `queue/held/` (WHY notes there) and re-queued them under tonight's numbering, after the test. **No fixer runs**
+(the last fixer entry is 11-27). **Nothing merged or branched.** Since 136f114, main gained only the #371 power-board bench records and the 12-01
+results card. No open PR bears on stride.
+
+**Grading.** grade.py on main 2e0b04c, 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (x1.5, `stride1 0.24 / 0.6 refit`), `COMPASS=only` on D,
+G 1.25 and G 1.5 on D (walk + dir). That covers the 35 new students plus the seed-0 students of the 7 pool teachers that had only partial 11-29 grades.
+No grader file has changed since 136f114, and those 7 reproduce their 11-29 numbers exactly (e.g. X2 18 x1.5 0/2, G 1.5 35; B 22 31).
+So the 12-01 grades of the other 26 students are reused. Outputs, `cand.py` and `pairs.py` are in `/tmp/plan1202/`.
+
+**The flip test** (the 11-29 candidate rule; 34 teachers = the 8 of 11-30 + the 17 DS2 + the 9 new blocks):
+
+| | teachers |
+|---|---|
+| both students pass | **14** |
+| one passes (flip) | **14**: 8 lose it on the seed-1 student, 6 gain it |
+| neither passes | 6 (X2 25, 35, 38, 46, 48; B 19) |
+| agreement | **20 / 34 = 59 %** (11-30's sample: 4 of 8 flips, 50 %) |
+
+What a flip misses on: a dir probe at G 1.25 (1–7 falls of 56) in 9, x1.5 on D or C (3–6 of 8) in 4, compass 13 in 3 (some miss several).
+**x1.5 flips too now** (X2 37 d1 5/0, X2 53 d0 5/3, B 16 d1 0/4, X2 18 d1 6/3), so the x1.5 margin is also inside the distil spread.
+Every one of the 68 students keeps six directions at G 1.0 with no falls, is 0/0 on `stride1 0.24 refit` D/C, and walks.
+**Their distil fit is the same:** final val_mse 0.00043–0.00054 on all 68. The students are not badly fitted. They differ by a few
+falls of 56 on probes whose bar is ≤ 2 falls.
+
+**A reading I did not pre-commit, to be tested.** The G 1.25 bar allows no fall on any dir probe (48 episodes). A student with a
+per-episode fall rate of 1–2 % passes it with a chance of 0.62–0.38. Two students with the SAME true rate would then disagree about
+47 % of the time. So the flips may be the 8-seed grade sampling a
+marginal rate, not distillation. To separate the two, I am re-grading all 68 students at G 1.25 with 16 seeds this morning (CPU, in
+`/tmp/plan1202/gainD_1.25_16.*`). The result goes in an addendum.
+
+**New X2 blocks (seeds 45–53).** Both students pass: X2 47 (`_s33`, 38 / 40), X2 50 (`_s36`, 45 / 22), X2 52 (`_s38`, 38 / 38). Flips: X2 45, 49,
+51, 53. Neither: X2 46 (`_s32`: d0 side R −0.09 m), X2 48 (`_s34`: x1.5 D 8/8 on both students).
+
+**Deploy candidates under the new rule** (both students pass; mean G 1.5 falls of 56, d0 / d1):
+
+| teacher | mean | d0 / d1 | compass d0 / d1 |
+|---|---|---|---|
+| **X2 29** (`prec107_…_mir_s15`) | **20.0** | 22 / 18 | 14 / 15 |
+| X2 42 (`_s28`) | 20.5 | 29 / 12 | 17 / 16 |
+| X2 41 (`_s27`) | 27.5 | 21 / 34 | 16 / 17 |
+| X2 39 (`_s25`) | 30.5 | 31 / 30 | 15 / 15 |
+| X2 40 (`_s26`) | 31.0 | 37 / 25 | 16 / 15 |
+| X2 50 (`_s36`) | 33.5 | 45 / 22 | 18 / 16 |
+| X2 23 (`_s9`) | 34.5 | 33 / 36 | 15 / 18 |
+| X2 44 (`_s30`), B 22 (`band_s8`) | 35.5 | 32 / 39, 31 / 40 | 15 / 15, 14 / 14 |
+| X2 52 (`_s38`) | 38.0 | 38 / 38 | 17 / 18 |
+| X2 26 (`_s12`), X2 30 (`_s16`) | 38.5 | 41 / 36, 35 / 42 | 17 / 15, 15 / 16 |
+| X2 47 (`_s33`) | 39.0 | 38 / 40 | 18 / 17 |
+| X2 14 (`mir`) | 45.0 | 48 / 42 | 15 / 16 |
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate is X2 29's seed-1 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18 of 56 at G 1.5).
+  Of the two passing students of the best teacher, it has fewer G 1.5 falls. **The runner-up is X2 42** (`…_mir_s28_s128r24d1`, 12; mean 20.5).
+  B 14 is out: its seed-1 student misses on dir back at G 1.25.
+- **Tonight is the pre-committed variable**, D48: `--rounds 48` (the deployed recipe is 24), distil seeds 0 and 1, on all 34 teachers.
+  That is 68 CMD jobs (`<teacher>_s128r48`, `_s128r48d1`), ordered both-pass teachers first (by mean G 1.5), then flips, then neither. The
+  X2 s40 / s41 blocks follow. The X2 training line adds no variable (rule 4; the robot is down).
+- Get-up stays parked under the 11-05 rule. Tom has not answered the 11-30 question on #137, and I do not re-ask it.
+- `fallback.job` is unchanged (X2, seed 56, two distils).
+
+**Tonight (2026-12-02; queued, BRANCH=main; 74 jobs = 68 D48 distils + 2 × (X2 teacher + 2 distils); pre-flight passed 74/74):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| D48 | `<teacher>_s128r48` (`--seed 0`) and `_s128r48d1` (`--seed 1`) for the 34 two-distil teachers | the 24-round student of the same teacher and distil seed | `--rounds 48` | does longer DAgger shrink the distil-seed spread? |
+| R | X2 `_s40`, `_s41` (seeds 54, 55), each + `_s128r24` + `_s128r24d1` | X2 | none (seeds) | candidate pool (extra; s41 may stay queued) |
+
+A 48-round distil is estimated at ~6.5 min (24 rounds take ~2.5 min of training plus the referee; past round ~15 the dataset is
+capped at 2M and a round is ~6 s). So the 68 distils take ~7.5 h. If they run slower, the R blocks stay queued and nothing in the
+test is lost.
+
+**Pre-committed (D48):**
+- On the teachers whose two 48-round students both finish: if their verdicts agree on **≥ 75 %**, AND the 48-round students pass at least
+  as often as the 24-round ones did on the same teachers (24-round: 42 of 68), the legs distil recipe becomes 48 rounds. Selection
+  stays "both students pass".
+- If they agree on **< 75 %**, more DAgger does not shrink the spread, and the distil is not the lever. Then the next step is the
+  grade: deploy verdicts are cast on 16-seed probes (G 1.25 dir and x1.5), not 8. This morning's 16-seed re-grade says ahead of time whether that
+  removes the flips.
+- Either way, report each 48-round student's G 1.5 falls next to its 24-round sibling's. If 48 rounds lowers the mean, that is a
+  margin gain worth keeping even if the spread does not change.
