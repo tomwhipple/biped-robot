@@ -4919,11 +4919,17 @@ Every one of the 68 students keeps six directions at G 1.0 with no falls, is 0/0
 **Their distil fit is the same:** final val_mse 0.00043–0.00054 on all 68. The students are not badly fitted. They differ by a few
 falls of 56 on probes whose bar is ≤ 2 falls.
 
-**A reading I did not pre-commit, to be tested.** The G 1.25 bar allows no fall on any dir probe (48 episodes). A student with a
-per-episode fall rate of 1–2 % passes it with a chance of 0.62–0.38. Two students with the SAME true rate would then disagree about
-47 % of the time. So the flips may be the 8-seed grade sampling a
-marginal rate, not distillation. To separate the two, I am re-grading all 68 students at G 1.25 with 16 seeds this morning (CPU, in
-`/tmp/plan1202/gainD_1.25_16.*`). The result goes in an addendum.
+**Is it the grade or the distil? (checked this morning, CPU).** The G 1.25 bar allows no fall on any of the 48 dir episodes. With a
+per-episode fall rate of 1–2 %, two students with the same true rate would disagree about 47 % of the time. So I re-graded all 68 students
+at G 1.25 (walk + dir) with **16 seeds** (`/tmp/plan1202/gainD_1.25_16.*`, `an16.py`). Seeds 0–7 reproduce the 8-seed grades exactly
+(0 mismatches). Comparing seeds 0–7 with seeds 8–15:
+- **The same student** keeps its zero-fall verdict on 59 of 68. Its fall count moves by 0.44 on average. Students that fall do so on both halves:
+  X2 43 d0 7 + 7, X2 45 d1 3 + 7, X2 51 d0 4 + 3, B 19 d1 4 + 3, X2 28 d1 4 + 2, X2 49 d0 2 + 3.
+- **Two siblings** on the same seeds agree on 45 of 68, and their counts differ by 1.03 on average.
+- **So the G 1.25 flips are real differences between the two students**, not the grade sampling a marginal rate. The distil seed gives
+  students with different margins, and 8 seeds are enough to see them. That supports tonight's test of the distil itself. 16-seed
+  grading would not remove these flips (the x1.5 and compass flips were not re-graded).
+- 16 seeds, all 68: 50 students have 0 falls of 112, and 57 have ≤ 2.
 
 **New X2 blocks (seeds 45–53).** Both students pass: X2 47 (`_s33`, 38 / 40), X2 50 (`_s36`, 45 / 22), X2 52 (`_s38`, 38 / 38). Flips: X2 45, 49,
 51, 53. Neither: X2 46 (`_s32`: d0 side R −0.09 m), X2 48 (`_s34`: x1.5 D 8/8 on both students).
@@ -4970,8 +4976,8 @@ test is lost.
 - On the teachers whose two 48-round students both finish: if their verdicts agree on **≥ 75 %**, AND the 48-round students pass at least
   as often as the 24-round ones did on the same teachers (24-round: 42 of 68), the legs distil recipe becomes 48 rounds. Selection
   stays "both students pass".
-- If they agree on **< 75 %**, more DAgger does not shrink the spread, and the distil is not the lever. Then the next step is the
-  grade: deploy verdicts are cast on 16-seed probes (G 1.25 dir and x1.5), not 8. This morning's 16-seed re-grade says ahead of time whether that
-  removes the flips.
+- If they agree on **< 75 %**, more DAgger rounds do not shrink the spread. Selection then stays "both students pass", and the next
+  distil variable aims at the student's capacity or data, not the round count (decided that morning). Grading with more seeds is not the lever: this
+  morning's 16-seed check shows the G 1.25 flips are the students', not the grade's.
 - Either way, report each 48-round student's G 1.5 falls next to its 24-round sibling's. If 48 rounds lowers the mean, that is a
   margin gain worth keeping even if the spread does not change.

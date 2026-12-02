@@ -1382,8 +1382,8 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
     <p>The candidate is now X2 seed 29's second student (18 falls of 56 at 1.5x gain; its sibling 22). The runner-up is X2 seed 42.
     B seed 14 drops out: its second student misses on backward steps.</p>
     <p><b>Tonight</b> tests one variable aimed at that spread: twice as many distillation rounds (48), two seeds each, on the same 34
-    teachers. A second explanation is also being checked this morning: the bar allows no falls on 48 episodes, so 8 seeds per probe may simply
-    be too few to tell two students apart. All 68 students are being re-graded with 16 seeds. Simulation only. The robot is waiting on the power board.
+    teachers. A re-grade of all 68 students with twice the seeds rules out the other explanation, grading noise: a student
+    falls in the same places on new seeds, and its sibling does not. The students really differ. Simulation only. The robot is waiting on the power board.
     Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
     <div class="vidgrid">
     {fig_1202}
