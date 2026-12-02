@@ -104,6 +104,32 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·02 · night 42: a teacher counts only if both of its students pass</span></p>
+    <p><b>34 teachers now have two distilled students each (same teacher, different distillation seed).</b> The two students get the
+    same deploy verdict on only 20 of them (59 %). The students fit their teacher equally well, and every one of the 68 keeps all six
+    directions and takes the clamped stride without a fall. They differ by a few falls of 56 on the margin probes. So, as decided in
+    advance, a teacher now counts only when both of its students pass. 14 do.</p>
+    <p>The candidate is now X2 seed 29's second student (18 falls of 56 at 1.5x gain; its sibling 22). The runner-up is X2 seed 42.
+    B seed 14 drops out: its second student misses on backward steps.</p>
+    <p><b>Tonight</b> tests one variable aimed at that spread: twice as many distillation rounds (48), two seeds each, on the same 34
+    teachers. A re-grade of all 68 students with twice the seeds rules out the other explanation, grading noise: a student
+    falls in the same places on new seeds, and its sibling does not. The students really differ. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1</b> · X2 seed 29, seed-1 distil: the candidate (both of its students pass)<br>backward_1m 2/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>\n    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1</b> · X2 seed 45, seed-1 distil: its seed-0 sibling passes, this one falls on dir probes at 1.25x gain<br>backward_1m 5/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·01 · night 41: which student you get depends on the distillation seed</span></p>
     <p><b>Last night distilled 8 teachers a second time (same teacher, different distil seed) and trained 10 more X2 seeds.</b>
     The second student's deploy verdict differs from the first's on 4 of the 8 teachers. Two of the top three candidates lose it, and
