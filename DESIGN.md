@@ -46,7 +46,7 @@ Each requirement traces to a measurement on the earlier prototype
 | height | deck top 465 mm, camera 534 mm, head top 560 mm |
 | mass | ≈ 2.48 kg as drawn (§7), the cap's two toggles not weighed |
 | controller | Waveshare General Driver for Robots (ESP32, onboard QMI8658C IMU), 1 Mbaud half-duplex servo bus |
-| compute | Raspberry Pi 4B (vision, navigation), talking to the ESP32 |
+| compute | Raspberry Pi 4B (vision, navigation), talking to the ESP32. What runs on it runs as `robot`, the Pi's no-login service account, never as a login account (`tw`, `claw`) |
 | camera | Raspberry Pi Camera Module 3 Wide (102° HFOV) in the head, ±90° neck yaw |
 | power | OVONIC 3S LiPo, 4200 mAh, 130C, XT60 (#107; 205 g weighed, listed 96 × 44.5 × 25.5 mm), protection board, inline fuse; #112 replaces these two with power lite (`pcb/power-lite/`), which the torso holds (§5.3); the Pi takes 5 V from the General Driver it carries as a HAT |
 | structure | PETG prints, 2 mm silicone rubber soles; M2.5 flat-head self-tappers into printed pilots, M3 screws on the servo horns and idler discs |
