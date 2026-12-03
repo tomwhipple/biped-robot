@@ -97,7 +97,7 @@ newest frame wins):
 
 | URL | source |
 |---|---|
-| `/emeet` | EMEET C960, `/dev/video0`, MJPEG 1280x720 at 10 fps (floor-level view of the feet) |
+| `/emeet` | EMEET C960, `/dev/video0`, MJPEG 1920x1080 at 10 fps (floor-level view of the feet) |
 | `/brio` | Brio 101, `/dev/video2`, MJPEG 960x720 at 10 fps |
 | `/sony` | Sony A7 III: ffmpeg decodes mediamtx's `rtsp://127.0.0.1:8554/camera` and re-encodes MJPEG at 10 fps |
 | `/<name>.jpg` | the newest frame once |
@@ -127,10 +127,10 @@ newest frame wins):
   marks the file `timestamp_source: camera`; without it, it stamps on
   receipt. The Sony (`/sony`, RTSP re-encoded) has no capture time and sends
   no header. Clients that do not know the header ignore it.
-- **Receipt is about 40 ms late.** On the EMEET at 1280x720, a robo-control
-  session on mira received each frame 39.5 ms (median; 33-46 ms, 117 frames,
-  2026-11-29) after its capture time: the USB transfer, ffmpeg and the local
-  HTTP hop. That is the error a receipt-stamped recording carries.
+- **Receipt is about 40 ms late.** On the EMEET at 1920x1080, a reader on mira
+  received each frame 40.3 ms (median; 33-47 ms, 157 frames, 2026-12-03) after
+  its capture time: the USB transfer, ffmpeg and the local HTTP hop. That is
+  the error a receipt-stamped recording carries.
 - `--source NAME=KIND:TARGET[,size=WxH][,fps=N]` overrides the presets;
   `lavfi:testsrc` gives a synthetic source that opens no hardware, and
   `lavfi:testsrc,epoch=E` a fake capture source whose frame k is stamped
