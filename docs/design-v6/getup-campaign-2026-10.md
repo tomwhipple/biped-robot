@@ -4981,3 +4981,107 @@ test is lost.
   morning's 16-seed check shows the G 1.25 flips are the students', not the grade's.
 - Either way, report each 48-round student's G 1.5 falls next to its 24-round sibling's. If 48 rounds lowers the mean, that is a
   margin gain worth keeping even if the spread does not change.
+
+### Night of 2026-12-02 (evaluated 2026-12-03)
+
+**48 DAgger rounds do not shrink the distil-seed spread. The two 48-round students of a teacher agree on 22 of 34 deploy verdicts
+(65 %, bar 75 %), and they pass 40 of 68 times (24 rounds: 42 of 68). Their margin is unchanged (mean G 1.5 falls 32.8 vs 32.3 of 56)
+and their fit improves only slightly (mean val_mse 0.00048 → 0.00044). Pre-committed consequence: the round count is not the lever,
+the legs distil stays at 24 rounds, and selection stays "both students pass". Tonight tests the student's capacity and data as two
+arms on the same 34 teachers. With four students per teacher now, nine teachers pass on all four. The candidate stays X2 29's
+seed-1 student, and X2 41 becomes the runner-up.** Simulation only. The robot is down until the power board arrives (#362, #371).
+
+**The runner.** 71 jobs, all exit 0, on main a0d7928, with origin verified before every job: the 68 D48 distils (each ran all 48 rounds,
+~300 s of training, ~6 min per job), then the X2 s40 block (seed 54) with two 24-round distils. s41 did not fit (137M of 300M < 50 %).
+I moved its block to `queue/held/` (WHY note there) and re-queued it unchanged as 1203220137–139, after tonight's test. **No fixer runs**
+(the last fixer entry is 11-27). **Nothing merged or branched.** Since 2e0b04c, main gained only the 12-02 ledger and results card. Open PRs
+#383, #360, #355 and #325 are firmware and host work for the robot's return, and none of them bears on the sim stride.
+
+**Grading.** grade.py on main a0d7928, 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (x1.5, `stride1 0.24 / 0.6 refit`), `COMPASS=only` on D,
+and G 1.25 / G 1.5 on D (walk + dir), for the 68 D48 students and the 2 X2 s40 students. The 24-round grades of 12-01 and 12-02 are
+reused (no grader file changed since). Outputs, `cand.py`, `pairs48.py` and `mkq.py` are in `/tmp/plan1203/`.
+
+**D48: 48 vs 24 rounds on the same 34 teachers** (the 11-29 candidate rule):
+
+| | 24 rounds (12-02) | 48 rounds (tonight) |
+|---|---|---|
+| teachers whose two students agree | 20 / 34 (59 %) | **22 / 34 (65 %)** |
+| students that pass | 42 / 68 | **40 / 68** |
+| teachers with both students passing | 14 | 14 (9 the same) |
+| mean G 1.5 falls (of 56) | 32.3 | 32.8 (31 students lower, 33 higher, 4 equal) |
+| mean sibling gap in G 1.5 | 7.5 | 6.8 |
+| mean final val_mse | 0.00048 | 0.00044 |
+
+- All 68 48-round students keep six directions at G 1.0 with no falls and are 0/0 on `stride1 0.24 refit` (D and C).
+- What the 28 misses miss on: a dir probe at G 1.25 (17, of which 9 also break the G 1.25 fall bar), compass 13 or 12 (12), x1.5 (6),
+  walk dx (1).
+- X2 53 (`_s39`): both 48-round students fall 8/8 at x1.5 on D (its 24-round students: 5/3 and 0/0).
+- **The same distil seed at 24 and at 48 rounds gives the same verdict on only 42 of 68 students (62 %)**, which is no better than
+  two siblings agree. For a teacher in the middle of the pool, a student's verdict is close to a coin toss at p ≈ 0.6.
+
+**Verdict (pre-committed 12-02): below 75 %, so more DAgger rounds do not shrink the spread.** The legs distil stays at 24 rounds. The
+48-round students do not lower G 1.5 either, so there is no margin gain to keep.
+
+**Four students per teacher.** The 34 teachers now each have two 24-round and two 48-round students. Pass counts per teacher: 4/4 nine,
+3/4 nine, 2/4 six, 1/4 seven, 0/4 three. Independent students at p = 0.59 would give about 4, 12, 12, 5 and 1. The excess at both ends
+says teachers differ: some are easy to distil within the bar and some are hard. So the teacher's pass rate over several students is
+the signal, and one student's verdict is not.
+
+| teacher (4/4 pass) | mean G 1.5 of 4 | r24 d0 / d1, r48 d0 / d1 |
+|---|---|---|
+| **X2 29** (`_s15`) | **23.0** | 22 / 18, 23 / 29 |
+| X2 41 (`_s27`) | 25.5 | 21 / 34, 20 / 27 |
+| X2 40 (`_s26`) | 31.8 | 37 / 25, 31 / 34 |
+| X2 52 (`_s38`) | 33.8 | 38 / 38, 24 / 35 |
+| B 22 (`band_s8`) | 34.8 | 31 / 40, 27 / 41 |
+| X2 23 (`_s9`) | 35.8 | 33 / 36, 33 / 41 |
+| X2 26 (`_s12`) | 38.8 | 41 / 36, 42 / 36 |
+| X2 47 (`_s33`) | 40.8 | 38 / 40, 40 / 45 |
+| X2 14 (`mir`) | 43.0 | 48 / 42, 44 / 38 |
+
+The 3/4 group includes the low-G 1.5 teachers X2 42 (`_s28`, mean 18.0: its r48 d0 student misses on dir back at G 1.25 and compass 13)
+and B 14 (`band`, 18.0: its r24 d1 student misses on dir back at G 1.25).
+
+**New X2 block (seed 54, `_s40`).** A flip: the seed-0 student misses on compass 13 (G 1.5 26); the seed-1 student passes (G 1.5 42).
+Six directions, x1.5 0/0 and `stride1 0.24 refit` 0/0 on both.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays X2 29's seed-1 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18 of 56 at G 1.5).
+  The deploy artifact stays a 24-round student. X2 29 is the only teacher with all four students passing and a mean G 1.5 below 25.
+- **The runner-up is X2 41** (`…_mir_s27_s128r24`, 21; mean of four 25.5). X2 42 drops out: one of its four students misses.
+- **Selection from now on:** a teacher counts when every one of its distilled students passes the 11-29 rule (two at least), ranked by their
+  mean G 1.5. This is the "both pass" rule applied to all the students we have, not a new bar.
+- **Tonight: the two pre-committed directions as two arms, on the same 34 teachers, two distil seeds each.** Each arm has one variable
+  against the stock 24-round student of the same teacher and seed:
+  - **C256** (capacity): `--hidden 256,256`. The student has 2.8× the parameters (114k), and this is the width that the int8 `v6legs256`
+    profile already deploys (docs/training.md §9). The SIL referee runs it in float (sil_net.cpp sizes its scratch from the net). A 24-round
+    (256,256) distil takes ~2.5 min, like the (128,128) one (walk14_s256r24: 138 s).
+  - **B4M** (data): `--buffer 4000000`. The FIFO now drops samples from round ~15 on (2M cap); 24 rounds collect ~3.1M samples, so a 4M
+    buffer keeps every DAgger sample. Host RAM, not GPU memory (distill_student.py keeps the buffer in numpy).
+  - Order: per teacher, C256 d0, d1, then B4M d0, d1. Teachers go in order of their four-student pass count, then mean G 1.5. If the night
+    runs short, both arms lose the same teachers.
+- The X2 training line adds no variable (rule 4; the robot is down). Get-up stays parked under the 11-05 rule. The 11-30 question
+  (#377 / #365) is still open, and I do not re-ask it.
+- `fallback.job` is unchanged (X2, seed 56, two distils).
+
+**Tonight (2026-12-03; queued, BRANCH=main; 139 jobs = 136 test distils + the X2 s41 block; pre-flight result below):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| C256 | `<teacher>_s256r24` (`--seed 0`), `_s256r24d1` (`--seed 1`) for the 34 teachers | the stock `_s128r24` / `_s128r24d1` of the same teacher | `--hidden 256,256` | the two students agree on ≥ 75 % of teachers |
+| B4M | `<teacher>_s128r24b4`, `_s128r24b4d1` | the same | `--buffer 4000000` | the same |
+| R | X2 `_s41` (seed 55) + `_s128r24` + `_s128r24d1` | X2 | none (seed) | candidate pool (extra; may stay queued) |
+
+At ~3–3.5 min per distil job the 136 take ~7.3 h, so the s41 block ends around 06:15.
+
+**Pre-committed (C256 and B4M, each on its own):**
+- **An arm wins** if its two students agree on **≥ 75 %** of the teachers where both finished AND it passes at least as often as the 24-round
+  stock students on the same teachers (42 of 68). Each student's G 1.5 is reported next to its stock sibling's.
+- **If C256 wins**, the next step is the deploy path, not more distils: grade its best both-pass students as int8 (the q8 GPTQ export, SIL
+  with the compiled-in net). A float (256,256) pass does not make it a hardware candidate until its int8 build passes the same rule.
+  The (128,128) candidate stays until then.
+- **If B4M wins**, the legs distil recipe takes `--buffer 4000000` (no deploy change).
+- **If both win**, the one with the higher pass count is adopted, and the next night combines them on the same teachers.
+- **If neither wins**, the spread is a property of the teacher, not of the distil recipe. I stop testing distil variables. Selection
+  stays "every student passes, at least two", and the remaining nights while the robot is down go to more X2 seeds, each distilled three
+  times, so that each teacher's pass rate is measured.
