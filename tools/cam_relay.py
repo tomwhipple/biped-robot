@@ -90,7 +90,7 @@ STAMP_SLACK = 256       # bytes a packet may run past its JPEG's EOI (UVC pads)
 
 # The cameras on mira (see docs/bench-console.md).
 PRESETS = [
-    "emeet=v4l2:/dev/video0,size=1280x720,fps=10",
+    "emeet=v4l2:/dev/video0,size=1920x1080,fps=10",
     "brio=v4l2:/dev/video2,size=960x720,fps=10",
     "sony=rtsp://127.0.0.1:8554/camera,size=960x640,fps=10",
 ]
