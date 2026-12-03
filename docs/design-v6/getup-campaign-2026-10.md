@@ -5064,7 +5064,7 @@ Six directions, x1.5 0/0 and `stride1 0.24 refit` 0/0 on both.
   (#377 / #365) is still open, and I do not re-ask it.
 - `fallback.job` is unchanged (X2, seed 56, two distils).
 
-**Tonight (2026-12-03; queued, BRANCH=main; 139 jobs = 136 test distils + the X2 s41 block; pre-flight result below):**
+**Tonight (2026-12-03; queued, BRANCH=main; 139 jobs = 136 test distils + the X2 s41 block; pre-flight passed 139/139):**
 
 | arm | runs | parent | variable | hypothesis |
 |---|---|---|---|---|
