@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-04 card: night 44 -- neither a (256,256) student nor a 4M buffer shrinks the distil-seed spread (agree 25/34 and 19/34,
+# pass 35/68 and 37/68 vs 42/68); distil variables stop; candidate X2 41 (_s27) seed-0 student (all 8 of its students pass); runner-up X2 29.
+fig_1204 = "\\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m',
+                 'X2 seed 41, stock student: the new candidate (all eight of its students pass)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m',
+                 'X2 seed 51, a (256,256) student: wider, and no better (50 falls of 56 at 1.5x gain)'),
+] if f)
 # 2026-12-03 card: night 43 -- 48 distil rounds do not shrink the distil-seed spread (agree 22/34, pass 40/68); 9 teachers pass on
 # all four students; candidate stays X2 29 (_s15) d1, runner-up X2 41; tonight capacity (256,256) and a 4M buffer, two arms.
 fig_1203 = "\\n    ".join(f for f in [
@@ -1383,6 +1393,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·04 · night 44: a bigger student and a bigger buffer, the same lottery</span></p>
+    <p><b>Last night distilled the same 34 teachers two new ways, two seeds each: a student network twice as wide (256x256), and a
+    training buffer that keeps every sample.</b> Neither makes the result less of a lottery. The wide students agree with their sibling
+    a bit more often (74 %, the bar was 75 %) but pass less often (35 of 68, against 42 for the standard recipe) and are less robust at 1.5x
+    loop gain. The bigger buffer changes almost nothing (37 of 68). So the spread comes from the teacher, not the distillation recipe, and
+    the recipe stays as it is.</p>
+    <p>Each teacher now has eight students. Four teachers pass with all eight. X2 seed 41 is one of them and has the best margin
+    (26 falls of 56 on average), so its standard student becomes the candidate; X2 seed 29 (seven of eight) is the runner-up.</p>
+    <p><b>Tonight</b> trains eleven more X2 seeds and distils each three times, to find more teachers that distil reliably. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1204}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·03 · night 43: twice the distillation rounds, the same lottery</span></p>
     <p><b>Last night re-distilled the same 34 teachers with 48 DAgger rounds instead of 24, two seeds each.</b> The two students of a teacher

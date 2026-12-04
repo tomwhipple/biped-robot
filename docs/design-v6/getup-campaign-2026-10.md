@@ -5085,3 +5085,80 @@ At ~3–3.5 min per distil job the 136 take ~7.3 h, so the s41 block ends around
 - **If neither wins**, the spread is a property of the teacher, not of the distil recipe. I stop testing distil variables. Selection
   stays "every student passes, at least two", and the remaining nights while the robot is down go to more X2 seeds, each distilled three
   times, so that each teacher's pass rate is measured.
+
+### Night of 2026-12-03 (evaluated 2026-12-04)
+
+**Neither distil variable wins. A (256,256) student (C256) brings the two distil seeds of a teacher into agreement on 25 of 34 deploy
+verdicts (74 %, bar 75 %) but passes only 35 of 68 times (stock 24-round students on the same teachers: 42). A 4M buffer (B4M) agrees on
+19 of 34 (56 %) and passes 37 of 68. Pre-committed consequence: the spread is a property of the teacher, not of the distil recipe. I stop
+testing distil variables; the remaining nights while the robot is down go to more X2 seeds, each distilled three times. With eight
+students on each of the 34 teachers, four pass on all eight. X2 41 is one of them and becomes the candidate; X2 29 (7 of 8: one 4M-buffer
+student falls once on `stride1 0.24 refit`, plant C) becomes the runner-up.** Simulation only. The robot is down until the power board
+arrives (#362, #371).
+
+**The runner.** 136 jobs, all finished, on main f876dc8, origin verified before every job: per teacher C256 d0, d1, B4M d0, d1, in the
+order of 12-03. The X2 s41 block did not fit (37.6M of 300M < 50 %) and stays queued (1203220137–139) for tonight. **No fixer runs.**
+**Nothing merged or branched:** since a0d7928 main gained only the 12-03 ledger/results card, a cam_relay preset and a Pi design note; no
+grader, plant or training file changed. Open PRs #383, #360, #355, #325 are firmware/host work for the robot's return. The collector ended
+at 07:47, so this plan started at 07:48 and an early status went to #137 before 08:00.
+
+**Both variables took effect** (distill.jsonl, config.json): C256 students are 165→256→256→24 (val_mse 0.00041 vs stock 0.00048);
+B4M students end with 3.13M samples in the buffer instead of 2M (val_mse 0.00046).
+
+**Grading.** grade.py on main f876dc8, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), all 136 students. Stock 24-round grades from
+12-01 / 12-02 reused (no grader change). Outputs, `cand.py`, `arms.py`, `mkq.py` are in `/tmp/plan1204/`.
+
+| | stock 24 rounds | 48 rounds (12-02 night) | **C256** `--hidden 256,256` | **B4M** `--buffer 4000000` |
+|---|---|---|---|---|
+| teachers whose two students agree | 20 / 34 (59 %) | 22 / 34 (65 %) | **25 / 34 (74 %)** | **19 / 34 (56 %)** |
+| students that pass | 42 / 68 | 40 / 68 | **35 / 68** | **37 / 68** |
+| teachers with both students passing | 14 | 14 | 13 | 11 |
+| mean G 1.5 falls (of 56) | 32.3 | 32.8 | 35.4 (22 lower, 42 higher than the stock sibling) | 33.1 (28 lower, 34 higher) |
+| mean sibling gap in G 1.5 | 7.5 | 6.8 | 6.4 | 8.1 |
+| same verdict as the stock student of the same distil seed | — | 42 / 68 | 39 / 68 | 47 / 68 |
+| what the misses miss on | | | dirs 16, x1.5 12, compass 9, G 1.25 6, walk dx 3, stride 1 | dirs 19, compass 12, G 1.25 8, x1.5 5, stride 1, walk dx 1 |
+
+- C256's agreement is the highest of any recipe but comes from agreeing on failures as much as passes: it fails x1.5 on 12 students
+  (the 48-round students: 6), and its G 1.5 is worse on 42 of 68 students. A wider student is not a better student here.
+- B4M changes little: fit 4 % better, G 1.5 +0.9, agreement lower.
+
+**Verdict (pre-committed 12-02): neither arm wins** (C256: agreement 74 % < 75 % and passes 35 < 42; B4M: 56 % and 37 < 42). The legs
+distil recipe stays stock (24 rounds, (128,128), 2M buffer). The C256 int8 deploy path is not opened.
+
+**Eight students per teacher** (r24 d0/d1, r48 d0/d1, C256 d0/d1, B4M d0/d1). Pass counts: 8/8 four, 7/8 three, 6/8 eight, 5/8 two, 4/8
+seven, 3/8 two, 2/8 two, 1/8 five, 0/8 one. The two-humped shape (15 teachers at 6 or more of 8, 8 at 2 or fewer) is the
+teacher effect of 12-03 again, now on 272 students.
+
+| teacher (all 8 pass) | mean G 1.5 of 8 | stock r24 d0 / d1 |
+|---|---|---|
+| **X2 41** (`_s27`) | **25.6** | 21 / 34 |
+| X2 40 (`_s26`) | 33.1 | 37 / 25 |
+| B 22 (`band_s8`) | 36.9 | 31 / 40 |
+| X2 47 (`_s33`) | 40.5 | 38 / 40 |
+
+7/8: B 14 (`band`, mean 18.4; its r24 d1 misses on dir back at G 1.25), X2 29 (`_s15`, 25.9; its B4M d1 falls 1/8 on `stride1 0.24 refit`
+plant C), X2 26 (`_s12`, 38.8). X2 35 (`_s21`) is 0/8: every student misses the six-direction check at G 1.25 (4–8 falls there).
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes X2 41's seed-0 stock student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24`, G 1.5 21 of
+  56). X2 41 is the only teacher with all eight students passing and a mean G 1.5 below 30. This applies the 12-03 selection rule
+  ("a teacher counts when every one of its distilled students passes") to all the students we have. **The runner-up is X2 29**
+  (`_s15_s128r24d1`, G 1.5 18; mean of eight 25.9, a one-fall miss on a non-stock student). Robot tests stay Tom's call; with the robot down,
+  nothing is flashed.
+- **Stop testing distil variables** (pre-committed). Tonight is the pre-committed follow-up: X2 replicate seeds, each distilled three
+  times with the stock recipe, so each new teacher's pass rate is measured over three students.
+- The X2 training line adds no variable (rule 4; the robot is down). Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+- `fallback.job` moves to X2 seed 66 (`_s52`), after tonight's s41–s51 (the old one, seed 56, is tonight's `_s42`; saved as
+  `fallback.job.x2s42-20261204`).
+
+**Tonight (2026-12-04; queued, BRANCH=main; 44 jobs; pre-flight passed 44/44):**
+
+| jobs | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| 1203220137–140 | X2 `_s41` (seed 55) + `_s128r24`, `_s128r24d1`, `_s128r24d2` | X2 | none (seed) | candidate pool, 3 distils |
+| 1204220001–040 | X2 `_s42` … `_s51` (seeds 56–65), each + `_s128r24`, `d1`, `d2` (distil seeds 0, 1, 2) | X2 | none (seed) | the same |
+
+At ~42 min per teacher and ~3.5 min per distil a block takes ~53 min, so ~10 of the 11 blocks fit before 07:00; the rest stays queued for
+the next night. These are extra replicates with no pre-committed test of their own. A new teacher counts for the pool when all three of its
+students pass the 11-29 rule; it would displace X2 41 only with a lower mean G 1.5.
