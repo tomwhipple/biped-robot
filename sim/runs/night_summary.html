@@ -104,6 +104,31 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·04 · night 44: a bigger student and a bigger buffer, the same lottery</span></p>
+    <p><b>Last night distilled the same 34 teachers two new ways, two seeds each: a student network twice as wide (256x256), and a
+    training buffer that keeps every sample.</b> Neither makes the result less of a lottery. The wide students agree with their sibling
+    a bit more often (74 %, the bar was 75 %) but pass less often (35 of 68, against 42 for the standard recipe) and are less robust at 1.5x
+    loop gain. The bigger buffer changes almost nothing (37 of 68). So the spread comes from the teacher, not the distillation recipe, and
+    the recipe stays as it is.</p>
+    <p>Each teacher now has eight students. Four teachers pass with all eight. X2 seed 41 is one of them and has the best margin
+    (26 falls of 56 on average), so its standard student becomes the candidate; X2 seed 29 (seven of eight) is the runner-up.</p>
+    <p><b>Tonight</b> trains eleven more X2 seeds and distils each three times, to find more teachers that distil reliably. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24</b> · X2 seed 41, stock student: the new candidate (all eight of its students pass)<br>backward_1m 3/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>\n    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24</b> · X2 seed 51, a (256,256) student: wider, and no better (50 falls of 56 at 1.5x gain)<br>backward_1m 2/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·03 · night 43: twice the distillation rounds, the same lottery</span></p>
     <p><b>Last night re-distilled the same 34 teachers with 48 DAgger rounds instead of 24, two seeds each.</b> The two students of a teacher
     still get different deploy verdicts on 12 of 34 (agreement 65 %, the bar was 75 %), they pass slightly less often (40 of 68 against 42),
