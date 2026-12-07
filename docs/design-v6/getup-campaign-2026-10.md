@@ -5238,3 +5238,31 @@ play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), f
 
 About 53 min for the 15 distils, then ~53 min per block: the ninth block ends around 07:00, so the fit rule may leave `_s61` queued for
 the next night. If the plan finishes before 06:45, the runner restarts this morning and the fallback distils run first.
+
+#### Addendum 2026-12-07 (07:00): the first four fallback-teacher students
+
+After the morning plan the runner continued the night at 06:25. The first distil (`_s52_fb1206s1_s128r24`) exited 4: `night_distill.sh`
+refuses to start after ~06:20 (06:45 minus its 900 s referee reserve). The fixer re-queued it and gave all 15 fallback distils
+`DISTILL_BUDGET_S=600 DISTILL_EVAL_RESERVE_S=600`. That cap is a time budget, not a recipe change: all four students ran the stock 24 rounds
+(val_mse 0.00044–0.00050, X2 60's 0.00048). Four distils ran before the 06:45 start limit; the other 11 stay queued for tonight, ahead of
+the X2 blocks.
+
+Graded the same way as above (plants D and C, compass on D, G 1.25 / G 1.5 on D; outputs and `cand.py` in `/tmp/plan1207c/`):
+
+| fallback teacher (seed) | student | x1.5 D/C | G 1.25 | G 1.5 | compass | verdict |
+|---|---|---|---|---|---|---|
+| `fb1206s1` (101) | d0 `_s128r24` | 0/0 | 0 | 24 | 14 | pass |
+| | d1 | 0/0 | 1 (back −0.25 falls 1/8) | 37 | 15 | miss (dir fall at G 1.25) |
+| | d2 | 0/0 | 0 | 31 | 15 | pass |
+| `fb1206s2` (102) | d0 `_s128r24` | 0/0 | 0 | **20** | 16 | pass |
+
+All four are 0/0 on `stride1 0.24` and `0.6 refit` (D and C) and walk. Three of four pass (the 12-04–12-06 rate was 17/33).
+
+- **`fb1206s1` is 2 of 3**, so it does not enter the all-pass pool.
+- **`fb1206s2`'s seed-0 student has G 1.5 20 of 56**, the lowest of any passing seed-0 stock student so far (X2 41's is 21). Its d1 and
+  d2 siblings run first tonight. It displaces X2 41 only if both pass and the three students' mean G 1.5 is below 25.6 (the 12-04 rule).
+- No change to tonight's queue or to the candidate (X2 41's seed-0 student).
+
+**Merged (PR #389, 14109e9f):** the fixer's runner fix (`fix/runner-late-distill-stays-queued`, 604fa868): a stock distil that `night_distill.sh` would
+refuse is left queued (and the scan stops) instead of being consumed with exit 4. Jobs that set their own `DISTILL_*` budget still launch.
+Two new tests; `test_night_runner.py` + `test_night_continue.py` 32 pass. The runner installs it at 22:00.
