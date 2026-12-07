@@ -14,6 +14,17 @@ leads are made too. Work through the parts in order. Each part has a result tabl
 as you go, and stop at the first reading that is outside its range (see
 [If a reading is wrong](#if-a-reading-is-wrong)).
 
+**This guide was written on a rev A board**, whose BMS and switch leads are soldered into the
+wire pads W1–W7. On a rev B board the same nets are on its connectors:
+
+| rev A pad | rev B | net |
+|---|---|---|
+| W1 | J10 pin 1 (B-) | the pack's − (the BMS's B−) |
+| W2 | J10 pin 2 (P-) | the system ground (the BMS's P−) |
+| W3, W4, W5 | J13 pins 1, 2, 3 (TAPS) | the 3.7, 7.4 and 11.1 V taps |
+| W6 | J9 pin 2 (SW B+) | the pack's + |
+| W7 | J9 pin 1 (SW VIN) | the switched input |
+
 | part | what it proves | needs |
 |---|---|---|
 | [0. Set up](#part-0-set-up) | the bench, the camera and the BMS's real size | — |
