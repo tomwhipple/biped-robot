@@ -5162,3 +5162,79 @@ plant C), X2 26 (`_s12`, 38.8). X2 35 (`_s21`) is 0/8: every student misses the 
 At ~42 min per teacher and ~3.5 min per distil a block takes ~53 min, so ~10 of the 11 blocks fit before 07:00; the rest stays queued for
 the next night. These are extra replicates with no pre-committed test of their own. A new teacher counts for the pool when all three of its
 students pass the 11-29 rule; it would displace X2 41 only with a lower mean G 1.5.
+
+### Nights of 2026-12-04, 12-05 and 12-06 (evaluated 2026-12-07)
+
+**Eleven new X2 teachers (seeds 55–65), three stock students each: 17 of 33 students pass the 11-29 rule (52 %; the stock rate on the
+34-teacher pool was 42 of 68, 62 %). Only one teacher passes on all three: X2 60 (`_s46`), mean G 1.5 28.0 of 56 (24 / 34 / 26). That is
+above X2 41's 25.6, so by the 12-04 rule the candidate stays X2 41's seed-0 student and X2 60 joins the all-pass pool behind X2 29. The
+lowest G 1.5 of any student so far, 9 of 56, is X2 65's seed-2 student (`_s51_s128r24d2`), but its seed-0 sibling falls 6/8 at x1.5 on
+plant C, so X2 65 does not count.** Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**What ran.** Night of 12-04: X2 `_s41` + three distils, then `_s42`–`_s49` with three distils each. `_s50` did not fit (138M of 300M).
+Night of 12-05: `_s50` and `_s51` with their distils (the queue then ran dry at 23:44, because no plan was made that morning). Night of
+12-06: only `ensure_queue.sh`'s five fallback teachers (`_s52_fb1206s1`–`s5`, seeds 101–105, ~42 min each), **with no distils**. All jobs
+exited 0 on main 841a269, with origin verified before every job. No fixer ran at night.
+
+**Why there were gaps.** The 12-05 morning plans were skipped by `usage-ok` (weekly Claude usage at 98 %), and the 12-06 ones because the
+token exporter was down. The collector's 01:37 plan on 12-07 queued tonight and pushed an `ensure_queue` fix, then hit the 5-hour usage
+limit at 01:54 before it had graded anything. Its fixer hit the same limit. That plan's grading had also failed: it passed `RUNS`
+space-separated, and grade.py splits on commas, so every number in `/tmp/plan1207/` is one broken variant ("FALLS 8" everywhere). I
+discarded it and re-graded with commas.
+
+**Merged: `ensure_queue` distils the fallback teachers** (d4e4ec1f, from that plan's `night/ensure-queue-distils`, which is now deleted).
+Each fallback `--robot` teacher is now followed by its stock `_s128r24` distil, and an empty queue (no plan at all) is filled with twelve
+teacher + distil pairs instead of five bare teachers. I tested it in a temp `NIGHT_DIR`: an empty queue gets 24 jobs, two queued jobs
+get six. Nothing else was merged. Open PRs #383, #360, #355 and #325 are firmware and host work for the robot's return. No grader, plant
+or training file has changed since a0d7928.
+
+**Grading.** grade.py on main, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6 refit`,
+play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 33 students. Outputs and `cand.py` are in
+`/tmp/plan1207b/`.
+
+| X2 seed (run) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| **60 (`_s46`)** | **3 / 3** | **24 / 34 / 26** (mean 28.0) | — |
+| 56 (`_s42`) | 2 / 3 | 31 / 42 / 43 | d2: x1.5 5/8 on D |
+| 58 (`_s44`) | 2 / 3 | 44 / 34 / 38 | d0: one dir fall at G 1.25 |
+| 62 (`_s48`) | 2 / 3 | 50 / 45 / 41 | d1: compass 13 |
+| 63 (`_s49`) | 2 / 3 | 18 / 28 / 36 | d1: 6 falls at G 1.25 |
+| 65 (`_s51`) | 2 / 3 | 25 / 37 / **9** | d0: x1.5 6/8 on C |
+| 59 (`_s45`) | 1 / 3 | 30 / 40 / 34 | d0: side L dy +0.23 (bar 0.25) and x1.5 4/8 on D; d1: 4 dir falls at G 1.25, compass 13 |
+| 61 (`_s47`) | 1 / 3 | 51 / 42 / 39 | d0, d2: dir falls at G 1.25 (1, 3) |
+| 55 (`_s41`) | 0 / 3 | 40 / 40 / 42 | all three: x1.5 (3/1, 8/0, 6/8 on D/C) |
+| 57 (`_s43`) | 0 / 3 | 38 / 38 / 42 | compass 13, 10, 13; d1 also side L dy −0.04, d2 a dir fall at G 1.25 |
+| 64 (`_s50`) | 0 / 3 | 34 / 28 / 40 | compass 13 on all three; d1 a dir fall at G 1.25; d2 x1.5 3/8 on C |
+
+- All 33 students are 0/0 on `stride1 0.24 refit` (D and C) and walk `walk 0.3 -> stop` (dx ≥ 0.28 m at G 1.0, ≥ 0.31 at G 1.25).
+- Per-teacher pass counts 3/3: 1, 2/3: 5, 1/3: 2, 0/3: 3. Independent students at p = 0.52 would give about 1.5, 4.4, 4.0 and 1.2.
+  With only three students per teacher, the teacher effect of 12-03 does not stand out, except that X2 55, 57 and 64 fail the same
+  check on every student (x1.5, compass, compass).
+- The 12-06 fallback teachers (`_s52_fb1206s1`–`s5`) have no students yet. They are distilled three times each first tonight.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays X2 41's seed-0 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24`, G 1.5 21). The
+  runner-up stays X2 29. X2 60 (`_s46`) is the third all-pass teacher by mean G 1.5. Robot tests stay Tom's call. With the robot down,
+  nothing is flashed.
+- **Tonight continues the replicate plan as the 01:40 queue wrote it, plus three more blocks to fill the night.** First the 15 distils of
+  the five 12-06 fallback teachers (seeds 0, 1, 2), then X2 `_s53`–`_s61` (seeds 67–75), each with three distils. These are extra
+  replicates with no pre-committed test. A teacher enters the pool when all three of its students pass, and it displaces X2 41 only with a
+  lower mean G 1.5.
+- **Rule 4, stated now so that tomorrow does not drift.** The replicate line adds no variable, so it is not a line "adding variables".
+  But 11 teachers bought one all-pass teacher and no new candidate. If tonight's 14 teachers (the five fallback teachers and nine new
+  seeds) also produce no teacher that displaces X2 41, the replicates stop. The night after that goes to something that can change the
+  pass rate (the teacher recipe), not more seeds of it. The robot's return also ends this line: then the next step is a robot run of the
+  candidate (Tom's call).
+- `fallback.job` moves to X2 seed 76 (`_s62`). The 01:40 one (seed 73) is tonight's `_s59` (saved as `fallback.job.x2s59-20261207`).
+  Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-07; queued, BRANCH=main; 51 jobs; pre-flight passed 51/51):**
+
+| jobs | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| 1207015901–915 | `_s52_fb1206s1`–`s5` → `_s128r24`, `d1`, `d2` | the 12-06 fallback teachers | none (distil seeds 0, 1, 2) | grade the five teachers |
+| 1207015916–939 | X2 `_s53` … `_s58` (seeds 67–72), each + `_s128r24`, `d1`, `d2` | X2 | none (seed) | candidate pool (written at 01:40) |
+| 1207015940–951 | X2 `_s59` … `_s61` (seeds 73–75), the same | X2 | none (seed) | fills the night to 07:00 |
+
+About 53 min for the 15 distils, then ~53 min per block: the ninth block ends around 07:00, so the fit rule may leave `_s61` queued for
+the next night. If the plan finishes before 06:45, the runner restarts this morning and the fallback distils run first.

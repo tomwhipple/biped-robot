@@ -434,9 +434,19 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-07 card: nights 45-47 -- eleven new X2 seeds x three students: 17/33 pass; only X2 60 (_s46) passes on all three (mean G 1.5 28.0),
+# not below X2 41's 25.6, so the candidate stays X2 41; X2 65 d2 has the lowest G 1.5 yet (9) but its sibling fails x1.5.
+fig_1207 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24_backward_1m',
+                 'X2 seed 60, stock student: the one new teacher whose three students all pass'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2_backward_1m',
+                 'X2 seed 65, distil seed 2: 9 falls of 56 at 1.5x gain, the best yet, but its sibling fails at x1.5'),
+] if f)
 # 2026-12-04 card: night 44 -- neither a (256,256) student nor a 4M buffer shrinks the distil-seed spread (agree 25/34 and 19/34,
 # pass 35/68 and 37/68 vs 42/68); distil variables stop; candidate X2 41 (_s27) seed-0 student (all 8 of its students pass); runner-up X2 29.
-fig_1204 = "\\n    ".join(f for f in [
+fig_1204 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24', ['backward_1m'],
                  'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m',
                  'X2 seed 41, stock student: the new candidate (all eight of its students pass)'),
@@ -446,7 +456,7 @@ fig_1204 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-12-03 card: night 43 -- 48 distil rounds do not shrink the distil-seed spread (agree 22/34, pass 40/68); 9 teachers pass on
 # all four students; candidate stays X2 29 (_s15) d1, runner-up X2 41; tonight capacity (256,256) and a 4M buffer, two arms.
-fig_1203 = "\\n    ".join(f for f in [
+fig_1203 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48', ['backward_1m'],
                  'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48_backward_1m',
                  'X2 seed 41, 48-round student: the runner-up teacher (all four of its students pass)'),
@@ -456,7 +466,7 @@ fig_1203 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-12-02 card: night 42 -- the two distils of a teacher agree on only 20 of 34 deploy verdicts (59 %); a teacher now counts only
 # when both students pass; candidate X2 29 (_s15) d1; tonight --rounds 48 distils on the same 34 teachers.
-fig_1202 = "\\n    ".join(f for f in [
+fig_1202 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1', ['backward_1m'],
                  'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m',
                  'X2 seed 29, seed-1 distil: the candidate (both of its students pass)'),
@@ -466,7 +476,7 @@ fig_1202 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-12-01 card: night 41 -- the distil seed alone flips the deploy verdict on 4 of 8 teachers (threshold noise at gain 1.25);
 # every finalist is now distilled twice; 6 new candidates from X2 seeds 35-44; tonight second distils + replicates.
-fig_1201 = "\\n    ".join(f for f in [
+fig_1201 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24', ['backward_1m'],
                  'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m',
                  'B seed 14, seed-0 distil: the candidate'),
@@ -476,7 +486,7 @@ fig_1201 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-30 card: night 40 -- DART distillation kills walking (killed); the stride1 0.6 misses were outside the firmware's command
 # envelope: at the clamped 0.24 m/s every teacher and stock student is 0/8; the candidate pool grows to 12; tonight replicates only.
-fig_1130 = "\\n    ".join(f for f in [
+fig_1130 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24', ['sidestep_L'],
                  'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24_sidestep_L',
                  'X2 seed 26, stock student: steps to the left as its teacher does'),
@@ -486,7 +496,7 @@ fig_1130 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-29 card: night 39 -- the left-spring training arm (S) and the band at new seeds (B') both fail their tests; the stride1 0.6
 # misses are a distillation gap (teachers 0/8, students fall); tonight DART distils of the existing teachers + X2 replicates.
-fig_1129 = "\\n    ".join(f for f in [
+fig_1129 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24', ['sidestep_L'],
                  'robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24_sidestep_L',
                  'S seed 14 (X2 trained on the left roll spring): its step to the left on the soft-left plant is still short (+0.20 m)'),
@@ -496,7 +506,7 @@ fig_1129 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-28 card: night 38 -- deploy-readiness of X2: the stand band does not hold; 5 deploy candidates (B seed 14 wins);
 # the new left-spring plant (E, #358) takes away the step and turn to the left; tonight X2 trained on that spring + the band at new seeds.
-fig_1128 = "\\n    ".join(f for f in [
+fig_1128 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24', ['sidestep_L'],
                  'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_sidestep_L',
                  'B seed 14 (X2 + stand band): today\'s deploy candidate, 15 falls of 56 walking at 1.5x'),
@@ -506,7 +516,7 @@ fig_1128 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-27 card: night 37 -- x1.5 margin line night 3: the mirror loss restores the step to the right on 11/11 seeds (X2 L2+mirror,
 # X1 L1+mirror); neither meets the bar (WALKS / g* / compass); line parked at X2; tonight the stand band on X2 + X2 replicates.
-fig_1127 = "\\n    ".join(f for f in [
+fig_1127 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24', ['sidestep_R'],
                  'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24_sidestep_R',
                  'X2 seed 14 (L2 + mirror loss): steps right again, the recipe from today'),
@@ -519,7 +529,7 @@ fig_1127 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-26 card: night 36 -- x1.5 margin line night 2: D1 (dose 1.45), W2 (L1 warm from L2), W1 (L1 warm from M1) all lose
 # the sidestep right; L2 (1.3) is the margin recipe at the G 1.25 bar; tonight the mirror loss on L2 and L1.
-fig_1126 = "\\n    ".join(f for f in [
+fig_1126 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24', ['sidestep_R'],
                  'robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24_sidestep_R',
                  'D1 seed 14, gain randomised over 1.0-1.45: the one seed of nine that still steps right'),
@@ -532,7 +542,7 @@ fig_1126 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-25 card: night 35 -- x1.5 margin line night 1: loop-gain DR moves the margin (L1 g* 2.0, L2 1.75-2.0), the stand
 # pull does not; under gain 1.5 while walking M1 falls 56/56, L1 0-6/56, but L1 never sidesteps right.
-fig_1125 = "\\n    ".join(f for f in [
+fig_1125 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24', ['sidestep_R'],
                  'robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R',
                  'L1 seed 15, trained with the loop gain randomised over 1.0-1.6: it stands to 2x the gain and walks under 1.5x, '
@@ -547,7 +557,7 @@ fig_1125 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-24 card: night 34 -- #263 night 3: the turn reference (T) 0 of 3 and the command slew (S) 1 of 3; the volume line
 # pauses on M1; tonight night 1 of the x1.5 margin line (loop-gain DR, stand pull).
-fig_1124 = "\\n    ".join(f for f in [
+fig_1124 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24', ['turn_180'],
                  'robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24_turn_180',
                  'T seed 14, the reference that turns with the hip yaws: 10 of 18 compass headings and 8/8 falls at x1.5 '
@@ -562,7 +572,7 @@ fig_1124 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-23 card: night 33 -- #263 night 2: the foot-placement reference and the stand band each meet the bar on 1 of 3 seeds;
 # tonight the volume line's last night: the turn reference and the command slew.
-fig_1123 = "\\n    ".join(f for f in [
+fig_1123 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24', ['square_return'],
                  'robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24_square_return',
                  'M1 seed 15, the volume with the new foot placement: all 18 compass headings held and 0/8 falls at x1.5 '
@@ -576,7 +586,7 @@ fig_1123 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-22 card: night 32 -- the first command-volume arms (#263): none meets the bar, the volume widens the follower;
 # tonight the reference's foot placement (--mimic-volume-ref) and the stand band on the best arm.
-fig_1122 = "\\n    ".join(f for f in [
+fig_1122 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24', ['square_return'],
                  'robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24_square_return',
                  'VW seed 15, trained on the whole command volume with a warm start from the parent walk: 17 of 18 compass '
@@ -590,7 +600,7 @@ fig_1122 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-21 card: night 31 -- replicates of the dwell / sway / GD arms (seeds 18 - 21): the dwell's shift gain was seed noise;
 # tonight the first command-volume arms (#263) as a sim learnability test.
-fig_1121 = "\\n    ".join(f for f in [
+fig_1121 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec91_walk_sagdr_dw_s5_s128r24', ['walk_steps_L'],
                  'robot_legs_prec91_walk_sagdr_dw_s5_s128r24_walk_steps_L',
                  'prec91 seed 19, the walk with the double-support pause: the biggest shift of the night on the right-foot lift '
@@ -604,7 +614,7 @@ fig_1121 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-20 card: night 30 -- the stepper-shaped reference (a double-support dwell) on the walk and the march: neither
 # holds; the clock-reference RL line is finished; tonight replicates only.
-fig_1120 = "\\n    ".join(f for f in [
+fig_1120 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec91_walk_sagdr_dw_s128r24', ['walk_steps_L'],
                  'robot_legs_prec91_walk_sagdr_dw_s128r24_walk_steps_L',
                  'prec91 seed 14, the walk with a double-support pause in its reference: the only seed whose weight shift reaches '
@@ -618,7 +628,7 @@ fig_1120 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-19 card: night 29 -- the march on the foot-off sag plant (three arms x three seeds + extras): all 12 students
 # march on the right foot only; the march parks again; tonight a reference with a double-support dwell.
-fig_1119 = "\\n    ".join(f for f in [
+fig_1119 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec88_march_both_sagdr_s1_s128r24', ['walk_steps_L'],
                  'robot_legs_prec88_march_both_sagdr_s1_s128r24_walk_steps_L',
                  'prec88 seed 15, the march recipe trained on the randomised foot-off sag: it still walks; asked to march, it lifts '
@@ -632,7 +642,7 @@ fig_1119 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-18 card: night 28 -- the walk on the foot-off sag plant (three arms x three seeds + extras): the weight shift
 # does not move on any of 16 seeds; the prec16-lineage RL walk parks; tonight the march re-opens on the sag plant.
-fig_1118 = "\\n    ".join(f for f in [
+fig_1118 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec86_walk_sagdr_s5_s128r24', ['walk_steps_R'],
                  'robot_legs_prec86_walk_sagdr_s5_s128r24_walk_steps_R',
                  'prec86 seed 19, the walk trained on the randomised foot-off sag, on its own plant: the nearest any student came '
@@ -1393,6 +1403,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·07 · nights 45–47: eleven more teachers, one more reliable one</span></p>
+    <p><b>Over three nights, eleven new X2 teachers trained, and each was distilled three times.</b> Half of the 33 students pass the deploy
+    check (17), a little below the earlier rate. Only one teacher, X2 seed 60, passes with all three of its students. Its margin (28 falls
+    of 56 on average at 1.5x loop gain) is not better than the current candidate's (X2 seed 41, 26), so the candidate stays. One student,
+    X2 seed 65's third, set the best margin yet (9 of 56), but its sibling fails, so that teacher does not count.</p>
+    <p>Two morning plans were skipped (usage limits), so one night ran only five fallback teachers with no students. The safety net now
+    distils every fallback teacher and fills a whole night when no plan was made.</p>
+    <p><b>Tonight</b> distils those five teachers, then trains up to nine more X2 seeds with three students each. If none of them beats the
+    candidate, the seed search stops there. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1207}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·04 · night 44: a bigger student and a bigger buffer, the same lottery</span></p>
     <p><b>Last night distilled the same 34 teachers two new ways, two seeds each: a student network twice as wide (256x256), and a
