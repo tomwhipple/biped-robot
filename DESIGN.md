@@ -861,6 +861,10 @@ See [GitHub issues](https://github.com/tomwhipple/biped-robot/issues)
 - Every relatively-moving pair is enumerated and swept; a pair that is not
   listed is a pair that was never checked.
 - Supports are the slicer's job; model printable geometry, not support slabs.
+- Every circuit board can be unplugged and replaced: a wire reaches a board
+  through a connector (a header for a crimped housing, a screw terminal, a
+  binding post, a spade tab), never soldered to it. Choose parts big enough to
+  assemble by hand (#385).
 - Dynamic tests on hardware need the sim margin first and a go per attempt.
 
 ## Source-of-truth files

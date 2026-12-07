@@ -439,3 +439,8 @@ The other parts use KiCad's stock models; LED1 uses the green one.
   its 60 × 34 mm, and a check that it carries the get-up's 12 A (#371).
 - **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses, the
   BMS on a bracket over its +y end, and the switches on the cap.
+- **Soldered leads (rev A):** the BMS and main-switch leads are soldered into the wire pads
+  W1–W7, against the rule that every board can be unplugged ([DESIGN.md §14](../../DESIGN.md#14-design-principles)).
+  Rev B gives them connector footprints with two legs or more, placed where a wire can leave
+  (#385), and turns J2 into a side-entry header that opens out of the left edge with the XT60
+  (#386). Boards already built keep their soldered leads and upright J2.
