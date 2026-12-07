@@ -765,8 +765,11 @@ Training runs **at night only**; days belong to the box's owner.
   only the continued runs, and starts the runner again if jobs remain and the
   window is still open. A failed or empty plan, a held runner lock, or the day
   (07:00 to 22:00) starts nothing. Tests: `tests/test_night_continue.py`.
-  `infra/night/ensure_queue.sh` (cron 21:30) tops the queue up to five jobs
-  from `night/fallback.job` with fresh seeds if the planner left it short.
+  `infra/night/ensure_queue.sh` (cron 21:30) tops the queue up from
+  `night/fallback.job` with fresh seeds if the planner left it short: to five
+  jobs, or, if the queue is empty (no plan), to a full night of twelve
+  teacher + stock-distil pairs. Each fallback `--robot` teacher is followed by
+  its `_s128r24` distil (2026-12-06: five fallback teachers ran with none).
   Both run from their `night/` copies.
 - **Fix and continue.** When a harness step fails, `infra/night/claude_fix.sh`
   starts a headless Claude Code session (Opus) with the failure and the log
