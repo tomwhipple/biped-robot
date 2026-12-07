@@ -303,6 +303,20 @@ while JOB=$(ls "$N/queue" 2>/dev/null | grep -vxE 'done|held' | sort | head -1);
   CMD=$(sed -n 's/^CMD=//p' "$JF" | head -1)
   if [[ -n "$CMD" ]]; then
     OUT=$(sed -n 's/^OUT=//p' "$JF" | head -1); OUT=${OUT:-$JOB}
+    # A stock distill that night_distill.sh would refuse (exit 4: under 600 s
+    # left before DISTILL_END 06:45 minus its 900 s referee reserve, i.e. after
+    # ~06:20) stays queued for tomorrow instead of being consumed at launch.
+    # 2026-12-07: the 05:30 planner continued the night at 06:25, and the first
+    # of 15 queued distills exited 4 (each one after it would have, too). A job
+    # that sets its own DISTILL_* budget is the planner's or a fixer's call.
+    if [[ $CMD == *night_distill.sh* && $CMD != *DISTILL_* ]]; then
+      DEND=$(date -d "${DISTILL_END:-06:45}" +%s)
+      (( DEND <= $(date +%s) )) && DEND=$((DEND + 86400))
+      if (( DEND - $(date +%s) - ${DISTILL_EVAL_RESERVE_S:-900} < 600 )); then
+        echo "$(date +%H:%M) too late for distill $JOB (night_distill.sh needs 600 s + its referee reserve before ${DISTILL_END:-06:45}); it and the rest of the queue stay queued for tomorrow"
+        break
+      fi
+    fi
     mv -f "$JF" "$N/queue/done/$JOB"
     cd "$BASE"
     XLA_PYTHON_CLIENT_MEM_FRACTION=0.80 nohup bash -c "$CMD" \
