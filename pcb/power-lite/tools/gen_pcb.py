@@ -19,6 +19,7 @@ BOARD = str(PROJ / "power-lite.kicad_pcb")
 # KiCad's footprint libraries; $KICAD_FOOTPRINT_DIR overrides (e.g. a Linux or docker install)
 FPROOT = os.environ.get("KICAD_FOOTPRINT_DIR", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints").rstrip("/") + "/"
 W, H = 97.0, 64.5
+REV = "B"   # the board's revision: its title block, and the silkscreen title (tools/post_pcb.py)
 OX, OY = 100.0, 60.0
 MM = pcbnew.FromMM
 
@@ -33,12 +34,23 @@ def rect(x0, y0, x1, y1):
 
 # ref: (x, y, rotation) in board mm, y down, rotation CCW as KiCad
 PLACE = {
-    # pack, BMS and switch pads (left)
+    # pack, BMS and main-switch connectors (left)
     # J1: the mating face (the footprint's straight edge) 0.25 mm past the left edge,
     # the pins 16.1 mm in; pin 2 (B+) above pin 1 (B-)
-    "J1": (16.1, 19.0, 90), "W6": (23.0, 9.0, 0), "W7": (31.0, 9.0, 0), "W1": (23.0, 19.0, 0),
-    "W2": (23.0, 26.0, 0), "J2": (4.0, 43.5, 90), "W5": (11.0, 34.5, 0), "W4": (11.0, 38.5, 0),
-    "W3": (11.0, 42.5, 0), "D3": (22.0, 42.0, 0),
+    "J1": (16.1, 19.0, 90),
+    # J9, the main switch's terminal block, in the top band over F1 and clear of the BMS bracket's plate (x < 25):
+    # its wire openings face right, along the top edge toward K1, pin 2 (B+) above pin 1 (VIN)
+    "J9": (30.0, 11.5, 90),
+    # J10, the BMS's B-/P- terminal block, under J1 (and under the bracket's plate, 13.5 of its 15 mm): its wire
+    # openings face down, toward the bottom edge
+    "J10": (14.0, 29.2, 0),
+    # J2, the side-entry balance header: its mating face 0.2 mm inside the left edge (its pin row 9.45 in, its
+    # body reaches 9.25 forward of the pins), opening out of the board with the XT60, pin 1 (B-) at the top;
+    # below the balance park in the XT60's room (cad/v6/dimensions_v6.py BAL_*)
+    "J2": (9.45,46.25, 270),
+    # J13, the BMS's taps, beside J2 pin for pin: J2.2-J2.4 straight across to J13.1-J13.3
+    "J13": (16.5, 48.75, 270),
+    "D3": (22.0, 42.0, 0),
     # fuses, relay, servo rail (top band)
     "F1": (30.0, 17.8, 0), "F2": (30.0, 33.0, 0), "K1": (68.0, 22.0, 90),
     "D2": (76.0, 6.0, 270), "C1": (76.0, 31.0, 0),
@@ -54,14 +66,16 @@ PLACE = {
 }
 HOLES = [(3.2, 3.2), (W - 3.2, 3.2), (3.2, H - 3.2), (W - 3.2, H - 3.2)]
 # silkscreen references that the footprints' defaults would put on a neighbour
-REF_AT = {"K1": (61.0, 22.0), "D3": (29.6, 46.4), "J2": (6.0, 31.4), "Q2": (60.0, 55.2), "C2": (74.5, 60.6),
-          "W3": (14.0, 42.5), "W4": (14.0, 38.5), "W5": (14.0, 34.5)}
+REF_AT = {"K1": (61.0, 22.0), "D3": (29.6, 46.4), "J2": (5.0, 41.6), "Q2": (60.0, 55.2), "C2": (74.5, 60.6),
+          "J9": (23.0, 2.6), "J10": (8.4, 35.4), "J13": (21.4, 51.2)}
 
-# top-layer pours for the high-current nets: (net, polygon)
+# top-layer pours for the high-current nets: (net, polygon). The 15 A paths: BATP from J1.2 to J9.2 (7.2 mm at
+# its narrowest, the strip along the top edge into J9.2), VIN from J9.1 to F1 (8.2 mm), BATN from J1.1 to J10.1
+# (8.9 mm); the return from J10.2 is the bottom GND plane
 F_ZONES = [
-    ("BATP", rect(1.0, 6.4, 26.4, 15.0)),
-    ("BATN", rect(8.0, 15.8, 26.4, 23.0)),
-    ("VIN", [(28.4, 6.0), (34.6, 6.0), (34.6, 44.8), (20.0, 44.8), (20.0, 39.4), (28.4, 39.4)]),
+    ("BATP", [(1.0, 6.4), (5.5, 6.4), (5.5, 1.4), (32.6, 1.4), (32.6, 8.6), (25.6, 8.6), (25.6, 15.0), (1.0, 15.0)]),
+    ("BATN", [(8.0, 15.8), (25.6, 15.8), (25.6, 24.0), (16.9, 24.0), (16.9, 32.2), (8.0, 32.2)]),
+    ("VIN", [(26.4, 9.4), (34.6, 9.4), (34.6, 44.8), (20.0, 44.8), (20.0, 39.4), (26.4, 39.4)]),
     ("SRV_F", rect(38.4, 15.4, 56.4, 25.4)),
     ("SERVOP", rect(64.4, 1.4, 85.6, 38.6)),
 ]
@@ -75,10 +89,13 @@ TRACKS += [(pcbnew.B_Cu, 0.5, "SERVO_DATA", [(88.0, y), (89.9, y)]) for y in (20
 # the two transistors' emitters tied to J12's GND pin on the top, so their ground does not depend on
 # whichever patch of the bottom plane the signal traces leave around them
 TRACKS += [(pcbnew.F_Cu, 0.6, "GND", [(57.0, 45.5), (57.5, 51.5), (56.0, 61.0)])]
-# (J2.4 up the left side, past the BATN pour, into the BATP pour; W5 across to it)
-TRACKS += [(pcbnew.F_Cu, 1.0, "BATP", [(4.0, 36.0), (4.0, 14.4)]),
-           (pcbnew.F_Cu, 0.6, "BATP", [(11.0, 34.5), (4.0, 34.5)]),
-           (pcbnew.B_Cu, 0.8, "BATN", [(4.0, 43.5), (6.6, 43.5), (6.6, 19.0), (16.1, 19.0)])]
+# the balance header J2 and the taps header J13, pin for pin straight across (J2.2-4 to J13.1-3); J2.4 (B+)
+# up the left side, under J2's body and past the BATN pour, into the BATP pour; J2.1 (B-) up into the BATN pour
+TRACKS += [(pcbnew.F_Cu, 1.0, "BATP", [(9.45, 53.75), (4.0, 53.75), (4.0, 14.4)]),
+           (pcbnew.F_Cu, 0.6, "BATP", [(9.45, 53.75), (16.5, 53.75)]),
+           (pcbnew.F_Cu, 0.4, "CELL1", [(9.45, 48.75), (16.5, 48.75)]),
+           (pcbnew.F_Cu, 0.4, "CELL2", [(9.45, 51.25), (16.5, 51.25)]),
+           (pcbnew.F_Cu, 0.8, "BATN", [(9.45, 46.25), (9.45, 31.7)])]
 POWER_NETS = ("BATP", "BATN", "VIN", "SRV_F", "SERVOP", "GND")
 WIDE_NETS = ("LOGIC", "COIL_HI", "COIL_LO")
 
@@ -106,13 +123,9 @@ def load_netlist(path):
 MODEL3D = "${KIPRJMOD}/power-lite.3dshapes/"
 
 
-WIRES = {"W1": "wire_heavy_black", "W2": "wire_heavy_black", "W6": "wire_heavy_red", "W7": "wire_heavy_red",
-         "W3": "wire_tap_blue", "W4": "wire_tap_green", "W5": "wire_tap_red"}
-
-
 def set_3d_models(ref, fp):
     """The 3D viewer's picture: the stock LED model is red, KiCad's Mini-SPOX model does not fit the turned
-    footprint, the holders' blade fuses are not footprints, and the W pads take wires (bodies from tools/gen_3d.py).
+    footprint, and the holders' blade fuses are not footprints (bodies from tools/gen_3d.py).
     Models() hands back copies, so a model is replaced by clearing the list and adding a new one."""
     def only(filename):
         ms = fp.Models()
@@ -125,8 +138,6 @@ def set_3d_models(ref, fp):
         only("${KICAD10_3DMODEL_DIR}/LED_THT.3dshapes/LED_D3.0mm_Green.step")
     elif ref in ("J4", "J5", "J6", "J7", "J8"):
         only(MODEL3D + "Molex_SPOX_5267-03A_KeyPin1_body.step")
-    elif ref in WIRES:
-        only(MODEL3D + WIRES[ref] + ".step")
     elif ref in ("F1", "F2"):
         m = pcbnew.FP_3DMODEL()
         m.m_Filename = MODEL3D + ("MINI_fuse_15A.step" if ref == "F1" else "MINI_fuse_3A.step")
@@ -174,14 +185,14 @@ def place(fp, ref):
     elif ref in REF_AT:
         rf.SetPosition(P(*REF_AT[ref]))
         rf.SetTextAngleDegrees(0)
-    elif ref in ("W1", "W2", "W6", "W7"):   # the silk labels "BMS B-", "BMS P-" and "SW" name these
-        rf.SetVisible(False)
 
 
 # J4's housing beside H2's screw head: their courtyards overlap, the parts do not (the M2.5 button head,
 # 4.7 mm across, clears the housing by 0.35 mm: tools/netcheck.py --keys measures it). power-lite.kicad_dru
 # lets DRC pass the same pair.
 COURTYARD_OK = {frozenset(("J4", "H2"))}
+# the connectors whose mating face is on the left edge, their courtyards past it: the XT60 and the balance header
+EDGE_MOUNT = ("J1", "J2")
 
 
 def check_courtyards(board):
@@ -198,7 +209,7 @@ def check_courtyards(board):
                 bad += 1
     edge = pcbnew.BOX2I(P(0, 0), pcbnew.VECTOR2I(MM(W), MM(H)))
     for ref, bx in boxes:
-        if not edge.Contains(bx) and ref != "J1":
+        if not edge.Contains(bx) and ref not in EDGE_MOUNT:
             print(f"courtyard past the edge: {ref}")
             bad += 1
     print(f"courtyard check: {bad} problems")
@@ -210,6 +221,11 @@ def main():
     assert not missing, f"unplaced: {missing}"
     board = pcbnew.NewBoard(BOARD)
     board.SetCopperLayerCount(2)
+    tb = board.GetTitleBlock()
+    tb.SetTitle("Power lite")
+    tb.SetRevision(REV)
+    tb.SetDate("2026-12-07")
+    tb.SetCompany("biped-robot")
     ds = board.GetDesignSettings()
     ds.m_MinClearance = MM(0.2)
     ds.m_TrackMinWidth = MM(0.2)
