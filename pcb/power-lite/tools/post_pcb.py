@@ -6,16 +6,20 @@ import pcbnew
 
 MM = pcbnew.FromMM
 OX, OY = 100.0, 60.0
+REV = "B"   # as tools/gen_pcb.py's REV
 BOARD, SES = sys.argv[1], sys.argv[2]
 LABELS = [  # text, x, y, size, back side
-    ("BIPED POWER LITE rev A", 48.0, 2.2, 1.0, False),
-    ("PACK", 1.5, 25.6, 1.0, False), ("BAL", 1.2, 31.4, 1.0, False),
-    ("BMS B-", 19.6, 15.4, 0.8, False), ("BMS P-", 19.6, 29.8, 0.8, False), ("SW", 25.4, 4.8, 0.8, False),
-    ("15A", 34.0, 13.4, 1.0, False), ("3A", 34.0, 29.0, 1.0, False),
+    (f"BIPED POWER LITE rev {REV}", 48.0, 2.2, 1.0, False),
+    ("PACK", 1.5, 25.6, 1.0, False), ("BAL", 0.8, 41.6, 1.0, False),
+    # each terminal's lead beside its wire opening: J9's face right, J10's face down
+    ("SW B+", 36.0, 6.9, 0.8, False), ("SW VIN", 36.0, 11.9, 0.8, False),
+    ("BMS", 2.0, 35.4, 0.8, False), ("B-", 13.3, 36.4, 0.8, False), ("P-", 18.3, 36.4, 0.8, False),
+    ("TAPS", 19.6, 49.0, 0.8, False),
+    ("15A", 36.0, 13.8, 1.0, False), ("3A", 34.0, 29.0, 1.0, False),
     # every part is on top, so the connector legends go on the back, in the pad-free areas;
     # mirrored text runs left from its anchor as seen from the front
-    ("J2 BAL 1=B- 4=B+", 30.0, 48.0, 0.8, True), ("W1 BMS B-  W2 BMS P-", 30.0, 50.0, 0.8, True),
-    ("W3 B3  W4 B2  W5 B1+", 30.0, 52.0, 0.8, True), ("W6 W7 MAIN SWITCH", 30.0, 54.0, 0.8, True),
+    ("J9 SW 1=VIN 2=B+", 44.0, 23.8, 0.8, True), ("J10 BMS 1=B- 2=P-", 44.0, 25.6, 0.8, True),
+    ("J13 TAPS B2 B3 B4", 44.0, 27.4, 0.8, True), ("J2 BAL 1=B- 4=B+", 44.0, 29.2, 0.8, True),
     ("J3 TO GD H1 (1=+)", 24.0, 56.0, 0.8, True), ("J11 E-STOP NC", 24.0, 57.8, 0.8, True),
     ("J4 R LEG  J5 R UPPER  J6 L LEG", 63.0, 3.0, 0.8, True),
     ("J7 L UPPER  J8 DATA IN (D V G)", 63.0, 5.0, 0.8, True),
@@ -26,9 +30,9 @@ LABELS = [  # text, x, y, size, back side
 
 W, H = 97.0, 64.5
 # pads the plane joins with full copper: small pads a thermal would starve (the connectors, the
-# TO-92 emitters), and the return path (W2 takes all of it, up to 15 A; J4-J7 a branch each; C1, D2
-# and D3 the pulses), where four 0.5 mm spokes are 2 mm of 1 oz copper
-SOLID_GND = {("J3", "2"), ("J11", "2"), ("J12", "3"), ("Q1", "1"), ("Q2", "1"), ("W2", "1"), ("J4", "3"),
+# TO-92 emitters), and the return path (J10.2, the BMS's P-, takes all of it, up to 15 A; J4-J7 a branch each;
+# C1, D2 and D3 the pulses), where four 0.5 mm spokes are 2 mm of 1 oz copper
+SOLID_GND = {("J3", "2"), ("J11", "2"), ("J12", "3"), ("Q1", "1"), ("Q2", "1"), ("J10", "2"), ("J4", "3"),
              ("J5", "3"), ("J6", "3"), ("J7", "3"), ("J8", "3"), ("C1", "2"), ("D2", "2"), ("D3", "2")}
 
 board = pcbnew.LoadBoard(BOARD)
