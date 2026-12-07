@@ -44,9 +44,9 @@ settled yet.
 ```
 3S LiPo, 11.1 V nominal, 12.6 V full
   │
-J1 XT60 on power lite ── BMS (W1–W5, switches the negative lead; balance lead on J2)
+J1 XT60 on power lite ── BMS (J10, J13; switches the negative lead; balance lead on J2)
   │
-main switch (W6/W7) ──────────────┬── F2 3 A ── J3 ── General Driver H1
+main switch (J9) ─────────────────┬── F2 3 A ── J3 ── General Driver H1
   20 A panel toggle               │                    └ AO4407 P-FET (reverse polarity) ── SW1 slide switch
                                   │                       └ DC_IN ── R11 0.01 Ω (INA219) ── VIN ── MP8759 5 V buck
                                   │                          ── 5 V rail ── AMS1117 ── 3V3
@@ -94,7 +94,7 @@ few days, storage-charge it to 3.8 V/cell.
 
 ### Switch
 
-- **The main switch** is a 20 A panel toggle on power lite's W6/W7, in the switch pod on the power bay's cap ([assembly.md §9c](assembly.md)). It has no DC rating for breaking a load: turn it off only after the E-stop has dropped the servo rail, so that it breaks the logic's current only.
+- **The main switch** is a 20 A panel toggle on power lite's screw terminal J9, in the switch pod on the power bay's cap ([assembly.md §9c](assembly.md)). It has no DC rating for breaking a load: turn it off only after the E-stop has dropped the servo rail, so that it breaks the logic's current only.
 - **The E-stop** is a latching switch on J11, in the coil's path to K1. Pressing it opens K1 and drops the servo rail without the firmware or the radio ([control-channel.md](control-channel.md)). The General Driver and the Pi stay up through it.
 - The General Driver's own SW1 switches `DC_IN` behind the inlet and must be on. The schematic gives no rating for it. The Waveshare FAQ says the bus-servo current "is controlled by a switch" ([Current](#current-measured-budget-issue-77)). On the robot it carries the logic only.
 - *History:* the earlier plan was an inline switch on the pack lead as the E-stop.

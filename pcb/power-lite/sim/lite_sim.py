@@ -46,7 +46,7 @@ def n(net):
 
 
 def board_lines():
-    """The board's own parts, from parts.py (connectors and wire pads are where the harness attaches)."""
+    """The board's own parts, from parts.py (the connectors are where the harness attaches)."""
     out = []
     for ref, d in PD.parts.items():
         p = d["nets"]

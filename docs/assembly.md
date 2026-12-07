@@ -516,22 +516,24 @@ the main switch and the E-stop side by side in the **switch pod**
 
 1. **Wire the BMS to the board first**, on the bench, after the BMS's bench
    check: power lite's [assembly guide](../pcb/power-lite/assembly.md), step 13
-   (W1 → B−, W2 → P−, W3/W4/W5 → the BMS's 3.7 V, 7.4 V and 11.1 V taps).
+   (J10 pin 1 → B−, J10 pin 2 → P−, J13 pins 1/2/3 → the BMS's 3.7 V, 7.4 V
+   and 11.1 V taps).
    - **Wire the taps by voltage, not by label.** The datasheet calls them B3,
      B2 and B1+. The board received numbers them upward (B1, B2, B+) and prints
-     no voltages, so W3 goes to the 3.7 V tap (the bottom cell) and W5 to the
-     11.1 V one. Meter each tap against B− first. The P+ pad stays empty: the
-     board takes the pack's + straight from J1.
+     no voltages, so J13 pin 1 goes to the 3.7 V tap (the bottom cell) and pin 3
+     to the 11.1 V one. Meter each tap against B− first. The P+ pad stays empty:
+     the board takes the pack's + straight from J1.
    - Cut the wires for the BMS's place in the bay: it sits 18.5 mm off the
-     board's parts face, over the W pads, its P−/P+ edge up and its B− and B3
-     corners toward the fuses.
+     board's parts face, over J10 and J13, its P−/P+ edge up and its B− and B3
+     corners toward the fuses. J10's screws are under the bracket's plate, so
+     its leads go in before the bracket.
    - The two 14 AWG wires loop over the BMS's top edge to B− and P−, one
      behind the other: there are 7.75 mm between that edge and the deck.
    - The 24 AWG cell taps come up to the BMS's three tap pads from below,
      through their corner pads' plated holes. The corner pads stand past the bracket's edges.
    - The BMS then hangs on its wires while the board goes in.
-   - At the same time, solder the board's half of the main switch's lead into
-     W6/W7: a 14 AWG pair to the board half of its inline disconnect (step 6).
+   - At the same time, screw the board's half of the main switch's lead into
+     J9: a 14 AWG pair to the board half of its inline disconnect (step 6).
 2. **The board** goes in from aft: vertical, parts facing aft, onto the four
    6 mm standoff bosses on the aft inner wall. Boards mount on M2.5 machine
    screws and standoffs into heat-set inserts, not self-tappers, and the
@@ -627,10 +629,10 @@ the main switch and the E-stop side by side in the **switch pod**
      terminals, down to the channel along the pod's floor and through the
      notch in the cap's bottom edge, to the cap's half of a two-pin inline
      disconnect (an XT30-size pair; its rating is to be checked against the
-     maker's datasheet). The board's half runs from W6/W7 out over the fuses,
+     maker's datasheet). The board's half runs from J9 out over the fuses,
      between K1 and the BMS, and down to the disconnect, which parks mated
      over the board's low parts behind the cap (Q1/Q2 and the resistors).
-     It is soldered to W6/W7 in step 1.
+     It goes into J9 in step 1.
    - **The E-stop's wires:** a 24–26 AWG pair soldered to lugs 2 (common)
      and 3, down the same channel and through the same notch, across over
      J12 to a PHR-2 that plugs into J11 on the board's bottom edge: about
@@ -706,6 +708,10 @@ not zero-margin fits). Each lead is a swept envelope in the checks
 The leads' envelopes overlap each other where the leads cross; that is
 allowed. **Where the margin is less than 2 mm:** the balance extension's run
 between J2's plug and the bracket (1.5 mm).
+
+These envelopes start at rev A's wire pads (W1/W2, W6/W7) and its upright J2.
+Power lite rev B has J9, J10, J13 and a side-entry J2 instead, which the CAD
+does not have yet (#385).
 
 The cap, the bracket, the park and the switch pod print without supports:
 
@@ -929,7 +935,9 @@ leads are made as in power lite's
 | **J8** | the General Driver's **H5**, the servo data line | stock servo lead | 150 mm |
 | **J11** | the E-stop's lugs 2 (common) and 3 (§9c) | PHR-2, 24–26 AWG | about 80 mm |
 | **J12** | the General Driver's P3, H3 and H2 (below) | PHR-8, 24–26 AWG, pins 2, 3, 5 and 6 only | not set **(check on first fit, #207)** |
-| **W1, W2, W3–W5, W6/W7** | the BMS and the main switch (§9c) | soldered | §9c |
+| **J9** | the main switch (§9c) | screw terminal, 14 AWG, bare stranded ends | §9c |
+| **J10** | the BMS's B− and P− (§9c) | screw terminal, 14 AWG, bare stranded ends | §9c |
+| **J13** | the BMS's three cell taps (§9c) | XHP-3, 24 AWG | §9c |
 
 The servos' own leads are 150 mm. Where a hop needs more, use an extension
 lead; the only hop the CAD finds too long is shoulder to elbow (below). The
