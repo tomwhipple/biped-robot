@@ -104,6 +104,32 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·07 · nights 45–47: eleven more teachers, one more reliable one</span></p>
+    <p><b>Over three nights, eleven new X2 teachers trained, and each was distilled three times.</b> Half of the 33 students pass the deploy
+    check (17), a little below the earlier rate. Only one teacher, X2 seed 60, passes with all three of its students. Its margin (28 falls
+    of 56 on average at 1.5x loop gain) is not better than the current candidate's (X2 seed 41, 26), so the candidate stays. One student,
+    X2 seed 65's third, set the best margin yet (9 of 56), but its sibling fails, so that teacher does not count.</p>
+    <p>Two morning plans were skipped (usage limits), so one night ran only five fallback teachers with no students. The safety net now
+    distils every fallback teacher and fills a whole night when no plan was made.</p>
+    <p><b>Tonight</b> distils those five teachers, then trains up to nine more X2 seeds with three students each. If none of them beats the
+    candidate, the seed search stops there. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24</b> · X2 seed 60, stock student: the one new teacher whose three students all pass<br>backward_1m 6/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2_backward_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2</b> · X2 seed 65, distil seed 2: 9 falls of 56 at 1.5x gain, the best yet, but its sibling fails at x1.5<br>backward_1m 1/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·04 · night 44: a bigger student and a bigger buffer, the same lottery</span></p>
     <p><b>Last night distilled the same 34 teachers two new ways, two seeds each: a student network twice as wide (256x256), and a
     training buffer that keeps every sample.</b> Neither makes the result less of a lottery. The wide students agree with their sibling
@@ -120,7 +146,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24</b> · X2 seed 41, stock student: the new candidate (all eight of its students pass)<br>backward_1m 3/8
         · seed 1/8 takes, verdict burned in · 12s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24</b> · X2 seed 51, a (256,256) student: wider, and no better (50 falls of 56 at 1.5x gain)<br>backward_1m 2/8
@@ -146,7 +173,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48</b> · X2 seed 41, 48-round student: the runner-up teacher (all four of its students pass)<br>backward_1m 2/8
         · seed 1/8 takes, verdict burned in · 12s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s28_s128r48_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s28_s128r48_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s28_s128r48</b> · X2 seed 42, 48-round student: misses on backward steps at 1.25x gain, so X2 42 drops out<br>backward_1m 2/8
@@ -172,7 +200,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1</b> · X2 seed 29, seed-1 distil: the candidate (both of its students pass)<br>backward_1m 2/8
         · seed 1/8 takes, verdict burned in · 12s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1</b> · X2 seed 45, seed-1 distil: its seed-0 sibling passes, this one falls on dir probes at 1.25x gain<br>backward_1m 5/8
@@ -199,7 +228,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24</b> · B seed 14, seed-0 distil: the candidate<br>backward_1m 1/8
         · seed 1/8 takes, verdict burned in · 12s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m.mp4"></video>
       <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1</b> · the same teacher, seed-1 distil: misses the bar on backward steps at 1.25x gain<br>backward_1m 1/8
@@ -228,7 +258,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24_sidestep_L.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24</b> · X2 seed 26, stock student: steps to the left as its teacher does<br>sidestep_L 5/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3_sidestep_L.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3</b> · the same teacher distilled with DART noise 0.3: the student barely leaves the spot<br>sidestep_L 0/8
@@ -257,7 +288,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24_sidestep_L.jpg" src="_clips/robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24</b> · S seed 14 (X2 trained on the left roll spring): its step to the left on the soft-left plant is still short (+0.20 m)<br>sidestep_L 1/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24</b> · B' seed 21 (X2 + stand band): steps right where X2 at the same seed did not, but falls more at 1.5x than the test asked<br>sidestep_R 8/8
@@ -284,7 +316,8 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_sidestep_L.jpg" src="_clips/robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24</b> · B seed 14 (X2 + stand band): today's deploy candidate, 15 falls of 56 walking at 1.5x<br>sidestep_L 4/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s7_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s7_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s7_s128r24</b> · X2 seed 21: the one X2 seed of 11 that does not step right<br>sidestep_R 4/8
@@ -312,12 +345,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24</b> · X2 seed 14 (L2 + mirror loss): steps right again, the recipe from today<br>sidestep_R 3/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec108_walk_sagdr_vol_i86_vref_lg16_mir_s1_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec108_walk_sagdr_vol_i86_vref_lg16_mir_s1_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec108_walk_sagdr_vol_i86_vref_lg16_mir_s1_s128r24</b> · X1 seed 15 (L1 + mirror loss): steps right and keeps L1's margin (0 falls of 56 walking at 1.5x)<br>sidestep_R 0/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24</b> · the control, L1 seed 15 without the mirror loss: braces and does not step right<br>sidestep_R 0/8
@@ -345,12 +380,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24</b> · D1 seed 14, gain randomised over 1.0-1.45: the one seed of nine that still steps right<br>sidestep_R 0/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec105_walk_sagdr_vol_i86_vref_lg16_il2_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec105_walk_sagdr_vol_i86_vref_lg16_il2_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec105_walk_sagdr_vol_i86_vref_lg16_il2_s128r24</b> · W2 seed 14: L1 started from the L2 policy, which steps right; after training under 1.0-1.6 it no longer does<br>sidestep_R 0/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec106_walk_sagdr_vol_i86_vref_lg16_im1_s1_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec106_walk_sagdr_vol_i86_vref_lg16_im1_s1_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec106_walk_sagdr_vol_i86_vref_lg16_im1_s1_s128r24</b> · W1 seed 15: L1 started from M1, the cleanest under the gain while walking (1-2 falls of 56 at 1.5x), short of the right-step bar<br>sidestep_R 0/8
@@ -381,12 +418,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24</b> · L1 seed 15, trained with the loop gain randomised over 1.0-1.6: it stands to 2x the gain and walks under 1.5x, but asked to step right it does not move (all four seeds)<br>sidestep_R 0/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec102_walk_sagdr_vol_i86_vref_lg13_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec102_walk_sagdr_vol_i86_vref_lg13_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec102_walk_sagdr_vol_i86_vref_lg13_s128r24</b> · L2 seed 14, randomised over 1.0-1.3: it steps right, and stands to 1.75x, but falls on 45 of 56 walking episodes at 1.5x<br>sidestep_R 2/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24_sidestep_R.jpg" src="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24_sidestep_R.mp4"></video>
       <figcaption><b>robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24</b> · control: the parent M1 at seed 14, with no gain randomisation: it falls on every walking episode at 1.5x<br>sidestep_R 3/8
@@ -415,12 +454,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24_turn_180.jpg" src="_clips/robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24_turn_180.mp4"></video>
       <figcaption><b>robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24</b> · T seed 14, the reference that turns with the hip yaws: 10 of 18 compass headings and 8/8 falls at x1.5 on the sag plant, worse than its parent at the same seed<br>turn_180 0/8
         · seed 1/8 takes, verdict burned in · 8s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24_turn_180.jpg" src="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24_turn_180.mp4"></video>
       <figcaption><b>robot_legs_prec97_walk_sagdr_vol_i86_vref_s128r24</b> · control: the parent M1 at seed 14 (16 of 18 headings)<br>turn_180 1/8
         · seed 1/8 takes, verdict burned in · 8s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec100_walk_sagdr_vol_i86_vref_slew_s2_s128r24_square_return.jpg" src="_clips/robot_legs_prec100_walk_sagdr_vol_i86_vref_slew_s2_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec100_walk_sagdr_vol_i86_vref_slew_s2_s128r24</b> · S seed 16, commands ramped as the firmware will: 17 of 18 headings and 0/8 at x1.5, the one S seed of three that meets the bar<br>square_return 2/8
@@ -448,12 +489,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24_square_return.jpg" src="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24</b> · M1 seed 15, the volume with the new foot placement: all 18 compass headings held and 0/8 falls at x1.5 on the sag plant, the one seed of three that meets the bar<br>square_return 4/8
         · seed 1/8 takes, verdict burned in · 8s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s2_s128r24_square_return.jpg" src="_clips/robot_legs_prec97_walk_sagdr_vol_i86_vref_s2_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec97_walk_sagdr_vol_i86_vref_s2_s128r24</b> · M1 seed 16: also all 18 headings, but 8/8 falls when the servos run 1.5x faster than modelled<br>square_return 5/8
         · seed 1/8 takes, verdict burned in · 5s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec96_walk_sagdr_vol_i86_s2_s128r24_square_return.jpg" src="_clips/robot_legs_prec96_walk_sagdr_vol_i86_s2_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec96_walk_sagdr_vol_i86_s2_s128r24</b> · control: the parent VW at seed 16, the old foot placement: 13 of 18 headings<br>square_return 4/8
@@ -480,12 +523,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24_square_return.jpg" src="_clips/robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24</b> · VW seed 15, trained on the whole command volume with a warm start from the parent walk: 17 of 18 compass headings held, the best of the night, and 0/8 falls at x1.5 on the sag plant<br>square_return 4/8
         · seed 1/8 takes, verdict burned in · 38s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec94_walk_sagdr_vol_s1_s128r24_square_return.jpg" src="_clips/robot_legs_prec94_walk_sagdr_vol_s1_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec94_walk_sagdr_vol_s1_s128r24</b> · VA seed 15, the same volume warm-started from the older walk: 15 of 18 headings, but 8/8 falls at x1.5<br>square_return 4/8
         · seed 1/8 takes, verdict burned in · 4s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec86_walk_sagdr_s1_s128r24_square_return.jpg" src="_clips/robot_legs_prec86_walk_sagdr_s1_s128r24_square_return.mp4"></video>
       <figcaption><b>robot_legs_prec86_walk_sagdr_s1_s128r24</b> · control: the parent walk GD at the same seed, trained on six directions only: 9 of 18 headings<br>square_return 2/8
@@ -513,12 +558,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec91_walk_sagdr_dw_s5_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec91_walk_sagdr_dw_s5_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec91_walk_sagdr_dw_s5_s128r24</b> · prec91 seed 19, the walk with the double-support pause: the biggest shift of the night on the right-foot lift (0.77), and it does not pass the walk check, loses both sidesteps and falls 8/8 at x1.5<br>walk_steps_L 0/8
         · seed 1/8 takes, verdict burned in · 3s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec92_walk_sagdr_sw75_s5_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec92_walk_sagdr_sw75_s5_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec92_walk_sagdr_sw75_s5_s128r24</b> · control: prec92 seed 19, the same sway without the pause: about the same shift, walks in all six directions<br>walk_steps_L 0/8
         · seed 1/8 takes, verdict burned in · 6s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec86_walk_sagdr_s6_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec86_walk_sagdr_s6_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec86_walk_sagdr_s6_s128r24</b> · the walk pool GD, seed 20: the parent of tonight's command-volume arms<br>walk_steps_L 0/8
@@ -547,12 +594,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec91_walk_sagdr_dw_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec91_walk_sagdr_dw_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec91_walk_sagdr_dw_s128r24</b> · prec91 seed 14, the walk with a double-support pause in its reference: the only seed whose weight shift reaches 0.6 on both feet, and it walks too slowly to pass the walk check and loses the left sidestep<br>walk_steps_L 0/8
         · seed 1/8 takes, verdict burned in · 8s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec92_walk_sagdr_sw75_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec92_walk_sagdr_sw75_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec92_walk_sagdr_sw75_s128r24</b> · control: prec92 seed 14, the same bigger sway with no pause, at the parent clock<br>walk_steps_L 0/8
         · seed 1/8 takes, verdict burned in · 6s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec93_march_both_sagdr_dw_s1_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec93_march_both_sagdr_dw_s1_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec93_march_both_sagdr_dw_s1_s128r24</b> · prec93 seed 15, the march with the pause: still the right foot only (all 4 seeds)<br>walk_steps_L 0/8
@@ -581,12 +630,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec88_march_both_sagdr_s1_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec88_march_both_sagdr_s1_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec88_march_both_sagdr_s1_s128r24</b> · prec88 seed 15, the march recipe trained on the randomised foot-off sag: it still walks; asked to march, it lifts the right foot 6.6 cm on every step and never the left (all 12 students are right-only)<br>walk_steps_L 0/8
         · seed 1/8 takes, verdict burned in · 7s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec90_march_both_sagdr_i86_s1_s128r24_walk_steps_R.jpg" src="_clips/robot_legs_prec90_march_both_sagdr_i86_s1_s128r24_walk_steps_R.mp4"></video>
       <figcaption><b>robot_legs_prec90_march_both_sagdr_i86_s1_s128r24</b> · prec90 seed 15, the same recipe warm-started from the sag-trained walk: no different<br>walk_steps_R 0/8
         · seed 1/8 takes, verdict burned in · 6s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec74_march_both_s128r24_walk_steps_L.jpg" src="_clips/robot_legs_prec74_march_both_s128r24_walk_steps_L.mp4"></video>
       <figcaption><b>robot_legs_prec74_march_both_s128r24</b> · control: the parent prec74 (play plant), the same probe<br>walk_steps_L 0/8
@@ -614,12 +665,14 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
              poster="_clips/robot_legs_prec86_walk_sagdr_s5_s128r24_walk_steps_R.jpg" src="_clips/robot_legs_prec86_walk_sagdr_s5_s128r24_walk_steps_R.mp4"></video>
       <figcaption><b>robot_legs_prec86_walk_sagdr_s5_s128r24</b> · prec86 seed 19, the walk trained on the randomised foot-off sag, on its own plant: the nearest any student came (0.52 / 0.69 of 62 mm over the stance foot); none of 16 reaches 0.6 on both feet<br>walk_steps_R 0/8
         · seed 1/8 takes, verdict burned in · 6s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec86_walk_sagdr_s2_s128r24_sidestep_L.jpg" src="_clips/robot_legs_prec86_walk_sagdr_s2_s128r24_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec86_walk_sagdr_s2_s128r24</b> · what the sag plant does give: prec86 seed 16 sidesteps left on its own plant (16 of 16 sag students sidestep 0.4-0.5 m on it; on the play + inset plant the gain mostly vanishes)<br>sidestep_L 3/8
         · seed 1/8 takes, verdict burned in · 10s</figcaption>
-    </figure>\n    <figure>
+    </figure>
+    <figure>
       <video class="film" controls preload="none" playsinline muted loop
              poster="_clips/robot_legs_prec72_walk_ppsi_s128r24_sidestep_L.jpg" src="_clips/robot_legs_prec72_walk_ppsi_s128r24_sidestep_L.mp4"></video>
       <figcaption><b>robot_legs_prec72_walk_ppsi_s128r24</b> · control: the parent prec72_ppsi on its own plant (play + inset sole), the same probe<br>sidestep_L 0/8
