@@ -15,6 +15,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -229,6 +230,8 @@ class Pi:
 
 @pytest.fixture
 def pi(tmp_path):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("deploy.sh and deployed.sh run on the Pi: Linux-only")
     return Pi(tmp_path)
 
 
@@ -686,6 +689,7 @@ def test_the_pi_targets_override_no_other_target():
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the cross-build runs on the lab server: Linux-only")
 def test_make_pi_deploy_dry_run_runs_nothing(tmp_path):
     stub = tmp_path / "bin"
     stub.mkdir()
@@ -1156,6 +1160,7 @@ def manifest(tmp_path, **env):
     return subprocess.run(["sh", str(CROSS / "manifest.sh"), str(tmp_path), "bipedd"], env=e, capture_output=True, text=True)
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the cross-build runs on the lab server: Linux-only")
 def test_manifest_names_both_commits_the_version_and_the_hash(tmp_path):
     r = manifest(tmp_path, BIPED_DIRTY="1")
     assert r.returncode == 0, text(r)
