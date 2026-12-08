@@ -31,9 +31,7 @@ of this board (`tools/asm_figs.py`), so each one shows the board after its step.
 | Q1, Q2     | PN2222A, TO-92                                                                | 2      |
 | LED1, LED2 | 3 mm LED: green (LED1), red (LED2)                                            | 2      |
 | D2, D3     | 1.5KE16A TVS                                                                  | 2      |
-| J2, J3     | JST S4B-XH-A (side entry), B2B-XH-A                                           | 1 each |
-| J13        | JST B3B-XH-A                                                                  | 1      |
-| J9, J10    | Phoenix Contact PT 2,5/ 2-5,0-H (1935776), 2-position screw terminal          | 2      |
+| J2, J3     | JST B4B-XH-A, B2B-XH-A                                                        | 1 each |
 | J11, J12   | JST B2B-PH-K-S (or a straight 2-pin PH header from the IWISS kit), B8B-PH-K-S | 1 each |
 | J4–J8      | Molex 22-03-5035                                                              | 5      |
 | F1, F2     | Keystone 3568 MINI fuse holder                                                | 2      |
@@ -48,46 +46,46 @@ of this board (`tools/asm_figs.py`), so each one shows the board after its step.
 - Desoldering braid or a pump, flush cutters and wire strippers.
 - A multimeter with a diode range.
 - A crimper for the JST PH and XH contacts.
-- A 0.6 × 3.5 mm flat screwdriver for J9 and J10 (Phoenix SZS 0.6×3.5 or any of that size).
 - Isopropyl alcohol and a brush, and tape to hold parts while you solder.
 - Heat-shrink.
 
 ## Before you start
 
-- **Every part goes on the top**, the side printed "BIPED POWER LITE rev B". Solder from the
+- **Every part goes on the top**, the side printed "BIPED POWER LITE rev A". Solder from the
   bottom, and trim each lead to about 1.5 mm after its joint.
 
 - **Lowest parts first.** The board then lies flat on the new parts while you solder them.
 
-- **The leads' connectors are named by function on the top**; the bottom's legend, in the
-  middle, gives their pins. Seen from the top, with "BIPED POWER LITE rev B" reading upright
-  along the top edge and J1 (silkscreen "PACK") at the left:
+- **The wire pads W1, W2, W6 and W7 are named by function on the top**, not by number; only the
+  bottom's legend, near its lower edge, gives their numbers. Seen from the top, with "BIPED
+  POWER LITE rev A" reading upright along the top edge and J1 (silkscreen "PACK") at the left:
   
-  | ref | top silkscreen                      | where                                               | pins                                      |
-  | --- | ----------------------------------- | --------------------------------------------------- | ----------------------------------------- |
-  | J9  | J9; SW B+ and SW VIN at its openings | on the top edge, right of J1; openings face right   | 1 (lower) switched input VIN, 2 (upper) pack B+ |
-  | J10 | J10, BMS; B- and P- at its openings | under J1; openings face the bottom edge             | 1 (left) B− to the BMS, 2 (right) P−: the system ground |
-  | J2  | BAL J2                              | on the left edge, under J10; the plug goes in from the left | 1 (upper) B−, 2, 3, 4 (lower) B+     |
-  | J13 | J13, TAPS                           | right of J2                                         | 1 (upper) 3.7 V, 2 7.4 V, 3 (lower) 11.1 V |
+  | pad        | top silkscreen               | where                                                    | net                   |
+  | ---------- | ---------------------------- | -------------------------------------------------------- | --------------------- |
+  | W6         | SW (one label over the pair) | the left of the two pads along the top edge, right of J1 | pack B+               |
+  | W7         | SW                           | the right of that pair                                   | switched input (VIN)  |
+  | W1         | BMS B- (above it)            | right of J1, under W6                                    | pack −                |
+  | W2         | BMS P- (below it)            | under W1                                                 | system ground         |
+  | W3, W4, W5 | W3, W4, W5                   | the column right of J2 (silkscreen "BAL"); W5 at the top | cell taps B3, B2, B1+ |
   
-  A switch has no polarity, so J9 can take either of its wires. J10's two must not swap.
+  A switch has no polarity, so W6 and W7 can take either of its wires. W1 and W2 must not swap.
 
 - **Some pads take more heat.** These join the bottom ground plane with full copper, not thermal
   spokes, because they carry the return current:
   
-  - J10 pin 2, C1's − lead, and the unbanded ends of D2 and D3;
+  - W2, C1's − lead, and the unbanded ends of D2 and D3;
   - pin 3 of J4–J8 and J12, and pin 2 of J3;
   - the emitters of Q1 and Q2.
   
-  The large pads in the top copper pours also soak up heat: J1, J9, J10 pin 1, F1, F2, K1's
+  The large pads in the top copper pours also soak up heat: J1, W1, W6, W7, F1, F2, K1's
   contacts, C1's + lead, and the banded ends of D2 and D3. Use more flux and hold the iron until the solder
   flows through the hole to the top.
 
 - **Check the bare board** with the meter. Each of these should read open:
   
-  - J9 pin 2 (SW B+) to J10 pin 1 (B-), the pack's + and −;
-  - J9 pin 1 (SW VIN) to J10 pin 2 (P-), the switched input and ground;
-  - the + pad of C1 to J10 pin 2 (P-).
+  - W6 (SW, left) to W1 (BMS B-), the pack's + and −;
+  - W7 (SW, right) to W2 (BMS P-), the switched input and ground;
+  - the + pad of C1 to W2 (BMS P-).
 
 ## Solder the parts
 
@@ -150,7 +148,7 @@ Either way round. Its 5.08 mm leads go into the 5.0 mm holes.
   - D2 backwards blows F1 when the relay closes.
 - Their unbanded ends are on the ground plane, so give those joints time.
 
-### Step 7: JST headers J2, J3, J11, J12, J13
+### Step 7: JST headers J2, J3, J11, J12
 
 ![Step 7](../../docs/design-v6/figs/powerlite_asm_07_jst.png)
 
@@ -158,13 +156,10 @@ Either way round. Its 5.08 mm leads go into the 5.0 mm holes.
 - **Line each header's body up with its printed outline.** The pins sit off-centre in the body,
   so it matches only one way:
   - J3, J11 and J12: the wider side of the body faces the bottom edge.
-  - J13: the wider side faces J2, toward the left edge.
-- **J2 is the side-entry header (S4B-XH-A).** Its body lies flat on the board, the opening
-  toward the left edge, its face 0.25 mm inside it; the pins come down at the back, pin 1 the
-  upper one. Hold it flat while you tack the first pin: tilted, the plug will not seat.
+  - J2: the wider side faces W3–W5, toward the middle of the board.
 - **Backwards is a wrong connection.** A 2-pin header turned round swaps its pins: J3
   backwards feeds the General Driver reversed.
-- J2, J3 and J13 are XH (2.5 mm pitch); J11 and J12 are PH (2.0 mm). A straight 2-pin PH header
+- J2 and J3 are XH (2.5 mm pitch); J11 and J12 are PH (2.0 mm). A straight 2-pin PH header
   from the IWISS kit works for J11 if it sits within the outline.
 - Tack one pin, check that the header sits flat and square, then solder the rest. J12's pins are
   2.0 mm apart: check for bridges.
@@ -190,18 +185,13 @@ Either way round. Its 5.08 mm leads go into the 5.0 mm holes.
   left upper. J8 is the data input from the General Driver. J8's middle pin is unconnected on
   purpose.
 
-### Step 9: fuse holders F1 and F2 (Keystone 3568), screw terminals J9 and J10 (Phoenix PT 2,5)
+### Step 9: fuse holders F1 and F2 (Keystone 3568)
 
 ![Step 9](../../docs/design-v6/figs/powerlite_asm_09_fuse_holders.png)
 
-- **The fuse holders:** either way round. F1 is the upper one (15 A), F2 the lower one (3 A).
-  All four pins sit in copper pours. Fill each hole. Leave the fuses out for now.
-- **J9 and J10's wire openings face where the leads go**, as the printed outlines and the
-  labels beside them show: J9's to the right (the labels SW B+ and SW VIN), J10's toward the
-  bottom edge (B- and P-). Turned round, a block still fits its holes, but its leads then run
-  into the parts beside it.
-- Seat each block flat and solder both pins: they sit in the copper pours (J10's pin 2 on the
-  ground plane), so give them time and fill each hole. Their pins carry 15 A.
+- Either way round. F1 is the upper one (15 A), F2 the lower one (3 A).
+- All four pins sit in copper pours. Fill each hole.
+- Leave the fuses out for now.
 
 ### Step 10: C1 (1000 µF, 25 V)
 
@@ -234,22 +224,21 @@ then faces the servo headers. A backwards electrolytic on the 12 V rail fails, a
 
 1. **Clean off the flux** with isopropyl alcohol and a brush, and let the board dry.
 2. **Inspect every joint.** Each should be shiny and concave and fill its hole, with no bridges.
-   Look hardest at J12, J2, J3, J13 and the TO-92 legs.
+   Look hardest at J12, J2, J3 and the TO-92 legs.
 3. **Meter checks, with no power and the fuses out:**
 
 | between                                                         | reads                                                                                                          | it checks                |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| J1's + pin and J9 pin 2 (SW B+); J1's − pin and J10 pin 1 (B-)   | 0 Ω                                                                                                            | J1's polarity            |
-| J9 pin 2 (SW B+) and J10 pin 1 (B-)                             | open                                                                                                           | no short across the pack |
-| diode range, red on J10 pin 2 (P-), black on J9 pin 1 (SW VIN)  | a diode drop, about 0.5–0.7 V; open with the leads swapped                                                     | D3 the right way round   |
-| diode range, red on J10 pin 2 (P-), black on C1's + lead        | a diode drop, after a second or two as C1 charges. A reading that keeps climbing to open means D2 is backwards | D2 the right way round   |
-| J2 pins 1–4 to J10 pin 1, J13 pin 1, J13 pin 2, J9 pin 2         | 0 Ω each                                                                                                       | J2 and J13 pin for pin   |
+| J1's + pin and W6 (SW, left); J1's − pin and W1 (BMS B-)        | 0 Ω                                                                                                            | J1's polarity            |
+| W6 (SW, left) and W1 (BMS B-)                                   | open                                                                                                           | no short across the pack |
+| diode range, red on W2 (BMS P-), black on W7 (SW, right)        | a diode drop, about 0.5–0.7 V; open with the leads swapped                                                     | D3 the right way round   |
+| diode range, red on W2 (BMS P-), black on C1's + lead           | a diode drop, after a second or two as C1 charges. A reading that keeps climbing to open means D2 is backwards | D2 the right way round   |
 | K1's pin 85 (red) and 86 (black)                                | about 75 Ω: the 90 Ω coil with its built-in 470 Ω                                                              | the relay coil           |
 | J3 pin 1 and F2's right-hand pins                               | 0 Ω                                                                                                            | J3 the right way round   |
-| J3 pin 2, J12 pin 3, and pin 3 of each of J4–J8, to J10 pin 2 (P-) | 0 Ω                                                                                                            | the grounds              |
+| J3 pin 2, J12 pin 3, and pin 3 of each of J4–J8, to W2 (BMS P-) | 0 Ω                                                                                                            | the grounds              |
 | pin 2 of each of J4–J7, to C1's + lead                          | 0 Ω                                                                                                            | the servo rail           |
 | pin 1 of each of J4–J7, to J8 pin 1                             | 0 Ω                                                                                                            | the servo data line      |
-| pin 1 of each of J4–J8, to J10 pin 2 (P-) and to C1's + lead    | open                                                                                                           | data apart from GND and SERVO+ |
+| pin 1 of each of J4–J8, to W2 (BMS P-) and to C1's + lead       | open                                                                                                           | data apart from GND and SERVO+ |
 | each of J4–J8, from the top                                     | its bevelled corner at pin 1, the square pad                                                                   | the headers keyed like H5 |
 
 ## Make the leads
@@ -264,8 +253,6 @@ then tug the wire to check it is held.
 | J11 to the E-stop             | PHR-2                                   | the E-Switch's solder lugs 2 and 3 | 24–26 AWG (PH contacts take 24–30)    | below                                            |
 | J12 to the General Driver     | PHR-8                                   | P3, H3, H2                         | 24–26 AWG                             | below                                            |
 | J4–J8 to the servos           | stock servo leads, 5264-03 at both ends |                                    |                                       | J8 to the General Driver's H5                    |
-| J13 to the BMS's taps         | XHP-3                                   | the BMS's three tap pads, soldered | 24 AWG (XH contacts take 22–28)       | step 13                                          |
-| J9, J10                       | bare stranded ends in the screw terminals (no crimp) | the switch's terminals; the BMS's B− and P− pads | 14 AWG silicone          | step 13                                          |
 
 - **The E-stop** is an E-Switch 100SP1T1B1M1QEH miniature toggle (5 A at 28 V DC; the coil
   current is about 0.16 A at a full pack). It is a 2-position changeover: solder the lead to
@@ -288,8 +275,8 @@ then tug the wire to check it is held.
   G wire on pin 3. Check it with the meter before any servo is connected (harness check P4,
   [bringup.md 4.1](bringup.md#41-p4-the-servo-headers-before-any-servo)).
 
-- **J2 takes the pack's balance plug directly**, from the left edge. Meter the plug first
-  (harness check P2): pin 1 must be B−.
+- **J2 takes the pack's balance plug directly.** Meter the plug first (harness check P2): pin 1
+  must be B−.
 
 ## First power
 
@@ -307,31 +294,25 @@ The pack plugs into the board itself: its XT60 into J1, its balance plug into J2
 is a separate module beside the board, wired to it:
 
 ```
-pack ─XT60─> J1 ─┬─ + ─> J9.2 ─wire─> main switch ─wire─> J9.1 ─> fuses, relay, servos
-                 └─ − ─> J10.1 ─wire─> BMS B−  [BMS switch]  BMS P− ─wire─> J10.2 = system ground
-balance plug ─> J2 ─> J13 ─XHP-3 lead─> BMS B3, B2, B1+   (cell-voltage sensing)
+pack ─XT60─> J1 ─┬─ + ─> W6 ─wire─> main switch ─wire─> W7 ─> fuses, relay, servos
+                 └─ − ─> W1 ─wire─> BMS B−  [BMS switch]  BMS P− ─wire─> W2 = system ground
+balance plug ─> J2 ─> W3, W4, W5 ─wires─> BMS B3, B2, B1+   (cell-voltage sensing)
 ```
 
 The BMS sits in the pack's negative lead, so a trip cuts the whole robot off from the pack.
 
-| board        | top silkscreen      | to                                                  | wire                   |
-| ------------ | ------------------- | --------------------------------------------------- | ---------------------- |
-| J10 pin 1    | B-                  | the BMS's B−                                        | 14 AWG silicone, black |
-| J10 pin 2    | P-                  | the BMS's P−, the system ground                     | 14 AWG silicone, black |
-| J13 (XHP-3)  | TAPS                | the BMS's taps, pin 1 to 3: B3, B2, B1+ on the ShillehTek (B2, B3, B4 on the PCB-LI3S10A) | 24 AWG |
-| J9 pins 1, 2 | SW VIN, SW B+       | the main switch's two terminals                     | 14 AWG silicone, red   |
+| pad        | top silkscreen                   | to                              | wire                   |
+| ---------- | -------------------------------- | ------------------------------- | ---------------------- |
+| W1         | BMS B-                           | the BMS's B−                    | 14 AWG silicone, black |
+| W2         | BMS P-                           | the BMS's P−, the system ground | 14 AWG silicone, black |
+| W3, W4, W5 | W3, W4, W5                       | the BMS's B3, B2 and B1+        | 24 AWG                 |
+| W6, W7     | SW (the pair along the top edge) | the main switch's two terminals | 14 AWG silicone, red   |
 
-- **Solder the leads to the BMS's pads first**, and crimp J13's XHP-3 (harness.md, J13).
-- **Into J9 and J10:** strip 6.5 mm, twist the strands and do not tin them. Push each end in
-  until its insulation meets the block, tighten the screw to 0.45–0.5 N·m with the 0.6 × 3.5 mm
-  blade, and tug the wire (harness.md, J9 and J10).
-- **J10 goes in before the BMS bracket**: under the bracket's plate its screws cannot be reached.
-  To change J10's leads later, take out the bracket's two screws.
-- **Check J10's leads** with the meter (harness check P2b) before the pack goes in: B− and P−
-  must not swap.
-- **Keep the heavy wires short**, and tie them down so the terminals don't carry their weight.
-- **Without the main switch,** join J9's two terminals with a short 14 AWG link. Unplugging the
-  XT60 is then the off switch.
+- **Tin each wire end**, push it through from the top, and solder from the bottom until the hole
+  is full.
+- **Keep the heavy wires short**, and tie them down so the joints don't carry their weight.
+- **Without the main switch,** join W6 to W7 (the two SW pads) with a short 14 AWG link. Unplugging the XT60 is
+  then the off switch.
 - Then check the inrush with the pack and the servos: the README's step 3.
 
 ## Rework: J4–J8 seated with the bevel at pin 3
@@ -355,8 +336,8 @@ are turned. Fix it on the board, not in the leads: leads with moved contacts are
    the housing (0.35 mm apart).
 5. **Meter checks, no power:**
    - pin 1 of each of J4–J7 to J8 pin 1: 0 Ω;
-   - pin 1 of each of J4–J8 to J10 pin 2 (P-) and to C1's + lead: open;
-   - pin 3 of each of J4–J8 to J10 pin 2: 0 Ω;
+   - pin 1 of each of J4–J8 to W2 (BMS P-) and to C1's + lead: open;
+   - pin 3 of each of J4–J8 to W2: 0 Ω;
    - then harness check P4 with a stock lead, [bringup.md 4.1](bringup.md#41-p4-the-servo-headers-before-any-servo).
 6. **Before any torque on the robot**, with the servos back on J4–J7 and J8 to H5: a full bus
    scan, and every leg servo's status and voltage read back. Servos that ran with the swap had no

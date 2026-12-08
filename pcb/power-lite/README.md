@@ -9,8 +9,7 @@ connectors and cables: [harness.md](harness.md).*
 
 A 2-layer board, 97 × 64.5 mm, with through-hole parts only, soldered by hand. It carries:
 - the pack's connectors;
-- the screw terminals and the tap header for an off-the-shelf 3S BMS, and the main switch's screw
-  terminal;
+- the solder pads for an off-the-shelf 3S BMS and for the main switch;
 - the fuses;
 - a relay that the E-stop drops;
 - the servo distribution;
@@ -24,15 +23,14 @@ A 2-layer board, 97 × 64.5 mm, with through-hole parts only, soldered by hand. 
 `tools/parts.py`. The KiCad schematic carries the same nets as labels on every pin.*
 
 ```
-pack XT60 (J1) ─ BMS (J10, cuts the negative lead) ─ main switch (J9) ─┬─ F2 3 A ─ J3 ─ General Driver H1 (and the Pi)
-pack balance lead (J2) ─ BMS cell taps (J13)                           ├─ F2 3 A ─ J11 E-stop NC ─ K1 coil ─ Q1 ─ GND
-                                                                        └─ F1 15 A ─ K1 contact ─ SERVO+ ─ J4-J7
+pack XT60 (J1) ─ BMS (W1-W5, cuts the negative lead) ─ main switch (W6/W7) ─┬─ F2 3 A ─ J3 ─ General Driver H1 (and the Pi)
+pack balance lead (J2) ─ BMS cell taps                                      ├─ F2 3 A ─ J11 E-stop NC ─ K1 coil ─ Q1 ─ GND
+                                                                             └─ F1 15 A ─ K1 contact ─ SERVO+ ─ J4-J7
 ```
 
 - **The BMS** is a ShillehTek CF-3SJH25A-C ($6.99, ships from the US).
-  - It sits on wires: its B− and P− pads go to the screw terminal J10, and its three cell-tap
-    pads to the header J13, lowest first: B3 (3.7 V), B2 (7.4 V), B1+ (11.1 V) on J13 pins 1–3.
-    The PCB-LI3S10A's taps for the same pins are B2, B3 and B4.
+  - It sits on wires: its B−, B3, B2 and B1+ pads go to W1, W3, W4 and W5, and its P− pad to
+    W2.
   - It switches the negative lead, so the system ground is its P−. The pack's balance lead
     goes only to the BMS, through J2.
   - Its thresholds are not documented. **On the bench it has no under-voltage cut-off**: its
@@ -42,9 +40,9 @@ pack balance lead (J2) ─ BMS cell taps (J13)                           ├─ 
   - **Its replacement is the BatterySpace PCB-LI3S10A, bench-checked and not yet fitted
     (#371).** It cuts off at 2.5 V a cell, each cell watched on its own, and stays off. It
     comes up off at every power-up, and a one-second link from B− to P− turns it on, so it
-    needs a push-button across its B− and P− pads
+    needs a push-button across W1 and W2
     ([2026-12-01 record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md)).
-- **The main switch** is a 20 A panel toggle on the screw terminal J9, in the power bay's switch pod
+- **The main switch** is a 20 A panel toggle on W6 and W7, in the power bay's switch pod
   (#213). It is marked 20 A 125 VAC, with no DC rating: carrying 15 A is within it, but
   breaking DC under load is not rated. So turn it off only after the E-stop has dropped the
   servo rail, and it breaks only the logic's 1 A or so.
@@ -68,29 +66,18 @@ pack balance lead (J2) ─ BMS cell taps (J13)                           ├─ 
 | ref | what | part | pins |
 |---|---|---|---|
 | J1 | the pack | Amass XT60PW-M | 1 B− (angled side), 2 B+ |
-| J2 | the pack's balance lead | JST S4B-XH-A (side entry) | 1 B−, 2 cell 1+, 3 cell 2+, 4 B+; the plug goes in from the left edge |
+| J2 | the pack's balance lead | JST B4B-XH-A | 1 B−, 2 cell 1+, 3 cell 2+, 4 B+ |
 | J3 | General Driver H1 | JST B2B-XH-A | 1 LOGIC (+), 2 GND; the lead runs pin 1 to pin 1 |
 | J4–J7 | servo branches: R leg, R upper, L leg, L upper | Molex 22-03-5035 | 1 data, 2 SERVO+, 3 GND (the General Driver's H5 order, "D V G"); data at the housing's bevelled corner, as on H5 |
 | J8 | servo data from the General Driver's H5 | Molex 22-03-5035 | 1 data, 2 unconnected, 3 GND; data at the bevelled corner |
 | J11 | the E-stop's NC contact | JST B2B-PH-K-S | 1 LOGIC, 2 to K1's coil; any latching switch (0.13 A) |
 | J12 | control to the ESP32 | JST B8B-PH-K-S | 2 `SERVO_EN` (IO16), 3 GND, 5 `RAIL_V` (GPIO34), 6 `ESTOP_N` (IO4, with its internal pull-up on); 1, 4, 7, 8 unconnected |
-| J9 | the main switch | Phoenix Contact PT 2,5/ 2-5,0-H screw terminal (1935776) | 1 switched (VIN), 2 pack B+; 14 AWG |
-| J10 | the BMS's heavy leads | Phoenix Contact PT 2,5/ 2-5,0-H (1935776) | 1 B− (to the BMS's B−), 2 P− (from its P−: the system GND); 14 AWG |
-| J13 | the BMS's cell taps | JST B3B-XH-A | 1 the 3.7 V tap, 2 the 7.4 V tap, 3 the 11.1 V tap (B+); 24 AWG |
+| W1–W5 | the BMS | wire pads | W1 B−, W2 P− (system GND), W3 B3, W4 B2, W5 B1+ |
+| W6/W7 | the main switch | wire pads | W6 pack B+, W7 switched (VIN) |
 
 - **J1's plug faces out of the left edge.** The XT60's mating face overhangs the edge by 0.25 mm,
   with its pins 16.1 mm in. Ask the board house for no rail or panel on
   that edge.
-- **J2's plug goes in from the left edge too**, beside J1's: the S4B-XH-A's mating face is
-  0.25 mm inside the edge, its pins 9.45 mm in (the header reaches 9.2 mm forward of them), pin 1 (B−) the upper one. The pack's XHP-4
-  mates directly, and its lead leaves into the same room beside the board as the XT60's.
-- **J9 and J10 are screw terminals for 14 AWG**, no crimp tool needed (harness.md). Their wire
-  openings face where the leads go: J9's along the top edge toward K1, the way the switch's pair
-  comes in from the cap; J10's toward the bottom edge, under J1. Each block stands 13.5 mm. J10
-  sits under the BMS bracket's plate (15 mm up) with 1.5 mm to spare, so its leads go in before
-  the bracket; J9 is beside the plate, its screws reachable.
-- **J13 has three pins and J2 four**, both XH, so the pack's balance plug cannot go into the
-  BMS's tap header.
 - **J3 and J11 are different families** (XH and PH), so the two 2-pin leads cannot swap.
 - **The ESP32's readings:**
   - `RAIL_V` is SERVO+ divided by 5.7, giving 2.21 V at 12.6 V.
@@ -190,8 +177,7 @@ Bring-up step 2 below, the ESP32 in place of the 3.3 V on J12.2: it needs Part 2
 pack sense (#109, steps 9-12). No servo is connected, so filming is optional (AGENTS.md).
 
 **Set up**, supply off:
-- The supply as in bringup.md 2.1: 12.0 V, limit 0.5 A, + to J9 pin 1 (SW VIN), − to J10 pin 2
-  (P−). Both fuses in, the
+- The supply as in bringup.md 2.1: 12.0 V, limit 0.5 A, + to W7, − to W2. Both fuses in, the
   J11 jumper in (or the E-stop lead at RUN). No BMS, no pack, J4–J8 empty.
 - The breadboard rig off. The J12 lead on the General Driver: P3 pin 4, P3 pin 3, H3 pin 4 and
   H2 pin 1 ([harness.md](harness.md#j12-control-to-the-esp32)).
@@ -320,7 +306,7 @@ The step-by-step procedure, with the expected readings and a results table for e
    - **The short-circuit trip** needs a stiff source, a pack, and is not done on the bench. F1
      and F2 protect against shorts downstream.
 2. **Bring up the board without the BMS or the pack.** Put the lab supply at 12.0 V, limited
-   to 0.5 A, on J9 pin 1 (SW VIN, +) and J10 pin 2 (P−, −).
+   to 0.5 A, on W7 (+) and W2 (−).
    - At power-on LED1 lights (it shows the logic feed, after F2) and J3 reads 12 V.
    - The supply's + stands in for the ESP32's 3.3 V, so no second supply is needed.
    - With J11 jumpered, J12.6 (`ESTOP_N`), pulled up to the supply's + through 47 kΩ, reads
@@ -339,7 +325,7 @@ The step-by-step procedure, with the expected readings and a results table for e
 
 ## Checks
 
-- **Schematic:** ERC reports 0, and the netlist matches `tools/parts.py` (33 parts, 19 nets).
+- **Schematic:** ERC reports 0, and the netlist matches `tools/parts.py` (37 parts, 19 nets).
 - **Board:** DRC reports 0 with schematic parity, and 0 unconnected pads. One pair is let
   through by a rule (`power-lite.kicad_dru`): J4's courtyard overlaps H2's, because J4's housing
   stands 2.7 mm from H2's centre; the M2.5 button head there (4.7 mm across) clears it by
@@ -349,11 +335,10 @@ The step-by-step procedure, with the expected readings and a results table for e
   bevelled corner, the pads must carry `SERVO_DATA`, `SERVOP`, `GND` (`H5_FROM_BEVEL` in
   `tools/parts.py`). It also checks each header's body against the screw heads and standoffs in
   the mounting holes.
-- **Copper on the 15 A path,** 1 oz, the narrowest filled section of each top pour: `BATP`
-  from J1 to J9, 7.2 mm; `VIN` from J9 to F1, 8.2 mm; `BATN` from J1 to J10, 8.9 mm. Past F1
-  the servo copper runs to K1 and J4–J7. The return is the bottom GND plane, and the return
-  pads (J10 pin 2, each servo header's pin 3, C1, D2, D3) join it with full copper: four
-  0.5 mm thermal spokes would be 2 mm of copper carrying up to 15 A (`tools/post_pcb.py`).
+- **Copper on the 15 A path:** the narrowest section is the 6.1 mm strip of `VIN` between W7 and
+  F1, in 1 oz copper with the GND plane beneath it. The return pads (W2, each servo header's
+  pin 3, C1, D2, D3) join the plane with full copper: four 0.5 mm thermal spokes would be 2 mm
+  of copper carrying up to 15 A (`tools/post_pcb.py`).
 - **Simulation:** `tests/test_power_lite_sim.py` runs in `make pytest` and passes 23 of 23. It
   uses ngspice, through `sim/lite_sim.py`, which builds the netlist from `tools/parts.py`. Its
   assumptions are listed in that file.
@@ -402,17 +387,9 @@ The quantities include spares. Prices are Digi-Key's, as listed on 2026-11-02.
 | 100 nF 50 V X7R radial KEMET C322C104K5R5TA (C2) | 399-4329-ND | 6 | $1.49 |
 | resistors Yageo 1 % ¼ W metal film: 470R, 10k, 47k, 4K7 | MFR-25FBF52-470R-ND, 10.0KXBK-ND, 13-MFR-25FRF52-47KCT-ND, 13-MFR-25FRF52-4K7CT-ND | 10 each (10k: 20) | $0.04 |
 | LEDs WP710A10GD / WP710A10ID | 754-1603-ND / 754-1606-ND | 3 / 3 | $0.24 |
-| headers B2B-XH-A, B8B-PH-K-S | 455-B2B-XH-A-ND, 455-1710-ND | 3–4 each | $0.10–0.35 |
-| J2: side-entry header JST S4B-XH-A | 455-2243-ND | 3 | $0.22 |
-| J13: header JST B3B-XH-A | 455-2248-ND | 3 | $0.13 |
-| J9, J10: screw terminal Phoenix Contact PT 2,5/ 2-5,0-H (1935776) | 277-6405-ND | 6 | $0.55 |
+| headers B4B-XH-A, B2B-XH-A, B8B-PH-K-S | 455-B4B-XH-A-ND, 455-B2B-XH-A-ND, 455-1710-ND | 3–4 each | $0.10–0.35 |
 | servo headers Molex 22-03-5035 | 900-0022035035-ND | 11 | $0.20 |
-| housings XHP-2, XHP-3 (the BMS's tap lead), PHR-8 and XH crimps SXH-001T-P0.6 | 455-2266-ND, 455-2219-ND, 455-1189-ND, 455-1135-500-ND | 6, 3, 3, 500 | |
-
-- **Rev B's connectors** were in stock at Digi-Key on 2026-12-07 at the prices above: S4B-XH-A
-  1,380 (its factory lead time is 16 weeks, so order the spares now), B3B-XH-A 21,921, 1935776
-  2,652. The SXH-001T-P0.6 strip of 100 (455-1135-100-ND) was out of stock; the strip of 500 is
-  listed. The ratings and the pages they come from are in harness.md.
+| housings XHP-2, PHR-8 and XH crimps SXH-001T-P0.6 | 455-2266-ND, 455-1189-ND, 455-1135-100-ND | 6, 3, 100 | |
 
 - **The 47k and 4K7 resistors** are MFR-25FRF52: the MFR-25FBF52 values in `tools/parts.py`
   are out of stock at Digi-Key until 2027-03. The two series have the same rating, size and
@@ -425,18 +402,10 @@ The quantities include spares. Prices are Digi-Key's, as listed on 2026-11-02.
 The KiCad files are generated: edit the tools, not the files.
 1. Edit `tools/parts.py`, the parts and the net of every pin.
 2. Run `python3 tools/gen_sch.py` to draw the schematic.
-3. Run `FREEROUTING_JAR=<freerouting-2.5.0.jar> python3 tools/route.py <work dir>`. It checks the
+3. Run `FREEROUTING_JAR=<freerouting-2.x.jar> python3 tools/route.py <work dir>`. It checks the
    netlist against `parts.py`, places the parts (`tools/gen_pcb.py`), routes with Freerouting,
    adds the GND plane and the silkscreen (`tools/post_pcb.py`), checks the servo headers' keys
    and runs DRC.
-   - **Freerouting's analytics are on by default** (they send the command line, host details and a
-     per-install ID), so `route.py` passes the switches that turn them off, and keeps its settings
-     and logs in the work dir, on every platform. Its update check cannot be turned off; a dead
-     proxy catches it.
-   - **On Linux (mira)** it runs only the reviewed `freerouting-2.5.0.jar` (checked by sha256),
-     only inside `bwrap` with no network and `/run` hidden, and writes only the work dir
-     (tomwhipple/biped-robot#385, the dependency review of 2026-12-07). The jar and its Java 25
-     default to `~/.local/share/freerouting/`; `$FREEROUTING_JAR` and `$JAVA` override.
    - **A footprint change that keeps every pad** (its silkscreen, outline, courtyard or 3D
      model) needs no re-route: `<KiCad's python> tools/refresh_fp.py power-lite.kicad_pcb <ref>
      ...` rebuilds those footprints as `gen_pcb.py` would, and refuses if a pad moved or changed.
@@ -457,11 +426,9 @@ Bodies drawn by `tools/gen_3d.py` (in `power-lite.3dshapes/`) stand in where thi
 model, or where the part is not a footprint:
 - the XT60, the relay and the Mini-SPOX servo headers, from the makers' outlines;
 - the blade fuses in their holders, 15 A light blue and 3 A violet;
-- the Phoenix screw terminals J9 and J10, from Phoenix's outline, with their wire openings drawn.
+- wire stubs on the W pads, for the BMS and switch leads.
 
-The other parts use KiCad's stock models; LED1 uses the green one. The renders here were made
-with the `kicad/kicad` docker image, which has no stock models, so the parts drawn only by them
-(the resistors, D1–D3, Q1, Q2, the LEDs, C1, C2, J2, J3, J11–J13) show as their outlines.
+The other parts use KiCad's stock models; LED1 uses the green one.
 
 ![Power lite, bottom](../../docs/design-v6/figs/powerlite_bottom.png)
 
@@ -472,13 +439,8 @@ with the `kicad/kicad` docker image, which has no stock models, so the parts dra
   its 60 × 34 mm, and a check that it carries the get-up's 12 A (#371).
 - **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses, the
   BMS on a bracket over its +y end, and the switches on the cap.
-- **Boards already built (rev A)** keep their soldered BMS and main-switch leads and their
-  upright J2 until they are replaced (#385). This README, harness.md and assembly.md describe
-  rev B; [bringup.md](bringup.md) was written on a rev A board and maps its pads to rev B's
-  terminals.
-- **The leads' routes in the bay** are drawn in the CAD for rev A's pads and upright J2
-  (`cad/v6/dimensions_v6.py` `PWRB_PARTS`, `cad/v6/torso_v8.py` `wire_paths` and
-  `balance_lead_path`). Rev B's J9, J10, J13 and side-entry J2 are not yet in it, and the
-  BMS bracket for the PCB-LI3S10A (#371) has to leave J10's and J13's leads a way out. Both are for when rev B is built (#390).
-- **The BMS end of its leads** is still soldered: the ShillehTek and the PCB-LI3S10A have
-  pads only.
+- **Soldered leads (rev A):** the BMS and main-switch leads are soldered into the wire pads
+  W1–W7, against the rule that every board can be unplugged ([DESIGN.md §14](../../DESIGN.md#14-design-principles)).
+  Rev B gives them connector footprints with two legs or more, placed where a wire can leave
+  (#385), and turns J2 into a side-entry header that opens out of the left edge with the XT60
+  (#386). Boards already built keep their soldered leads and upright J2.

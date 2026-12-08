@@ -5,20 +5,15 @@ How the board connects to the rest of the robot, connector by connector. The boa
 other wiring is in [docs/wiring.md](../../docs/wiring.md) and the General Driver's headers are in
 [docs/sensor-expansion.md](../../docs/sensor-expansion.md).
 
-Every lead reaches the board through a connector: a crimped housing on a header, or a screw
-terminal. Leads are soldered only at their far ends, where the part has nothing else: the
-E-stop's lugs, the main switch's and the BMS's pads. The four checks **P1–P4** need the real
-parts and are done before the first connection.
+Every cable is plugged, not soldered, except the E-stop's lugs. The four checks **P1–P4** need
+the real parts and are done before the first connection.
 
 ## Summary
 
 | board | to | board part | mating part | current |
 |---|---|---|---|---|
 | J1 | the pack's discharge lead | Amass XT60PW-M (right-angle, male, 45 A) | the pack's XT60 female | up to 15 A (F1) |
-| J2 | the pack's balance lead | JST S4B-XH-A (side entry, from the left edge) | the pack's XHP-4 | µA |
-| J9 | the main switch | Phoenix PT 2,5/ 2-5,0-H screw terminal | two 14 AWG wires, bare stranded ends | up to 15 A |
-| J10 | the BMS's B− and P− | Phoenix PT 2,5/ 2-5,0-H screw terminal | two 14 AWG wires, bare stranded ends | up to 15 A |
-| J13 | the BMS's cell taps | JST B3B-XH-A | XHP-3, three 24 AWG wires | µA–mA |
+| J2 | the pack's balance lead | JST B4B-XH-A | the pack's XHP-4 | µA |
 | J3 | General Driver H1 (logic power), through F2 | JST B2B-XH-A | XHP-2 to XHP-2 lead, 22 AWG | about 1.1 A with a Pi 4B, 1.3 A with a Pi 5 |
 | J4–J7 | first servo of each branch | Molex 22-03-5035 (5267 header) | stock servo lead (5264-03 both ends) | branch peak 3.7–4.3 A |
 | J8 | General Driver H5 (servo data) | Molex 22-03-5035 | stock servo lead | mA |
@@ -41,58 +36,10 @@ parts and are done before the first connection.
 
 ## J2: the balance lead
 
-- **Board:** JST S4B-XH-A, the side-entry XH header
-  ([datasheet](../../docs/datasheets/power-lite/jst-xh.pdf): 3 A, 250 V, p.1; the S4B's
-  outline p.5, its board layout p.2). Its mating face is 0.25 mm inside the board's left edge,
-  below J1, so the plug goes in from the left like the XT60's and the lead leaves into the room
-  beside that edge.
-- **Pins:** 1 B− (0 V), 2 cell 1+, 3 cell 2+, 4 B+, pin 1 the upper one (toward J1), the
-  pack's plug order. The pack's 4-pin XH plug mates directly.
+- **Board:** JST B4B-XH-A ([datasheet](../../docs/datasheets/power-lite/jst-xh.pdf)).
+- **Pins:** 1 B− (0 V), 2 cell 1+, 3 cell 2+, 4 B+. The pack's 4-pin XH plug mates directly.
 - **P2:** meter the pack's balance plug before first connection. Taking the contact that mates
   pin 1 as 0 V, the others must read about 3.7, 7.4 and 11.1 V in order.
-
-## J9 and J10: the main switch and the BMS's heavy leads
-
-- **Board:** two Phoenix Contact PT 2,5/ 2-5,0-H, 1935776
-  ([datasheet](../../docs/datasheets/power-lite/phoenix-pt-2.5-2-5.0-h.pdf)): 2 positions at
-  5.0 mm, screw clamps (M3), 10 × 9 mm and 13.5 mm tall (p.1–2).
-  - Rated 32 A, 250 V (IEC, III/3) and **20 A**, 300 V (UL/cUL, use group B) per position
-    (p.1–2). Its derating curve carries 24 A at 2.5 mm² up to about 55 °C (p.4). The load is 15 A
-    at most (F1 and the 3 A logic feed together), and a get-up's 12 A lasts about 2 s.
-  - Takes stranded wire of 0.5–4 mm², AWG 20–10 (UL: AWG 20–12; p.2–3): **14 AWG (2.1 mm²) is
-    in the middle of its range.** Two wires in one clamp only up to 1.5 mm² each (p.3), so the
-    BMS's activation button (#371) is not wired into J10: its wires go to the BMS's pads.
-- **J9, the main switch:** pin 1 VIN (the switched side, "SW VIN"), pin 2 pack B+ ("SW B+").
-  The switch has no polarity, so either of its wires goes in either terminal. The openings face
-  right, along the top edge toward K1.
-- **J10, the BMS:** pin 1 B− (to the BMS's B− pad, "B-"), pin 2 P− (from its P− pad, "P-": the
-  system ground). **These two must not swap**: P− on pin 1 puts the BMS's switch out of the
-  circuit and B− straight onto the system ground. The openings face the bottom edge.
-- **Wire:** 14 AWG silicone, about 3.4 mm across the insulation: red for J9, black for J10.
-- **The ends need no crimp tool.** Strip 6.5 mm (p.2), twist the strands tight and do not tin
-  them: solder in a screw clamp creeps and the clamp loosens. Push the end in until the
-  insulation meets the housing, and tighten the M3 screw to 0.45–0.5 N·m with a 0.6 × 3.5 mm
-  flat blade (Phoenix SZS 0.6×3.5, p.4, or any blade of that size). Tug each wire; check the
-  screws again after the first run.
-- **A ferrule is optional.** Phoenix's for 2.5 mm² (AI 2,5-8 BU, 3200522, Digi-Key 277-2193-ND;
-  [sheet](../../docs/datasheets/power-lite/phoenix-ai-2.5-8-bu.pdf) p.1) has an 8 mm sleeve,
-  longer than the 6.5 mm the clamp takes, so it would stand 1.5 mm out of the housing, and it
-  needs its own crimper (a square ferrule crimper such as Phoenix's CRIMPFOX 6). Bare twisted
-  strands are within the terminal's datasheet.
-
-## J13: the BMS's cell taps
-
-- **Board:** JST B3B-XH-A, the top-entry XH header (jst-xh.pdf: 3 A at AWG 22, p.1; the
-  header p.5), beside J2.
-- **Pins,** lowest voltage first: 1 cell 1+ (3.7 V), 2 cell 2+ (7.4 V), 3 B+ (11.1 V). On the
-  ShillehTek they go to B3, B2 and B1+; on the PCB-LI3S10A to B2, B3 and B4 (#371). The BMS takes
-  its B− from J10's pin 1.
-- **Lead:** an XHP-3 housing (Digi-Key 455-2219-ND) with SXH-001T-P0.6 contacts (AWG 28–22,
-  insulation 0.9–1.9 mm, p.3), three 24 AWG wires soldered to the BMS's tap pads.
-- **Crimp tool:** an open-barrel ratchet crimper for JST XH, the one the J3 lead uses. JST's own
-  hand tools for SXH-001T-P0.6 are the YC-110R and YRS-110
-  ([JST's tool list](../../docs/datasheets/power-lite/jst-hand-crimp-tools.pdf) p.6). The taps
-  carry only the BMS's sense and balance current.
 
 ## J3: logic power to the General Driver
 
@@ -119,7 +66,7 @@ on the long wall the pins sit close to.
 - **A stock lead joins its two housings' bevelled corners,** so the wire at H5's D lands at the
   bevelled corner of whichever header the other end plugs into.
 - **So on J4–J8 the bevelled corner is at pin 1** (data, the square pad), and pin 3 (GND) is at
-  the square corner at the far end. Seen from the top, with "BIPED POWER LITE rev B" upright,
+  the square corner at the far end. Seen from the top, with "BIPED POWER LITE rev A" upright,
   each header's bevel is at its lower end, on the side toward the middle of the board; the
   silkscreen outline shows it. `tools/netcheck.py --keys` checks the board against the one fact
   it takes from H5, `H5_FROM_BEVEL` in `tools/parts.py`.
@@ -187,8 +134,8 @@ oriented with the ESP32 module at the top and the USB-C ports at the bottom. Dra
 
 ## A bench supply instead of the pack
 
-A supply on J9 pin 1 (SW VIN, +) and J10 pin 2 (P−, −) in place of the BMS and pack runs the
-board (README, bring-up step 2): 14 AWG leads in the screw terminals, nothing else in J9 and J10. For the robot's servos it must give 15 A or more: a get-up draws 12 A for 2 s.
+A supply on W7 (+) and W2 (−) in place of the BMS and pack runs the board (README, bring-up step
+2). For the robot's servos it must give 15 A or more: a get-up draws 12 A for 2 s.
 
 - **T1, before the first motion on a supply:** most supplies cannot sink current, so the energy
   the servos push back into SERVO+ when they brake or are back-driven charges C1, the servos' own
@@ -202,6 +149,5 @@ board (README, bring-up step 2): 14 AWG leads in the screw terminals, nothing el
 |---|---|---|---|
 | P1 | the pack's XT60 is female, with + on the housing's straight side | look and meter the pack lead | a reversed J1 reverses the whole board |
 | P2 | balance-plug order | meter the plug: 0, 3.7, 7.4, 11.1 V from the pin-1 side | J2 pin 1 must be B− |
-| P2b | J10's two leads | meter, BMS wired, no pack: J10's pin 1 lead to the BMS's B− pad, pin 2's to its P− pad, each 0 Ω | swapped, the BMS's switch is out of the circuit |
 | P3 | General Driver H1 pin 1 is + | meter to the AO4407 | J3 is wired pin 1 to pin 1 |
 | P4 | a stock lead from H5 puts D on pin 1 (the bevelled corner) of J4–J8 | meter, before any servo ([bringup.md 4.1](bringup.md#41-p4-the-servo-headers-before-any-servo)) | J4–J8 copy H5; failed on the first board, 2026-11-21 (#342) |

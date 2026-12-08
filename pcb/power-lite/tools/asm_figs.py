@@ -31,7 +31,7 @@ KCLI = os.environ.get("KICAD_CLI", "/Applications/KiCad/KiCad.app/Contents/MacOS
 W, H = 97.0, 64.5
 HI = "#ff2e93"
 # where the alternation would collide; J4-J8, F1 and F2 carry their own silkscreen labels
-SIDE = {"J13": "right", "J10": "below", "D2": "left", "F1": "none", "F2": "none",
+SIDE = {"W2": "below", "W3": "right", "W4": "right", "W5": "right", "D2": "left", "F1": "none", "F2": "none",
         **{f"J{i}": "none" for i in range(4, 9)}}
 
 R = [f"R{i}" for i in range(1, 9)]
@@ -43,15 +43,13 @@ STEPS = [
     ("04_transistors", ["Q1", "Q2"], [("Q1", "1", "E"), ("Q2", "1", "E")]),
     ("05_leds", ["LED1", "LED2"], [("LED1", "1", "K"), ("LED2", "1", "K")]),
     ("06_tvs", ["D2", "D3"], [("D2", "1", "band"), ("D3", "1", "band")]),
-    ("07_jst", ["J2", "J3", "J11", "J12", "J13"], [(j, "1", "1") for j in ("J2", "J3", "J11", "J12", "J13")]),
+    ("07_jst", ["J2", "J3", "J11", "J12"], [(j, "1", "1") for j in ("J2", "J3", "J11", "J12")]),
     ("08_servo_headers", ["J4", "J5", "J6", "J7", "J8"], [(j, "1", "1") for j in ("J4", "J5", "J6", "J7", "J8")]),
-    ("09_fuse_holders", ["F1", "F2", "J9", "J10"], [("J9", "1", "1"), ("J10", "1", "1")]),
+    ("09_fuse_holders", ["F1", "F2"], []),
     ("10_c1", ["C1"], [("C1", "1", "+")]),
     ("11_xt60", ["J1"], [("J1", "1", "−"), ("J1", "2", "+")]),
     ("12_relay", ["K1"], []),
-    # the leads go into the connectors soldered in steps 7 and 9: no new parts, their pins marked
-    ("13_wires", [], [("J9", "1", "VIN"), ("J9", "2", "B+"), ("J10", "1", "B−"), ("J10", "2", "P−"),
-                      ("J13", "1", "3.7 V")]),
+    ("13_wires", ["W1", "W2", "W3", "W4", "W5", "W6", "W7"], []),
 ]
 
 

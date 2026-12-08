@@ -8,8 +8,6 @@ KiCad model coordinates: x right, y UP (= -footprint y), z up from the board's t
   footprint's turned outline (power-lite:Molex_SPOX_5267-03A_1x03_P2.50mm_Vertical_KeyPin1: the bevel at pin 1).
 - Littelfuse MINI blade fuses in the Keystone 3568 holders (whose stock model tops out at 7.37 mm): a body
   10.9 x 3.8 mm above the holder, in the standard colours, violet 3 A and light blue 15 A.
-- Phoenix Contact PT 2,5/ 2-5,0-H terminal blocks (J9, J10): 10 x 9 x 13.5 mm (Phoenix 1935776 sheet p.1,
-  docs/datasheets/power-lite/phoenix-pt-2.5-2-5.0-h.pdf), wire openings toward footprint +y.
 usage: python3 tools/gen_3d.py   (from pcb/power-lite)
 """
 from pathlib import Path
@@ -51,18 +49,12 @@ def spox_keypin1():
 
 export_step(spox_keypin1(), OUT / "Molex_SPOX_5267-03A_KeyPin1_body.step")
 
-
-def pt25_block():
-    """The Phoenix PT 2,5/ 2-5,0-H terminal block (J9, J10) on its footprint (power-lite:TerminalBlock_Phoenix_PT-2,5-
-    2-5.0-H...): 10 x 9 x 13.5 mm, pins at x = 0 and 5 mid-depth, the wire openings in the face toward footprint +y
-    (model -y). The openings and the screw wells are drawn to show the way in; Phoenix does not dimension them."""
-    body = box(-2.5, 7.5, -4.5, 4.5, 0.0, 13.5, (0.55, 0.72, 0.55))
-    for x in (0.0, 5.0):
-        body -= box(x - 1.8, x + 1.8, -4.6, 0.5, 1.5, 5.0, (0, 0, 0))   # the wire opening, into the clamp
-        body -= Pos(x, 0, 12.5) * Cylinder(1.9, 2.2)                      # the screw's well
-    body.color = Color(0.55, 0.72, 0.55)
-    return body
-
-
-export_step(pt25_block(), OUT / "Phoenix_PT-2,5-2-5.0-H_body.step")
-print("written:", sorted(BODIES) + ["Molex_SPOX_5267-03A_KeyPin1_body.step", "Phoenix_PT-2,5-2-5.0-H_body.step"])
+# wire stubs on the W pads (BMS and main-switch leads): 14 AWG power leads, thin cell-tap leads
+WIRES = {"wire_heavy_black": (1.45, (0.08, 0.08, 0.08)), "wire_heavy_red": (1.45, (0.80, 0.10, 0.10)),
+         "wire_tap_blue": (0.6, (0.15, 0.35, 0.85)), "wire_tap_green": (0.6, (0.15, 0.65, 0.25)),
+         "wire_tap_red": (0.6, (0.80, 0.10, 0.10))}
+for name, (r, rgb) in WIRES.items():
+    w = Pos(0, 0, 6.0) * Cylinder(r, 12.0)
+    w.color = Color(*rgb)
+    export_step(w, OUT / f"{name}.step")
+print("written:", sorted(BODIES) + ["Molex_SPOX_5267-03A_KeyPin1_body.step"] + sorted(WIRES))

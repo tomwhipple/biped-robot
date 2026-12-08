@@ -7,9 +7,7 @@ PROJECT = "power-lite"
 
 DS = {
     "Amass XT60PW-M": "https://www.amass.com.cn/pdf/XT60PW.pdf",
-    "JST S4B-XH-A": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
-    "Phoenix Contact 1935776": "https://www.phoenixcontact.com/us/products/1935776",
-    "JST B3B-XH-A": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
+    "JST B4B-XH-A": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
     "JST B2B-XH-A": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
     "JST B2B-PH-K-S": "https://www.jst-mfg.com/product/pdf/eng/ePH.pdf",
     "JST B8B-PH-K-S": "https://www.jst-mfg.com/product/pdf/eng/ePH.pdf",
@@ -40,28 +38,28 @@ def R(ref, value, a, b, mpn, desc=""):
          {"1": a, "2": b}, mpn, desc)
 
 
-# The 14 AWG leads (the BMS's B- and P-, the main switch's pair) land in two-position screw terminal blocks
-# (harness.md): no wire is soldered to the board (DESIGN.md 14, #385).
-TB_MPN = "Phoenix Contact 1935776"   # PT 2,5/ 2-5,0-H: 32 A IEC, 20 A cULus (use group B), AWG 20-12, 13.5 mm high
-TB_FP = "power-lite:TerminalBlock_Phoenix_PT-2,5-2-5.0-H_1x02_P5.00mm_Horizontal"
+def WIRE(ref, value, netname, size, desc):
+    fp = {"heavy": "Connector_Wire:SolderWire-2sqmm_1x01_D2mm_OD3.9mm",
+          "tap": "Connector_Wire:SolderWire-0.5sqmm_1x01_D0.9mm_OD2.1mm"}[size]
+    part(ref, "Connector_Generic:Conn_01x01", value, fp, {"1": netname}, "", desc)
 
-# ---- the pack and the BMS (BatterySpace PCB-LI3S10A, #371: switches the negative lead; taps B2, B3, B4)
+
+# ---- the pack and the BMS (ShillehTek CF-3SJH25A-C, switches the negative lead, P+ = B1+)
 part("J1", "Connector_Generic:Conn_01x02", "XT60 pack", "power-lite:AMASS_XT60PW-M_1x02_P7.20mm_Horizontal_EdgeMount",
      {"1": "BATN", "2": "BATP"}, "Amass XT60PW-M",
      "pack in; pad 1 = angled-side contact (-), pad 2 = straight side (+)")
-part("J2", "Connector_Generic:Conn_01x04", "Balance 3S", "Connector_JST:JST_XH_S4B-XH-A_1x04_P2.50mm_Horizontal",
-     {"1": "BATN", "2": "CELL1", "3": "CELL2", "4": "BATP"}, "JST S4B-XH-A",
-     "the pack's balance lead, side entry out of the left edge: 1 = B-, 4 = B+ (harness.md P2)")
-part("J10", "Connector_Generic:Conn_01x02", "BMS B- P-", TB_FP, {"1": "BATN", "2": "GND"}, TB_MPN,
-     "the BMS's 14 AWG leads: 1 to its B- pad, 2 from its P- pad (the system ground)")
-part("J13", "Connector_Generic:Conn_01x03", "BMS taps", "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
-     {"1": "CELL1", "2": "CELL2", "3": "BATP"}, "JST B3B-XH-A",
-     "the BMS's cell taps (24 AWG): 1 to B2 (3.7 V), 2 to B3 (7.4 V), 3 to B4 (11.1 V); three pins, so the "
-     "pack's 4-pin balance plug cannot go in")
+part("J2", "Connector_Generic:Conn_01x04", "Balance 3S", "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",
+     {"1": "BATN", "2": "CELL1", "3": "CELL2", "4": "BATP"}, "JST B4B-XH-A",
+     "the pack's balance lead: 1 = B-, 4 = B+ (harness.md P2)")
+WIRE("W1", "BMS B-", "BATN", "heavy", "to the BMS's B- pad")
+WIRE("W2", "BMS P-", "GND", "heavy", "from the BMS's P- pad: the system ground")
+WIRE("W3", "BMS B3", "CELL1", "tap", "to the BMS's B3 (3.7 V) pad")
+WIRE("W4", "BMS B2", "CELL2", "tap", "to the BMS's B2 (7.4 V) pad")
+WIRE("W5", "BMS B1+", "BATP", "tap", "to the BMS's B1+ (11.1 V) pad, its top-cell sense")
 
-# ---- the main switch (a 20 A panel toggle in the switch pod, #213)
-part("J9", "Connector_Generic:Conn_01x02", "Main switch", TB_FP, {"1": "VIN", "2": "BATP"}, TB_MPN,
-     "the main switch's 14 AWG pair: 1 from it (the switched input, VIN), 2 to it (pack B+)")
+# ---- the main switch (Cole Hersee 57000-01, panel mount, wired)
+WIRE("W6", "SW in", "BATP", "heavy", "to the main switch")
+WIRE("W7", "SW out", "VIN", "heavy", "from the main switch")
 part("D3", "Device:D_Zener", "1.5KE16A", "Diode_THT:D_DO-201_P15.24mm_Horizontal",
      {"1": "VIN", "2": "GND"}, "Littelfuse 1.5KE16A", "unidirectional TVS on the switched input")
 
