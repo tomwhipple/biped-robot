@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
         } else if (a == "--simulated") {
             opts.simulated = true;
         } else if (a == "--board" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
-                   a == "--home-timeout-ms") {
+                   a == "--home-timeout-ms" || a == "--arm-silent-ms") {
             const char* v = value(a.c_str());
             if (v == nullptr) return 2;
             const std::string s = v;
@@ -64,14 +64,15 @@ int main(int argc, char** argv) {
             } else if (a == "--description-commit") {
                 opts.description_commit = s;
             } else {
-                // For tests: the home's time limit, 1000..600000 ms (default 20000).
+                // For tests: the home's time limit (default 20000) and the arm-silence time
+                // (default 10000), 1000..600000 ms.
                 char* end = nullptr;
                 const long ms = std::strtol(v, &end, 10);
                 if (*end != '\0' || ms < 1000 || ms > 600000) {
-                    std::fprintf(stderr, "bipedd: --home-timeout-ms wants 1000..600000, got '%s'\n", v);
+                    std::fprintf(stderr, "bipedd: %s wants 1000..600000, got '%s'\n", a.c_str(), v);
                     return 2;
                 }
-                opts.home_timeout_ms = ms;
+                (a == "--home-timeout-ms" ? opts.home_timeout_ms : opts.arm_silent_ms) = ms;
             }
         } else {
             std::fprintf(stderr, "bipedd: unknown argument '%s'\n", a.c_str());

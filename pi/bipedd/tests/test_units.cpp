@@ -184,21 +184,43 @@ void testArmLost() {
 
 void testRegistration() {
     // no board: never
-    CHECK(!registrationDue(false, false, 0, -1, -1, 100000));
+    CHECK(!registrationDue(false, true, false, 0, -1, -1, 100000));
     // board, never heard: after kRegisterMs from the start
-    CHECK(!registrationDue(true, false, 0, -1, -1, kRegisterMs - 1));
-    CHECK(registrationDue(true, false, 0, -1, -1, kRegisterMs));
+    CHECK(!registrationDue(true, true, false, 0, -1, -1, kRegisterMs - 1));
+    CHECK(registrationDue(true, true, false, 0, -1, -1, kRegisterMs));
     // then at most once every kRegisterMs
-    CHECK(!registrationDue(true, false, 0, -1, kRegisterMs, 2 * kRegisterMs - 1));
-    CHECK(registrationDue(true, false, 0, -1, kRegisterMs, 2 * kRegisterMs));
+    CHECK(!registrationDue(true, true, false, 0, -1, kRegisterMs, 2 * kRegisterMs - 1));
+    CHECK(registrationDue(true, true, false, 0, -1, kRegisterMs, 2 * kRegisterMs));
     // beacons flowing: never
-    CHECK(!registrationDue(true, false, 0, 9900, -1, 10000));
+    CHECK(!registrationDue(true, true, false, 0, 9900, -1, 10000));
     // beacons stopped 2 s ago
-    CHECK(registrationDue(true, false, 0, 8000, -1, 10000));
+    CHECK(registrationDue(true, true, false, 0, 8000, -1, 10000));
     // a frame for an intent 1 s ago: not yet
-    CHECK(!registrationDue(true, false, 0, 0, 9000, 10000));
+    CHECK(!registrationDue(true, true, false, 0, 0, 9000, 10000));
     // a stop burst or a home hold under way: never
-    CHECK(!registrationDue(true, true, 0, -1, -1, 100000));
+    CHECK(!registrationDue(true, true, true, 0, -1, -1, 100000));
+    // ARM (or an E-stop level) held: never, however long the silence
+    CHECK(!registrationDue(true, false, false, 0, -1, -1, 100000));
+    CHECK(!registrationDue(true, false, false, 0, 8000, 0, 1000000));
+}
+
+void testArmSilent() {
+    // twice the firmware's RELAX_MS, computed from linkproto's constant
+    CHECK(kArmSilentMs == 10000);
+    CHECK(kArmSilentMs == static_cast<int64_t>(2.0f * linkproto::kRelaxMs));
+    // disarmed: never
+    CHECK(!armSilent(false, 0, -1, -1, 1000000, kArmSilentMs));
+    // armed, never heard, never sent: from the start
+    CHECK(!armSilent(true, 0, -1, -1, kArmSilentMs - 1, kArmSilentMs));
+    CHECK(armSilent(true, 0, -1, -1, kArmSilentMs, kArmSilentMs));
+    // the later of the last beacon and the last frame counts
+    CHECK(!armSilent(true, 0, 5000, -1, 5000 + kArmSilentMs - 1, kArmSilentMs));
+    CHECK(armSilent(true, 0, 5000, -1, 5000 + kArmSilentMs, kArmSilentMs));
+    CHECK(!armSilent(true, 0, 5000, 9000, 5000 + kArmSilentMs, kArmSilentMs));   // a holder's frame
+    CHECK(armSilent(true, 0, 5000, 9000, 9000 + kArmSilentMs, kArmSilentMs));
+    CHECK(!armSilent(true, 0, 9000, 5000, 9000 + kArmSilentMs - 1, kArmSilentMs));
+    // the shortened test value
+    CHECK(armSilent(true, 0, 1000, -1, 4000, 3000));
 }
 
 void testNames() {
@@ -418,6 +440,7 @@ int main() {
     testAdopt();
     testArmLost();
     testRegistration();
+    testArmSilent();
     testNames();
     testStopBurst();
     testHomeHold();

@@ -18,6 +18,7 @@ struct Options {
     bool simulated = false;
     std::string description_commit;
     int64_t home_timeout_ms = kHomeTimeoutMs;
+    int64_t arm_silent_ms = kArmSilentMs;
 };
 
 // Opens the bus from the ROBO_* environment and runs until SIGINT/SIGTERM. Returns the exit code:

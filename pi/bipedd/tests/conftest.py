@@ -101,6 +101,7 @@ class Twin:
         while self.tlm_port == self.port:
             self.tlm_port = free_port()
         self.record = tmp / f"{name}.jsonl"
+        self.state_log = tmp / f"{name}.states.jsonl"
         self.log = tmp / f"{name}.log"
         ready = tmp / f"{name}.ready"
         self.args = list(args)
@@ -108,7 +109,7 @@ class Twin:
         self.proc = subprocess.Popen(
             [sys.executable, str(TWIN), "--port", str(self.port), "--tlm-port", str(self.tlm_port),
              "--bind", "127.0.0.1", "--ready-file", str(ready), "--record", str(self.record),
-             "--power", "--control", "--quiet", *args],
+             "--state-log", str(self.state_log), "--power", "--control", "--quiet", *args],
             stdin=subprocess.PIPE, stdout=self._log_fh, stderr=subprocess.STDOUT, cwd=REPO)
         wait_for(ready.exists, 20, "the twin's ready file")
 
@@ -135,6 +136,26 @@ class Twin:
             if since <= r["t"] < until and (silent or not r.get("silent")):
                 out.append(r)
         return out
+
+    def states(self, since: float = 0.0, until: float = float("inf")) -> list[dict]:
+        """The twin's changes of link state or torque in [since, until) (--state-log), oldest
+        first, each {"t", "state" (LinkState name), "torque"}: what it did while beaconing nobody."""
+        if not self.state_log.exists():
+            return []
+        out = []
+        for line in self.state_log.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if since <= r["t"] < until:
+                out.append(r)
+        return out
+
+    def state_at(self, t: float) -> dict | None:
+        """The twin's state and torque in force at time t."""
+        before = self.states(until=t)
+        return before[-1] if before else None
 
     def close(self) -> None:
         if self.proc.poll() is None:

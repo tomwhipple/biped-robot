@@ -1,5 +1,6 @@
 #include "link_rules.hpp"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -169,12 +170,19 @@ bool armLost(bool armed, int64_t armed_since_ms, bool fresh, LinkState state, in
     return armed && fresh && state == LinkState::kBench && now_ms - armed_since_ms > kArmSyncMs;
 }
 
-bool registrationDue(bool have_board, bool busy, int64_t start_ms, int64_t last_beacon_ms,
-                     int64_t last_frame_ms, int64_t now_ms) {
-    if (!have_board || busy) return false;
+bool registrationDue(bool have_board, bool level_low, bool busy, int64_t start_ms,
+                     int64_t last_beacon_ms, int64_t last_frame_ms, int64_t now_ms) {
+    if (!have_board || !level_low || busy) return false;
     const int64_t silent_since = last_beacon_ms >= 0 ? last_beacon_ms : start_ms;
     if (now_ms - silent_since < kRegisterMs) return false;
     return last_frame_ms < 0 || now_ms - last_frame_ms >= kRegisterMs;
+}
+
+bool armSilent(bool armed, int64_t start_ms, int64_t last_beacon_ms, int64_t last_frame_ms,
+               int64_t now_ms, int64_t silent_ms) {
+    if (!armed) return false;
+    const int64_t heard = std::max(last_beacon_ms >= 0 ? last_beacon_ms : start_ms, last_frame_ms);
+    return now_ms - heard >= silent_ms;
 }
 
 const char* stateName(LinkState s) {
