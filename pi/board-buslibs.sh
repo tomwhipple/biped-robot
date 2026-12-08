@@ -68,7 +68,9 @@ deb=${debarg:-${ZENOH_DEB:-}}
 
 deb_sha=
 deb_name=
+pins_read=0
 if [ -r "$pins" ]; then
+  pins_read=1
   set -- $(awk '$1 == "lib" { print $2, $3; exit }' "$pins")
   if [ $# -eq 2 ]; then lib_size=$1; lib_sha=$2; fi
   set -- $(awk '$1 == "deb" { print $2, $3; exit }' "$pins")
@@ -224,7 +226,10 @@ case "$lst" in
   wrongowner) echo "board-buslibs: FAILED: $lib is owned by $(stat -c %U:%G "$lib"), the pin says $owner_want" >&2 ;;
 esac
 [ -z "$zprob" ] || ok=0
-if [ "$check" = 1 ]; then
+# The .deb pin is said only where the pins file was read: a script piped over ssh (make pi-check) has
+# no pins file beside it, and says nothing about the .deb; the installed library is checked above
+# against the built-in pin, which is what matters there.
+if [ "$check" = 1 ] && [ "$pins_read" = 1 ]; then
   if is_sha "$deb_sha"; then
     echo "board-buslibs: the pinned .deb is $deb_name (sha256 $deb_sha)"
   else
