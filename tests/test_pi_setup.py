@@ -13,9 +13,14 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+# The scripts set up the Pi (Debian): Linux-only code, tested on Linux only (Tom, 2026-12-06).
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"),
+                                reason="pi/ set-up scripts are Linux-only")
 
 ROOT = Path(__file__).resolve().parent.parent
 PI = ROOT / "pi"
