@@ -476,13 +476,25 @@ format, and a new commander is a class in `link/sources.py`, a front end on
   It puts the biped on the lab's bus (robo-control's interface, like the
   rover's `roverd`) and turns the bus's control rules into frames.
   - Built from the firmware's own `linkproto` sources, as the consoles are.
-  - It sends a frame only for a reason: one per relayed intent, the
-    out-of-band stop burst, the `HOME` hold, one stand frame when control
-    ends, and a registration frame every 2 s while no beacon arrives. A
-    robot nobody commands is left to the watchdog.
-  - It adopts the beacon's arm level as the table under "Taking control
-    must not drop the robot" says. ARM edges come only from the holder's
-    `arm` channel, from a stop, or from `HOME`.
+  - It sends a frame only for a reason:
+    - one per relayed intent;
+    - the out-of-band stop burst;
+    - the `HOME` hold;
+    - one stand frame when control ends;
+    - with its ARM level low, a registration frame (`ARM` low) every 2 s
+      while no beacon arrives.
+
+    With its ARM level high it sends nothing unprompted, so a robot nobody
+    commands is left to the watchdog. After 10 s with neither a beacon nor a
+    frame (twice `RELAX_MS`), it takes the robot as limp and drops its level.
+  - It adopts the beacon's arm level once, before its first frame, as the
+    table under "Taking control must not drop the robot" says. ARM edges
+    come only from the holder's `arm` channel, from a stop, or from `HOME`.
+  - **It must be the board's only commander.** The arm latch is one for all
+    senders and the beacon goes to the last one, so a console sending to a
+    board bipedd commands makes ARM edges against it and takes the beacon.
+    `tools/estop.py` stays safe from anywhere. The README's "bipedd is the
+    only commander" has the details, the tether included.
   - It is built and tested against `link/link_twin.py` (`make bipedd-test`).
     It is not yet deployed on the Pi, so today the consoles below talk to
     the board directly.
@@ -626,7 +638,10 @@ console can be exercised on a laptop.
   - `--record` writes every datagram received, decoded, as JSON lines;
   - `--power` adds the power block when asked for;
   - `--control` reads faults on stdin: `fall`, `restart`, `batt N`,
-    `pack MV`, `servo_err MASK`, `cal 0|1`, `silence S`.
+    `pack MV`, `servo_err MASK`, `cal 0|1`, `silence S` (out of reach),
+    `mute S` (a one-way link: frames act, no beacon goes out);
+  - `--state-log` writes every change of link state or torque as JSON
+    lines, which is what it did while beaconing nobody.
 - **`sim/sil_twin.py`**: the firmware's own control code (`libctrl_sil`:
   observation, gait clock, network, actuation) driving the CPU plant behind
   the real link, so a console drives the same control law the robot runs.
