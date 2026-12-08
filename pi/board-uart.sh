@@ -24,6 +24,10 @@
 #     the daemon's way to open the port, and the account is the lab's Ansible play's job: this only
 #     reports.
 #
+# Before it first changes cmdline.txt or config.txt, the script keeps the original beside it, as
+# cmdline.txt.pre-board-uart and config.txt.pre-board-uart (written once, never overwritten, and the
+# report says so). If the Pi does not boot, copy those two files back over the originals (pi/README.md).
+#
 # All of this takes effect at the next boot. The report says two things separately: what the files say,
 # and what the running system has (/proc/cmdline names no serial console; /dev/serial0 exists and is
 # ttyAMA0). When the files are right and the running system is not, it says "reboot needed".
@@ -77,6 +81,17 @@ put_file() {
   if writable "$1"; then cat "$2" > "$1"; else sudo tee "$1" < "$2" >/dev/null; fi
 }
 
+# Keeps the original of the file $1 beside it as $1.pre-board-uart, once: before this script's first
+# change to it. An existing backup is never overwritten, so it stays the file as it was before any change.
+# Written the same way as the file itself (through sudo where it is not writable); if it cannot be
+# written the script stops before changing the file.
+backup() {
+  if [ ! -e "$1.pre-board-uart" ]; then
+    put_file "$1.pre-board-uart" "$1"
+    echo "board-uart: kept the original as $1.pre-board-uart"
+  fi
+}
+
 # How many serial-console tokens the kernel command line file $1 holds.
 console_tokens() {
   tr '\n' ' ' < "$1" | awk -v re="$console_re" '{ for (i = 1; i <= NF; i++) if ($i ~ re) n++ } END { print n + 0 }'
@@ -109,6 +124,7 @@ if [ "$check" = 0 ]; then
         for (i = 1; i <= NF; i++) { if ($i ~ re) continue; out = out (out == "" ? "" : " ") $i }
         print out }' > "$tmp"
       if [ -s "$tmp" ] && [ "$(wc -l < "$tmp")" = 1 ] && [ "$(wc -c < "$tmp")" -gt 1 ]; then
+        backup "$cmdline"
         put_file "$cmdline" "$tmp"
         echo "board-uart: removed the serial console from $cmdline"
       else
@@ -131,6 +147,7 @@ if [ "$check" = 0 ]; then
         [ "$(cfg_ends_in_all)" = 1 ] || printf '\n[all]\n'
         printf '%s' "$add"
       } > "$tmp"
+      backup "$cfg"
       put_file "$cfg" "$tmp"
       echo "board-uart: added to $cfg: $(echo $add)"
     fi
