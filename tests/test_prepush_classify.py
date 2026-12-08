@@ -92,13 +92,23 @@ def bipedd_line(out):
 
 @pytest.mark.parametrize("path", ["pi/bipedd/src/" + "conf.cpp", "link/" + "protocol.py",
                                   "firmware/components/linkproto/" + "watchdog.cpp",
-                                  "robo/robot" + ".json", "mk/" + "bipedd.mk"])
+                                  "robo/robot" + ".json", "mk/" + "bipedd.mk",
+                                  "pi/cross/" + "cross.sh", "pi/cross/" + "image.pin", "mk/" + "cross.mk"])
 def test_what_bipedd_reads_turns_its_gate_on(clone, path):
+    """The bipedd gate is `make bipedd-gate` then `make cross-gate`: the cross-build's own files turn
+    both on."""
     out = classify(clone, path)
     assert bipedd_line(out).startswith("bipedd gate: ON"), out
     assert py_line(out).startswith("Python gates: ON"), out
 
 
-@pytest.mark.parametrize("path", ["tools/gen_" + "envelope.py", UNREAD_DOC])
+@pytest.mark.parametrize("path", ["tools/gen_" + "envelope.py", UNREAD_DOC, "pi/" + "deploy.sh",
+                                  "pi/" + "bipedd.service"])
 def test_other_changes_leave_the_bipedd_gate_off(clone, path):
     assert bipedd_line(classify(clone, path)).startswith("bipedd gate: SKIP")
+
+
+def test_the_bipedd_gate_runs_the_cross_gate_after_it():
+    """Both in one chain, the cross-build after bipedd's own build and suite, never side by side."""
+    hook = open(HOOK).read()
+    assert 'launch "10/10 bipedd" bipedd-gate "10/10 bipedd cross" cross-gate' in hook

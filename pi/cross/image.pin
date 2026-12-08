@@ -1,0 +1,11 @@
+# The one image this repo cross-builds bipedd in: the rover's reviewed cross image (rover-bot#56),
+# Debian 13 arm64 cross toolchain (aarch64-linux-gnu-g++ 14.2, arm64 protobuf 3.21.12), the same OS
+# release as the biped's Pi. pi/cross/cross.sh refuses any other image ID, and never builds or pulls
+# one: the image is built in the rover repo (`make cross-image` there), under its recorded review
+# (claude-runs/reviews/rover-bot-56-cross-build.*), and rover-bot pi/cross/image.pin pins the same ID.
+# An image ID is the sha256 of the image's configuration, which names every layer by its content
+# hash: the same ID is the same file system. A rebuilt image has a new ID and is refused until a
+# commit here changes this pin, after the rover repo's review of the rebuilt image.
+#
+#   image  <image ID>  <the tag the rover repo gives it>
+image sha256:003da587e15502f6c5a24e3c9677b4dde343511c748d84052a5c1324dd3ff0dd rover-cross:aae71cc0e895

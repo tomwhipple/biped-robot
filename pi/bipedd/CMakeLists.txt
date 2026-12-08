@@ -88,9 +88,11 @@ if(ROBO_SANITIZE)
   target_compile_options(robo_v1_proto PRIVATE -fno-sanitize=address)
 endif()
 
-# The build's `git describe`, rewritten on every build and only when it changed.
+# The build's `git describe`, rewritten on every build and only when it changed. Where the source
+# tree has no git (the cross-build's container), BIPEDD_GIT_DESCRIBE gives it.
+set(BIPEDD_GIT_DESCRIBE "" CACHE STRING "bipedd's version when the source tree has no git (pi/cross passes it)")
 add_custom_target(bipedd_version
-  COMMAND ${CMAKE_COMMAND} -DSRC=${_biped_root} -DOUT=${_gen}/bipedd_version.h
+  COMMAND ${CMAKE_COMMAND} -DSRC=${_biped_root} -DOUT=${_gen}/bipedd_version.h -DDESCRIBE=${BIPEDD_GIT_DESCRIBE}
           -P "${CMAKE_CURRENT_SOURCE_DIR}/version.cmake"
   BYPRODUCTS "${_gen}/bipedd_version.h"
   COMMENT "bipedd version"
