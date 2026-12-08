@@ -711,7 +711,7 @@ between J2's plug and the bracket (1.5 mm).
 
 These envelopes start at rev A's wire pads (W1/W2, W6/W7) and its upright J2.
 Power lite rev B has J9, J10, J13 and a side-entry J2 instead, which the CAD
-does not have yet (#385).
+does not have yet (it gets them when rev B is built, #390).
 
 The cap, the bracket, the park and the switch pod print without supports:
 

@@ -411,7 +411,7 @@ machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
   bottom edge, all reached with the cap off.
 - **The BMS** (a ShillehTek CF-3SJH25A-C: its PCB measured 56.8 × 44.8 mm,
   its thickest part 4.0 mm with the PCB) is wired to the board's screw terminal J10 (B−, P−) and
-  tap header J13; the CAD still routes its wires from rev A's wire pads (#385). It rides
+  tap header J13; the CAD still routes its wires from rev A's wire pads (until rev B is built, #390). It rides
   the **BMS bracket** (`power_bracket_v8`, 4 g, a 2.5 mm plate on the two
   standoffs, an M2.5 × 6 button head and an M2.5 × 6 flat head), component side
   aft on a foam pad, 18.5 mm off the board: over J1, J2, J10 and J13, beside

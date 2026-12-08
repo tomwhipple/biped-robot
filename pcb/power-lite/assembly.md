@@ -160,7 +160,7 @@ Either way round. Its 5.08 mm leads go into the 5.0 mm holes.
   - J3, J11 and J12: the wider side of the body faces the bottom edge.
   - J13: the wider side faces J2, toward the left edge.
 - **J2 is the side-entry header (S4B-XH-A).** Its body lies flat on the board, the opening
-  toward the left edge, its face 0.2 mm inside it; the pins come down at the back, pin 1 the
+  toward the left edge, its face 0.25 mm inside it; the pins come down at the back, pin 1 the
   upper one. Hold it flat while you tack the first pin: tilted, the plug will not seat.
 - **Backwards is a wrong connection.** A 2-pin header turned round swaps its pins: J3
   backwards feeds the General Driver reversed.
