@@ -10,7 +10,9 @@ not reimplemented here). The board side is the link of
 firmware's own codec (`firmware/components/linkproto`).
 
 It is built and tested on a desktop against the plant-free twin
-`link/link_twin.py`. It is not yet cross-built for the Pi or deployed there.
+`link/link_twin.py`. For the Pi it is cross-built on the lab server and runs
+there as the systemd service `bipedd` (`make pi-deploy`; see
+[On the Pi](#on-the-pi) and [pi/README.md](../README.md)).
 
 ## Building and testing
 
@@ -19,6 +21,7 @@ make bipedd             # build/bipedd/bipedd and its unit tests (BIPEDD_SANITIZ
 make bipedd-test        # unit tests, then the real binary against link_twin.py on loopback
 make robo-control       # what robo-control's console needs: bipedd and the command envelope
 make tidy-bipedd        # clang-tidy (make tidy runs it); cppcheck covers it via make cppcheck
+make cross-build        # bipedd for the Pi (aarch64) into build/pi with its manifest (pi/README.md)
 ```
 
 It needs:
@@ -56,9 +59,12 @@ bipedd --version
 
 The conf file is `/etc/biped.conf`, or the file `$BIPED_CONF` names (which
 must then exist). It holds `key = value` lines; `#` starts a comment. The
-keys are `board_host` (may be empty) and `board_port` (1..65535). An unknown
-key or a bad value exits 1, naming the file and line, even when `--board` is
-given. Bad arguments exit 2.
+keys are `board_host` (may be empty), `board_port` (1..65535) and `pi_halt`
+(`on`, the default, or `off`: see [The Pi's low-battery
+halt](#the-pis-low-battery-halt)). An unknown key or a bad value exits 1,
+naming the file and line, even when `--board` is given. Bad arguments exit 2.
+The file the Pi gets when it has none is [pi/biped.conf](../biped.conf):
+every key commented out.
 
 **With no board address** from either source, bipedd is still on the bus
 (Info, ControlState, State with mode `NO_LINK` and the flag `NO_BOARD`, and
@@ -72,6 +78,21 @@ for the same board exits 1, naming the lock.
 The bus settings are robo-control's: `ROBO_NS`, `ROBO_ZENOH_MODE`,
 `ROBO_ZENOH_LISTEN`, `ROBO_ZENOH_CONNECT`, `ROBO_ZENOH_SCOUTING`. The default
 listen endpoint is `tcp/[::]:7447`, or a free port if that one is taken.
+
+## On the Pi
+
+`make pi-deploy` cross-builds bipedd on the lab server (`pi/cross/`, in
+rover-bot's pinned cross image, no network) and installs it on the Pi as
+`/usr/local/bin/bipedd`, run by `/etc/systemd/system/bipedd.service`
+([pi/bipedd.service](../bipedd.service)): as `robot`, restarted 2 s after any
+exit, with `RuntimeDirectory=bipedd` (`/run/bipedd`, where the one-commander
+lock and the halt request live). The service sets no `ROBO_*` variable, as
+`roverd.service` sets none on the rover: bipedd is on the lab's bus with
+robo-control's defaults, namespace `robo`, peer mode, multicast scouting on,
+listening on **tcp port 7447** on every interface. The console finds it as
+"a robot on the network" by scouting; where multicast does not reach, connect
+to it by address (`ROBO_ZENOH_CONNECT=tcp/biped.local:7447`, or the host
+typed into the console). `make pi-deployed` reports what the Pi runs.
 
 ## Structure
 
@@ -257,7 +278,8 @@ Its `limits` hold:
 - `<channel>_min` and `<channel>_max` for every channel;
 - `vx_fwd_min`, `vx_back_min`, `vy_abs_min` (the envelope's holes);
 - `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `arm_silent_ms`, `link_version`;
-- `board` (`host:port`, or `none`).
+- `board` (`host:port`, or `none`);
+- `pi_halt` (`on`/`off`) and `halt_hold_ms`.
 
 **State** goes out once per decoded beacon (10 Hz). After 500 ms without a
 beacon it goes out every 500 ms with mode `NO_LINK`. The header stamp is the
@@ -293,12 +315,44 @@ Pi's wall clock at receipt: the robot's `t_us` is 0 until its SNTP syncs.
 | `LINK_STATE` | every link-state change, `OLD -> NEW` |
 | `BENCH_REASON` | every change of the bench diagnostic's verdict or calibration bit, with its reason |
 | `BATT_WARN`, `BATT_LAND`, `BATT_SAFE` | a rising battery-guard level, with the pack voltage |
+| `PI_HALT` (warning) | the battery guard has stood at LANDING or SAFE for 5 s: the Pi's halt is requested (once per process; see below) |
 | `SERVO_ERR` | a change of the servo error mask, naming the joints |
 | `BOARD_RESTART` | a beacon in `BENCH` with no verdict after the board had been seen running, or after a verdict |
 
 A verdict counts for a Home only when it is new. It must differ from the
 verdict shown at the request, come after `HOME_PENDING`, or arrive once
 1.5 s have passed (control-channel.md, "Reset the servos").
+
+## The Pi's low-battery halt
+
+The pack's guard (`battguard` on the board, levels 0 OK, 1 WARN, 2 LANDING,
+3 SAFE, in the beacon's power block) ends with the BMS or the operator
+cutting the power. The Pi must have halted cleanly before that, or its SD
+card is at risk. So:
+
+- When **fresh** beacons (each within 1 s of the last) show the guard at
+  LANDING or SAFE on every beacon for `kHaltHoldMs` = 5000 ms, bipedd writes
+  `$RUNTIME_DIRECTORY/halt-request` (temp file + rename), one line:
+  `battery guard LANDING (level 2) for 5000 ms, pack 10.512 V, <UTC time>`,
+  and publishes the event `PI_HALT` (warning) with that line.
+- A beacon below LANDING, or without the power block, ends the hold; a gap of
+  1 s or more starts it again. No beacon, a stale beacon or no board address
+  never raises it. It is raised at most once per process.
+- On the Pi, the root units [biped-halt.path](../biped-halt.path) and
+  [biped-halt.service](../biped-halt.service) see
+  `/run/bipedd/halt-request`, write its line to the journal
+  (`journalctl -u biped-halt`) and run `systemctl poweroff`. bipedd itself
+  has no privilege to halt anything.
+- A stale request cannot halt the Pi again at boot: `/run/bipedd` is
+  bipedd's `RuntimeDirectory`, which systemd removes, with the request, when
+  bipedd stops or restarts (no `RuntimeDirectoryPreserve=`), and `/run` is a
+  tmpfs, empty at every boot.
+- Without `$RUNTIME_DIRECTORY` (a desk run, the suite) bipedd writes nothing:
+  it logs and publishes the event, saying no request was written.
+- `pi_halt = off` in `/etc/biped.conf` turns it off, for bench work on a
+  supply that reads low: bipedd then only logs that the Pi would halt.
+
+Nothing about it changes what bipedd sends on the link.
 
 ## Counters
 
@@ -311,7 +365,5 @@ Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
 
 ## Not yet
 
-- Cross-building for the Pi, the systemd unit, and deployment.
-- The low-battery halt of the Pi.
 - A serial transport (issue #395): implement `Transport` over the UART and
   choose it from the command line or the conf file.

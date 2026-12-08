@@ -130,7 +130,7 @@ This was checked against the schematic and the firmware.
 - **The firmware reads its bus voltage** (`main/pack_sense.cpp`): 10 Hz, in both modes, off the control loop ([firmware-design.md](firmware-design.md#the-pack-sense)). It goes to battguard (below), to `volt` and `batt`, and into the telemetry beacon's power block ([control-channel.md](control-channel.md#the-power-block)). The current is not read.
 - **Below 6.0 V it is no pack**, not a flat one: on USB power `DC_IN` is unpowered and the chip, on the 3V3 rail, reads near 0 V.
 - **Not measured yet:** its reading against a meter at the pack, and how far the logic's load (the Pi's peaks) sags `VIN` below the pack.
-- **Open:** getting pack voltage to the Pi for a low-battery shutdown (#87).
+- **The Pi gets the pack voltage and battguard's level** from the beacon's power block, through `bipedd`, which halts the Pi on a low pack ([Battery protection](#battery-protection)).
 
 ## Current: measured budget (issue #77)
 
@@ -416,6 +416,7 @@ These design points carry load:
 - **No reading is not 0 V.** A tick in which no servo answered and the INA219 has no fresh reading (none for 1 s, a missing chip, or under 6.0 V: USB power) counts as "no data".
 - **It does not share the bus's failure.** Lose the servo bus and the INA219 keeps it guarding.
 - **It guards on the bench too**, on the INA219 alone; nothing moves on a trip, which latches straight to safe (no landing to ride, so no window before the refusals hold): `rail on` and `home` are refused, a hold that comes upright and still is released instead of homed, and an arm goes limp at once. It cannot turn the logic off: the ESP32, the board and the Pi keep drawing about 1 A until the main switch is turned off.
+- **The Pi halts itself** before the power goes: `bipedd` on the Pi, seeing the guard at land or safe for 5 s in the beacon, requests a clean power-off ([pi/bipedd/README.md](../pi/bipedd/README.md#the-pis-low-battery-halt)). A bench trip latches straight to safe, so the Pi halts on the bench too; `pi_halt = off` in the Pi's `/etc/biped.conf` turns that off for bench work on a supply that reads low.
 - **`batt pack off`** (tether, RAM only) takes the INA219 out of the guard until the next boot, should it misread on a robot.
 
 The advisory landing voltage (`board::kLandVoltage3s` = 10.5 V) and `battguard::kWarn3S` (105 dV) are the same number, and they must agree.
