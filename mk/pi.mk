@@ -3,7 +3,8 @@
 ## PI_DIR=dir        where pi/ lands on the Pi, under the login's home (default biped)
 ## PI_SSH="ssh ..."  the ssh command and its options (default ssh), e.g. PI_SSH='ssh -i ~/.ssh/biped_ed25519 -o IdentitiesOnly=yes'
 ## ZENOH_DEB=path    the reviewed libzenohc .deb on this machine, for pi-setup
-.PHONY: pi-sync pi-setup pi-check
+## ALLOW_DIRTY=1     pi-deploy: allow a bipedd built from a dirty tree (default 0: refused)
+.PHONY: pi-sync pi-setup pi-check pi-deploy pi-deploy-dry-run pi-deployed
 
 PI_HOST ?= biped.local
 PI_DIR ?= biped
@@ -31,3 +32,25 @@ pi-check: ## what the Pi has, changing nothing on it: each pi/ script's --check,
 	  if $(PI_SSH) $(PI_HOST) 'sh -s -- --check' < pi/board-$$s.sh; then sum="$$sum $$s ok,"; \
 	  else sum="$$sum $$s NOT set up,"; rc=1; fi; \
 	done; echo "pi-check:$${sum%,}"; exit $$rc
+
+# bipedd on the Pi (`make deploy` is the policy's, into the firmware: mk/firmware.mk). The Pi compiles
+# nothing: pi/deploy-send.sh cross-builds bipedd here (make cross-build), refuses a dirty tree unless
+# ALLOW_DIRTY=1, sends pi/, then bipedd, then its manifest, and runs pi/deploy.sh on the Pi, which
+# installs (sudo there) and (re)starts bipedd once ldd resolves libzenohc.so to /usr/lib/libzenohc.so.
+ALLOW_DIRTY ?= 0
+DEPLOY_ENV = PI_HOST='$(PI_HOST)' PI_DIR='$(PI_DIR)' PI_SSH='$(PI_SSH)' ROBO_CONTROL_DIR='$(ROBO_CONTROL_DIR)' \
+  ALLOW_DIRTY='$(ALLOW_DIRTY)' DEPLOY_OUT='$(CROSS_OUT)' JOBS='$(CROSS_JOBS)'
+
+pi-deploy: $(_bipedd_env) ## cross-build bipedd here, send it with its manifest and pi/ to PI_HOST, install it there (pi/deploy.sh: the program, its units, /etc/biped.conf only when missing, the low-battery halt units) and (re)start it; nothing is compiled on the Pi (ALLOW_DIRTY=1: allow a dirty tree)
+	$(DEPLOY_ENV) sh pi/deploy-send.sh
+
+pi-deploy-dry-run: ## print what `make pi-deploy` would run, run nothing (no docker, no rsync, no ssh)
+	DEPLOY_DRY_RUN=1 $(DEPLOY_ENV) sh pi/deploy-send.sh
+
+# pi/deployed.sh runs on the Pi, piped, changing nothing; this checkout's HEAD, dirty flag, unit hashes
+# and the libzenohc pin go with it.
+pi-deployed: ## what PI_HOST runs against this checkout: the deployed commits, whether the program and units are this checkout's, bipedd's and the halt units' state, the board address; exit 0 only when the Pi runs this checkout's build
+	@want=$$(git rev-parse HEAD) && dirty=$$(sh pi/cross/cross.sh biped-dirty) && \
+	units=$$(cd pi && sha256sum bipedd.service biped-halt.path biped-halt.service | awk '{ printf "%s=%s ", $$2, $$1 }') && \
+	zpin=$$(awk '$$1 == "lib" { print $$2, $$3; exit }' pi/zenoh-lib.pins) && \
+	$(PI_SSH) $(PI_HOST) "WANT_COMMIT=$$want WANT_DIRTY=$$dirty WANT_UNITS='$$units' ZLIB_PIN='$$zpin' sh -s" < pi/deployed.sh

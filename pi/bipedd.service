@@ -1,0 +1,41 @@
+# bipedd on the biped's Pi: the control board's single commander and the biped on the lab's bus
+# (pi/bipedd/README.md). Installed as /etc/systemd/system/bipedd.service by `make pi-deploy`
+# (pi/deploy.sh), which starts it only once `ldd /usr/local/bin/bipedd` resolves libzenohc.so to the
+# pinned /usr/lib/libzenohc.so.
+[Unit]
+Description=bipedd, the biped's bus adapter and the control board's single commander
+After=network-online.target
+Wants=network-online.target
+# Restart=always means always: never give up after a burst of failed starts.
+StartLimitIntervalSec=0
+
+[Service]
+# The Pi's service account: no login, no sudo. The header UART (/dev/serial0, group dialout) will
+# reach bipedd through robot's groups, which systemd gives the process.
+User=robot
+# BIPED_DESCRIPTION_COMMIT, the commit `make pi-deploy` built from, goes out in Info.
+EnvironmentFile=-/usr/local/share/biped/deployed.env
+# The bus is robo-control's defaults, as roverd's on the rover: namespace `robo`, peer mode, multicast
+# scouting on, listening on tcp/[::]:7447 (every interface; a free port if 7447 is taken). The
+# settings (the board's address, pi_halt) are /etc/biped.conf, bipedd's default conf file.
+ExecStart=/usr/local/bin/bipedd --robot-id biped --description-commit ${BIPED_DESCRIPTION_COMMIT}
+Restart=always
+RestartSec=2
+# /run/bipedd, owned by robot, made at every start and REMOVED at every stop and restart: bipedd's
+# one-commander lock and its low-battery halt request (/run/bipedd/halt-request, which
+# biped-halt.path watches) live there. RuntimeDirectoryPreserve= must stay unset: the removal is
+# what keeps a halt request from outliving the bipedd that raised it.
+RuntimeDirectory=bipedd
+# The zenoh library is the pinned /usr/lib/libzenohc.so, found by the loader's own paths: no library
+# path and no preload, from anywhere (the dependency review of the Pi's zenoh packages).
+UnsetEnvironment=LD_LIBRARY_PATH LD_PRELOAD
+# Hardening, checked against what bipedd opens: it reads /etc/biped.conf, writes only in its
+# RuntimeDirectory (writable under ProtectSystem=strict), opens UDP and TCP sockets, and nothing in
+# any home or /tmp. No PrivateDevices=: the header UART (/dev/serial0) is the next link.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
