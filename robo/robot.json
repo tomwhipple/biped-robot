@@ -1,0 +1,314 @@
+{
+  "id": "biped",
+  "name": "Biped",
+  "kind": "biped",
+  "repo_dir": "robot",
+  "generated_by": "tools/gen_robot_json.py",
+  "intent_channels": [
+    {
+      "name": "vx",
+      "min": -0.4,
+      "max": 0.7,
+      "default": 0.0,
+      "hold": false,
+      "unit": "m/s",
+      "label": "forward"
+    },
+    {
+      "name": "vy",
+      "min": -0.25,
+      "max": 0.25,
+      "default": 0.0,
+      "hold": false,
+      "unit": "m/s",
+      "label": "sideways"
+    },
+    {
+      "name": "wz",
+      "min": -1.0,
+      "max": 1.0,
+      "default": 0.0,
+      "hold": false,
+      "unit": "rad/s",
+      "label": "turn (+ = left)"
+    },
+    {
+      "name": "crouch",
+      "min": 1.0,
+      "max": 1.0,
+      "default": 1.0,
+      "hold": true,
+      "label": "stance height (1 = standing)"
+    },
+    {
+      "name": "lift",
+      "min": -1.0,
+      "max": 1.0,
+      "default": 0.0,
+      "hold": false,
+      "label": "swing foot (-1 left, +1 right)"
+    },
+    {
+      "name": "foot_dx",
+      "min": -0.05,
+      "max": 0.05,
+      "default": 0.0,
+      "hold": false,
+      "unit": "m",
+      "label": "swing foot forward"
+    },
+    {
+      "name": "foot_dz",
+      "min": -0.05,
+      "max": 0.05,
+      "default": 0.0,
+      "hold": false,
+      "unit": "m",
+      "label": "swing foot higher"
+    },
+    {
+      "name": "arm",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "hold": true,
+      "label": "armed (1) or benched (0)"
+    }
+  ],
+  "home": {
+    "crouch": 1.0,
+    "arm": 0
+  },
+  "actuators": [
+    {
+      "name": "R_hip_roll",
+      "unit": "rad",
+      "min": -0.7854,
+      "max": 0.5236,
+      "label": "right hip roll"
+    },
+    {
+      "name": "R_hip_pitch",
+      "unit": "rad",
+      "min": -2.0944,
+      "max": 1.5708,
+      "label": "right hip pitch"
+    },
+    {
+      "name": "R_knee",
+      "unit": "rad",
+      "min": -2.2689,
+      "max": 0.0873,
+      "label": "right knee"
+    },
+    {
+      "name": "R_ankle",
+      "unit": "rad",
+      "min": -0.7854,
+      "max": 0.7854,
+      "label": "right ankle"
+    },
+    {
+      "name": "L_hip_roll",
+      "unit": "rad",
+      "min": -0.5236,
+      "max": 0.7854,
+      "label": "left hip roll"
+    },
+    {
+      "name": "L_hip_pitch",
+      "unit": "rad",
+      "min": -2.0944,
+      "max": 1.5708,
+      "label": "left hip pitch"
+    },
+    {
+      "name": "L_knee",
+      "unit": "rad",
+      "min": -2.2689,
+      "max": 0.0873,
+      "label": "left knee"
+    },
+    {
+      "name": "L_ankle",
+      "unit": "rad",
+      "min": -0.7854,
+      "max": 0.7854,
+      "label": "left ankle"
+    },
+    {
+      "name": "R_hip_yaw",
+      "unit": "rad",
+      "min": -0.7854,
+      "max": 0.7854,
+      "label": "right hip yaw"
+    },
+    {
+      "name": "L_hip_yaw",
+      "unit": "rad",
+      "min": -0.7854,
+      "max": 0.7854,
+      "label": "left hip yaw"
+    },
+    {
+      "name": "R_ankle_roll",
+      "unit": "rad",
+      "min": -0.4363,
+      "max": 0.4363,
+      "label": "right ankle roll"
+    },
+    {
+      "name": "L_ankle_roll",
+      "unit": "rad",
+      "min": -0.4363,
+      "max": 0.4363,
+      "label": "left ankle roll"
+    },
+    {
+      "name": "neck_yaw",
+      "unit": "rad",
+      "min": -1.5708,
+      "max": 1.5708,
+      "label": "neck yaw"
+    },
+    {
+      "name": "R_shoulder",
+      "unit": "rad",
+      "min": -6.2832,
+      "max": 6.2832,
+      "label": "right shoulder"
+    },
+    {
+      "name": "R_elbow",
+      "unit": "rad",
+      "min": -1.7453,
+      "max": 1.3788,
+      "label": "right elbow"
+    },
+    {
+      "name": "L_shoulder",
+      "unit": "rad",
+      "min": -6.2832,
+      "max": 6.2832,
+      "label": "left shoulder"
+    },
+    {
+      "name": "L_elbow",
+      "unit": "rad",
+      "min": -1.7453,
+      "max": 1.3788,
+      "label": "left elbow"
+    }
+  ],
+  "sensors": [
+    {
+      "name": "up_x",
+      "unit": "",
+      "min": -1,
+      "max": 1,
+      "label": "torso up vector x"
+    },
+    {
+      "name": "up_y",
+      "unit": "",
+      "min": -1,
+      "max": 1,
+      "label": "torso up vector y"
+    },
+    {
+      "name": "up_z",
+      "unit": "",
+      "min": -1,
+      "max": 1,
+      "label": "torso up vector z (1 = upright)"
+    },
+    {
+      "name": "vbat",
+      "unit": "V",
+      "min": 8.9,
+      "max": 12.6,
+      "label": "servo bus"
+    },
+    {
+      "name": "pack",
+      "unit": "V",
+      "min": 8.9,
+      "max": 12.6,
+      "warn_below": 10.5,
+      "label": "pack"
+    },
+    {
+      "name": "rail",
+      "unit": "V",
+      "min": 0,
+      "max": 12.6,
+      "label": "servo rail (power lite)"
+    },
+    {
+      "name": "batt_level",
+      "unit": "",
+      "min": 0,
+      "max": 3,
+      "warn_above": 0.5,
+      "label": "battery guard (0 ok, 1 warn, 2 landing, 3 safe)"
+    },
+    {
+      "name": "loop_late_pct",
+      "unit": "%",
+      "min": 0,
+      "max": 100,
+      "label": "control ticks late"
+    }
+  ],
+  "power": {
+    "cells": 3,
+    "nominal_v": 11.1,
+    "min_v": 9.9,
+    "max_v": 12.6,
+    "warn_v": 10.5
+  },
+  "limits": {
+    "envelope_run": "robot_legs_walk16_act_s128r24",
+    "stale_ms": 250.0,
+    "relax_ms": 5000.0
+  },
+  "launch": {
+    "sim": [
+      {
+        "name": "twin",
+        "cmd": [
+          "{python}",
+          "{repo}/link/link_twin.py",
+          "--bind",
+          "127.0.0.1",
+          "--port",
+          "{port:board}",
+          "--tlm-port",
+          "{port:beacon}",
+          "--power",
+          "--quiet",
+          "--ready-file",
+          "{run_dir}/twin.ready"
+        ],
+        "ready_file": "{run_dir}/twin.ready"
+      },
+      {
+        "name": "adapter",
+        "bus": "listen",
+        "cmd": [
+          "{build}/bipedd/bipedd",
+          "--board",
+          "127.0.0.1:{port:board}",
+          "--tlm-port",
+          "{port:beacon}",
+          "--robot-id",
+          "{robot_id}",
+          "--simulated",
+          "--description-commit",
+          "{commit}"
+        ]
+      }
+    ],
+    "real": []
+  }
+}
