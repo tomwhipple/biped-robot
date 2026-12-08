@@ -1,0 +1,904 @@
+"""pi/: the biped Pi's set-up scripts (header UART, journal, clock, bus libraries) and pi/setup.sh,
+run as they are against scratch files in tmp_path, with recording stubs on PATH for sudo, systemctl,
+journalctl, apt-get, dpkg, dpkg-query, timedatectl, id and the SNTP probe. Nothing here needs root, a
+Pi or the network, and nothing touches the machine's own /boot, /etc or /usr.
+
+Run:  .venv/bin/python -m pytest tests/test_pi_setup.py -n 4 -q
+"""
+import grp
+import hashlib
+import os
+import re
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+PI = ROOT / "pi"
+
+# What the Pi's files are today.
+PI_CMDLINE = ("console=serial0,115200 console=tty1 root=PARTUUID=6e4840ce-02 rootfstype=ext4 "
+              "fsck.repair=yes rootwait cfg80211.ieee80211_regdom=US\n")
+REST = "console=tty1 root=PARTUUID=6e4840ce-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=US"
+PI_CONFIG = """\
+# For more options and information see
+# http://rptl.io/configtxt
+# Some settings may impact device functionality. See link above for details
+
+# Uncomment some or all of these to enable the optional hardware interfaces
+#dtparam=i2c_arm=on
+#dtparam=i2s=on
+#dtparam=spi=on
+
+# Enable audio (loads snd_bcm2835)
+dtparam=audio=on
+
+# Automatically load overlays for detected cameras
+camera_auto_detect=1
+
+# Enable DRM VC4 V3D driver
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+
+# Run in 64-bit mode
+arm_64bit=1
+
+[cm4]
+# Enable host mode on the 2711 built-in XHCI USB controller.
+otg_mode=1
+
+[cm5]
+dtoverlay=dwc2,dr_mode=host
+
+[pi5]
+dtoverlay=nospi10
+
+[all]
+"""
+UART_LINES = "enable_uart=1\ndtoverlay=disable-bt\n"
+PROC_BEFORE = "coherent_pool=1M numa=fake=2 console=ttyS0,115200 console=tty1 root=PARTUUID=6e4840ce-02 rootwait\n"
+PROC_AFTER = "coherent_pool=1M numa=fake=2 console=tty1 root=PARTUUID=6e4840ce-02 rootwait\n"
+
+# Stubs on PATH. Every call is logged to $CALLS; sudo logs and then runs its command (the stubs, or the
+# real mkdir/install/tee against scratch paths). systemd's state is files under $STATE.
+STUBS = {
+    "sudo": 'echo "sudo $*" >> "$CALLS"\nexec "$@"\n',
+    "systemctl": r'''echo "systemctl $*" >> "$CALLS"
+verb=$1; shift
+quiet=0; now=0; unit=
+for a in "$@"; do
+  case "$a" in --quiet) quiet=1 ;; --now) now=1 ;; -*) ;; *) unit=$a ;; esac
+done
+case "$verb" in
+  is-enabled)
+    w=$(cat "$STATE/enabled/$unit" 2>/dev/null || echo disabled)
+    [ "$quiet" = 1 ] || echo "$w"
+    case "$w" in enabled*) exit 0 ;; *) exit 1 ;; esac ;;
+  is-active)
+    if [ -e "$STATE/active/$unit" ]; then [ "$quiet" = 1 ] || echo active; exit 0
+    else [ "$quiet" = 1 ] || echo inactive; exit 3; fi ;;
+  disable) echo disabled > "$STATE/enabled/$unit"; [ "$now" = 0 ] || rm -f "$STATE/active/$unit" ;;
+  stop) rm -f "$STATE/active/$unit" ;;
+  restart) : > "$STATE/restarted-$unit" ;;
+esac
+exit 0
+''',
+    "journalctl": r'''echo "journalctl $*" >> "$CALLS"
+case "$*" in
+  *--disk-usage*) echo "Archived and active journals take up 8.0M in the file system." ;;
+  *--list-boots*) printf '%s\n' '-1 aaa Mon 2026-12-07 10:00:00 MST' ' 0 bbb Tue 2026-12-08 09:00:00 MST' ;;
+esac
+exit 0
+''',
+    "systemd-tmpfiles": 'echo "systemd-tmpfiles $*" >> "$CALLS"\n',
+    "apt-get": 'echo "apt-get $*" >> "$CALLS"\ncase "$*" in *install*) : > "$STATE/pkg-installed" ;; esac\n',
+    "dpkg-query": 'echo "dpkg-query $*" >> "$CALLS"\n[ -e "$STATE/pkg-installed" ] || exit 1\necho installed\n',
+    "dpkg": '''echo "dpkg $*" >> "$CALLS"
+[ "$1" = -i ] || exit 0
+[ -z "${STUB_DPKG_FAIL:-}" ] || exit 1
+cp "$STUB_PAYLOAD" "$BOARD_BUSLIBS_LIB"
+''',
+    "timedatectl": r'''echo "timedatectl $*" >> "$CALLS"
+case "$*" in
+  *NTPSynchronized*) echo "${STUB_SYNC:-yes}" ;;
+  *ServerName*) echo "${STUB_SERVER:-192.168.2.5}" ;;
+esac
+''',
+    "id": '''echo "id $*" >> "$CALLS"
+if [ "$*" = "-nG robot" ]; then
+  if [ "${STUB_ROBOT_GROUPS+set}" = set ]; then echo "$STUB_ROBOT_GROUPS"; exit 0; fi
+  exit 1
+fi
+exec /usr/bin/id "$@"
+''',
+    "probe": 'echo "probe $*" >> "$CALLS"\nexit "${STUB_PROBE_RC:-0}"\n',
+}
+
+# Calls that read and never change anything.
+READONLY = ("systemctl is-enabled", "systemctl is-active", "journalctl --disk-usage",
+            "journalctl --list-boots", "dpkg-query", "timedatectl", "id ")
+
+DEB_BYTES = b"a stand-in for the reviewed zenoh .deb\n"
+LIB_BYTES = b"a stand-in for libzenohc.so\n"
+DEB_NAME = "libzenohc-1.10.2-arm64.deb"
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+class Box:
+    """A scratch Pi: its files, the stubs, and the environment that points the scripts at them."""
+
+    def __init__(self, tmp):
+        self.tmp = tmp
+        self.root = tmp / "root"
+        self.stub = tmp / "stub"
+        self.tmpd = tmp / "tmpdir"
+        for d in ("boot/firmware", "dev", "etc/systemd", "var/log", "usr/lib"):
+            (self.root / d).mkdir(parents=True)
+        for d in ("bin", "state/enabled", "state/active"):
+            (self.stub / d).mkdir(parents=True)
+        self.tmpd.mkdir()
+        for name, body in STUBS.items():
+            p = self.stub / "bin" / name
+            p.write_text("#!/bin/sh\n" + body)
+            p.chmod(p.stat().st_mode | stat.S_IXUSR)
+        self.calls = self.stub / "calls.log"
+        self.calls.write_text("")
+        self.cmdline = self.root / "boot/firmware/cmdline.txt"
+        self.config = self.root / "boot/firmware/config.txt"
+        self.proc = tmp / "proc-cmdline"
+        self.tty = self.root / "dev/ttyAMA0"
+        self.dev = self.root / "dev/serial0"
+        self.jdropdir = self.root / "etc/systemd/journald.conf.d"
+        self.jdir = self.root / "var/log/journal"
+        self.tdropdir = self.root / "etc/systemd/timesyncd.conf.d"
+        self.lib = self.root / "usr/lib/libzenohc.so"
+        self.pins = tmp / "zenoh-lib.pins"
+        self.deb = tmp / DEB_NAME
+        self.payload = tmp / "payload.so"
+        self.model = tmp / "model"
+        self.group = grp.getgrgid(os.getgid()).gr_name
+        self.cmdline.write_text(PI_CMDLINE)
+        self.config.write_text(PI_CONFIG)
+        self.proc.write_text(PROC_BEFORE)
+        self.tty.write_text("")
+        self.deb.write_bytes(DEB_BYTES)
+        self.payload.write_bytes(LIB_BYTES)
+        self.model.write_bytes(b"Raspberry Pi 4 Model B Rev 1.5\0")
+        self.write_pins()
+        self.enable("systemd-timesyncd")
+        self.env = dict(
+            os.environ,
+            PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}",
+            TMPDIR=str(self.tmpd),
+            CALLS=str(self.calls),
+            STATE=str(self.stub / "state"),
+            BOARD_UART_CMDLINE=str(self.cmdline),
+            BOARD_UART_CONFIG=str(self.config),
+            BOARD_UART_PROC_CMDLINE=str(self.proc),
+            BOARD_UART_DEV=str(self.dev),
+            BOARD_UART_GROUP=self.group,
+            BOARD_JOURNAL_DROPIN_DIR=str(self.jdropdir),
+            BOARD_JOURNAL_DIR=str(self.jdir),
+            BOARD_TIME_DROPIN_DIR=str(self.tdropdir),
+            BOARD_TIME_PROBE='probe "$1"',
+            BOARD_BUSLIBS_LIB=str(self.lib),
+            BOARD_BUSLIBS_PINS=str(self.pins),
+            STUB_PAYLOAD=str(self.payload),
+            SETUP_MODEL_FILE=str(self.model),
+            STUB_ROBOT_GROUPS=f"robot {self.group} video",
+        )
+        self.env.pop("ZENOH_DEB", None)
+
+    def write_pins(self, deb_sha=None, lib_bytes=LIB_BYTES):
+        deb_sha = deb_sha or sha(DEB_BYTES)
+        self.pins.write_text(
+            f"# test pins\ndeb  {deb_sha}  {DEB_NAME}\nlib  {len(lib_bytes)}  {sha(lib_bytes)}  usr/lib/libzenohc.so\n")
+
+    def enable(self, unit, word="enabled"):
+        (self.stub / "state/enabled" / unit).write_text(word + "\n")
+
+    def activate(self, unit):
+        (self.stub / "state/active" / unit).write_text("")
+
+    def reboot(self):
+        """What the Pi has after the next boot: no console on the header, serial0 is the PL011."""
+        self.proc.write_text(PROC_AFTER)
+        if not self.dev.is_symlink():
+            self.dev.symlink_to(self.tty)
+
+    def run(self, script, *args, **env):
+        e = dict(self.env)
+        e.update(env)
+        return subprocess.run(["sh", str(PI / script), *args], env=e, cwd=self.tmp, capture_output=True,
+                              text=True, timeout=60)
+
+    def call_log(self):
+        return [l for l in self.calls.read_text().splitlines() if l]
+
+    def clear_calls(self):
+        self.calls.write_text("")
+
+    def snap(self):
+        """Every file under the scratch root: path -> bytes (None for a directory)."""
+        out = {}
+        for p in sorted(self.root.rglob("*")):
+            rel = str(p.relative_to(self.root))
+            if p.is_symlink():
+                out[rel] = "-> " + os.readlink(p)
+            elif p.is_dir():
+                out[rel] = None
+            else:
+                out[rel] = p.read_bytes()
+        return out
+
+    def assert_readonly(self):
+        bad = [c for c in self.call_log() if not c.startswith(READONLY)]
+        assert not bad, f"mutating calls: {bad}"
+
+    def assert_no_leftovers(self):
+        assert list(self.tmpd.iterdir()) == [], "the script left a temporary file behind"
+
+
+@pytest.fixture
+def box(tmp_path):
+    return Box(tmp_path)
+
+
+def text(r):
+    return r.stdout + r.stderr
+
+
+# ---------------------------------------------------------------------------- every script
+
+ALL = ["board-uart.sh", "board-journal.sh", "board-time.sh", "board-buslibs.sh", "setup.sh"]
+
+
+@pytest.mark.parametrize("script", ALL)
+def test_syntax_is_posix_sh(script):
+    dash = shutil.which("dash")
+    if not dash:
+        pytest.skip("dash is not installed: the Pi's /bin/sh could not be checked")
+    r = subprocess.run([dash, "-n", str(PI / script)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize("script", ALL)
+def test_shellcheck(script):
+    sc = shutil.which("shellcheck")
+    if not sc:
+        pytest.skip("shellcheck is not installed")
+    r = subprocess.run([sc, "-s", "sh", "-e", "SC2046,SC2086,SC2012", str(PI / script)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize("script", ALL)
+@pytest.mark.parametrize("args", [("--bogus",), ("--check", "--check2"), ("-x",)])
+def test_bad_argument_is_64(box, script, args):
+    before = box.snap()
+    r = box.run(script, *args)
+    assert r.returncode == 64, text(r)
+    assert "usage" in r.stderr
+    assert box.snap() == before
+    box.assert_readonly()
+
+
+@pytest.mark.parametrize("script", ["board-uart.sh", "board-journal.sh", "board-time.sh", "setup.sh"])
+def test_two_arguments_is_64(box, script):
+    assert box.run(script, "--check", "extra").returncode == 64
+
+
+# ---------------------------------------------------------------------------- board-uart.sh
+
+def uart_settled(box):
+    """A second run changes nothing and calls nothing that changes."""
+    first = box.snap()
+    box.clear_calls()
+    r = box.run("board-uart.sh")
+    assert box.snap() == first
+    box.assert_readonly()
+    return r
+
+
+def test_uart_fresh_setup_from_the_pis_files(box):
+    r = box.run("board-uart.sh")
+    assert box.cmdline.read_text() == REST + "\n"
+    assert box.config.read_text() == PI_CONFIG + UART_LINES
+    assert r.returncode == 2, text(r)          # files right, running system not yet
+    assert "reboot needed" in r.stdout
+    assert "the files say: set up" in r.stdout
+    assert "the running system has: not live" in r.stdout
+    assert f"{box.proc} still names a serial console" in r.stdout
+    assert f"{box.dev} does not exist" in r.stdout
+    assert uart_settled(box).returncode == 2
+    box.assert_no_leftovers()
+
+
+def test_uart_live_after_the_reboot(box):
+    box.run("board-uart.sh")
+    box.reboot()
+    r = box.run("board-uart.sh")
+    assert r.returncode == 0, text(r)
+    assert "the running system has: the header UART free of the console" in r.stdout
+    assert "ttyAMA0 (the PL011)" in r.stdout
+    assert f"belongs to group {box.group}" in r.stdout
+    assert f"robot is in group {box.group}" in r.stdout
+
+
+def test_uart_serial0_on_the_mini_uart_is_not_live(box):
+    box.run("board-uart.sh")
+    box.proc.write_text(PROC_AFTER)
+    mini = box.root / "dev/ttyS0"
+    mini.write_text("")
+    box.dev.symlink_to(mini)
+    r = box.run("board-uart.sh")
+    assert r.returncode == 2
+    assert "not ttyAMA0" in r.stdout
+
+
+def test_uart_reports_but_does_not_judge_the_robot_account(box):
+    box.run("board-uart.sh")
+    box.reboot()
+    r = box.run("board-uart.sh", STUB_ROBOT_GROUPS="robot video")
+    assert r.returncode == 0
+    assert "robot is NOT in group" in r.stdout
+    box.env.pop("STUB_ROBOT_GROUPS")
+    box.env["BOARD_UART_ROBOT"] = "nobody-such"
+    r = box.run("board-uart.sh")
+    assert r.returncode == 0
+    assert "no account nobody-such" in r.stdout
+
+
+CMDLINES = {
+    "first": ("console=serial0,115200 " + REST + "\n", REST + "\n"),
+    "last": (REST + " console=serial0,115200\n", REST + "\n"),
+    "middle": ("console=tty1 console=ttyAMA0,115200 root=PARTUUID=6e4840ce-02 rootwait\n",
+               "console=tty1 root=PARTUUID=6e4840ce-02 rootwait\n"),
+    "absent": (REST + "\n", REST + "\n"),
+    "absent-no-newline-untouched": (REST, REST),
+    "both": ("console=serial0,115200 console=ttyAMA0,115200 " + REST + "\n", REST + "\n"),
+    "ttyS0-without-baud": ("console=ttyS0 " + REST + "\n", REST + "\n"),
+    "no-trailing-newline": ("console=serial0,115200 " + REST, REST + "\n"),
+    "tty1-stays": ("console=tty1 root=/dev/x console=serial0,9600\n", "console=tty1 root=/dev/x\n"),
+}
+
+
+@pytest.mark.parametrize("name", CMDLINES)
+def test_uart_cmdline_variants(box, name):
+    given, wanted = CMDLINES[name]
+    box.cmdline.write_text(given)
+    r = box.run("board-uart.sh")
+    assert box.cmdline.read_bytes() == wanted.encode(), text(r)
+    assert "console=serial" not in box.cmdline.read_text() and "console=ttyAMA0" not in box.cmdline.read_text()
+    uart_settled(box)
+
+
+def test_uart_never_empties_the_command_line(box):
+    box.cmdline.write_text("console=serial0,115200\n")
+    r = box.run("board-uart.sh")
+    assert box.cmdline.read_text() == "console=serial0,115200\n"
+    assert "would leave" in r.stderr
+    assert r.returncode == 1
+
+
+CONFIGS = {
+    "the-pis-file": (PI_CONFIG, PI_CONFIG + UART_LINES),
+    "no-all-section-at-all": ("dtparam=audio=on\n", "dtparam=audio=on\n\n[all]\n" + UART_LINES),
+    "sections-but-no-all": ("[pi5]\nx=1\n", "[pi5]\nx=1\n\n[all]\n" + UART_LINES),
+    "all-in-the-middle": ("[all]\nfoo=1\n[pi5]\nbar=2\n", "[all]\nfoo=1\n[pi5]\nbar=2\n\n[all]\n" + UART_LINES),
+    "both-present": (PI_CONFIG + UART_LINES, PI_CONFIG + UART_LINES),
+    "both-present-reversed": (PI_CONFIG + "dtoverlay=disable-bt\nenable_uart=1\n",
+                              PI_CONFIG + "dtoverlay=disable-bt\nenable_uart=1\n"),
+    "one-present": (PI_CONFIG + "enable_uart=1\n", PI_CONFIG + "enable_uart=1\ndtoverlay=disable-bt\n"),
+    "commented-out": (PI_CONFIG + "#enable_uart=1\n#dtoverlay=disable-bt\n",
+                      PI_CONFIG + "#enable_uart=1\n#dtoverlay=disable-bt\n" + UART_LINES),
+    "only-in-pi5-section": ("[pi5]\nenable_uart=1\ndtoverlay=disable-bt\n",
+                            "[pi5]\nenable_uart=1\ndtoverlay=disable-bt\n\n[all]\n" + UART_LINES),
+    "before-any-section": ("enable_uart=1\ndtoverlay=disable-bt\n[pi5]\nx=1\n",
+                           "enable_uart=1\ndtoverlay=disable-bt\n[pi5]\nx=1\n"),
+    "no-trailing-newline": ("[all]", "[all]\n" + UART_LINES),
+    "all-with-trailing-space": ("[pi5]\nx=1\n[all] \n", "[pi5]\nx=1\n[all] \n" + UART_LINES),
+}
+
+
+@pytest.mark.parametrize("name", CONFIGS)
+def test_uart_config_variants(box, name):
+    given, wanted = CONFIGS[name]
+    box.config.write_text(given)
+    r = box.run("board-uart.sh")
+    assert box.config.read_text() == wanted, text(r)
+    for line in UART_LINES.split():
+        scope = [l for l in wanted.splitlines() if l == line]
+        assert len(scope) >= 1
+    uart_settled(box)
+
+
+def test_uart_enables_and_stops_a_running_getty(box):
+    for u in ("serial-getty@ttyS0.service", "serial-getty@ttyAMA0.service"):
+        box.enable(u)
+        box.activate(u)
+    r = box.run("board-uart.sh")
+    calls = box.call_log()
+    assert "sudo systemctl disable --now serial-getty@ttyS0.service" in calls
+    assert "sudo systemctl disable --now serial-getty@ttyAMA0.service" in calls
+    assert r.returncode == 2, text(r)
+    assert "serial-getty@ttyS0.service is disabled and inactive" in r.stdout
+    uart_settled(box)
+
+
+def test_uart_getty_that_will_not_stop_is_not_set_up(box):
+    box.activate("serial-getty@ttyAMA0.service")
+    # a stop that does not take: the stub's state is read-only to it
+    stub = box.stub / "bin/systemctl"
+    stub.write_text(stub.read_text().replace('stop) rm -f "$STATE/active/$unit" ;;', "stop) : ;;"))
+    assert "stop) : ;;" in stub.read_text()
+    r = box.run("board-uart.sh")
+    assert r.returncode == 1
+    assert "serial-getty@ttyAMA0.service is disabled and active" in r.stdout
+
+
+def test_uart_check_changes_nothing(box):
+    before = box.snap()
+    r = box.run("board-uart.sh", "--check")
+    assert r.returncode == 1, text(r)
+    assert box.snap() == before
+    assert box.cmdline.read_text() == PI_CMDLINE
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+    box.assert_readonly()
+    assert "still names a serial console" in r.stdout
+    assert "lacks enable_uart=1" in r.stdout and "lacks dtoverlay=disable-bt" in r.stdout
+    assert "the files say: not set up" in r.stdout
+    box.assert_no_leftovers()
+
+
+def test_uart_check_after_setup_and_reboot_is_zero(box):
+    box.run("board-uart.sh")
+    box.reboot()
+    box.clear_calls()
+    before = box.snap()
+    r = box.run("board-uart.sh", "--check")
+    assert r.returncode == 0, text(r)
+    assert box.snap() == before
+    box.assert_readonly()
+
+
+def test_uart_check_says_reboot_needed(box):
+    box.run("board-uart.sh")
+    r = box.run("board-uart.sh", "--check")
+    assert r.returncode == 2 and "reboot needed" in r.stdout
+
+
+def test_uart_missing_files_are_not_created(box):
+    box.cmdline.unlink()
+    box.config.unlink()
+    r = box.run("board-uart.sh")
+    assert r.returncode == 1
+    assert not box.cmdline.exists() and not box.config.exists()
+
+
+# ---------------------------------------------------------------------------- board-journal.sh
+
+def test_journal_fresh_then_nothing_changes(box):
+    r = box.run("board-journal.sh")
+    assert r.returncode == 0, text(r)
+    dropin = box.jdropdir / "50-biped.conf"
+    body = dropin.read_text()
+    assert body.startswith("# written by pi/board-journal.sh")
+    for line in ("[Journal]", "Storage=persistent", "SystemMaxUse=200M", "SystemKeepFree=1G",
+                 "MaxRetentionSec=1month", "SyncIntervalSec=30s"):
+        assert line in body.splitlines()
+    assert (dropin.stat().st_mode & 0o777) == 0o644
+    assert box.jdir.is_dir()
+    calls = box.call_log()
+    assert "sudo systemctl restart systemd-journald" in calls
+    assert "sudo journalctl --flush" in calls
+    assert "the journal holds 2 boot(s)" in r.stdout
+    box.assert_no_leftovers()
+    first = box.snap()
+    box.clear_calls()
+    r = box.run("board-journal.sh")
+    assert r.returncode == 0
+    assert box.snap() == first
+    box.assert_readonly()
+
+
+def test_journal_replaces_a_drop_in_that_differs(box):
+    box.jdropdir.mkdir(parents=True)
+    (box.jdropdir / "50-biped.conf").write_text("[Journal]\nStorage=volatile\n")
+    r = box.run("board-journal.sh")
+    assert r.returncode == 0
+    assert "Storage=persistent" in (box.jdropdir / "50-biped.conf").read_text()
+
+
+def test_journal_check_changes_nothing(box):
+    before = box.snap()
+    r = box.run("board-journal.sh", "--check")
+    assert r.returncode == 1
+    assert "is missing" in r.stdout and "does not exist" in r.stdout
+    assert box.snap() == before
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+    box.assert_readonly()
+    box.assert_no_leftovers()
+
+
+def test_journal_check_after_setup_is_zero(box):
+    box.run("board-journal.sh")
+    box.clear_calls()
+    r = box.run("board-journal.sh", "--check")
+    assert r.returncode == 0
+    assert "installed and matches" in r.stdout
+    box.assert_readonly()
+
+
+def test_journal_check_sees_a_changed_setting(box):
+    box.run("board-journal.sh")
+    d = box.jdropdir / "50-biped.conf"
+    d.write_text(d.read_text().replace("200M", "2G"))
+    r = box.run("board-journal.sh", "--check")
+    assert r.returncode == 1 and "differs" in r.stdout
+
+
+# ---------------------------------------------------------------------------- board-time.sh
+
+def time_dropin(box):
+    return box.tdropdir / "50-lab.conf"
+
+
+def test_time_conf_file_and_script_agree():
+    conf = [l for l in (PI / "timesyncd-lab.conf").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    assert conf == ["[Time]", "NTP=192.168.2.5 100.105.166.4", "FallbackNTP="]
+
+
+def test_time_installs_when_the_lab_server_answers(box):
+    r = box.run("board-time.sh")
+    assert r.returncode == 0, text(r)
+    assert time_dropin(box).read_bytes() == (PI / "timesyncd-lab.conf").read_bytes()
+    calls = box.call_log()
+    assert "probe 192.168.2.5" in calls
+    assert "sudo systemctl restart systemd-timesyncd" in calls
+    assert "clock synchronised: yes" in r.stdout
+    assert "server in use: 192.168.2.5" in r.stdout
+    box.assert_no_leftovers()
+    first = box.snap()
+    box.clear_calls()
+    r = box.run("board-time.sh")
+    assert r.returncode == 0 and "installed and matches" in r.stdout
+    assert box.snap() == first
+    box.assert_readonly()
+    assert not [c for c in box.call_log() if c.startswith("probe")]
+
+
+def test_time_changes_nothing_when_timesyncd_is_not_the_client(box):
+    (box.stub / "state/enabled/systemd-timesyncd").unlink()
+    before = box.snap()
+    r = box.run("board-time.sh")
+    assert r.returncode == 2
+    assert "not this Pi's NTP client" in r.stderr
+    assert box.snap() == before
+    assert not time_dropin(box).exists()
+    assert not [c for c in box.call_log() if c.startswith(("sudo", "probe"))]
+
+
+def test_time_changes_nothing_when_the_lab_server_is_silent(box):
+    before = box.snap()
+    r = box.run("board-time.sh", STUB_PROBE_RC="1")
+    assert r.returncode == 3
+    assert "does not answer with synchronised time" in r.stderr
+    assert box.snap() == before
+    assert "probe 192.168.2.5" in box.call_log()
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+
+
+def test_time_probe_reads_the_leap_indicator_and_stratum():
+    """The real probe (no stub) against a UDP server on a port of its own is not possible (port 123 is
+    fixed), so the probe's python is checked by reading it: it must refuse leap indicator 3 and stratum
+    outside 1 to 15."""
+    src = (PI / "board-time.sh").read_text()
+    assert "d[0] >> 6 != 3 and 1 <= d[1] <= 15" in src
+
+
+def test_time_check_changes_nothing_and_sends_no_query(box):
+    before = box.snap()
+    r = box.run("board-time.sh", "--check")
+    assert r.returncode == 1
+    assert "is missing" in r.stdout
+    assert box.snap() == before
+    box.assert_readonly()
+    assert not [c for c in box.call_log() if c.startswith("probe")]
+
+
+def test_time_check_reports_server_and_synchronisation(box):
+    box.run("board-time.sh")
+    box.clear_calls()
+    r = box.run("board-time.sh", "--check")
+    assert r.returncode == 0
+    assert "clock synchronised: yes" in r.stdout and "server in use: 192.168.2.5" in r.stdout
+    r = box.run("board-time.sh", "--check", STUB_SYNC="no", STUB_SERVER="100.105.166.4")
+    assert "clock synchronised: no" in r.stdout and "server in use: 100.105.166.4" in r.stdout
+    box.assert_readonly()
+
+
+def test_time_check_works_piped_without_the_conf_file(box):
+    """pi-check pipes the script (`sh -s`), so --check must not need the conf file beside it."""
+    box.run("board-time.sh")
+    r = subprocess.run(["sh", "-s", "--", "--check"], input=(PI / "board-time.sh").read_text(), env=box.env,
+                       cwd=box.tmp, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, text(r)
+
+
+# ---------------------------------------------------------------------------- board-buslibs.sh
+
+def buslibs(box, *args, **env):
+    return box.run("board-buslibs.sh", *args, ZENOH_DEB=str(box.deb), **env)
+
+
+def test_buslibs_fresh_install(box):
+    r = buslibs(box)
+    assert r.returncode == 0, text(r)
+    calls = box.call_log()
+    assert "sudo apt-get install -y libprotobuf32t64" in calls
+    dpkg = [c for c in calls if c.startswith("sudo dpkg -i")]
+    assert len(dpkg) == 1
+    assert box.lib.read_bytes() == LIB_BYTES
+    assert "libprotobuf32t64 is installed" in r.stdout and "matches the pin" in r.stdout
+    box.assert_no_leftovers()
+
+
+def test_buslibs_deb_path_as_argument(box):
+    r = box.run("board-buslibs.sh", str(box.deb))
+    assert r.returncode == 0, text(r)
+    assert box.lib.read_bytes() == LIB_BYTES
+
+
+def test_buslibs_second_run_changes_nothing_and_needs_no_deb(box):
+    buslibs(box)
+    first = box.snap()
+    box.clear_calls()
+    r = box.run("board-buslibs.sh")
+    assert r.returncode == 0, text(r)
+    assert box.snap() == first
+    box.assert_readonly()
+
+
+def test_buslibs_refuses_while_the_deb_pin_is_the_placeholder(box):
+    box.pins.write_text(
+        "deb  PLACEHOLDER-sha256-of-the-reviewed-deb-from-the-dependency-review  PLACEHOLDER-libzenohc-1.10.2-arm64.deb\n"
+        f"lib  {len(LIB_BYTES)}  {sha(LIB_BYTES)}  usr/lib/libzenohc.so\n")
+    r = buslibs(box)
+    assert r.returncode == 3
+    assert "REFUSED" in r.stderr and "placeholder" in r.stderr
+    assert not any(c.startswith("sudo dpkg") for c in box.call_log())
+    assert not box.lib.exists()
+
+
+def test_buslibs_refuses_with_no_pins_file(box):
+    box.pins.unlink()
+    r = buslibs(box)
+    assert r.returncode == 3
+    assert not any(c.startswith("sudo dpkg") for c in box.call_log())
+
+
+def test_buslibs_wrong_deb_hash_is_not_installed(box):
+    box.deb.write_bytes(DEB_BYTES + b"tampered")
+    r = buslibs(box)
+    assert r.returncode == 1
+    assert "FAILED" in r.stderr and sha(DEB_BYTES + b"tampered") in r.stderr
+    assert not any(c.startswith("sudo dpkg") for c in box.call_log())
+    assert not box.lib.exists()
+    box.assert_no_leftovers()
+
+
+def test_buslibs_missing_deb_file(box):
+    r = box.run("board-buslibs.sh", ZENOH_DEB=str(box.tmp / "nope.deb"))
+    assert r.returncode == 1 and "no such .deb" in r.stderr
+
+
+def test_buslibs_no_deb_given_and_library_missing(box):
+    r = box.run("board-buslibs.sh")
+    assert r.returncode == 1
+    assert "no .deb was given" in r.stderr
+    assert not any(c.startswith("sudo dpkg") for c in box.call_log())
+
+
+def test_buslibs_installed_library_with_the_wrong_hash_fails_loudly(box):
+    box.lib.write_bytes(b"X" * len(LIB_BYTES))        # right size, wrong bytes
+    r = box.run("board-buslibs.sh")
+    assert r.returncode == 1
+    assert "FAILED" in r.stderr and "sha256" in r.stderr
+    r = box.run("board-buslibs.sh", "--check")
+    assert r.returncode == 1 and "FAILED" in r.stderr
+
+
+def test_buslibs_installed_library_with_the_wrong_size_fails_loudly(box):
+    box.lib.write_bytes(LIB_BYTES + b"more")
+    r = box.run("board-buslibs.sh", "--check")
+    assert r.returncode == 1 and "bytes" in r.stderr
+
+
+def test_buslibs_library_that_is_a_symlink_is_not_the_pin(box):
+    other = box.tmp / "real.so"
+    other.write_bytes(LIB_BYTES)
+    box.lib.symlink_to(other)
+    r = box.run("board-buslibs.sh", "--check")
+    assert r.returncode == 1 and "not a regular file" in r.stderr
+
+
+def test_buslibs_a_deb_that_installs_the_wrong_library_fails_loudly(box):
+    box.payload.write_bytes(b"not the pinned library")
+    r = buslibs(box)
+    assert r.returncode == 1
+    assert "FAILED" in r.stderr
+
+
+def test_buslibs_dpkg_failure(box):
+    r = buslibs(box, STUB_DPKG_FAIL="1")
+    assert r.returncode == 1
+    assert "dpkg -i failed" in r.stderr and not box.lib.exists()
+
+
+def test_buslibs_replaces_a_wrong_installed_library_from_the_right_deb(box):
+    box.lib.write_bytes(b"old")
+    r = buslibs(box)
+    assert r.returncode == 0 and box.lib.read_bytes() == LIB_BYTES
+
+
+def test_buslibs_check_changes_nothing(box):
+    before = box.snap()
+    r = buslibs(box, "--check")
+    assert r.returncode == 1
+    assert "libprotobuf32t64 is missing" in r.stdout and "is missing (give the reviewed .deb" in r.stdout
+    assert box.snap() == before
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+    box.assert_readonly()
+    box.assert_no_leftovers()
+
+
+def test_buslibs_check_after_install_is_zero(box):
+    buslibs(box)
+    box.clear_calls()
+    r = box.run("board-buslibs.sh", "--check")
+    assert r.returncode == 0, text(r)
+    box.assert_readonly()
+
+
+def test_buslibs_check_says_when_the_pin_is_the_placeholder():
+    # the repo's own pins file: either a real sha256 or the marked placeholder
+    deb = [l.split() for l in (PI / "zenoh-lib.pins").read_text().splitlines() if l.startswith("deb")]
+    assert len(deb) == 1 and len(deb[0]) == 3
+    assert re.fullmatch(r"[0-9a-f]{64}", deb[0][1]) or deb[0][1].startswith("PLACEHOLDER")
+
+
+def test_buslibs_script_and_pins_file_carry_the_same_library_pin():
+    pins = [l.split() for l in (PI / "zenoh-lib.pins").read_text().splitlines() if l.startswith("lib")]
+    assert pins == [["lib", "16792256", "33d9deb105caa7352fa84722720f5ec1859fe1ed4300da6d30ee2699b8bd02f1",
+                     "usr/lib/libzenohc.so"]]
+    src = (PI / "board-buslibs.sh").read_text()
+    assert re.search(r"^lib_size=16792256$", src, re.M)
+    assert re.search(r"^lib_sha=33d9deb105caa7352fa84722720f5ec1859fe1ed4300da6d30ee2699b8bd02f1$", src, re.M)
+
+
+def test_buslibs_check_piped_uses_its_built_in_library_pin(box):
+    """pi-check pipes the script, so no pins file is beside it: the library's pin is built in."""
+    box.lib.write_bytes(LIB_BYTES)
+    env = dict(box.env)
+    env.pop("BOARD_BUSLIBS_PINS")
+    elsewhere = box.tmp / "home"
+    elsewhere.mkdir()
+    r = subprocess.run(["sh", "-s", "--", "--check"], input=(PI / "board-buslibs.sh").read_text(), env=env,
+                       cwd=elsewhere, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert "FAILED" in r.stderr and "16792256" in r.stderr     # the stand-in is not the real library
+
+
+def test_buslibs_never_downloads():
+    src = (PI / "board-buslibs.sh").read_text()
+    code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    for word in ("curl", "wget", "http://", "https://", "apt-get update", "git "):
+        assert word not in code
+
+
+# ---------------------------------------------------------------------------- setup.sh
+
+def summary(r):
+    return [l for l in r.stdout.splitlines() if l.startswith("setup: ")]
+
+
+def test_setup_runs_all_four_and_summarises(box):
+    r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
+    lines = summary(r)
+    assert lines == [
+        "setup: board-uart: exit 2 (reboot needed)",
+        "setup: board-journal: exit 0 (ok)",
+        "setup: board-time: exit 0 (ok)",
+        "setup: board-buslibs: exit 0 (ok)",
+    ], text(r)
+    assert r.returncode == 1
+    assert [l for l in r.stdout.splitlines() if l.startswith("== ")] == [
+        "== board-uart", "== board-journal", "== board-time", "== board-buslibs", "== summary"]
+    box.reboot()
+    box.clear_calls()
+    first = box.snap()
+    r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
+    assert r.returncode == 0, text(r)
+    assert all(l.endswith("(ok)") for l in summary(r)) and len(summary(r)) == 4
+    assert box.snap() == first
+    box.assert_readonly()
+    box.assert_no_leftovers()
+
+
+def test_setup_goes_on_past_a_failure_and_exits_non_zero(box):
+    box.reboot()
+    r = box.run("setup.sh", ZENOH_DEB=str(box.deb), STUB_PROBE_RC="1")
+    assert "setup: board-time: exit 3" in r.stdout
+    assert "setup: board-buslibs: exit 0 (ok)" in r.stdout
+    assert box.lib.read_bytes() == LIB_BYTES
+    assert r.returncode == 1
+
+
+def test_setup_with_the_placeholder_pin_reports_the_refusal(box):
+    box.reboot()
+    box.pins.write_text(f"deb  PLACEHOLDER  PLACEHOLDER.deb\nlib  {len(LIB_BYTES)}  {sha(LIB_BYTES)}  usr/lib/libzenohc.so\n")
+    r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
+    assert "setup: board-buslibs: exit 3 (refused: the .deb pin is the placeholder)" in r.stdout
+    assert r.returncode == 1
+
+
+def test_setup_check_passes_through_and_changes_nothing(box):
+    before = box.snap()
+    r = box.run("setup.sh", "--check", ZENOH_DEB=str(box.deb))
+    assert r.returncode == 1
+    assert len(summary(r)) == 4
+    assert box.snap() == before
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+    box.assert_readonly()
+
+
+def test_setup_check_on_a_set_up_pi_is_zero(box):
+    box.run("setup.sh", ZENOH_DEB=str(box.deb))
+    box.reboot()
+    box.clear_calls()
+    r = box.run("setup.sh", "--check")
+    assert r.returncode == 0, text(r)
+    box.assert_readonly()
+
+
+@pytest.mark.parametrize("model", [b"Dell XPS 13\0", b"", None])
+def test_setup_refuses_on_a_machine_that_is_not_a_pi(box, model):
+    if model is None:
+        box.model.unlink()
+    else:
+        box.model.write_bytes(model)
+    before = box.snap()
+    r = box.run("setup.sh")
+    assert r.returncode == 66
+    assert "not a Raspberry Pi" in r.stderr
+    assert box.snap() == before
+    assert box.call_log() == []
+    r = box.run("setup.sh", "--check")
+    assert r.returncode == 66
+
+
+# ---------------------------------------------------------------------------- mk/pi.mk
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+def test_make_targets_take_their_ssh_options_from_variables():
+    base = ["make", "-n", "-f", "mk/pi.mk"]
+    ssh = "ssh -i ~/.ssh/biped_ed25519 -o IdentitiesOnly=yes"
+    r = subprocess.run(base + ["pi-setup", "PI_HOST=claw@biped.local", f"PI_SSH={ssh}", "ZENOH_DEB=/tmp/x/" + DEB_NAME],
+                       cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert f"{ssh} claw@biped.local 'mkdir -p biped/pi'" in out
+    assert f"rsync -rlpc --exclude __pycache__ -e '{ssh}' --delete pi/ claw@biped.local:biped/pi/" in out
+    assert f"'/tmp/x/{DEB_NAME}' claw@biped.local:biped/debs/" in out
+    assert f"ZENOH_DEB=biped/debs/{DEB_NAME} sh biped/pi/setup.sh" in out
+    r = subprocess.run(base + ["pi-setup"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert "ssh biped.local 'sh biped/pi/setup.sh'" in r.stdout and "ZENOH_DEB" not in r.stdout
+    r = subprocess.run(base + ["pi-check"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert "sh -s -- --check" in r.stdout and "uart journal time buslibs" in r.stdout
+    assert "sudo" not in r.stdout
