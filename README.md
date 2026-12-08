@@ -90,6 +90,7 @@ cad/        shared CAD library (cad/common/), slicing and checks
 sim/        the plants, design gates, open-loop gait and get-up; the CPU env (referee); sim/mjx/ (GPU training); sim/sil/
 firmware/   the ESP32 target: the 50 Hz control loop, and its host test build
 link/       the command channel: wire protocol, consoles, bench probes
+pi/         the robot's Raspberry Pi set up from the repo: header UART, journal, clock, bus libraries (pi/README.md)
 tools/      sim <-> firmware exporters, and instruments that measure servos and the IMU
 infra/      nightly training on the GPU box, burst compute
 docs/       build, electrical, software and design records
