@@ -17,10 +17,34 @@ The per-tick line carries the EXTENDED channels too, but only when they are
 off their trained defaults -- so the ordinary two-channel trace stays exactly
 as it was, and a client that moves a slider (link/gui.cpp) is visibly
 different from one that cannot (link/tui.cpp).
+
+Options for tests and launch recipes that drive a commander (the Pi's
+bipedd, pi/bipedd) rather than a console. None of them changes what the twin
+does without it:
+
+    --bind HOST        the address the command port binds (default every
+                       interface; 127.0.0.1 keeps a test off the LAN)
+    --ready-file PATH  written once the command port is bound
+    --record PATH      one JSON line per datagram received: its arrival time
+                       (time.monotonic()), length, bytes and, when it decodes,
+                       its fields -- what a test asserts the wire carried
+    --power            answer FLAG_PWR with the power block (pack 11.4 V,
+                       battguard level 0), as the firmware does; without it
+                       the twin sends none, as before
+    --control          read commands from stdin, one per line, applied on the
+                       next tick: `fall` (the armed loop's fall latch trips),
+                       `batt N` (battguard level 0-3), `pack MV` (the INA219's
+                       pack_mv; 0 = no reading), `servo_err MASK`, `cal 0|1`
+                       (arming refused or allowed), `silence S` (out of reach
+                       for S seconds: frames dropped, no beacon), `restart`
+                       (a reboot: benched, no verdict, and it forgets its
+                       commander until the next frame)
 """
 import argparse
+import json
 import math
 import os
+import select
 import socket
 import sys
 import time
@@ -28,17 +52,79 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from protocol import (CMD_PORT, FLAG_HOME, NUM_JOINTS, TLM_PORT,  # noqa
-                      LinkState, ProtocolError, Supervisor, Telemetry,
+                      LinkState, Power, ProtocolError, Supervisor, Telemetry,
                       decode_command, diag_reason, encode_telemetry)
 
 
+class Faults:
+    """What `--control` has asked the twin to play. The defaults are the twin
+    as it has always been."""
+
+    def __init__(self):
+        self.batt = 0                # battguard level in the power block
+        self.pack_mv = 11400         # the INA219's pack voltage (vbat's 11.4 V)
+        self.servo_err = 0
+        self.silent_until = 0.0      # time.monotonic() before which the twin is out of reach
+        self.fall = False            # one-shot: trip the fall latch
+        self.restart = False         # one-shot: reboot
+        self.arm_allowed = None      # None = unchanged; else the new calibration state
+
+    def apply(self, line):
+        """One control line; returns False for one the twin does not know."""
+        words = line.split()
+        if not words:
+            return True
+        cmd, args = words[0], words[1:]
+        try:
+            if cmd == "fall" and not args:
+                self.fall = True
+            elif cmd == "restart" and not args:
+                self.restart = True
+            elif cmd == "batt" and len(args) == 1 and 0 <= int(args[0]) <= 255:
+                self.batt = int(args[0])
+            elif cmd == "pack" and len(args) == 1 and 0 <= int(args[0]) <= 65535:
+                self.pack_mv = int(args[0])
+            elif cmd == "servo_err" and len(args) == 1:
+                self.servo_err = int(args[0], 0) & 0xFFFFFFFF
+            elif cmd == "cal" and args in (["0"], ["1"]):
+                self.arm_allowed = args[0] == "1"
+            elif cmd == "silence" and len(args) == 1 and float(args[0]) >= 0:
+                self.silent_until = time.monotonic() + float(args[0])
+            else:
+                return False
+        except ValueError:
+            return False
+        return True
+
+
+def _record(fh, buf, addr, silent):
+    """One JSON line for a received datagram (--record). `silent`: it arrived
+    while the twin played out of reach, and was dropped."""
+    rec = {"t": time.monotonic(), "len": len(buf), "src_port": addr[1],
+           "hex": buf.hex(), "silent": silent}
+    try:
+        p = decode_command(buf)
+        rec.update(seq=p.seq, flags=p.flags, vx=p.vx, wz=p.wz, vy=p.vy,
+                   crouch=p.crouch, lift=p.lift, foot_dx=p.foot_dx,
+                   foot_dz=p.foot_dz)
+    except ProtocolError as e:
+        rec["error"] = str(e)
+    fh.write(json.dumps(rec) + "\n")
+    fh.flush()
+
+
 def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
-        duration=None, quiet=False, deaf_home=False):
+        duration=None, quiet=False, deaf_home=False, bind="0.0.0.0",
+        ready_file=None, record=None, power=False, control=False):
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    rx.bind(("0.0.0.0", port))
+    rx.bind((bind, port))
     rx.setblocking(False)
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rec_fh = open(record, "a") if record else None
+    faults = Faults()
+    control_open = control
+    control_buf = b""
 
     sup = Supervisor(armed=armed, arm_allowed=arm_allowed)
     peer, last_state, last_diag = None, None, None
@@ -48,18 +134,58 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     # beacon is classic again. See docs/mirror-mode.md.
     want_pose, last_pose = False, None
     want_att, last_att = False, None
+    want_pwr = False
     homes_seen = sup.homes
     t0 = time.monotonic()
     tick = 0
     print(f"link_twin: listening on :{port}, telemetry -> :{tlm_port}, "
           f"boot {'armed' if armed else 'benched'}", flush=True)
+    if ready_file:
+        with open(ready_file + ".tmp", "w") as f:
+            f.write(f"{port} {tlm_port}\n")
+        os.replace(ready_file + ".tmp", ready_file)
     while duration is None or time.monotonic() - t0 < duration:
         now_ms = (time.monotonic() - t0) * 1000.0
+        # Raw reads, not sys.stdin.readline(): a buffered reader would take two
+        # lines off the pipe and leave the second where select() cannot see it.
+        while control_open and select.select([sys.stdin.fileno()], [], [], 0)[0]:
+            chunk = os.read(sys.stdin.fileno(), 4096)
+            if not chunk:
+                control_open = False      # EOF: nothing more will come
+                break
+            control_buf += chunk
+        while b"\n" in control_buf:
+            raw, control_buf = control_buf.split(b"\n", 1)
+            line = raw.decode(errors="replace")
+            ok = faults.apply(line)
+            if not quiet:
+                print(f"  [{now_ms/1000:7.2f}s] control: {line.strip()}"
+                      f"{'' if ok else ' (unknown, ignored)'}", flush=True)
+        if faults.arm_allowed is not None:
+            sup.arm_allowed = faults.arm_allowed
+            arm_allowed = faults.arm_allowed
+            faults.arm_allowed = None
+        if faults.fall:
+            faults.fall = False
+            sup.fell()
+        if faults.restart:
+            # A reboot: the loop boots benched with no verdict, and the WiFi
+            # task has no commander until a frame arrives (wifi_link.cpp).
+            faults.restart = False
+            sup = Supervisor(armed=False, arm_allowed=arm_allowed)
+            homes_seen = sup.homes
+            peer = None
+            want_pose = want_att = want_pwr = False
+        silent = time.monotonic() < faults.silent_until
         while True:
             try:
                 buf, addr = rx.recvfrom(64)
             except BlockingIOError:
                 break
+            if rec_fh:
+                _record(rec_fh, buf, addr, silent)
+            if silent:
+                continue                  # out of reach: it never arrived
             peer = addr[0]
             try:
                 pkt = decode_command(buf)
@@ -75,6 +201,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             sup.accept(pkt, now_ms)
             want_pose = pkt.pose
             want_att = pkt.att
+            want_pwr = pkt.pwr
         state = sup.state(now_ms)
         # (vx, vy, wz, crouch, lift, foot_dx, foot_dz) -- walker_env ext_cmd
         # order, which is NOT the wire order (vy sits between vx and wz).
@@ -118,7 +245,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                   f"{'requested -- beaconing the up vector' if want_att else 'off'}",
                   flush=True)
             last_att = want_att
-        if peer and tick % 5 == 0:
+        if peer and tick % 5 == 0 and not silent:
             # seq_echo carries the bench diagnostic while BENCH, exactly as
             # firmware/main/wifi_link.cpp does it -- the twin has to be
             # faithful about that or the console is tested against a fiction.
@@ -142,9 +269,11 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                 seq_echo=sup.seq_echo(now_ms), state=state, vbat_v=11.4,
                 up_z=(1.0 - (up_xy[0] ** 2 + up_xy[1] ** 2)) ** 0.5
                 if up_xy else 1.0,
-                vx_est=cmd[0], wz_est=cmd[2], servo_err=0,
+                vx_est=cmd[0], wz_est=cmd[2], servo_err=faults.servo_err,
                 loop_late_pct=0, joints=joints, up_xy=up_xy,
                 t_us=int(time.time() * 1e6),      # a twin is always synced
+                pwr=Power(pack_mv=faults.pack_mv, batt=faults.batt, flags=0)
+                if power and want_pwr else None,
             )), (peer, tlm_port))
         tick += 1
         time.sleep(0.02)                          # the 50 Hz control tick
@@ -154,6 +283,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--port", type=int, default=CMD_PORT)
     p.add_argument("--tlm-port", type=int, default=TLM_PORT)
+    p.add_argument("--bind", default="0.0.0.0",
+                   help="address the command port binds (default: every interface)")
+    p.add_argument("--ready-file", default=None,
+                   help="write this file once the command port is bound")
+    p.add_argument("--record", default=None,
+                   help="append one JSON line per datagram received")
+    p.add_argument("--power", action="store_true",
+                   help="answer FLAG_PWR with the power block")
+    p.add_argument("--control", action="store_true",
+                   help="read fault commands from stdin (see the module doc)")
     p.add_argument("--boot-armed", action="store_true",
                    help="start in run mode, as if `run` was typed on the "
                         "tether")
@@ -166,7 +305,9 @@ def main():
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     run(a.port, a.tlm_port, armed=a.boot_armed, arm_allowed=not a.no_cal,
-        duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home)
+        duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home,
+        bind=a.bind, ready_file=a.ready_file, record=a.record,
+        power=a.power, control=a.control)
 
 
 if __name__ == "__main__":
