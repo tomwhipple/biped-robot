@@ -49,9 +49,9 @@ bool parseBoard(const std::string& arg, BoardAddress& out) {
     return true;
 }
 
-bool parseConf(const std::string& text, const std::string& path, BoardAddress& out,
-               std::string& err) {
-    BoardAddress b = out;
+bool parseConf(const std::string& text, const std::string& path, Conf& out, std::string& err) {
+    Conf c = out;
+    BoardAddress& b = c.board;
     std::istringstream in(text);
     std::string raw;
     for (int n = 1; std::getline(in, raw); ++n) {
@@ -66,6 +66,9 @@ bool parseConf(const std::string& text, const std::string& path, BoardAddress& o
             if (ok) b.host = val;
         } else if (ok && key == "board_port") {
             ok = parsePort(val, b.port);
+        } else if (ok && key == "pi_halt") {
+            ok = val == "on" || val == "off";
+            if (ok) c.pi_halt = val == "on";
         } else {
             ok = false;
         }
@@ -74,11 +77,11 @@ bool parseConf(const std::string& text, const std::string& path, BoardAddress& o
             return false;
         }
     }
-    out = b;
+    out = c;
     return true;
 }
 
-bool readConf(BoardAddress& out, std::string& err) {
+bool readConf(Conf& out, std::string& err) {
     const char* env = std::getenv("BIPED_CONF");
     const bool named = env != nullptr && *env != '\0';
     const std::string path = named ? env : "/etc/biped.conf";

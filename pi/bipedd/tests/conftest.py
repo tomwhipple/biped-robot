@@ -298,7 +298,8 @@ class Daemon:
 
 
 def start_bipedd(tmp: Path, twin: Twin | None = None, args: list[str] | None = None, conf: str = "",
-                 name: str = "bipedd", wait_bus: bool = True) -> Daemon:
+                 name: str = "bipedd", wait_bus: bool = True, env_set: dict | None = None) -> Daemon:
+    """env_set: variables to set over the test's own; a value None removes the variable."""
     ns = "t" + uuid.uuid4().hex[:12]
     port = free_port()
     env = dict(os.environ, ROBO_NS=ns, ROBO_ZENOH_MODE="peer", ROBO_ZENOH_SCOUTING="0",
@@ -313,6 +314,11 @@ def start_bipedd(tmp: Path, twin: Twin | None = None, args: list[str] | None = N
     env["RUNTIME_DIRECTORY"] = str(run_dir)
     # Under ASan (BIPEDD_SANITIZE=1): what zenoh-c's runtime holds at exit is its own (lsan.supp).
     env["LSAN_OPTIONS"] = f"suppressions={Path(__file__).parent / 'lsan.supp'}:print_suppressions=0"
+    for k, v in (env_set or {}).items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = v
     cmd = [str(BIPEDD_BIN), "--simulated", "--description-commit", "abc123"]
     if twin is not None:
         cmd += ["--board", twin.board, "--tlm-port", str(twin.tlm_port)]
@@ -381,9 +387,10 @@ def make_rig(tmp_path):
         daemons.append(d)
         return d
 
-    def make(*twin_args: str, board: bool = True, args: list[str] | None = None, conf: str = "") -> Rig:
+    def make(*twin_args: str, board: bool = True, args: list[str] | None = None, conf: str = "",
+             env_set: dict | None = None) -> Rig:
         t = twin(*twin_args) if board else None
-        return Rig(t, daemon(t, args=args, conf=conf))
+        return Rig(t, daemon(t, args=args, conf=conf, env_set=env_set))
 
     make.twin = twin
     make.daemon = daemon

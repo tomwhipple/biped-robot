@@ -381,25 +381,39 @@ void testBeaconTracker() {
 // -- settings -------------------------------------------------------------------------------------
 
 void testConf() {
-    BoardAddress b;
+    Conf c;
     std::string err;
-    CHECK(parseConf("# a comment\n\nboard_host = robot.local  # trailing\nboard_port=4300\n", "p", b, err));
-    CHECK(b.host == "robot.local" && b.port == 4300);
-    b = {};
-    CHECK(parseConf("board_host = 192.168.2.90\n", "p", b, err) && b.port == 4210);
-    b = {};
-    CHECK(parseConf("board_host =\n", "p", b, err) && !b.configured());
-    CHECK(!parseConf("board_hots = x\n", "/etc/biped.conf", b, err));
+    CHECK(parseConf("# a comment\n\nboard_host = robot.local  # trailing\nboard_port=4300\n", "p", c, err));
+    CHECK(c.board.host == "robot.local" && c.board.port == 4300 && c.pi_halt);
+    c = {};
+    CHECK(parseConf("board_host = 192.168.2.90\n", "p", c, err) && c.board.port == 4210);
+    c = {};
+    CHECK(parseConf("board_host =\n", "p", c, err) && !c.board.configured());
+    CHECK(!parseConf("board_hots = x\n", "/etc/biped.conf", c, err));
     CHECK(err == "/etc/biped.conf:1: bad setting: board_hots = x");
-    CHECK(!parseConf("\nboard_port = 70000\n", "f", b, err) && err == "f:2: bad setting: board_port = 70000");
-    CHECK(!parseConf("board_port = 0\n", "f", b, err));
-    CHECK(!parseConf("board_port = -1\n", "f", b, err));
-    CHECK(!parseConf("board_host = a b\n", "f", b, err));
-    CHECK(!parseConf("board_host\n", "f", b, err));
-    // a failed parse leaves the address as it was
-    b = {};
-    CHECK(!parseConf("board_host = x\nwhat\n", "f", b, err) && !b.configured());
+    CHECK(!parseConf("\nboard_port = 70000\n", "f", c, err) && err == "f:2: bad setting: board_port = 70000");
+    CHECK(!parseConf("board_port = 0\n", "f", c, err));
+    CHECK(!parseConf("board_port = -1\n", "f", c, err));
+    CHECK(!parseConf("board_host = a b\n", "f", c, err));
+    CHECK(!parseConf("board_host\n", "f", c, err));
+    // a failed parse leaves the settings as they were
+    c = {};
+    CHECK(!parseConf("board_host = x\nwhat\n", "f", c, err) && !c.board.configured());
+    CHECK(!parseConf("pi_halt = off\nwhat\n", "f", c, err) && c.pi_halt);
+    // pi_halt: on (the default) or off, nothing else
+    c = {};
+    CHECK(parseConf("pi_halt = off\n", "f", c, err) && !c.pi_halt && !c.board.configured());
+    CHECK(parseConf("pi_halt=on  # bench work over\n", "f", c, err) && c.pi_halt);
+    for (const char* bad : {"pi_halt = no\n", "pi_halt = OFF\n", "pi_halt = 0\n", "pi_halt =\n", "pi_halt\n"}) {
+        c = {};
+        CHECK(!parseConf(bad, "f", c, err) && c.pi_halt);
+    }
+    // the shipped file (pi/biped.conf) sets nothing: every key is commented out
+    c = {};
+    CHECK(parseConf("# board_host = 192.168.2.90\n# board_port = 4210\n# pi_halt = off\n", "f", c, err));
+    CHECK(!c.board.configured() && c.pi_halt);
 
+    BoardAddress b;
     CHECK(parseBoard("127.0.0.1:5000", b) && b.host == "127.0.0.1" && b.port == 5000);
     CHECK(parseBoard("robot", b) && b.host == "robot" && b.port == 4210);
     CHECK(!parseBoard("", b) && !parseBoard(":4210", b) && !parseBoard("x:", b) && !parseBoard("x:99999", b));
@@ -426,7 +440,125 @@ void testLock() {
     ::rmdir(dir);
     ::setenv("RUNTIME_DIRECTORY", "/run/bipedd:/run/other", 1);
     CHECK(runtimeDir() == "/run/bipedd");
+    CHECK(serviceRuntimeDir() == "/run/bipedd");
     ::unsetenv("RUNTIME_DIRECTORY");
+    // the halt request goes into the service's directory only, never XDG_RUNTIME_DIR or /tmp
+    ::setenv("XDG_RUNTIME_DIR", "/run/user/1000", 1);
+    CHECK(runtimeDir() == "/run/user/1000");
+    CHECK(serviceRuntimeDir().empty());
+    ::setenv("RUNTIME_DIRECTORY", "", 1);
+    CHECK(serviceRuntimeDir().empty());
+    ::unsetenv("RUNTIME_DIRECTORY");
+}
+
+// -- the Pi's low-battery halt --------------------------------------------------------------------
+
+void testHaltWatch() {
+    const int64_t hold = kHaltHoldMs;
+    // held on every beacon (10 Hz) for the hold time: raised once, at the beacon that completes it
+    {
+        HaltWatch w;
+        int raised = 0;
+        int64_t at = -1;
+        for (int64_t t = 0; t <= 9000; t += 100) {
+            if (w.onBeacon(t, true, 2, hold)) {
+                ++raised;
+                at = t;
+            }
+        }
+        CHECK(raised == 1 && at == hold && w.raised());
+    }
+    // SAFE counts as LANDING does; WARN and OK never
+    {
+        HaltWatch w;
+        bool r = false;
+        for (int64_t t = 0; t <= hold; t += 100) r = w.onBeacon(t, true, 3, hold) || r;
+        CHECK(r);
+        HaltWatch x;
+        r = false;
+        for (int64_t t = 0; t <= 3 * hold; t += 100) r = x.onBeacon(t, true, 1, hold) || r;
+        CHECK(!r && !x.raised());
+    }
+    // a level below LANDING before the hold is over starts it again
+    {
+        HaltWatch w;
+        bool r = false;
+        for (int64_t t = 0; t < hold - 100; t += 100) r = w.onBeacon(t, true, 2, hold) || r;
+        r = w.onBeacon(hold - 100, true, 1, hold) || r;
+        for (int64_t t = hold; t < 2 * hold; t += 100) r = w.onBeacon(t, true, 2, hold) || r;
+        CHECK(!r);
+        CHECK(w.onBeacon(2 * hold, true, 2, hold));
+    }
+    // a beacon without the power block says nothing about the level: it ends the hold too
+    {
+        HaltWatch w;
+        bool r = false;
+        for (int64_t t = 0; t < hold; t += 100) r = w.onBeacon(t, t != 2500, 2, hold) || r;
+        r = w.onBeacon(hold, true, 2, hold) || r;
+        CHECK(!r);
+    }
+    // a gap of kFreshMs or more between beacons (stale, or no beacon) starts the hold again from the
+    // beacon after it; a shorter one does not
+    {
+        HaltWatch w;
+        CHECK(!w.onBeacon(0, true, 2, hold));
+        CHECK(!w.onBeacon(hold - 100, true, 2, hold));       // one gap of hold-100 ms: >= kFreshMs
+        CHECK(!w.onBeacon(hold, true, 2, hold));              // 100 ms after the restart
+        bool r = false;
+        int64_t at = -1;
+        for (int64_t t = hold + 100; t <= 3 * hold; t += 100) {
+            if (w.onBeacon(t, true, 2, hold)) {
+                r = true;
+                at = t;
+            }
+        }
+        CHECK(r && at == (hold - 100) + hold);
+        HaltWatch y;
+        CHECK(!y.onBeacon(0, true, 2, hold));
+        CHECK(!y.onBeacon(kFreshMs - 1, true, 2, hold));
+        bool ry = false;
+        for (int64_t t = kFreshMs + 99; t <= hold + 100; t += 100) ry = y.onBeacon(t, true, 2, hold) || ry;
+        CHECK(ry);   // gaps under kFreshMs keep the hold
+    }
+    // a shorter hold (the suite's --halt-hold-ms)
+    {
+        HaltWatch w;
+        CHECK(!w.onBeacon(0, true, 2, 1000));
+        CHECK(!w.onBeacon(900, true, 2, 1000));
+        CHECK(w.onBeacon(1000, true, 2, 1000));
+        CHECK(!w.onBeacon(1100, true, 2, 1000));
+    }
+}
+
+void testHaltLine() {
+    CHECK(haltLine(2, 10512, 5000, "2026-12-08T17:30:15Z") ==
+          "battery guard LANDING (level 2) for 5000 ms, pack 10.512 V, 2026-12-08T17:30:15Z");
+    CHECK(haltLine(3, 0, 5000, "t") == "battery guard SAFE (level 3) for 5000 ms, pack not read, t");
+    CHECK(haltLine(2, 9005, 1000, "t") == "battery guard LANDING (level 2) for 1000 ms, pack 9.005 V, t");
+    CHECK(haltLine(2, 10512, 5000, "t").find('\n') == std::string::npos);
+}
+
+void testWriteFileAtomic() {
+    char dir[] = "/tmp/bipedd-units-XXXXXX";
+    CHECK(::mkdtemp(dir) != nullptr);
+    const std::string path = std::string(dir) + "/halt-request";
+    std::string err;
+    CHECK(writeFileAtomic(dir, kHaltRequestName, "first line", err));
+    CHECK(writeFileAtomic(dir, kHaltRequestName, "the line", err));   // replaces it whole
+    FILE* f = std::fopen(path.c_str(), "r");
+    CHECK(f != nullptr);
+    if (f != nullptr) {
+        char buf[64] = {};
+        const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
+        std::fclose(f);
+        CHECK(std::string(buf, n) == "the line\n");
+    }
+    CHECK(::access((std::string(dir) + "/.halt-request.tmp").c_str(), F_OK) != 0);   // no leftover
+    ::unlink(path.c_str());
+    ::rmdir(dir);
+    // a directory that does not exist: false, with the reason, nothing created
+    CHECK(!writeFileAtomic(dir, kHaltRequestName, "x", err));
+    CHECK(err.find("cannot create") != std::string::npos);
 }
 
 }  // namespace
@@ -448,6 +580,9 @@ int main() {
     testBeaconTracker();
     testConf();
     testLock();
+    testHaltWatch();
+    testHaltLine();
+    testWriteFileAtomic();
     std::printf("bipedd_units: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

@@ -8,6 +8,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <map>
 #include <memory>
@@ -126,6 +127,12 @@ public:
         log(std::string("version ") + version() + ", robot " + opts_.robot_id + ", board " +
             (transport_ ? transport_->describe() : std::string("none (nothing is sent)")) + ", ns " +
             robo::bus::ns() + ", listening on " + listen_);
+        if (!opts_.pi_halt) {
+            log("the Pi's low-battery halt is off (pi_halt = off in the conf file)");
+        } else if (serviceRuntimeDir().empty()) {
+            log("no $RUNTIME_DIRECTORY (not run as the service): a low-battery halt is only logged and "
+                "published, nothing is written");
+        }
         publishInfo();
         publishControl();
         next_info_ms_ = start_ms_ + kInfoPeriodMs;
@@ -253,6 +260,8 @@ private:
         lim["arm_silent_ms"] = std::to_string(opts_.arm_silent_ms);
         lim["link_version"] = std::to_string(linkproto::kVersion);
         lim["board"] = transport_ ? opts_.board.str() : "none";
+        lim["pi_halt"] = opts_.pi_halt ? "on" : "off";
+        lim["halt_hold_ms"] = std::to_string(opts_.halt_hold_ms);
         m.set_hostname(hostname_);
         for (const auto& e : robo::bus::advertised_endpoints(listen_, robo::bus::local_ipv4_addresses())) {
             m.add_endpoints(e);
@@ -462,7 +471,41 @@ private:
             default:
                 break;
         }
+        // The Pi's low-battery halt: only from beacons (each is fresh as it arrives), only with a
+        // board, at most once per process. It changes nothing on the link.
+        if (transport_ && halt_.onBeacon(now, t.have_pwr != 0, t.batt, opts_.halt_hold_ms)) raiseHalt(t);
         publishState(now, true);
+    }
+
+    static std::string utcNow() {
+        const std::time_t s = std::time(nullptr);
+        std::tm tm{};
+        char b[32] = "unknown time";
+        if (::gmtime_r(&s, &tm) != nullptr) std::strftime(b, sizeof b, "%Y-%m-%dT%H:%M:%SZ", &tm);
+        return b;
+    }
+
+    // The guard has stood at LANDING or SAFE for the hold time: ask for the Pi's halt. The request
+    // is a file in the service's RuntimeDirectory (/run/bipedd/halt-request), which the root path
+    // unit biped-halt.path watches; bipedd itself has no privileges. Without $RUNTIME_DIRECTORY (a
+    // test, a desk run) nothing is written.
+    void raiseHalt(const Telemetry& t) {
+        const std::string line = haltLine(t.batt, t.pack_mv, opts_.halt_hold_ms, utcNow());
+        if (!opts_.pi_halt) {
+            log("the Pi would halt now (" + line + "), but pi_halt = off: nothing written, no event");
+            return;
+        }
+        const std::string dir = serviceRuntimeDir();
+        std::string what;
+        if (dir.empty()) {
+            what = "no $RUNTIME_DIRECTORY (not run as the service): nothing written";
+        } else {
+            std::string err;
+            what = writeFileAtomic(dir, kHaltRequestName, line, err)
+                       ? "wrote " + dir + "/" + kHaltRequestName + ": the Pi halts"
+                       : "the halt request was NOT written: " + err;
+        }
+        event(pb::SEVERITY_WARNING, "PI_HALT", line + "; " + what);
     }
 
     // ---- bus in ----
@@ -744,6 +787,7 @@ private:
     Sequencer seqr_;
     HomeWatch home_;
     BeaconTracker tracker_;
+    HaltWatch halt_;
     Telemetry last_t_;
     bool have_t_ = false;
     int64_t last_beacon_ms_ = -1;

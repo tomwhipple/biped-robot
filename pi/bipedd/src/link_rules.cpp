@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace bipedd {
@@ -237,6 +238,34 @@ const char* battLevelName(uint8_t level) {
         case 3: return "SAFE";
         default: return "UNKNOWN";
     }
+}
+
+bool HaltWatch::onBeacon(int64_t now_ms, bool have_pwr, uint8_t batt, int64_t hold_ms) {
+    const bool gap = last_ms_ >= 0 && now_ms - last_ms_ >= kFreshMs;
+    last_ms_ = now_ms;
+    if (raised_) return false;
+    if (!have_pwr || batt < kHaltLevel) {
+        holding_ = false;
+        return false;
+    }
+    if (!holding_ || gap) {
+        holding_ = true;
+        since_ms_ = now_ms;
+    }
+    if (now_ms - since_ms_ < hold_ms) return false;
+    raised_ = true;
+    return true;
+}
+
+std::string haltLine(uint8_t level, uint16_t pack_mv, int64_t held_ms, const std::string& utc) {
+    char pack[32];
+    if (pack_mv != 0) {
+        std::snprintf(pack, sizeof pack, "pack %u.%03u V", pack_mv / 1000u, pack_mv % 1000u);
+    } else {
+        std::snprintf(pack, sizeof pack, "pack not read");
+    }
+    return std::string("battery guard ") + battLevelName(level) + " (level " + std::to_string(level) +
+           ") for " + std::to_string(held_ms) + " ms, " + pack + ", " + utc;
 }
 
 std::vector<std::string> powerFlagNames(uint8_t pwr_flags) {

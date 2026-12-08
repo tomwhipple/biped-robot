@@ -256,6 +256,34 @@ private:
     ArmResult last_ = ArmResult::kNone;
 };
 
+// -- the Pi's low-battery halt --------------------------------------------------------------------
+// The pack's guard (battguard: 0 OK, 1 WARN, 2 LANDING, 3 SAFE, in the beacon's power block) ends with
+// the BMS or the operator cutting the power; the Pi must have halted cleanly before that, or its SD
+// card is at risk. bipedd has no privileges: it raises a request (a file in its RuntimeDirectory) and
+// a root path unit powers the Pi off (pi/biped-halt.path). Nothing about it reaches the link.
+constexpr uint8_t kHaltLevel = 2;        // LANDING or SAFE
+constexpr int64_t kHaltHoldMs = 5000;    // held this long on fresh beacons
+
+class HaltWatch {
+public:
+    // Each decoded beacon (which is fresh: it has just arrived). True exactly once in the watch's
+    // life: when the power block has shown the guard at kHaltLevel or above on every beacon for
+    // `hold_ms`. A beacon below kHaltLevel or without the power block ends the hold; two beacons
+    // kFreshMs or more apart start it again from the later one (the level was not seen in between).
+    bool onBeacon(int64_t now_ms, bool have_pwr, uint8_t batt, int64_t hold_ms);
+    bool raised() const { return raised_; }
+
+private:
+    bool raised_ = false;
+    bool holding_ = false;
+    int64_t since_ms_ = 0;
+    int64_t last_ms_ = -1;
+};
+
+// The halt request's one line: the level, the pack and the time, e.g.
+// "battery guard LANDING (level 2) for 5000 ms, pack 10.512 V, 2026-12-08T17:30:15Z".
+std::string haltLine(uint8_t level, uint16_t pack_mv, int64_t held_ms, const std::string& utc);
+
 // -- events from the beacons ------------------------------------------------------------------------
 struct LinkEvent {
     bool warning = false;

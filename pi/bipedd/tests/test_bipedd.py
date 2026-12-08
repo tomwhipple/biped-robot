@@ -520,6 +520,112 @@ def test_fall_battery_servo_and_refusal(make_rig):
     assert st.mode == "BENCH"
 
 
+# ---- the Pi's low-battery halt ---------------------------------------------------------------------
+
+def halt_events(bus, since=0.0):
+    return [r for r in bus.got("event", since) if r.msg.code == "PI_HALT"]
+
+
+def test_low_battery_raises_the_halt_request_once(make_rig, tmp_path):
+    rig = make_rig(args=["--halt-hold-ms", "1000"])
+    twin, bus = rig.twin, rig.bus
+    info = bus.wait("info", lambda i: i.firmware_version == "link v2")
+    assert info.limits["pi_halt"] == "on" and info.limits["halt_hold_ms"] == "1000"
+    wait_beacons(rig)
+    t0 = mark()
+    twin.control("pack 10512")
+    twin.control("batt 2")
+    ev = bus.wait_event("PI_HALT", since=t0, timeout=10)
+    at = halt_events(bus, t0)[0].mono
+    assert at - t0 >= 0.9, at - t0                      # held for the hold time first
+    assert "LANDING (level 2) for 1000 ms" in ev.text and "pack 10.512 V" in ev.text
+    flag = tmp_path / "run" / "halt-request"            # the suite's $RUNTIME_DIRECTORY
+    assert "wrote " + str(flag) in ev.text and ev.severity == pb.SEVERITY_WARNING
+    lines = flag.read_text().splitlines()
+    assert len(lines) == 1 and lines[0] == ev.text.split("; ")[0]
+    assert not (tmp_path / "run" / ".halt-request.tmp").exists()
+    # at most once per process: SAFE after it, held for twice the time, raises nothing more
+    twin.control("batt 3")
+    bus.wait_event("BATT_SAFE", since=t0)
+    time.sleep(2.5)
+    assert len(halt_events(bus, t0)) == 1
+    # and nothing about it reached the link: with beacons flowing and nobody holding control,
+    # bipedd sent no frame at all
+    assert twin.frames(since=t0, silent=True) == []
+
+
+def test_halt_hold_starts_again_below_landing(make_rig):
+    rig = make_rig(args=["--halt-hold-ms", "2000"])
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    t0 = mark()
+    twin.control("batt 2")
+    time.sleep(1.2)
+    twin.control("batt 1")                              # below LANDING before the hold is over
+    time.sleep(0.4)
+    t1 = time.monotonic()
+    twin.control("batt 2")
+    bus.wait_event("PI_HALT", since=t0, timeout=10)
+    assert halt_events(bus, t0)[0].mono - t1 >= 1.8
+
+
+def test_halt_never_from_a_stale_link(make_rig):
+    rig = make_rig(args=["--halt-hold-ms", "2000"])
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    t0 = mark()
+    twin.control("batt 2")
+    time.sleep(0.5)
+    twin.control("silence 1.5")                         # no beacon: the level is not seen
+    bus.wait_event("NO_LINK", since=t0)
+    bus.wait_event("LINK_OK", since=t0, timeout=10)
+    t_ok = next(r.mono for r in bus.got("event", t0) if r.msg.code == "LINK_OK")
+    # 0.5 s before the silence and 1.5 s of it make the hold time; the hold starts again at the
+    # first beacon after the silence
+    assert not [r for r in halt_events(bus, t0) if r.mono < t_ok]
+    bus.wait_event("PI_HALT", since=t0, timeout=10)
+    assert halt_events(bus, t0)[0].mono - t_ok >= 1.8
+
+
+def test_halt_off_in_the_conf_file(make_rig, tmp_path):
+    rig = make_rig(args=["--halt-hold-ms", "1000"], conf="pi_halt = off\n")
+    twin, bus = rig.twin, rig.bus
+    assert bus.wait("info").limits["pi_halt"] == "off"
+    wait_beacons(rig)
+    t0 = mark()
+    twin.control("batt 3")
+    bus.wait_event("BATT_SAFE", since=t0)
+    time.sleep(2.5)
+    assert halt_events(bus, t0) == []
+    assert not (tmp_path / "run" / "halt-request").exists()
+    text = rig.d.log_text()
+    assert "low-battery halt is off" in text and "but pi_halt = off" in text
+
+
+def test_halt_without_a_runtime_directory_writes_nothing(make_rig, tmp_path):
+    xdg = tmp_path / "xdg"
+    xdg.mkdir()
+    rig = make_rig(args=["--halt-hold-ms", "1000"],
+                   env_set={"RUNTIME_DIRECTORY": None, "XDG_RUNTIME_DIR": str(xdg)})
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    t0 = mark()
+    twin.control("batt 2")
+    ev = bus.wait_event("PI_HALT", since=t0, timeout=10)
+    assert "nothing written" in ev.text
+    assert not (xdg / "halt-request").exists() and not (tmp_path / "run" / "halt-request").exists()
+    assert sorted(p.name for p in xdg.iterdir()) == [f"bipedd-127.0.0.1-{twin.port}.lock"]
+
+
+def test_shipped_conf_sets_no_board_and_keeps_the_halt(make_rig):
+    from conftest import REPO
+    rig = make_rig(board=False, conf=(REPO / "pi" / "biped.conf").read_text())
+    bus = rig.bus
+    bus.wait_event("NO_BOARD")
+    info = bus.wait("info")
+    assert info.limits["board"] == "none" and info.limits["pi_halt"] == "on"
+
+
 # ---- one bipedd per board, settings, signals -------------------------------------------------------
 
 def test_second_bipedd_on_the_same_board_exits_1(make_rig, tmp_path):
