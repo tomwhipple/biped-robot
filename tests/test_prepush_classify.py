@@ -84,3 +84,21 @@ def test_doc_no_test_reads_stays_inert(clone, path):
 
 def test_doc_read_does_not_turn_cpp_gates_on(clone):
     assert "C/C++ gates: SKIP" in classify(clone, SERVO_MAP)
+
+
+def bipedd_line(out):
+    return [ln for ln in out.splitlines() if ln.startswith("bipedd gate:")][0]
+
+
+@pytest.mark.parametrize("path", ["pi/bipedd/src/" + "conf.cpp", "link/" + "protocol.py",
+                                  "firmware/components/linkproto/" + "watchdog.cpp",
+                                  "robo/robot" + ".json", "mk/" + "bipedd.mk"])
+def test_what_bipedd_reads_turns_its_gate_on(clone, path):
+    out = classify(clone, path)
+    assert bipedd_line(out).startswith("bipedd gate: ON"), out
+    assert py_line(out).startswith("Python gates: ON"), out
+
+
+@pytest.mark.parametrize("path", ["tools/gen_" + "envelope.py", UNREAD_DOC])
+def test_other_changes_leave_the_bipedd_gate_off(clone, path):
+    assert bipedd_line(classify(clone, path)).startswith("bipedd gate: SKIP")
