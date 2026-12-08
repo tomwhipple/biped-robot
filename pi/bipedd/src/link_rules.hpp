@@ -201,6 +201,20 @@ std::string faultNames(uint32_t servo_err);
 
 // -- the frames nobody's Intent asked for -----------------------------------------------------------
 // The stop burst and the home hold, as functions of time.
+//
+// Each frame goes out at least one period after the frame before it, as actually sent (next = sent +
+// period), never on an absolute timeline where a late frame is followed by a short catch-up gap. The
+// firmware needs FRAMES seen by its control loop, not a duration: the radio task puts every command
+// frame into a one-deep, latest-wins mailbox (firmware/main/wifi_link.cpp:167, xQueueOverwrite;
+// link_task.cpp:307 creates it with depth 1), and the 50 Hz control loop (ctrl_task.cpp:38, 20 ms)
+// drains it once a tick and feeds what it finds to the HOME latch (ctrl_task.cpp:497-524), which
+// reacts to the 0 -> 1 edge of the frames it sees (linkproto/watchdog.cpp:111-119). Two frames inside
+// one tick: the control loop sees only the second. So a catch-up after a stall could collapse the HOME
+// frames and the falling one into one tick, the falling frame overwriting the rest: no edge, no
+// Home. With kHomeFrameMs (50 ms, 2.5 ticks) between every two frames, each one is the mailbox's at a
+// tick. The stop burst is out of band (wifi_link.cpp:163 takeOperatorStop: each stop frame is counted,
+// none goes through the mailbox); its frames are spaced the same way so that, late or not, the burst
+// keeps repeating the stop for at least kStopFrames * kStopFrameMs.
 class Sequencer {
 public:
     enum class Kind { None, Stop, Home, HomeFall };

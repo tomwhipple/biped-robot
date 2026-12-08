@@ -26,8 +26,10 @@ does without it:
                        interface; 127.0.0.1 keeps a test off the LAN)
     --ready-file PATH  written once the command port is bound
     --record PATH      one JSON line per datagram received: its arrival time
-                       (time.monotonic()), length, bytes and, when it decodes,
-                       its fields -- what a test asserts the wire carried
+                       (time.monotonic(), when the loop read it), on Linux the
+                       kernel's arrival time too (t_rx), length, bytes and,
+                       when it decodes, its fields -- what a test asserts the
+                       wire carried
     --power            answer FLAG_PWR with the power block (pack 11.4 V,
                        battguard level 0), as the firmware does; without it
                        the twin sends none, as before
@@ -52,6 +54,7 @@ import math
 import os
 import select
 import socket
+import struct
 import sys
 import time
 
@@ -106,11 +109,20 @@ class Faults:
         return True
 
 
-def _record(fh, buf, addr, silent):
+_TS_LEN = struct.calcsize("@ll")     # Linux's struct timespec: time_t and long, both native longs
+
+
+def _record(fh, buf, addr, silent, t_rx=None):
     """One JSON line for a received datagram (--record). `silent`: it arrived
-    while the twin played out of reach, and was dropped."""
+    while the twin played out of reach, and was dropped. `t_rx`: the kernel's
+    arrival time (SO_TIMESTAMPNS, CLOCK_REALTIME seconds), where the system
+    gives one: unlike `t`, which is when this loop read the datagram, it does
+    not move when the twin is late, so the gaps between two of them are the
+    sender's on loopback."""
     rec = {"t": time.monotonic(), "len": len(buf), "src_port": addr[1],
            "hex": buf.hex(), "silent": silent}
+    if t_rx is not None:
+        rec["t_rx"] = t_rx
     try:
         p = decode_command(buf)
         rec.update(seq=p.seq, flags=p.flags, vx=p.vx, wz=p.wz, vy=p.vy,
@@ -130,6 +142,16 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     rx.bind((bind, port))
     rx.setblocking(False)
+    # --record stamps each datagram with the kernel's arrival time where the system has it: Linux's
+    # SO_TIMESTAMPNS (Python's socket module does not name it; 35 is the asm-generic value, x86 and
+    # ARM included). Refused, the record goes without it.
+    ts_opt = None
+    if record and sys.platform.startswith("linux"):
+        ts_opt = getattr(socket, "SO_TIMESTAMPNS", 35)
+        try:
+            rx.setsockopt(socket.SOL_SOCKET, ts_opt, 1)
+        except OSError:
+            ts_opt = None
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rec_fh = open(record, "a") if record else None
     state_fh = open(state_log, "a") if state_log else None
@@ -190,12 +212,20 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             want_pose = want_att = want_pwr = False
         silent = time.monotonic() < faults.silent_until
         while True:
+            t_rx = None
             try:
-                buf, addr = rx.recvfrom(64)
+                if ts_opt is not None:
+                    buf, anc, _fl, addr = rx.recvmsg(64, 64)
+                    for level, kind, data in anc:
+                        if level == socket.SOL_SOCKET and kind == ts_opt and len(data) >= _TS_LEN:
+                            sec, nsec = struct.unpack("@ll", data[:_TS_LEN])   # struct timespec
+                            t_rx = sec + nsec * 1e-9
+                else:
+                    buf, addr = rx.recvfrom(64)
             except BlockingIOError:
                 break
             if rec_fh:
-                _record(rec_fh, buf, addr, silent)
+                _record(rec_fh, buf, addr, silent, t_rx)
             if silent:
                 continue                  # out of reach: it never arrived
             peer = addr[0]

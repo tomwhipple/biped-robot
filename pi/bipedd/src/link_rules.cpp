@@ -323,8 +323,9 @@ Sequencer::Kind Sequencer::due(int64_t now_ms) {
     if (left_ <= 0 || now_ms < next_ms_) return Kind::None;
     const Kind k = kind_ == Kind::Home && left_ == 1 ? Kind::HomeFall : kind_;
     --left_;
-    // Late (a loaded machine): the next frame is a period from now, never a catch-up burst.
-    next_ms_ = now_ms - next_ms_ >= period_ms_ ? now_ms + period_ms_ : next_ms_ + period_ms_;
+    // From the actual send time, never the schedule: a late frame is followed by a full period,
+    // not a catch-up (link_rules.hpp, Sequencer, says why).
+    next_ms_ = now_ms + period_ms_;
     return k;
 }
 
