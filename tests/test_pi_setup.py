@@ -975,6 +975,54 @@ def test_buslibs_check_says_when_the_pin_is_the_placeholder(box):
     assert "the .deb pin is still the placeholder" in r.stdout
 
 
+def test_buslibs_check_names_the_pinned_deb_when_the_pins_file_has_a_sha(box):
+    r = box.run("board-buslibs.sh", "--check")
+    assert f"the pinned .deb is {DEB_NAME} (sha256 {sha(DEB_BYTES)})" in r.stdout
+    assert "placeholder" not in r.stdout
+
+
+def test_buslibs_check_piped_says_nothing_about_the_deb_pin(box):
+    """pi-check pipes the script: no pins file beside it, so no word about the .deb pin."""
+    buslibs(box)
+    elsewhere = box.tmp / "home2"
+    elsewhere.mkdir()
+    env = dict(box.env)
+    env.pop("BOARD_BUSLIBS_PINS")
+    r = subprocess.run(["sh", "-s", "--", "--check"], input=(PI / "board-buslibs.sh").read_text(), env=env,
+                       cwd=elsewhere, capture_output=True, text=True, timeout=60)
+    assert ".deb" not in r.stdout and "placeholder" not in r.stdout and "pinned" not in r.stdout
+
+
+def test_time_check_says_why_the_drop_in_is_missing(box):
+    r = box.run("board-time.sh", "--check", STUB_SYNC="no")
+    assert r.returncode == 1
+    why = [l for l in r.stdout.splitlines() if "why:" in l]
+    assert len(why) == 1
+    assert "robo-control#44" in why[0] and "make pi-setup" in why[0] and "NOT synchronised" in why[0]
+    r = box.run("board-time.sh", "--check", STUB_SYNC="yes")
+    assert "is synchronised" in r.stdout
+    box.run("board-time.sh")
+    r = box.run("board-time.sh", "--check")
+    assert "why:" not in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+def test_make_pi_check_ends_with_a_summary_line(box):
+    fake = box.tmp / "fakessh"
+    fake.write_text('#!/bin/sh\nshift\ncat > /dev/null\ncase "$*" in *) ;; esac\n'
+                    'exit "${FAKE_RC:-0}"\n')
+    fake.chmod(0o755)
+    r = subprocess.run(["make", "-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}"], cwd=ROOT,
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == "pi-check: uart ok, journal ok, time ok, buslibs ok"
+    r = subprocess.run(["make", "-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}"], cwd=ROOT,
+                       env=dict(os.environ, FAKE_RC="1"), capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0
+    assert r.stdout.strip().splitlines()[-1] == ("pi-check: uart NOT set up, journal NOT set up, "
+                                                 "time NOT set up, buslibs NOT set up")
+
+
 def test_buslibs_script_and_pins_file_carry_the_same_library_pin():
     pins = [l.split() for l in (PI / "zenoh-lib.pins").read_text().splitlines() if l.startswith("lib")]
     assert pins == [["lib", "16792256", "33d9deb105caa7352fa84722720f5ec1859fe1ed4300da6d30ee2699b8bd02f1",

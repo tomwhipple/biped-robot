@@ -95,6 +95,11 @@ else
   echo "board-time: $dropin is missing; the clock follows Debian's NTP pool, not the lab server"
 fi
 if [ "$check" = 1 ]; then
+  if [ ! -f "$dropin" ]; then
+    sync=$(timedatectl show -P NTPSynchronized 2>/dev/null || echo unknown)
+    case "$sync" in yes) sync="is synchronised" ;; no) sync="is NOT synchronised" ;; *) sync="may or may not be synchronised" ;; esac
+    echo "board-time: why: set-up installs it only once the lab server answers with synchronised time (tomwhipple/robo-control#44), and make pi-setup then installs it; meanwhile the clock $sync from the server in use ($(timedatectl show-timesync -P ServerName 2>/dev/null || echo unknown))"
+  fi
   report_clock
   exit 1
 fi

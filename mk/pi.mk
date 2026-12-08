@@ -26,7 +26,8 @@ else
 endif
 
 pi-check: ## what the Pi has, changing nothing on it: each pi/ script's --check, piped over ssh (exit status 1 if any item is not set up)
-	@rc=0; for s in uart journal time buslibs; do \
+	@rc=0; sum=; for s in uart journal time buslibs; do \
 	  echo "== board-$$s"; \
-	  $(PI_SSH) $(PI_HOST) 'sh -s -- --check' < pi/board-$$s.sh || rc=1; \
-	done; exit $$rc
+	  if $(PI_SSH) $(PI_HOST) 'sh -s -- --check' < pi/board-$$s.sh; then sum="$$sum $$s ok,"; \
+	  else sum="$$sum $$s NOT set up,"; rc=1; fi; \
+	done; echo "pi-check:$${sum%,}"; exit $$rc
