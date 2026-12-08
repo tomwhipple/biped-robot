@@ -165,6 +165,16 @@ LIB_BYTES = b"a stand-in for libzenohc.so\n"
 DEB_NAME = "libzenohc-1.10.2-arm64.deb"
 
 
+def clean_env(**extra):
+    """The environment for every subprocess here: without GIT_* (a pre-push hook exports GIT_DIR and
+    GIT_INDEX_FILE naming the pushing repo, and make calls git) and without make's own variables (the
+    hook runs pytest under make). tests/test_pi_deploy.py has the same helper."""
+    e = {k: v for k, v in os.environ.items()
+         if not k.startswith("GIT_") and k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")}
+    e.update(extra)
+    return e
+
+
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 
@@ -211,8 +221,7 @@ class Box:
         self.model.write_bytes(b"Raspberry Pi 4 Model B Rev 1.5\0")
         self.write_pins()
         self.enable("systemd-timesyncd")
-        self.env = dict(
-            os.environ,
+        self.env = clean_env(
             PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}",
             TMPDIR=str(self.tmpd),
             CALLS=str(self.calls),
@@ -304,7 +313,7 @@ def test_syntax_is_posix_sh(script):
     dash = shutil.which("dash")
     if not dash:
         pytest.skip("dash is not installed: the Pi's /bin/sh could not be checked")
-    r = subprocess.run([dash, "-n", str(PI / script)], capture_output=True, text=True)
+    r = subprocess.run([dash, "-n", str(PI / script)], env=clean_env(), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
@@ -313,7 +322,8 @@ def test_shellcheck(script):
     sc = shutil.which("shellcheck")
     if not sc:
         pytest.skip("shellcheck is not installed")
-    r = subprocess.run([sc, "-s", "sh", "-e", "SC2046,SC2086,SC2012", str(PI / script)], capture_output=True, text=True)
+    r = subprocess.run([sc, "-s", "sh", "-e", "SC2046,SC2086,SC2012", str(PI / script)], env=clean_env(),
+                       capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
 
 
@@ -1009,9 +1019,7 @@ def test_time_check_says_why_the_drop_in_is_missing(box):
 def run_make(*args, **env):
     """make as a fresh top-level run: the gate runs pytest under `make pytest`, whose MAKEFLAGS, MFLAGS,
     MAKELEVEL and MAKEOVERRIDES would make this make print "Entering/Leaving directory" lines."""
-    e = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")}
-    e.update(env)
-    return subprocess.run(["make", "--no-print-directory", *args], cwd=ROOT, env=e, capture_output=True,
+    return subprocess.run(["make", "--no-print-directory", *args], cwd=ROOT, env=clean_env(**env), capture_output=True,
                           text=True, timeout=60)
 
 

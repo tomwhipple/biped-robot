@@ -50,7 +50,7 @@ pi-deploy-dry-run: ## print what `make pi-deploy` would run, run nothing (no doc
 # pi/deployed.sh runs on the Pi, piped, changing nothing; this checkout's HEAD, dirty flag, unit hashes
 # and the libzenohc pin go with it.
 pi-deployed: ## what PI_HOST runs against this checkout: the deployed commits, whether the program and units are this checkout's, bipedd's and the halt units' state, the board address; exit 0 only when the Pi runs this checkout's build
-	@want=$$(git rev-parse HEAD) && dirty=$$(sh pi/cross/cross.sh biped-dirty) && \
+	@want=$$(sh pi/cross/cross.sh biped-commit) && dirty=$$(sh pi/cross/cross.sh biped-dirty) && \
 	units=$$(cd pi && sha256sum bipedd.service biped-halt.path biped-halt.service | awk '{ printf "%s=%s ", $$2, $$1 }') && \
 	zpin=$$(awk '$$1 == "lib" { print $$2, $$3; exit }' pi/zenoh-lib.pins) && \
 	$(PI_SSH) $(PI_HOST) "WANT_COMMIT=$$want WANT_DIRTY=$$dirty WANT_UNITS='$$units' ZLIB_PIN='$$zpin' sh -s" < pi/deployed.sh

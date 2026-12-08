@@ -11,6 +11,12 @@
 #          cross.sh have-image  exit 0 when docker and the pinned image are here, else 1
 #          cross.sh sources     the commits and dirty flags a build would record, and bipedd's version
 #          cross.sh biped-dirty 1 when this checkout counts as dirty (below), else 0 (make pi-deployed)
+#          cross.sh biped-commit this checkout's HEAD (make pi-deployed)
+#
+# "This checkout" is the tree this script lives in (pi/cross/../..) and robo-control is ROBO_CONTROL_DIR,
+# whatever git environment the caller has: every git call goes through git_in, with GIT_DIR and its
+# kind unset (a pre-push hook exports them, naming the pushing repo). Each must be the top of its own
+# git checkout (a worktree is one).
 #
 # Nothing is downloaded and no image is built or pulled, ever:
 #   * the image is the rover's, pinned by ID in pi/cross/image.pin; any other image is refused, and a
@@ -50,7 +56,7 @@ for v in out work dl rcdir; do
   case $p in /*) ;; *) eval "$v=\"\$PWD/\${p#./}\"" ;; esac
 done
 
-usage() { echo "usage: cross.sh build | gate | verify | have-image | sources | biped-dirty" >&2; exit 64; }
+usage() { echo "usage: cross.sh build | gate | verify | have-image | sources | biped-dirty | biped-commit" >&2; exit 64; }
 die() { echo "cross: $*" >&2; exit 1; }
 say() { echo "cross: $*"; }
 
@@ -112,8 +118,27 @@ check_zips() {
   done < "$zpins"
 }
 
-biped_dirty() { if git -C "$root" status --porcelain --untracked-files=no | grep -q .; then echo 1; else echo 0; fi; }
-rc_dirty() { if git -C "$rcdir" status --porcelain -- core schemas | grep -q .; then echo 1; else echo 0; fi; }
+# git_in DIR ARGS...: git about the checkout at DIR and nothing else. A caller's git environment
+# (a pre-push hook exports GIT_DIR, GIT_INDEX_FILE, ...) would otherwise make git describe the repo it
+# names, not the tree this script mounts into the container. `git -C` finds a worktree's .git file too.
+git_in() {
+  _d=$1; shift
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_PREFIX \
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE \
+    git -C "$_d" "$@"
+}
+
+# The checkout at DIR is a git tree whose top is DIR itself (not a directory inside some other repo).
+own_checkout() {
+  _top=$(git_in "$1" rev-parse --show-toplevel 2>/dev/null) || die "$1 is not a git checkout"
+  [ "$(cd "$_top" && pwd -P)" = "$(cd "$1" && pwd -P)" ] || die "$1 is not the top of a git checkout (its top is $_top)"
+}
+
+biped_dirty() { own_checkout "$root"; if git_in "$root" status --porcelain --untracked-files=no | grep -q .; then echo 1; else echo 0; fi; }
+rc_dirty() { own_checkout "$rcdir"; if git_in "$rcdir" status --porcelain -- core schemas | grep -q .; then echo 1; else echo 0; fi; }
+biped_commit() { own_checkout "$root"; git_in "$root" rev-parse HEAD; }
+rc_commit() { own_checkout "$rcdir"; git_in "$rcdir" rev-parse HEAD; }
+biped_version() { git_in "$root" describe --always --dirty; }
 
 # Nothing under CROSS_OUT may be a symlink or anything but a regular file or directory: the container
 # wrote there, and what is there is copied to the Pi.
@@ -124,11 +149,12 @@ check_out() {
 }
 
 sources() {
-  echo "biped_commit=$(git -C "$root" rev-parse HEAD)"
+  own_checkout "$root"; own_checkout "$rcdir"
+  echo "biped_commit=$(biped_commit)"
   echo "biped_dirty=$(biped_dirty)"
-  echo "robo_control_commit=$(git -C "$rcdir" rev-parse HEAD)"
+  echo "robo_control_commit=$(rc_commit)"
   echo "robo_control_dirty=$(rc_dirty)"
-  echo "bipedd_version=$(git -C "$root" describe --always --dirty)"
+  echo "bipedd_version=$(biped_version)"
 }
 
 build() {
@@ -137,11 +163,13 @@ build() {
   job_count
   check_zips
   verify_image
-  bc=$(git -C "$root" rev-parse HEAD)
-  rcc=$(git -C "$rcdir" rev-parse HEAD)
+  # own_checkout here, in this shell: inside $(...) its die would not stop the script.
+  own_checkout "$root"; own_checkout "$rcdir"
+  bc=$(biped_commit)
+  rcc=$(rc_commit)
   bd=$(biped_dirty)
   rd=$(rc_dirty)
-  ver=$(git -C "$root" describe --always --dirty)
+  ver=$(biped_version)
   say "bipedd $ver: biped $(echo "$bc" | cut -c1-7)$([ "$bd" = 1 ] && echo ' (dirty)'), robo-control $(echo "$rcc" | cut -c1-7)$([ "$rd" = 1 ] && echo ' (dirty)'), into $out"
   mkdir -p "$out" "$work"
   run "$docker" run --rm --network none --user "$(id -u):$(id -g)" \
@@ -174,5 +202,6 @@ case $1 in
   have-image) have_image ;;
   sources) sources ;;
   biped-dirty) biped_dirty ;;
+  biped-commit) biped_commit ;;
   *) usage ;;
 esac
