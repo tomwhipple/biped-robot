@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-08 card: night 48 -- 14 replicate teachers x three students: 21/39 pass; four teachers pass on all three; the fallback teacher
+# fb1206s2 (seed 102, mean G 1.5 22.7) displaces X2 41; X2 seed 67 lost the step right; tonight warm start (W) and loop gain 1.45 (LG) vs X2.
+fig_1208 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24_backward_1m',
+                 'fallback teacher seed 102, stock student: the new candidate (its three students all pass, mean 22.7 falls of 56 at 1.5x)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s53_s128r24', ['sidestep_R'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s53_s128r24_sidestep_R',
+                 'X2 seed 67, stock student: a broken teacher, it has lost the step to the right again'),
+] if f)
 # 2026-12-07 card: nights 45-47 -- eleven new X2 seeds x three students: 17/33 pass; only X2 60 (_s46) passes on all three (mean G 1.5 28.0),
 # not below X2 41's 25.6, so the candidate stays X2 41; X2 65 d2 has the lowest G 1.5 yet (9) but its sibling fails x1.5.
 fig_1207 = "\n    ".join(f for f in [
@@ -1403,6 +1413,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·08 · night 48: a better teacher, and a test of the recipe</span></p>
+    <p><b>Fourteen more teachers now have three students each, and 21 of their 39 students pass the deploy check.</b> Four teachers pass
+    with all three students, against one of eleven before. One of them, a fallback teacher trained at seed 102, has the best margin of
+    any reliable teacher (23 falls of 56 on average at 1.5x loop gain, against 26 for X2 seed 41), so its first student is the new
+    candidate. X2 seed 41 stays the runner-up, because eight of its students pass and this one has only three. One teacher (X2 seed 67)
+    lost the step to the right that the mirror loss had brought back.</p>
+    <p><b>Tonight</b> tests whether the training recipe, not more seeds, can raise the pass rate: one arm continues training from X2 seed
+    41's teacher (W), one widens the loop-gain randomisation to 1.0–1.45 (LG), and three plain X2 seeds are the control. Three seeds
+    per arm, three students per teacher. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1208}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·07 · nights 45–47: eleven more teachers, one more reliable one</span></p>
     <p><b>Over three nights, eleven new X2 teachers trained, and each was distilled three times.</b> Half of the 33 students pass the deploy

@@ -5266,3 +5266,91 @@ All four are 0/0 on `stride1 0.24` and `0.6 refit` (D and C) and walk. Three of 
 **Merged (PR #389, 14109e9f):** the fixer's runner fix (`fix/runner-late-distill-stays-queued`, 604fa868): a stock distil that `night_distill.sh` would
 refuse is left queued (and the scan stops) instead of being consumed with exit 4. Jobs that set their own `DISTILL_*` budget still launch.
 Two new tests; `test_night_runner.py` + `test_night_continue.py` 32 pass. The runner installs it at 22:00.
+
+### Night of 2026-12-07 (evaluated 2026-12-08)
+
+**The 14 replicate teachers of 12-06 and 12-07 (the five fallback teachers and X2 seeds 67–74), three stock students each, pass the
+11-29 rule on 21 of 39 students (54 %). Four teachers pass on all three students (the nights before: one of eleven), and one of them
+displaces X2 41: the fallback teacher `_s52_fb1206s2` (seed 102), G 1.5 20 / 22 / 26, mean 22.7 of 56 (X2 41: 25.6 over eight). So the
+12-07 stop rule ("if none displaces X2 41, the replicates stop") did not fire. The candidate becomes `fb1206s2`'s seed-0 student. Tonight
+I start a test of the teacher recipe anyway, with the X2 replicates as its control arm: warm-starting from X2 41 (W), and a loop-gain
+range of 1.0–1.45 (LG).** Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 47 jobs, all exit 0, on main 534744d, with origin verified before every job: the 11 remaining fallback distils (22:01 –
+22:40), then X2 `_s53` – `_s60` (seeds 67–74), each with three distils (~53 min a block). `_s61` did not fit (127M of 300M < 50 %) and is
+re-queued tonight as the control's first seed. **No fixer ran** (the last fixer entry is 12-07 06:33). **Nothing merged or branched.**
+Since 3c8133c main gained only power-board docs (#385, #386). Open PRs: #392 (an opencv pin for the camera host) and #383, #360, #355,
+#325 (firmware and host work for the robot's return). None of them bears on the sim stride.
+
+**Grading.** grade.py on main 534744d, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for the 35 new students. The four students of
+the 12-07 addendum are reused. Outputs and `cand.py` are in `/tmp/plan1208/`.
+
+| teacher (seed) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| **`_s52_fb1206s2` (102)** | **3 / 3** | **20 / 22 / 26** (mean 22.7) | — |
+| `_s55` (69) | 3 / 3 | 29 / 25 / 27 (mean 27.0) | — |
+| `_s56` (70) | 3 / 3 | 19 / 33 / 27 (mean 26.3) | — |
+| `_s58` (72) | 3 / 3 | 26 / 24 / 36 (mean 28.7) | — |
+| `_s52_fb1206s1` (101) | 2 / 3 | 24 / 37 / 31 | d1: a back fall at G 1.25 (12-07) |
+| `_s52_fb1206s4` (104) | 2 / 3 | 42 / 26 / 24 | d2: compass 13 |
+| `_s52_fb1206s3` (103) | 1 / 3 | 39 / 26 / 33 | d0, d1: dir falls at G 1.25 (1, 2) |
+| `_s52_fb1206s5` (105) | 1 / 3 | 24 / 27 / 30 | d0, d1: one dir fall at G 1.25 |
+| `_s54` (68) | 1 / 3 | 51 / 46 / 51 | d0, d2: dir falls at G 1.25 (2, 1) |
+| `_s57` (71) | 1 / 3 | 33 / 39 / 36 | d0: compass 13; d1: 6 falls at G 1.25 |
+| `_s59` (73) | 1 / 3 | 37 / 43 / 31 | d0, d2: x1.5 on C 4/8, 3/8, compass 13 / 12, side R short (−0.23, −0.15 m) |
+| `_s60` (74) | 0 / 3 | 52 / 47 / 49 | d0, d1: x1.5 on C 5/8, 7/8; d0 compass 13; d2: 8 falls at G 1.25 |
+| `_s53` (67) | 0 / 3 | 55 / 56 / 55 | all three: side R falls 8/8 (dy −0.06 to −0.11), turn L +24 / +3 / −5°, compass 4–6, `stride1 0.24 refit` 5–8/8 |
+
+- 34 of 35 students are 0/0 on `stride1 0.24 refit` (D and C) and walk; the exception is `_s53`, a broken teacher: it has lost the step
+  right and the turn left that the mirror loss brought back on 11-26. It is the first X2 teacher of 25 since 12-04 to lose a direction.
+- Over the 25 replicate teachers since 12-04: 38 of 72 students pass (53 %), and 5 teachers pass on all three (20 %).
+- What the misses miss on, tonight's 17: dir falls at G 1.25 (11), compass (6), x1.5 on C (4), a lost direction (4, all `_s53` and `_s59`).
+  The same three checks as on every night since 11-29.
+
+**All-pass teachers by mean G 1.5:** `fb1206s2` 22.7 (3 students), X2 41 25.6 (8), `_s56` 26.3 (3), `_s55` 27.0 (3), X2 60 28.0 (3),
+`_s58` 28.7 (3), then the 12-03 pool (X2 40 33.1, B 22 36.9, X2 47 40.5; 8 each).
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes `fb1206s2`'s seed-0 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24`,
+  G 1.5 20 of 56; x1.5 0/0, six directions at G 1.0 and 1.25, compass 16, `stride1 0.24 / 0.6 refit` 0/0 on D and C). This is the 12-04
+  rule (all students pass, lowest mean G 1.5). Its evidence is three students against X2 41's eight, so **the runner-up is X2 41**, and if
+  the robot comes back before more students exist, both are graded again side by side. Robot tests stay Tom's call; nothing is flashed.
+- **The replicates continue, as the control arm of a teacher-recipe test.** The 12-07 stop rule did not fire. Seeds still find a better
+  teacher about once in 14, but they cannot raise the rate: 53 % of students and 20 % of teachers pass, and the misses are the same three
+  checks every night. Two teacher changes could raise it, and they share the night with three X2 seeds:
+  - **W** (`prec111_…_lg13_mir_w41`): X2 with `--init-from` X2 41's teacher instead of prec86. The question is whether the teacher effect
+    (12-03: some teachers distil within the bar on every student) survives 300M more steps at a new seed. X2 41 and not `fb1206s2` is the
+    parent, because eight passing students are better evidence of a good teacher than three. The confound is stated: W trains 600M from
+    prec86 in total, X2 300M. Warm-start continuations lost x1.5 margin before (11-05, walk19), so x1.5 is the check to watch.
+  - **LG** (`prec112_…_lg145_mir`): X2 with `--loop-gain-range 1.0,1.45` (X2: 1.0,1.3). Most misses are falls under gain (dir falls at
+    G 1.25, x1.5 on C). X1 (1.0,1.6 + mirror, 11-26) had 0 falls at G 1.25 but lost WALK and compass. 1.45 sits between the two. D1
+    (1.45 without the mirror loss, 11-25) lost the step right, which the mirror loss now fixes.
+  - **C**: X2 at the same seeds (75–77), which also count for the candidate pool.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+- `fallback.job` moves to X2 seed 78 (`_s64`). The old one (seed 76) is tonight's C seed (saved as `fallback.job.x2s62-20261208`).
+
+**Tonight (2026-12-08; queued, BRANCH=main; 44 jobs; pre-flight passed 44/44).** Each teacher is 300M and is followed by three stock
+distils (seeds 0, 1, 2). The order is W, LG, C per seed:
+
+| jobs | arm | runs (seeds 75 / 76 / 77; 78 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1208002201–244 | W | `prec111_walk_sagdr_vol_i86_vref_lg13_mir_w41` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--init-from` X2 41's teacher | the teacher effect is inherited |
+| | LG | `prec112_walk_sagdr_vol_i86_vref_lg145_mir` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--loop-gain-range 1.0,1.45` | fewer falls under gain at X2's compass and WALK |
+| | C | X2 `_s61`, `_s62`, `_s63` | X2 | none (seed) | the control, and three more pool teachers |
+
+At ~53 min a block, the nine counted blocks end around 06:00. W `_s3`'s teacher may fit but its distils will not (they stay queued,
+#389), and LG `_s3` stays queued.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule):
+- **An arm holds** if, on its three counted seeds, at least 7 of its 9 students pass AND at least 2 of its 3 teachers pass on all three
+  students. For comparison, the X2 replicates since 12-04 pass on 38 of 72 students (53 %) and 5 of 25 teachers (20 %), and C reports
+  tonight's X2 rate at the same seeds.
+- LG must also not cost what X1 cost: no more compass misses or WALK misses (walk dx < 0.30 at G 1.0 and 1.25) than C at the same seeds.
+- **If W holds**, the pool grows by warm-starting from all-pass teachers (each new teacher from a different all-pass parent), and seed
+  replicates from prec86 stop.
+- **If LG holds**, `--loop-gain-range 1.0,1.45` replaces 1.0,1.3 in the recipe, and the next night replicates it at three new seeds.
+- **If both hold**, the next night combines them (LG's recipe warm-started from an all-pass teacher), with each as its control.
+- **If neither holds**, the pass rate is a property of the X2 recipe that these two levers do not move. The night after goes to seed
+  replicates as fill, and the plan says what else could move it.
+- **Any teacher** in any arm displaces `fb1206s2` when all three of its students pass and their mean G 1.5 is below 22.7.
