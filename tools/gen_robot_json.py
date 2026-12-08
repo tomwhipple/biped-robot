@@ -12,6 +12,8 @@ typed by hand:
                                    protocol.py FOOT_D_MAX; bipedd clamps to the same numbers
                                    (pi/bipedd/src/link_rules.cpp, from cmd_envelope.h)
     the pack's levels              firmware/components/battguard guard.h kWarn3S / kLand3S
+    the channels' key_scale        the console's proposed key speeds, raised where a key would
+                                   fall in the envelope's hole (key_scales())
 
     tools/gen_robot_json.py           write robo/robot.json
     tools/gen_robot_json.py --check   exit 1 when robo/robot.json is not what it would write
@@ -88,6 +90,52 @@ def r(x: float, nd: int = 4) -> float:
     return 0.0 if v == 0 else v
 
 
+# The console's keys (robo-control): a held key asks for CONSOLE_MAX_SPEED * key_scale * the
+# channel's range end in that direction (max going +, min going -), Shift for key_scale * that end.
+# CONSOLE_MAX_SPEED is the console's max-speed setting at its default.
+CONSOLE_MAX_SPEED = 0.6
+# The key speeds proposed by the console's author, at the current envelope about 0.25 m/s forward,
+# 0.12 m/s sideways, 0.3 rad/s on a plain key. They are a taste, not derived; key_scales() raises
+# one only where a key would ask for an untrained speed.
+KEY_SCALE_WANTED = {"vx": 0.6, "vy": 0.8, "wz": 0.5}
+KEY_SCALE_STEP = 0.05
+
+
+def key_bands(env) -> dict[str, list[tuple[float, float, float]]]:
+    """Per keyed channel, per direction: (range end, band min, band max) as magnitudes. Under a
+    band's minimum is the policy's untrained hole: the firmware's clamp (linkproto
+    clampToEnvelope / clampExtToEnvelope, link/protocol.py clamp_to_envelope) snaps such a command
+    to 0, a stand, and bipedd passes it on as it came (it clamps to the range only). wz has no
+    hole (turning in place is trained)."""
+    return {
+        "vx": [(env.V_FWD_MAX, env.V_FWD_MIN, env.V_FWD_MAX), (env.V_BACK_MAX, env.V_BACK_MIN, env.V_BACK_MAX)],
+        "vy": [(env.VY_MAX, env.VY_MIN, env.VY_MAX)] * 2,
+        "wz": [(env.W_MAX, 0.0, env.W_MAX)] * 2,
+    }
+
+
+def key_scales(env) -> dict[str, float]:
+    """Each keyed channel's key_scale: the wanted one, raised to the next KEY_SCALE_STEP where a
+    plain key (CONSOLE_MAX_SPEED of the Shift speed) would ask for a speed in a hole, in either
+    direction; a plain key and a Shift key then both ask for a speed the policy was trained on.
+
+    The binding case is backward vx: the backward band is [V_BACK_MIN, V_BACK_MAX] = [0.15, 0.4]
+    m/s, so at the wanted 0.6 a plain back key asks for 0.6 * 0.6 * 0.4 = 0.144 m/s, inside the
+    hole, and the robot would stand instead of walking back. It needs key_scale >=
+    V_BACK_MIN / (CONSOLE_MAX_SPEED * V_BACK_MAX) = 0.625, so 0.65: plain keys 0.273 m/s forward,
+    0.156 back, Shift 0.455 and 0.26. A max-speed setting below the default can still put a plain
+    back key into the hole; the firmware then holds a stand, which is safe, and Shift still walks."""
+    out = {}
+    for name, bands in key_bands(env).items():
+        need = max(lo / (CONSOLE_MAX_SPEED * end) for end, lo, _hi in bands)
+        floor = math.ceil(need / KEY_SCALE_STEP - 1e-9) * KEY_SCALE_STEP
+        k = r(max(KEY_SCALE_WANTED[name], floor), 2)
+        if k > 1.0:
+            raise RuntimeError(f"{name}: no key_scale <= 1 keeps a plain key out of the hole (needs {need:.3f})")
+        out[name] = k
+    return out
+
+
 def label(joint: str) -> str:
     side, _, rest = joint.partition("_")
     if side in ("R", "L"):
@@ -102,12 +150,15 @@ def description() -> dict:
     fd = protocol.FOOT_D_MAX
     warn_v, land_v = guard_levels()
     mech = mech_envelope()
+    keys = key_scales(env)
 
     def ch(name, lo, hi, default, hold, unit, text):
         c = {"name": name, "min": r(lo), "max": r(hi), "default": r(default), "hold": hold}
         if unit:
             c["unit"] = unit
         c["label"] = text
+        if name in keys:
+            c["key_scale"] = keys[name]
         return c
 
     return {
@@ -116,6 +167,8 @@ def description() -> dict:
         "kind": "biped",
         "repo_dir": "robot",
         "generated_by": "tools/gen_robot_json.py",
+        # what robo-control's `make robots-test` runs in this repo
+        "test_target": "bipedd-test",
         "intent_channels": [
             ch("vx", -env.V_BACK_MAX, env.V_FWD_MAX, 0, False, "m/s", "forward"),
             ch("vy", -env.VY_MAX, env.VY_MAX, 0, False, "m/s", "sideways"),

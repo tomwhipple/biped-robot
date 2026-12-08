@@ -4,6 +4,7 @@
   "kind": "biped",
   "repo_dir": "robot",
   "generated_by": "tools/gen_robot_json.py",
+  "test_target": "bipedd-test",
   "intent_channels": [
     {
       "name": "vx",
@@ -12,7 +13,8 @@
       "default": 0.0,
       "hold": false,
       "unit": "m/s",
-      "label": "forward"
+      "label": "forward",
+      "key_scale": 0.65
     },
     {
       "name": "vy",
@@ -21,7 +23,8 @@
       "default": 0.0,
       "hold": false,
       "unit": "m/s",
-      "label": "sideways"
+      "label": "sideways",
+      "key_scale": 0.8
     },
     {
       "name": "wz",
@@ -30,7 +33,8 @@
       "default": 0.0,
       "hold": false,
       "unit": "rad/s",
-      "label": "turn (+ = left)"
+      "label": "turn (+ = left)",
+      "key_scale": 0.5
     },
     {
       "name": "crouch",
