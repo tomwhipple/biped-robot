@@ -19,6 +19,8 @@ struct Options {
     std::string description_commit;
     int64_t home_timeout_ms = kHomeTimeoutMs;
     int64_t arm_silent_ms = kArmSilentMs;
+    bool pi_halt = true;                 // the conf file's pi_halt: raise the low-battery halt request
+    int64_t halt_hold_ms = kHaltHoldMs;
 };
 
 // Opens the bus from the ROBO_* environment and runs until SIGINT/SIGTERM. Returns the exit code:

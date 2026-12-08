@@ -15,6 +15,8 @@ void usage(FILE* out) {
                  "The control board's address comes from --board, else board_host and board_port in\n"
                  "/etc/biped.conf (or the file $BIPED_CONF names); the command port defaults to 4210.\n"
                  "With no address bipedd is on the bus (State NO_LINK, Event NO_BOARD) and sends nothing.\n"
+                 "The battery guard at LANDING or SAFE for 5 s raises the Pi's halt request\n"
+                 "($RUNTIME_DIRECTORY/halt-request, Event PI_HALT); pi_halt = off in the file turns it off.\n"
                  "--tlm-port is the local UDP port the board's beacons arrive on (default 4211, the\n"
                  "firmware's). Bus settings come from ROBO_NS, ROBO_ZENOH_MODE, ROBO_ZENOH_LISTEN,\n"
                  "ROBO_ZENOH_CONNECT and ROBO_ZENOH_SCOUTING. Without ROBO_ZENOH_LISTEN it listens on\n"
@@ -44,7 +46,7 @@ int main(int argc, char** argv) {
         } else if (a == "--simulated") {
             opts.simulated = true;
         } else if (a == "--board" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
-                   a == "--home-timeout-ms" || a == "--arm-silent-ms") {
+                   a == "--home-timeout-ms" || a == "--arm-silent-ms" || a == "--halt-hold-ms") {
             const char* v = value(a.c_str());
             if (v == nullptr) return 2;
             const std::string s = v;
@@ -64,15 +66,17 @@ int main(int argc, char** argv) {
             } else if (a == "--description-commit") {
                 opts.description_commit = s;
             } else {
-                // For tests: the home's time limit (default 20000) and the arm-silence time
-                // (default 10000), 1000..600000 ms.
+                // For tests: the home's time limit (default 20000), the arm-silence time (default
+                // 10000) and the low-battery halt's hold time (default 5000), 1000..600000 ms.
                 char* end = nullptr;
                 const long ms = std::strtol(v, &end, 10);
                 if (*end != '\0' || ms < 1000 || ms > 600000) {
                     std::fprintf(stderr, "bipedd: %s wants 1000..600000, got '%s'\n", a.c_str(), v);
                     return 2;
                 }
-                (a == "--home-timeout-ms" ? opts.home_timeout_ms : opts.arm_silent_ms) = ms;
+                (a == "--home-timeout-ms"  ? opts.home_timeout_ms
+                 : a == "--arm-silent-ms" ? opts.arm_silent_ms
+                                          : opts.halt_hold_ms) = ms;
             }
         } else {
             std::fprintf(stderr, "bipedd: unknown argument '%s'\n", a.c_str());
@@ -87,12 +91,13 @@ int main(int argc, char** argv) {
     // Settings the service reads at start: /etc/biped.conf, or the file $BIPED_CONF names. A bad
     // file stops the start even when --board is given: a typo must not wait for the day the
     // command line changes.
-    bipedd::BoardAddress conf;
+    bipedd::Conf conf;
     std::string err;
     if (!bipedd::readConf(conf, err)) {
         std::fprintf(stderr, "bipedd: %s\n", err.c_str());
         return 1;
     }
-    if (!board_given) opts.board = conf;
+    if (!board_given) opts.board = conf.board;
+    opts.pi_halt = conf.pi_halt;
     return bipedd::run(opts);
 }

@@ -10,17 +10,64 @@
 
 namespace bipedd {
 
+namespace {
+
+// The first entry of a ':'-separated directory list in the environment, or "".
+std::string firstDir(const char* name) {
+    const char* v = std::getenv(name);
+    if (v == nullptr) return "";
+    std::string dir(v);
+    // RuntimeDirectory= with several directories gives a ':'-separated list: the first is ours.
+    const size_t colon = dir.find(':');
+    if (colon != std::string::npos) dir.resize(colon);
+    return dir;
+}
+
+}  // namespace
+
 std::string runtimeDir() {
     for (const char* name : {"RUNTIME_DIRECTORY", "XDG_RUNTIME_DIR"}) {
-        const char* v = std::getenv(name);
-        if (v == nullptr || *v == '\0') continue;
-        std::string dir(v);
-        // RuntimeDirectory= with several directories gives a ':'-separated list: the first is ours.
-        const size_t colon = dir.find(':');
-        if (colon != std::string::npos) dir.resize(colon);
+        std::string dir = firstDir(name);
         if (!dir.empty()) return dir;
     }
     return "/tmp";
+}
+
+std::string serviceRuntimeDir() { return firstDir("RUNTIME_DIRECTORY"); }
+
+bool writeFileAtomic(const std::string& dir, const std::string& name, const std::string& line,
+                     std::string& err) {
+    const std::string path = dir + "/" + name;
+    const std::string tmp = dir + "/." + name + ".tmp";
+    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        err = "cannot create " + tmp + ": " + std::strerror(errno);
+        return false;
+    }
+    const std::string text = line + "\n";
+    size_t done = 0;
+    bool ok = true;
+    while (done < text.size()) {
+        const ssize_t n = ::write(fd, text.data() + done, text.size() - done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            ok = false;
+            break;
+        }
+        done += static_cast<size_t>(n);
+    }
+    if (!ok || ::fsync(fd) != 0) {
+        err = "cannot write " + tmp + ": " + std::strerror(errno);
+        ::close(fd);
+        ::unlink(tmp.c_str());
+        return false;
+    }
+    if (::close(fd) != 0 || ::rename(tmp.c_str(), path.c_str()) != 0) {
+        err = "cannot put " + path + " in place: " + std::strerror(errno);
+        ::unlink(tmp.c_str());
+        return false;
+    }
+    return true;
 }
 
 std::string lockName(const std::string& host, unsigned port) {

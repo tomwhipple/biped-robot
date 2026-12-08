@@ -13,6 +13,21 @@ namespace bipedd {
 // $XDG_RUNTIME_DIR, else /tmp.
 std::string runtimeDir();
 
+// $RUNTIME_DIRECTORY alone (its first entry), or "" when it is unset or empty: a directory that
+// exists only while the service runs (/run/bipedd on the Pi). The halt request is written there and
+// nowhere else, so that only the service can raise it and it never outlives the service.
+std::string serviceRuntimeDir();
+
+// The halt request's file name in serviceRuntimeDir() (pi/biped-halt.path watches
+// /run/bipedd/halt-request).
+constexpr const char* kHaltRequestName = "halt-request";
+
+// Writes `line` and a newline to dir/name, whole or not at all: into dir/.name.tmp first, then
+// rename(2) over dir/name. False, with the reason in `err`, if any step fails (the temporary file
+// is removed again).
+bool writeFileAtomic(const std::string& dir, const std::string& name, const std::string& line,
+                     std::string& err);
+
 // "bipedd-<host>-<port>.lock", every character but [A-Za-z0-9.-] as '_'.
 std::string lockName(const std::string& host, unsigned port);
 
