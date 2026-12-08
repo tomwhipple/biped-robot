@@ -29,6 +29,26 @@ UNITS = ["bipedd.service", "biped-halt.path", "biped-halt.service"]
 OWNER = f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}"
 
 
+MAKE_VARS = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
+
+
+def clean_env(**extra):
+    """The environment for EVERY subprocess here: this process's, without any GIT_* variable and
+    without make's. A pre-push hook exports GIT_DIR and GIT_INDEX_FILE naming the pushing repo, and
+    runs pytest under make: inherited, they would make a script (or git) run in a scratch repo describe
+    or write the real one, and a make run here join the hook's."""
+    e = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in MAKE_VARS}
+    e.update(extra)
+    return e
+
+
+def git(cwd, *args):
+    """git in cwd and only there (clean_env), as a fixed test author."""
+    env = clean_env(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
+                    GIT_COMMITTER_EMAIL="t@example.com")
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 
@@ -144,7 +164,7 @@ class Pi:
             make_exec(self.stub / "bin" / name, body)
         self.calls = self.stub / "calls.log"
         self.calls.write_text("")
-        self.env = dict(os.environ, PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}", CALLS=str(self.calls),
+        self.env = clean_env(PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}", CALLS=str(self.calls),
                         STATE=str(self.state), DEPLOY_PREFIX=str(self.prefix), DEPLOY_UNIT_DIR=str(self.units),
                         DEPLOY_CONF=str(self.conf), DEPLOY_ZENOH_LIB=str(self.zlib), DEPLOY_OWNER=OWNER,
                         DEPLOY_SETTLE="0", HOME=str(tmp / "home"))
@@ -157,7 +177,7 @@ class Pi:
         pi/cross/manifest.sh."""
         b = self.inbox / "bipedd"
         make_exec(b, f"# build {tag}\necho 'bipedd {version} (link v2)'\n")
-        e = dict(os.environ, BIPED_COMMIT=commit, RC_COMMIT=RC_COMMIT, BIPED_DIRTY=str(dirty),
+        e = clean_env(BIPED_COMMIT=commit, RC_COMMIT=RC_COMMIT, BIPED_DIRTY=str(dirty),
                  RC_DIRTY=str(rc_dirty), BIPEDD_VERSION=version, CROSS_NOTE=note, CROSS_IMAGE="test image")
         r = subprocess.run(["sh", str(CROSS / "manifest.sh"), str(self.inbox), "bipedd"], env=e,
                            capture_output=True, text=True)
@@ -223,7 +243,7 @@ def test_syntax_is_posix_sh(script):
     dash = shutil.which("dash")
     if not dash:
         pytest.skip("dash is not installed: the Pi's /bin/sh could not be checked")
-    r = subprocess.run([dash, "-n", str(script)], capture_output=True, text=True)
+    r = subprocess.run([dash, "-n", str(script)], env=clean_env(), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
@@ -232,7 +252,8 @@ def test_shellcheck(script):
     sc = shutil.which("shellcheck")
     if not sc:
         pytest.skip("shellcheck is not installed")
-    r = subprocess.run([sc, "-s", "sh", "-e", "SC2046,SC2086,SC2012", str(script)], capture_output=True, text=True)
+    r = subprocess.run([sc, "-s", "sh", "-e", "SC2046,SC2086,SC2012", str(script)], env=clean_env(), capture_output=True,
+                       text=True)
     assert r.returncode == 0, r.stdout
 
 
@@ -310,7 +331,7 @@ def test_halt_service_command_runs_as_written(tmp_path):
     (tmp_path / "bin").mkdir()
     make_exec(tmp_path / "bin/systemctl", f'echo "systemctl $*" > {tmp_path / "called"}\n')
     (tmp_path / "req").write_text("battery guard LANDING (level 2) for 5000 ms, pack 10.512 V, t\n\x07")
-    env = dict(os.environ, PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    env = clean_env(PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}")
     r = subprocess.run(["sh", "-c", line], env=env, capture_output=True, text=True)
     assert r.returncode == 0
     assert r.stdout == ("bipedd asked for a halt: battery guard LANDING (level 2) for 5000 ms, pack 10.512 V, t; "
@@ -438,7 +459,7 @@ def test_a_program_whose_version_is_not_the_manifests_is_refused(pi):
     b = pi.build()
     make_exec(b, "echo 'bipedd v0-other (link v2)'\n")
     # the manifest is rewritten to name these bytes, but their --version is another build's
-    e = dict(os.environ, BIPED_COMMIT=COMMIT, RC_COMMIT=RC_COMMIT, BIPEDD_VERSION="v1-test-1-g0123456")
+    e = clean_env(BIPED_COMMIT=COMMIT, RC_COMMIT=RC_COMMIT, BIPEDD_VERSION="v1-test-1-g0123456")
     subprocess.run(["sh", str(CROSS / "manifest.sh"), str(pi.inbox), "bipedd"], env=e, check=True,
                    capture_output=True)
     r = pi.deploy()
@@ -626,9 +647,7 @@ def test_deployed_reports_the_board_address(pi):
 
 def run_make(*args, **env):
     """make as a fresh top-level run (tests/test_pi_setup.py's helper): the gate runs pytest under make."""
-    e = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")}
-    e.update(env)
-    return subprocess.run(["make", "--no-print-directory", *args], cwd=ROOT, env=e, capture_output=True,
+    return subprocess.run(["make", "--no-print-directory", *args], cwd=ROOT, env=clean_env(**env), capture_output=True,
                           text=True, timeout=120)
 
 
@@ -636,7 +655,7 @@ def run_make(*args, **env):
 def test_make_deployed_pipes_the_report_with_this_checkouts_facts(pi):
     """make pi-deployed over a stand-in ssh that runs the remote command here: this checkout's HEAD, dirty
     flag, unit hashes and the library pin reach pi/deployed.sh."""
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    head = git(ROOT, "rev-parse", "HEAD")
     pi.build(commit=head)
     # the Pi's library is the real pin's size and hash in this test, so the repo's pin matches
     assert pi.deploy().returncode == 0
@@ -647,8 +666,7 @@ def test_make_deployed_pipes_the_report_with_this_checkouts_facts(pi):
     assert f"manifest: biped {head[:7]}" in out, text(r)
     for u in UNITS:
         assert f"unit: {u} is this checkout's" in out
-    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
-                           capture_output=True, text=True).stdout.strip() != ""
+    dirty = git(ROOT, "status", "--porcelain", "--untracked-files=no") != ""
     if dirty:
         assert r.returncode != 0 and "uncommitted changes" in out.splitlines()[-1]
     # the libzenohc pin make sends is the repo's (not the test's), so the stand-in library is reported
@@ -704,7 +722,7 @@ printf 'bipedd stand-in\\n' > "$CROSS_OUT/bipedd"
 BIPED_COMMIT={COMMIT} RC_COMMIT={RC_COMMIT} BIPED_DIRTY=${{STUB_DIRTY:-0}} RC_DIRTY=${{STUB_RC_DIRTY:-0}} \\
 BIPEDD_VERSION=v1 CROSS_NOTE="${{STUB_NOTE:-}}" sh {CROSS / "manifest.sh"} "$CROSS_OUT" bipedd >/dev/null
 ''')
-        self.env = dict(os.environ, PATH=f"{self.stub}:{os.environ['PATH']}", CALLS=str(self.calls),
+        self.env = clean_env(PATH=f"{self.stub}:{os.environ['PATH']}", CALLS=str(self.calls),
                         PI_HOST="claw@pi.invalid", PI_DIR="biped", DEPLOY_OUT=str(self.out),
                         DEPLOY_CROSS=f"sh {self.cross}")
         for k in ("ALLOW_DIRTY", "PI_SSH", "DEPLOY_DRY_RUN"):
@@ -768,13 +786,6 @@ def test_send_dry_run_prints_and_sends_nothing(tmp_path):
 PIN = "sha256:003da587e15502f6c5a24e3c9677b4dde343511c748d84052a5c1324dd3ff0dd"
 
 
-def git(cwd, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
-               GIT_COMMITTER_EMAIL="t@example.com")
-    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
-
-
 class Cross:
     """A scratch checkout holding pi/cross (the scripts and the real image pin, test zip pins), the command
     envelope, a scratch robo-control checkout, a zip cache and a stand-in docker."""
@@ -810,7 +821,7 @@ class Cross:
         make_exec(self.stub / "docker", STUBS["docker"])
         self.calls = tmp / "calls.log"
         self.out = tmp / "out"
-        self.env = dict(os.environ, PATH=f"{self.stub}:{os.environ['PATH']}", CALLS=str(self.calls),
+        self.env = clean_env(PATH=f"{self.stub}:{os.environ['PATH']}", CALLS=str(self.calls),
                         CROSS_DL=str(self.dl), CROSS_ZENOH_PINS=str(self.pins), ROBO_CONTROL_DIR=str(self.rc),
                         CROSS_OUT=str(self.out), CROSS_WORK=str(tmp / "work"), STUB_IMAGE_ID=PIN, JOBS="4")
         for k in ("CROSS_DRY_RUN", "DOCKER", "CROSS_IMAGE_PIN"):
@@ -890,6 +901,77 @@ def test_an_untracked_file_does_not_make_this_checkout_dirty(cross):
     assert cross.run("biped-dirty").stdout.strip() == "0"
     (cross.repo / "pi/cross/cross.sh").write_text((cross.repo / "pi/cross/cross.sh").read_text() + "\n")
     assert cross.run("biped-dirty").stdout.strip() == "1"
+
+
+@pytest.fixture
+def other_repo(tmp_path):
+    """ANOTHER scratch repo, dirty, with a commit and a tag of its own: what a hostile GIT_DIR names."""
+    o = tmp_path / "other"
+    o.mkdir()
+    git(tmp_path, "init", "-q", str(o))
+    (o / "f.txt").write_text("other\n")
+    git(o, "add", "-A")
+    git(o, "commit", "-q", "-m", "other")
+    git(o, "tag", "other-tag")
+    (o / "f.txt").write_text("other, changed\n")
+    return o
+
+
+def hostile(o):
+    """The git environment a pre-push hook gives its children, naming the other repo."""
+    gd = str(o / ".git")
+    return dict(GIT_DIR=gd, GIT_WORK_TREE=str(o), GIT_INDEX_FILE=gd + "/index", GIT_PREFIX="",
+                GIT_COMMON_DIR=gd)
+
+
+def test_a_hostile_git_environment_does_not_change_what_cross_describes(cross, other_repo):
+    """With GIT_DIR (and its kind) naming another repo, the commit, the dirty flags and the version are
+    still this scratch checkout's and its robo-control's: what is mounted into the container."""
+    clean = cross.run("sources")
+    assert clean.returncode == 0, text(clean)
+    r = cross.run("sources", **hostile(other_repo))
+    assert r.returncode == 0, text(r)
+    assert r.stdout == clean.stdout
+    facts = dict(ln.split("=", 1) for ln in r.stdout.splitlines())
+    assert facts["biped_commit"] == git(cross.repo, "rev-parse", "HEAD")
+    assert facts["robo_control_commit"] == git(cross.rc, "rev-parse", "HEAD")
+    assert facts["biped_dirty"] == "0" and facts["robo_control_dirty"] == "0"
+    assert "other-tag" not in facts["bipedd_version"]
+    for cmd, want in (("biped-dirty", "0"), ("biped-commit", facts["biped_commit"])):
+        assert cross.run(cmd, **hostile(other_repo)).stdout.strip() == want
+    # and the build passes this checkout's facts to the container
+    b = cross.run("build", **hostile(other_repo))
+    assert b.returncode == 0, text(b)
+    (run,) = cross.docker_runs()
+    assert f"-e BIPED_COMMIT={facts['biped_commit']} " in run and "-e BIPED_DIRTY=0 " in run
+    assert f"-e RC_COMMIT={facts['robo_control_commit']} " in run
+    # the other repo was only named, never written
+    assert git(other_repo, "status", "--porcelain") == "M f.txt"
+
+
+def test_a_checkout_in_a_worktree_is_described_as_itself(cross, tmp_path):
+    """This repo is often a git worktree (a .git file): cross.sh describes the worktree's HEAD."""
+    wt = tmp_path / "wt"
+    git(cross.repo, "worktree", "add", "-q", "-b", "wt", str(wt))
+    (wt / "pi/cross/image.pin").write_text((wt / "pi/cross/image.pin").read_text() + "\n")
+    git(wt, "commit", "-q", "-am", "in the worktree")
+    r = subprocess.run(["sh", str(wt / "pi/cross/cross.sh"), "sources"], env=cross.env, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, text(r)
+    facts = dict(ln.split("=", 1) for ln in r.stdout.splitlines())
+    assert facts["biped_commit"] == git(wt, "rev-parse", "HEAD") != git(cross.repo, "rev-parse", "HEAD")
+    assert facts["biped_dirty"] == "0"
+
+
+def test_a_checkout_that_is_not_its_own_repo_is_refused(cross):
+    """cross.sh copied into a plain directory inside another repo must not describe that repo."""
+    inner = cross.repo / "sub"
+    (inner / "pi/cross").mkdir(parents=True)
+    for f in ("cross.sh", "image.pin"):
+        shutil.copy(cross.repo / "pi/cross" / f, inner / "pi/cross" / f)
+    r = subprocess.run(["sh", str(inner / "pi/cross/cross.sh"), "sources"], env=cross.env, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 1 and "is not the top of a git checkout" in r.stderr, text(r)
 
 
 def test_any_other_image_is_refused(cross):
@@ -1001,7 +1083,7 @@ def check_binaries(tmp_path, **override):
     make_exec(tmp_path / "readelf", f'cat "{d}/$(echo "$1" | tr -d -)"\n')
     (tmp_path / "bipedd").write_bytes(b"\x7fELF stand-in")
     return subprocess.run(["sh", str(CROSS / "check-binaries.sh"), str(tmp_path / "bipedd")],
-                          env=dict(os.environ, READELF=str(tmp_path / "readelf")), capture_output=True, text=True)
+                          env=clean_env(READELF=str(tmp_path / "readelf")), capture_output=True, text=True)
 
 
 def test_check_binaries_passes_the_pis_libraries(tmp_path):
@@ -1042,7 +1124,8 @@ def test_unpack_refuses_a_zip_with_another_hash(tmp_path):
     for ln in (CROSS / "zenoh.pins").read_text().splitlines():
         if ln and not ln.startswith("#"):
             (dl / ln.split()[1]).write_bytes(b"not the release\n")
-    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(dl), str(tmp_path / "z")], capture_output=True, text=True)
+    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(dl), str(tmp_path / "z")], env=clean_env(),
+                       capture_output=True, text=True)
     assert r.returncode == 1 and "does not have the pinned sha256" in r.stderr
     assert not list((tmp_path / "z").iterdir())
 
@@ -1051,12 +1134,14 @@ def test_unpack_refuses_a_zip_with_another_hash(tmp_path):
 @pytest.mark.skipif(not (ZIPS / "zenohcpp-1.10.2-debian.zip").exists(), reason="the rover's zenoh zips are not in the cache")
 def test_unpack_the_pinned_zips_gives_the_pis_library(tmp_path):
     z = tmp_path / "z"
-    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(ZIPS), str(z)], capture_output=True, text=True)
+    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(ZIPS), str(z)], env=clean_env(),
+                       capture_output=True, text=True)
     assert r.returncode == 0, text(r)
     lib = [ln.split() for ln in (PI / "zenoh-lib.pins").read_text().splitlines() if ln.startswith("lib")][0]
     assert sha((z / "usr/lib/libzenohc.so").read_bytes()) == lib[2]
     # a second run into the same prefix is refused: nothing stale is ever linked
-    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(ZIPS), str(z)], capture_output=True, text=True)
+    r = subprocess.run(["sh", str(CROSS / "unpack-zenoh.sh"), str(ZIPS), str(z)], env=clean_env(),
+                       capture_output=True, text=True)
     assert r.returncode == 1 and "exists already" in r.stderr
 
 
@@ -1064,7 +1149,7 @@ def test_unpack_the_pinned_zips_gives_the_pis_library(tmp_path):
 
 def manifest(tmp_path, **env):
     (tmp_path / "bipedd").write_bytes(b"program\n")
-    e = dict(os.environ, BIPED_COMMIT=COMMIT, RC_COMMIT=RC_COMMIT, BIPEDD_VERSION="v1-2-gabc", SOURCE_DATE_EPOCH="0")
+    e = clean_env(BIPED_COMMIT=COMMIT, RC_COMMIT=RC_COMMIT, BIPEDD_VERSION="v1-2-gabc", SOURCE_DATE_EPOCH="0")
     for k in ("BIPED_DIRTY", "RC_DIRTY", "CROSS_NOTE"):
         e.pop(k, None)
     e.update(env)
