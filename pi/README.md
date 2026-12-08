@@ -27,8 +27,11 @@ libprotobuf32t64 is installed only after `apt-get -s` shows that one package and
 - `make pi-sync` copies `pi/` to `~/$(PI_DIR)/pi` on `$(PI_HOST)` by checksum.
 - `make pi-setup` syncs, then runs `pi/setup.sh` there. `ZENOH_DEB=<path>` copies that `.deb` over first and
   hands it to `board-buslibs.sh`.
-- `make pi-check` runs each script's `--check` by piping it over ssh; nothing on the Pi changes. Exits 1
-  if any item is not set up.
+- `make pi-check` runs each script's `--check` by piping it over ssh; nothing on the Pi changes. It ends
+  with one summary line (`pi-check: uart ok, journal ok, time NOT set up, buslibs ok`) and exits 1 if any item
+  is not set up. The time item stays "NOT set up" until the lab server answers with synchronised time
+  (tomwhipple/robo-control#44); `make pi-setup` then installs the drop-in, and until then the Pi's clock follows
+  Debian's NTP servers, which the report says.
 
 `PI_HOST` (default `biped.local`; `user@host` works), `PI_DIR` (default `biped`) and `PI_SSH` (default
 `ssh`) are variables, so no ssh config entry is needed:
