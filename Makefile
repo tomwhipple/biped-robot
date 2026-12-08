@@ -56,4 +56,4 @@ build/deps/v6.mk: tools/mkdeps.py $(filter cad/%,$(PY_SOURCES)) cad/v6/print_set
 	@mkdir -p $(@D)
 	$(PY) tools/mkdeps.py v6 > $@
 
-include mk/cad.mk mk/sim.mk mk/firmware.mk mk/test.mk mk/pi.mk mk/housekeeping.mk
+include mk/cad.mk mk/sim.mk mk/firmware.mk mk/test.mk mk/bipedd.mk mk/pi.mk mk/housekeeping.mk

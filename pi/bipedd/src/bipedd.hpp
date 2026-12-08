@@ -1,0 +1,31 @@
+// bipedd: the biped's bus adapter. The single commander of the control board's link, and the robot
+// on the lab's bus (robo-control docs/interfaces.md sections 1, 2, 3, 5). pi/bipedd/README.md says
+// what goes where.
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "conf.hpp"
+#include "link_rules.hpp"
+
+namespace bipedd {
+
+struct Options {
+    BoardAddress board;                  // not configured(): on the bus, nothing on the link
+    uint16_t tlm_port = 4211;            // linkproto::kTlmPort: where the board's beacons arrive
+    std::string robot_id = "biped";
+    bool simulated = false;
+    std::string description_commit;
+    int64_t home_timeout_ms = kHomeTimeoutMs;
+};
+
+// Opens the bus from the ROBO_* environment and runs until SIGINT/SIGTERM. Returns the exit code:
+// 0 after a signal, 1 when it cannot start (another bipedd commands the board, the beacon port is
+// taken, the bus does not open).
+int run(const Options& opts);
+
+// "<git describe> (link v<N>)" of the build.
+const char* version();
+
+}  // namespace bipedd
