@@ -1,0 +1,487 @@
+"""bipedd end to end: the real binary, link/link_twin.py as the board on loopback, a bus namespace
+of its own. Each test asserts on the wire (what the twin received, --record) as well as on the bus.
+
+Timing on a loaded machine (the gate runs these in parallel): assertions are counts and orders;
+waits are generous and only bound how long a failure takes.
+"""
+from __future__ import annotations
+
+import subprocess
+import time
+
+import pytest
+
+import robo_v1_pb2 as pb
+from conftest import ARM, ENABLE, ESTOP, HOME, REQUEST, STOP, start_bipedd, stop_bipedd, wait_for
+
+JOINTS = ["R_hip_roll", "R_hip_pitch", "R_knee", "R_ankle", "L_hip_roll", "L_hip_pitch", "L_knee",
+          "L_ankle", "R_hip_yaw", "L_hip_yaw", "R_ankle_roll", "L_ankle_roll", "neck_yaw",
+          "R_shoulder", "R_elbow", "L_shoulder", "L_elbow"]
+
+
+def flags_of(frames):
+    return [f["flags"] for f in frames]
+
+
+def mark() -> float:
+    """A time between what went before and what comes next, as the twin's record sees it: the twin
+    reads its socket once a 20 ms tick, so a frame sent just before now may be recorded after."""
+    time.sleep(0.2)
+    return time.monotonic()
+
+
+def wait_beacons(rig, pred=lambda s: s.mode != "NO_LINK", since=0.0, timeout=10.0):
+    return rig.bus.state(since, pred, timeout)
+
+
+def arm(rig, cid="alice"):
+    """Take control and arm the twin through the arm channel's edges, once beacons flow (so no
+    registration frame falls after the take). Returns the take's time."""
+    wait_beacons(rig)
+    t = rig.bus.take_and_wait(cid)
+    rig.bus.intent(cid, arm=0)            # recorded: never an edge
+    rig.bus.intent(cid, arm=1)            # 0 -> 1: arms
+    rig.bus.wait_event("ARMED", since=t)
+    wait_beacons(rig, lambda s: s.mode not in ("BENCH", "NO_LINK"), since=t)
+    return t
+
+
+def sensor(state, name):
+    return next(s for s in state.sensors if s.name == name)
+
+
+# ---- no board --------------------------------------------------------------------------------------
+
+def test_no_board_sends_nothing(make_rig, tmp_path):
+    # A twin on the port a stray default would use: board_host empty, board_port its port.
+    twin = make_rig.twin()
+    rig = make_rig(board=False, conf=f"board_host =\nboard_port = {twin.port}\n")
+    bus = rig.bus
+    ev = bus.wait_event("NO_BOARD")
+    assert "no board address" in ev.text
+    info = bus.wait("info")
+    assert info.kind == "biped" and info.robot_id == "biped" and info.simulated
+    assert info.limits["board"] == "none" and info.firmware_version == ""
+    st = bus.state(pred=lambda s: s.mode == "NO_LINK")
+    assert "NO_BOARD" in st.flags and len(st.actuators) == 17
+    assert not any(a.has_measured or a.active for a in st.actuators)
+    bus.wait("control/state")
+    # control, intents, a home and a stop: the lease works, the wire stays empty
+    bus.take_and_wait("alice")
+    for _ in range(20):
+        bus.intent("alice", vx=0.3, arm=1)
+        time.sleep(0.02)
+    bus.intent("alice", arm=0)
+    bus.home("alice")
+    bus.wait_event("HOME_TIMEOUT")
+    bus.stop("bob")
+    bus.wait_event("STOP")
+    time.sleep(3.0)
+    assert not bus.events("NO_LINK")      # NO_BOARD says it; NO_LINK is for a silent board
+    assert twin.frames(silent=True) == []
+    rc = stop_bipedd(rig.d)
+    rig.d.checked = False
+    assert rc == 0
+    s = rig.d.stats()
+    assert all(s[k] == 0 for k in ("intent", "stand", "register", "stop", "home")), s
+    assert s["relayed"] == 21
+
+
+# ---- registration ----------------------------------------------------------------------------------
+
+def test_registration_only_while_silent(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    st = wait_beacons(rig)
+    assert st.mode == "BENCH"
+    assert [a.name for a in st.actuators] == JOINTS
+    assert all(a.has_measured and a.active for a in st.actuators)
+    assert sensor(st, "pack").valid and abs(sensor(st, "pack").value - 11.4) < 1e-3
+    assert abs(st.pack_v - 11.4) < 1e-3
+    assert sensor(st, "up_x").valid and sensor(st, "vbat").valid and not sensor(st, "rail").valid
+    assert "CAL_OK" in st.flags and "ARMED" not in st.flags
+    assert bus.wait("info", lambda i: i.firmware_version == "link v2").limits["board"] == twin.board
+    time.sleep(4.0)                       # beacons flowing: nothing more
+    frames = twin.frames()
+    assert len(frames) == 1, frames
+    f = frames[0]
+    assert f["len"] == 14 and f["flags"] == REQUEST   # a stand: ENABLE off, ARM 0 (no beacon yet)
+
+    # out of reach for 5 s: NO_LINK, then a registration frame at most every 2 s
+    t0 = time.monotonic()
+    twin.control("silence 5")
+    ev = bus.wait_event("NO_LINK", since=t0)
+    assert twin.board in ev.text
+    assert bus.state(t0, lambda s: s.mode == "NO_LINK")
+    bus.wait_event("LINK_OK", since=t0, timeout=15)
+    t1 = time.monotonic()
+    regs = twin.frames(since=t0, until=t1, silent=True)
+    assert 1 <= len(regs) <= 3, regs
+    assert all(r["flags"] == REQUEST for r in regs)
+    gaps = [b["t"] - a["t"] for a, b in zip(regs, regs[1:])]
+    assert all(g >= 1.9 for g in gaps), gaps
+    time.sleep(3.0)
+    assert twin.frames(since=t1 + 0.5) == []
+
+
+# ---- intents -----------------------------------------------------------------------------------------
+
+def test_one_frame_per_relayed_intent(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    t_arm = arm(rig)
+    n = 300
+    t0 = mark()
+    for i in range(n):
+        bus.intent("alice", vx=0.1 + 0.5 * (i % 2), wz=0.2, arm=1)
+        if i % 3 == 0:
+            bus.intent("mallory", vx=0.7)            # not the holder: dropped
+        time.sleep(0.01)
+    time.sleep(1.0)
+    t1 = time.monotonic()
+    frames = twin.frames(since=t0, until=t1)
+    rc = stop_bipedd(rig.d)
+    rig.d.checked = False
+    assert rc == 0
+    s = rig.d.stats()
+    mark()
+    sent = twin.frames(since=t_arm)
+    # every frame since the take is an intent's (beacons flow: no registration)
+    assert s["intent"] == s["relayed"] == 2 + len(frames), (s, len(frames))
+    assert len(frames) >= n * 0.98                # zenoh may drop under congestion; the twin may not
+    assert all(f["flags"] & ENABLE and f["flags"] & ARM and f["flags"] & REQUEST == REQUEST
+               for f in frames)
+    assert all(f["len"] == 14 for f in frames)    # vx and wz only: the classic frame
+    assert {round(f["vx"], 3) for f in frames} == {0.1, 0.6}
+    # the shutdown's stand frame (the lease was held): the one frame after them
+    assert len(sent) == 2 + len(frames) + 1 and not sent[-1]["flags"] & ENABLE
+
+
+def test_extended_channels_and_held_crouch(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    t0 = mark()
+    bus.intent("alice", crouch=0.5, vy=0.2)    # crouch clamps to the envelope's floor (1.0 here)
+    bus.intent("alice", foot_dz=0.2, lift=1)    # foot_dz clamps to 0.05
+    bus.intent("alice", vx=0.0004)              # under a milli-unit: a stand
+    wait_for(lambda: len(twin.frames(since=t0)) >= 3, 5, "three frames")
+    a, b, c = twin.frames(since=t0)[:3]
+    assert a["len"] == 24 and a["flags"] & ENABLE and abs(a["vy"] - 0.2) < 1e-3
+    assert b["len"] == 24 and abs(b["foot_dz"] - 0.05) < 1e-3 and b["lift"] == 1.0
+    assert c["len"] == 14 and not c["flags"] & ENABLE and c["flags"] & ARM
+
+
+def test_arm_rule(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig, lambda s: s.mode == "BENCH")
+    t0 = bus.take_and_wait("alice")
+    bus.intent("alice", arm=1)                # first value after a take: recorded, no edge
+    time.sleep(1.0)
+    assert bus.state(time.monotonic()).mode == "BENCH"
+    f = twin.frames(since=t0)
+    assert len(f) == 1 and not f[0]["flags"] & ARM
+    assert not bus.events("ARMED")
+    bus.intent("alice", arm=0)                # 1 -> 0: the level was already 0
+    bus.intent("alice", arm=1)                # 0 -> 1: arms
+    ev = bus.wait_event("ARMED", since=t0)
+    assert "alice" in ev.text
+    wait_beacons(rig, lambda s: s.mode not in ("BENCH", "NO_LINK") and "ARMED" in s.flags, since=t0)
+    t1 = mark()
+    bus.intent("alice", arm=0)                # 1 -> 0: benches
+    bus.wait_event("BENCHED", since=t1)
+    wait_beacons(rig, lambda s: s.mode == "BENCH" and "ARMED" not in s.flags, since=t1)
+
+    # Taking control of a robot that is armed must not bench it: arm, release, take again with
+    # arm=0 in the first intent.
+    bus.intent("alice", arm=1)
+    bus.wait_event("ARMED", since=t1)
+    wait_beacons(rig, lambda s: s.mode not in ("BENCH", "NO_LINK"), since=time.monotonic())
+    t2 = mark()
+    bus.release("alice")
+    bus.wait_event("CONTROL_RELEASED", since=t2)
+    t3 = mark()
+    bus.take_and_wait("bob")
+    for _ in range(10):
+        bus.intent("bob", arm=0)
+        time.sleep(0.05)
+    time.sleep(0.5)
+    since_take = twin.frames(since=t3)
+    assert len(since_take) == 10 and all(f["flags"] & ARM for f in since_take)
+    st = bus.state(time.monotonic())
+    assert st.mode != "BENCH" and "ARMED" in st.flags
+    assert len(twin.frames(since=t2, until=t3)) == 1     # the release's stand frame
+
+
+def test_restart_under_an_armed_robot_adopts_it(make_rig, tmp_path):
+    """A bipedd that starts while the board beacons to this host (its predecessor's) adopts the
+    robot's ARM level: its first frame does not bench it."""
+    rig = make_rig()
+    twin = rig.twin
+    arm(rig)
+    t0 = mark()
+    rig.bus.release("alice")
+    rig.bus.wait_event("CONTROL_RELEASED", since=t0)
+    assert stop_bipedd(rig.d) == 0
+    rig.d.checked = False
+    d2 = make_rig.daemon(twin, name="second")
+    assert d2.bus is not None
+    st = d2.bus.state(pred=lambda s: s.mode != "NO_LINK")
+    assert st.mode != "BENCH" and "ARMED" in st.flags      # adopted from the beacon
+    t1 = d2.bus.take_and_wait("bob")
+    d2.bus.intent("bob", arm=0)
+    time.sleep(1.0)
+    f = twin.frames(since=t1)
+    assert len(f) == 1 and f[0]["flags"] & ARM
+    assert d2.bus.state(time.monotonic()).mode != "BENCH"
+    assert "adopted ARM=1" in d2.log_text()
+
+
+# ---- stop ------------------------------------------------------------------------------------------
+
+def test_stop_from_a_bystander(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    for _ in range(5):
+        bus.intent("alice", vx=0.3, arm=1)
+        time.sleep(0.05)
+    t0 = mark()
+    bus.stop("bob", "hand on the switch")
+    ev = bus.wait_event("STOP", since=t0)
+    assert "bob" in ev.text and "hand on the switch" in ev.text
+    bus.wait("control/state", lambda m: m.stopped and m.holder_id == "alice", since=t0)
+    st = wait_beacons(rig, lambda s: s.mode == "BENCH" and "DISARMED_STOP" in s.flags, since=t0)
+    assert "STOPPED" in st.flags and "ARMED" not in st.flags
+    bus.wait_event("BENCHED", since=t0)
+    time.sleep(1.5)                                   # the burst is over
+    burst = twin.frames(since=t0)
+    assert len(burst) == 100, len(burst)
+    for f in burst:
+        assert f["flags"] & STOP and f["flags"] & ESTOP
+        assert not f["flags"] & (ARM | ENABLE) and f["len"] == 14
+    assert burst[-1]["t"] - burst[0]["t"] >= 0.9      # 100 Hz for a second
+    # latched: the holder's intents go nowhere until a new take
+    t1 = time.monotonic()
+    for _ in range(20):
+        bus.intent("alice", vx=0.3, arm=1)
+        time.sleep(0.02)
+    time.sleep(0.5)
+    assert twin.frames(since=t1) == []
+    t2 = bus.take_and_wait("alice")
+    bus.intent("alice", arm=1)                        # recorded after the take
+    wait_for(lambda: twin.frames(since=t2), 5, "a frame after the take")
+    f = twin.frames(since=t2)
+    assert len(f) == 1 and not f[0]["flags"] & (ARM | ENABLE | STOP)
+
+
+# ---- home ------------------------------------------------------------------------------------------
+
+def test_home(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    t0 = mark()
+    bus.home("alice")
+    bus.wait_event("HOME", since=t0)
+    ev = bus.wait_event("HOMED", since=t0)
+    assert "DISARMED_HOME" in ev.text
+    st = bus.state(t0, lambda s: s.at_home)
+    assert st.mode == "BENCH" and "ARMED" not in st.flags
+    time.sleep(1.0)
+    f = twin.frames(since=t0)
+    assert len(f) == 9, flags_of(f)
+    assert all(x["flags"] & HOME and not x["flags"] & (ARM | ENABLE) for x in f[:8])
+    assert not f[8]["flags"] & HOME and not f[8]["flags"] & ARM
+    gaps = [b["t"] - a["t"] for a, b in zip(f, f[1:])]
+    assert all(g >= 0.04 for g in gaps), gaps
+    # a home benches and never arms: the arm channel's next value is only recorded
+    t1 = time.monotonic()
+    bus.intent("alice", arm=1)
+    time.sleep(0.5)
+    assert not twin.frames(since=t1)[0]["flags"] & ARM
+    # not the holder
+    bus.home("mallory")
+    assert "mallory" in bus.wait_event("HOME_DENIED", since=t1).text
+
+
+def test_home_without_an_answer(make_rig):
+    rig = make_rig("--deaf-home", args=["--home-timeout-ms", "3000"])
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    bus.take_and_wait("alice")
+    t0 = time.monotonic()
+    bus.home("alice")
+    bus.wait_event("HOME", since=t0)
+    # intents while the home is pending keep the lease but are not relayed
+    end = time.monotonic() + 2.0
+    while time.monotonic() < end:
+        bus.intent("alice", vx=0.3)
+        time.sleep(0.05)
+    ev = bus.wait_event("HOME_TIMEOUT", since=t0, timeout=10)
+    assert "no verdict" in ev.text
+    t1 = time.monotonic()
+    assert len(twin.frames(since=t0, until=t1)) == 9         # the home hold alone
+    assert not bus.events("CONTROL_EXPIRED", since=t0)
+    bus.intent("alice", vx=0.3)
+    wait_for(lambda: twin.frames(since=t1), 5, "a frame after the timeout")
+
+
+# ---- release, expiry, pre-emption ------------------------------------------------------------------
+
+def _drive(bus, cid, n=10):
+    for _ in range(n):
+        bus.intent(cid, vx=0.3, arm=1)
+        time.sleep(0.03)
+
+
+def test_release_sends_one_stand(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    _drive(bus, "alice")
+    time.sleep(0.3)
+    t0 = time.monotonic()
+    bus.release("alice")
+    bus.wait_event("CONTROL_RELEASED", since=t0)
+    time.sleep(3.0)
+    f = twin.frames(since=t0)
+    assert len(f) == 1 and not f[0]["flags"] & ENABLE and f[0]["flags"] & ARM and f[0]["len"] == 14
+
+
+def test_expiry_sends_one_stand(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    _drive(bus, "alice")
+    t0 = time.monotonic()
+    ev = bus.wait_event("CONTROL_EXPIRED", since=t0, timeout=10)
+    assert "alice" in ev.text
+    time.sleep(2.5)
+    f = twin.frames(since=t0 + 0.2)
+    assert len(f) == 1 and not f[0]["flags"] & ENABLE and f[0]["flags"] & ARM
+
+
+def test_preemption_sends_one_stand(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    bus.take_and_wait("agent", role=pb.ROLE_AGENT)
+    _drive(bus, "agent")
+    time.sleep(0.3)
+    t0 = time.monotonic()
+    bus.take("alice")
+    ev = bus.wait_event("CONTROL_TAKEN", since=t0)
+    assert "from agent" in ev.text
+    time.sleep(2.0)
+    f = twin.frames(since=t0)
+    assert len(f) == 1 and not f[0]["flags"] & ENABLE
+
+
+# ---- the board's faults ----------------------------------------------------------------------------
+
+def test_link_lost_and_board_restart(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    t0 = time.monotonic()
+    twin.control("silence 1.5")
+    bus.wait_event("NO_LINK", since=t0)
+    bus.wait_event("LINK_OK", since=t0, timeout=10)
+    # A reboot: benched, no verdict, no commander until a frame (the registration frame)
+    t1 = time.monotonic()
+    twin.control("restart")
+    ev = bus.wait_event("BOARD_RESTART", since=t1, timeout=15)
+    assert "restarted" in ev.text
+    # ARM was held: the robot is BENCH for longer than the grace, so the level drops
+    ev = bus.wait_event("BENCHED", since=t1, timeout=10)
+    assert "BENCH with ARM held" in ev.text
+    assert any(f["flags"] == REQUEST | ARM for f in twin.frames(since=t1))   # registered holding ARM
+    states = [e.text for e in bus.events("LINK_STATE", since=t1)]
+    assert any(s.endswith("-> BENCH") for s in states), states
+
+
+def test_fall_battery_servo_and_refusal(make_rig):
+    rig = make_rig()
+    twin, bus = rig.twin, rig.bus
+    arm(rig)
+    t0 = time.monotonic()
+    twin.control("pack 10400")              # first: the level's event carries the pack
+    twin.control("batt 1")
+    ev = bus.wait_event("BATT_WARN", since=t0)
+    assert "10400 mV" in ev.text
+    twin.control("servo_err 4")
+    ev = bus.wait_event("SERVO_ERR", since=t0)
+    assert "R_knee" in ev.text
+    st = bus.state(t0, lambda s: not next(a for a in s.actuators if a.name == "R_knee").active)
+    assert "SERVO_ERR" in st.flags and "BATT_WARN" in st.flags
+    assert abs(sensor(st, "pack").value - 10.4) < 1e-3
+    twin.control("fall")
+    ev = bus.wait("event", lambda e: e.code == "BENCH_REASON" and "DISARMED_FALL" in e.text, since=t0)
+    ev = bus.wait_event("BENCHED", since=t0, timeout=10)
+    assert "DISARMED_FALL" in ev.text
+    # re-arming without calibration is refused, and says so (the lease may have expired by now)
+    twin.control("cal 0")
+    t1 = bus.take_and_wait("alice")
+    bus.intent("alice", arm=0)
+    bus.intent("alice", arm=1)
+    bus.wait("event", lambda e: e.code == "BENCH_REASON" and "REFUSED_NO_CAL" in e.text, since=t1)
+    st = bus.state(t1, lambda s: "NO_CAL" in s.flags)
+    assert st.mode == "BENCH"
+
+
+# ---- one bipedd per board, settings, signals -------------------------------------------------------
+
+def test_second_bipedd_on_the_same_board_exits_1(make_rig, tmp_path):
+    rig = make_rig()
+    wait_beacons(rig)
+    d2 = make_rig.daemon(rig.twin, name="second", wait_bus=False)
+    d2.checked = False
+    rc = d2.proc.wait(15)
+    assert rc == 1
+    assert "another bipedd already commands this board" in d2.log_text()
+
+
+def test_board_from_the_conf_file(make_rig):
+    twin = make_rig.twin()
+    rig = make_rig(board=False, conf=f"# the board\nboard_host = 127.0.0.1\nboard_port = {twin.port}\n",
+                   args=["--tlm-port", str(twin.tlm_port)])
+    wait_beacons(rig)
+    assert len(twin.frames()) >= 1
+
+
+@pytest.mark.parametrize("conf,msg", [("board_hots = x\n", "bad setting: board_hots = x"),
+                                      ("board_port = 0\n", "bad setting: board_port = 0")])
+def test_bad_conf_exits_1(tmp_path, conf, msg):
+    d = start_bipedd(tmp_path, None, conf=conf, wait_bus=False)
+    rc = d.proc.wait(15)
+    d.log_fh.close()
+    assert rc == 1 and msg in d.log_text()
+
+
+@pytest.mark.parametrize("args", [["--board", "x:99999"], ["--bogus"], ["--tlm-port", "0"]])
+def test_bad_arguments_exit_2(tmp_path, args):
+    d = start_bipedd(tmp_path, None, args=args, wait_bus=False)
+    rc = d.proc.wait(15)
+    d.log_fh.close()
+    assert rc == 2
+
+
+def test_version():
+    from conftest import BIPEDD_BIN
+    out = subprocess.run([str(BIPEDD_BIN), "--version"], capture_output=True, text=True, timeout=10)
+    assert out.returncode == 0 and out.stdout.startswith("bipedd ") and "(link v2)" in out.stdout
+
+
+def test_sigterm_is_clean(make_rig):
+    rig = make_rig()
+    wait_beacons(rig)
+    t0 = time.monotonic()
+    rig.bus.take_and_wait("alice")
+    rig.bus.intent("alice", vx=0.3)
+    rig.d.proc.send_signal(__import__("signal").SIGTERM)
+    rig.bus.wait_event("SHUTDOWN", since=t0)
+    assert rig.d.proc.wait(10) == 0
+    text = rig.d.log_text()
+    assert "shutting down" in text and "bipedd: frames " in text
