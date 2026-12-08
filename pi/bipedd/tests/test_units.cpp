@@ -256,6 +256,11 @@ void testStopBurst() {
     CHECK(s.due(500) == Sequencer::Kind::Stop);
     CHECK(s.due(501) == Sequencer::Kind::None);
     CHECK(s.deadline() == 510);
+    // late by less than a period: the next one a full period after it
+    s.startStop(0);
+    s.due(0);
+    CHECK(s.due(kStopFrameMs + 7) == Sequencer::Kind::Stop);
+    CHECK(s.deadline() == 2 * kStopFrameMs + 7);
 }
 
 void testHomeHold() {
@@ -272,6 +277,26 @@ void testHomeHold() {
         CHECK(got[static_cast<size_t>(i)].first == i * kHomeFrameMs);
     }
     CHECK(got.back().second == Sequencer::Kind::HomeFall);
+    // late by less than a period (a loaded machine): the next frame is still a full period after
+    // the one actually sent, never a catch-up the firmware's latest-wins mailbox could swallow
+    s.startHome(0);
+    CHECK(s.due(0) == Sequencer::Kind::Home);
+    CHECK(s.due(kHomeFrameMs + 40) == Sequencer::Kind::Home);
+    CHECK(s.deadline() == 2 * kHomeFrameMs + 40);
+    CHECK(s.due(2 * kHomeFrameMs + 39) == Sequencer::Kind::None);
+    // with stalls anywhere, every gap between two frames sent is at least kHomeFrameMs
+    s.startHome(0);
+    int64_t last = -1, t = 0;
+    int sent = 0;
+    while (s.busy()) {
+        t += (t % 7 == 3) ? 93 : 1;   // now and then a 93 ms stall
+        if (s.due(t) != Sequencer::Kind::None) {
+            if (last >= 0) CHECK(t - last >= kHomeFrameMs);
+            last = t;
+            ++sent;
+        }
+    }
+    CHECK(sent == kHomeFrames + 1);
     // a stop ends a home hold
     s.startHome(0);
     s.due(0);

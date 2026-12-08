@@ -146,6 +146,14 @@ control must not drop the robot"):
 | `L==1`, and neither a beacon nor a sent frame for 10 s | no frame: `L=0`, the E-stop level cleared, event `BENCHED` |
 | SIGTERM/SIGINT while holding the lease | one stand frame at the current `L`, then exit |
 
+**Spacing.** The stop burst's and the home hold's frames are spaced from
+the time each was actually sent: a frame that went out late is followed by a
+full period, never a catch-up. The firmware's control loop takes the latest
+command frame from a one-deep mailbox once every 20 ms, so two frames close
+together are one frame to it; a catch-up after a stall could leave it seeing
+only the falling `HOME` frame, and no edge (`Sequencer` in
+`src/link_rules.hpp` gives the firmware's lines).
+
 **ENABLE.** `ENABLE` is set exactly when `L==1`, the E-stop level is low,
 and some channel is off its wire default after clamping. That means a
 motion channel non-zero, or an extra (`crouch` ≠ 1, `lift`, `foot_dx`,

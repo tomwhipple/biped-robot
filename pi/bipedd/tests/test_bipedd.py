@@ -1,12 +1,17 @@
 """bipedd end to end: the real binary, link/link_twin.py as the board on loopback, a bus namespace
 of its own. Each test asserts on the wire (what the twin received, --record) as well as on the bus.
 
-Timing on a loaded machine (the gate runs these in parallel): assertions are counts and orders;
-waits are generous and only bound how long a failure takes.
+Timing on a loaded machine (the gate runs these in parallel, beside nine other gates): assertions are
+counts and orders; waits are generous and only bound how long a failure takes; a stall of 100 ms in
+any process, the twin's included, must not fail a test. So a gap between two frames is measured with
+the kernel's arrival stamps (sent_gaps), which a late twin does not move: on loopback they are
+bipedd's send times. The twin's own `t` (when its loop read the frame) serves only for windows and
+lower bounds.
 """
 from __future__ import annotations
 
 import subprocess
+import sys
 import time
 
 import pytest
@@ -21,6 +26,19 @@ JOINTS = ["R_hip_roll", "R_hip_pitch", "R_knee", "R_ankle", "L_hip_roll", "L_hip
 
 def flags_of(frames):
     return [f["flags"] for f in frames]
+
+
+def sent_at(f) -> float:
+    """When the frame reached the twin's socket: the kernel's stamp (t_rx, link_twin.py --record).
+    Only differences between two of these mean anything (CLOCK_REALTIME, not the tests' clock)."""
+    if "t_rx" not in f:
+        assert not sys.platform.startswith("linux"), "the twin recorded no kernel arrival time"
+        pytest.skip("no kernel arrival times on this system: gaps between frames cannot be measured")
+    return f["t_rx"]
+
+
+def sent_gaps(frames) -> list[float]:
+    return [sent_at(b) - sent_at(a) for a, b in zip(frames, frames[1:])]
 
 
 def mark() -> float:
@@ -121,8 +139,8 @@ def test_registration_only_while_silent(make_rig, fault):
     regs = twin.frames(since=t0, until=t1, silent=True)
     assert 1 <= len(regs) <= 3, regs
     assert all(r["flags"] == REQUEST for r in regs)
-    gaps = [b["t"] - a["t"] for a, b in zip(regs, regs[1:])]
-    assert all(g >= 1.9 for g in gaps), gaps
+    gaps = sent_gaps(regs)
+    assert all(g >= 1.95 for g in gaps), gaps
     time.sleep(3.0)
     assert twin.frames(since=t1 + 0.5) == []
 
@@ -142,8 +160,8 @@ def test_armed_and_unheard_sends_nothing_then_benches(make_rig):
     bus.wait_event("CONTROL_RELEASED", since=t0)
     t1 = mark()
     assert len(twin.frames(since=t0, until=t1)) == 1      # the release's stand frame, ARM held
+    t_mute = time.monotonic()             # before the mute: a stall after it cannot move this later
     twin.control("mute 30")
-    t_mute = time.monotonic()
     bus.wait_event("NO_LINK", since=t_mute)
     ev = bus.wait_event("BENCHED", since=t_mute, timeout=20)
     assert "no beacon and no command" in ev.text and "limp" in ev.text
@@ -151,9 +169,10 @@ def test_armed_and_unheard_sends_nothing_then_benches(make_rig):
     assert "ARMED" not in st.flags
     wait_for(lambda: twin.frames(since=t1), 10, "the registration frame")
     first = twin.frames(since=t1)[0]
-    # nothing at all from the release until the arm-silence time had passed (the last beacon came
-    # at most a beacon period before the mute)
-    assert first["t"] >= t_mute + 6.8, (first["t"] - t_mute)
+    # nothing at all from the release until the arm-silence time (7 s) had passed: the last beacon
+    # came at most a beacon period (0.1 s) before t_mute, plus a stall of the twin's; the 2 s of
+    # registration, or the twin's 5 s RELAX, would be far below this
+    assert first["t"] >= t_mute + 6.6, (first["t"] - t_mute)
     assert first["flags"] == REQUEST and first["len"] == 14          # a stand, ARM low
     # The twin went STAND, then RELAX (torque off) by its own watchdog, and stayed there until
     # that frame benched it: no torque-on in between.
@@ -171,8 +190,8 @@ def test_armed_and_unheard_sends_nothing_then_benches(make_rig):
     time.sleep(4.5)
     regs = twin.frames(since=t1)
     assert 2 <= len(regs) <= 4 and all(r["flags"] == REQUEST for r in regs), regs
-    gaps = [b["t"] - a["t"] for a, b in zip(regs, regs[1:])]
-    assert all(g >= 1.9 for g in gaps), gaps
+    gaps = sent_gaps(regs)
+    assert all(g >= 1.95 for g in gaps), gaps
     # beacons back: no more frames
     twin.control("mute 0")
     t2 = time.monotonic()
@@ -333,13 +352,18 @@ def test_stop_from_a_bystander(make_rig):
     st = wait_beacons(rig, lambda s: s.mode == "BENCH" and "DISARMED_STOP" in s.flags, since=t0)
     assert "STOPPED" in st.flags and "ARMED" not in st.flags
     bus.wait_event("BENCHED", since=t0)
-    time.sleep(1.5)                                   # the burst is over
+    # the burst: 100 frames, each at least 10 ms after the one before as sent, so at least 0.99 s
+    # (a late frame pushes the rest back, never squeezes them); then nothing more
+    wait_for(lambda: len(twin.frames(since=t0)) >= 100, 10, "the whole stop burst")
+    time.sleep(0.5)
     burst = twin.frames(since=t0)
     assert len(burst) == 100, len(burst)
     for f in burst:
         assert f["flags"] & STOP and f["flags"] & ESTOP
         assert not f["flags"] & (ARM | ENABLE) and f["len"] == 14
-    assert burst[-1]["t"] - burst[0]["t"] >= 0.9      # 100 Hz for a second
+    gaps = sent_gaps(burst)
+    assert min(gaps) >= 0.0085, sorted(gaps)[:5]     # bipedd counts whole ms: 10 may measure 9.x
+    assert sent_at(burst[-1]) - sent_at(burst[0]) >= 0.98
     # latched: the holder's intents go nowhere until a new take
     t1 = time.monotonic()
     for _ in range(20):
@@ -367,13 +391,17 @@ def test_home(make_rig):
     assert "DISARMED_HOME" in ev.text
     st = bus.state(t0, lambda s: s.at_home)
     assert st.mode == "BENCH" and "ARMED" not in st.flags
-    time.sleep(1.0)
+    wait_for(lambda: len(twin.frames(since=t0)) >= 9, 10, "the home hold and its falling frame")
+    time.sleep(0.5)
     f = twin.frames(since=t0)
     assert len(f) == 9, flags_of(f)
     assert all(x["flags"] & HOME and not x["flags"] & (ARM | ENABLE) for x in f[:8])
     assert not f[8]["flags"] & HOME and not f[8]["flags"] & ARM
-    gaps = [b["t"] - a["t"] for a, b in zip(f, f[1:])]
-    assert all(g >= 0.04 for g in gaps), gaps
+    # The firmware's control loop takes the latest frame from a one-deep mailbox once a 20 ms tick
+    # (link_rules.hpp, Sequencer): every frame, the falling one included, must come at least
+    # kHomeFrameMs (50 ms) after the one before as sent, late or not, so each is seen at a tick.
+    gaps = sent_gaps(f)
+    assert min(gaps) >= 0.048, gaps                   # bipedd counts whole ms: 50 may measure 49.x
     # a home benches and never arms: the arm channel's next value is only recorded
     t1 = time.monotonic()
     bus.intent("alice", arm=1)
@@ -437,7 +465,9 @@ def test_expiry_sends_one_stand(make_rig):
     ev = bus.wait_event("CONTROL_EXPIRED", since=t0, timeout=10)
     assert "alice" in ev.text
     time.sleep(2.5)
-    f = twin.frames(since=t0 + 0.2)
+    # past the last intent's own frame, even if bipedd and the twin each ran 100 ms late; the
+    # expiry's stand comes 3 s after that intent
+    f = twin.frames(since=t0 + 1.0)
     assert len(f) == 1 and not f[0]["flags"] & ENABLE and f[0]["flags"] & ARM
 
 
