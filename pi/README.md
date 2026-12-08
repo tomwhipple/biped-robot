@@ -4,6 +4,9 @@ The Pi 4B (`biped.local`, Debian 13, Raspberry Pi OS Lite) is brought into a usa
 scripts here, never by a command typed once. Each script sets one thing up and reports it; with
 `--check` it only reports (no sudo, no change). Run `make pi-setup`, reboot, then `make pi-check`.
 
+The daemon that will run here, the control board's single commander and the biped on the lab's bus, is
+`bipedd`: see [bipedd/README.md](bipedd/README.md).
+
 | script | sets up | why |
 |---|---|---|
 | `board-uart.sh` | the header UART (GPIO14/15, `/dev/serial0`), the link to the ESP32 control board's UART0, 115200 8N1: the serial console is removed from `cmdline.txt`, no getty on it, `enable_uart=1` and `dtoverlay=disable-bt` under `[all]` in `config.txt` | with the control board on the header, the Pi's boot messages and login prompt would be typed into the firmware's command line; `disable-bt` puts the PL011 on the header (the mini UART's baud rate follows the core clock). Takes effect at the next boot. Reports whether `robot` can open the port (group `dialout`), changes nothing about it |

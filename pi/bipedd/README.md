@@ -100,8 +100,10 @@ The watchdog rejects a frame less than 1000 below the last seq it applied,
 so a restarted bipedd must not start again from 1.
 
 **Adoption.** `L` and the E-stop level are adopted from the beacon, once,
-before the first frame bipedd sends. The rule is `Intent::adopt()`'s table
-(control-channel.md, "Taking control must not drop the robot"):
+before the first frame bipedd sends, and never again: after that only the
+rules below move them. Re-adopting later could re-arm the daemon from a stale
+beacon. The rule is `Intent::adopt()`'s table (control-channel.md, "Taking
+control must not drop the robot"):
 
 | beacon says | adopted |
 |---|---|
@@ -118,7 +120,10 @@ before the first frame bipedd sends. The rule is `Intent::adopt()`'s table
 | `cmd/stop` (anyone; `lease.stop`) | `STOP|ESTOP` with `ARM` and `ENABLE` clear (plus the request bits), 100 frames at 100 Hz, like `tools/estop.py`. `L=0`. The lease latches the stop: intents are dropped until the next granted take |
 | `cmd/home` (`lease.accept_home`) | `HOME` with `ARM` clear for 8 frames at 20 Hz (400 ms), then one frame with `HOME` low. `L=0`; a held E-stop level stays (client.cpp `requestHome`). Denied while a stop burst is still going out |
 | release, lease expiry (3000 ms without the holder's intent), pre-emption | one stand frame (`ENABLE` off, motion zero, extras at their defaults, current `L`), then silence. The firmware's watchdog (STAND at 250 ms, RELAX at 5 s) does the rest |
-| no beacon for 2 s, with a board configured | one registration stand frame (`ENABLE` off, adopted `L`), at most one per 2 s. Not during a stop burst or a home hold, and not in the first 2 s after start, so a board still beaconing to this address is heard and adopted first |
+| no beacon for 2 s, with a board configured, `L==0` and no E-stop level held | one registration stand frame (`ENABLE` off, `ARM` low); see "Registration" below |
+| no beacon, `L==1` | nothing |
+| `L==1`, and neither a beacon nor a sent frame for 10 s | no frame: `L=0`, the E-stop level cleared, event `BENCHED` |
+| SIGTERM/SIGINT while holding the lease | one stand frame at the current `L`, then exit |
 
 **ENABLE.** `ENABLE` is set exactly when `L==1`, the E-stop level is low,
 and some channel is off its wire default after clamping. That means a
@@ -139,6 +144,101 @@ reason.
 expiry, pre-emption and Home. The crouch hold returns to 1.0 at the same
 points.
 
+### Registration
+
+The board beacons only to the sender of its last valid command frame
+(`firmware/main/wifi_link.cpp:170-174`). A daemon that hears nothing must
+therefore send a frame to be heard again: at start, or after the board
+restarted. The rule (`link_rules.cpp`, `registrationDue`):
+
+- **With the ARM level low** (`L==0`, no E-stop level held), there is a
+  board address, and there has been no beacon and no frame for 2 s: one
+  stand frame, `ENABLE` off, `ARM` low.
+  - It goes out at most once every 2 s.
+  - It is never sent during a stop burst or a home hold.
+  - It is not sent in the first 2 s after start, so a board still beaconing
+    to this address is heard and adopted first.
+  - A holder's intents, which produce frames and so beacons, make it
+    unnecessary.
+- **With the ARM level high** (`L==1`), nothing is sent unprompted, however
+  long the silence. A holder's intents still produce one frame each.
+  - A stand frame every 2 s would pet the watchdog of a robot the daemon
+    cannot hear, for ever, if the link failed one way (frames arrive, beacons
+    do not). The robot would never reach RELAX, the limp state the firmware
+    wants for an unattended robot.
+  - A stand frame reaching a robot already in RELAX would put its torque back
+    on. Either way the daemon would originate a command nobody sent.
+- **Arm silence.** `L==1` with neither a beacon nor a sent frame for
+  `kArmSilentMs` = 10 s, twice the firmware's `RELAX_MS`, computed from
+  `linkproto::kRelaxMs`. By then a live robot has gone limp by its own
+  watchdog.
+  - The daemon takes the robot as limp: `L=0`, the E-stop level is cleared,
+    and it publishes `BENCHED` ("no beacon and no command for N ms").
+  - It sends no frame at that moment. Registration then applies on its own
+    schedule, so the next frame is an `ARM`-low stand.
+  - To a board that restarted, that frame is harmless.
+  - To a robot still up in RELAX, it is the 1→0 edge: a bench, with torque
+    already off. "Benching a robot you cannot see is the right answer" (the
+    adopt table).
+
+## bipedd is the only commander
+
+Once a board address is configured, nothing else may send command frames to
+that board. That rules out `bimo_gui`, `bimo_tui`, `link/commander.py`,
+`link/arm_script.py` and `link/verify_udp.py`. The reasons are in the
+firmware:
+
+- **One arm latch for every sender.** `ctrl_task.cpp:57` (`g_arm`) is fed
+  every decoded frame from anyone (`ctrl_task.cpp:506`). `ArmLatch::update`
+  (`linkproto/watchdog.cpp:98-108`) keeps one level and no sender identity:
+  only the first frame since boot makes no edge.
+  - Another commander whose `ARM` bit differs from bipedd's therefore puts
+    edges on the wire. Its frames and bipedd's alternate in the latest-wins
+    mailbox (`wifi_link.cpp:167`).
+  - Each edge is a `run` or `bench` request, the same `cmdMode` call as
+    typing `run` or `bench` on the tether (`shared.h:44-52`,
+    `cli.cpp:5395`). A robot armed by one can be benched by the other
+    mid-stride.
+- **The beacon goes to the last commander only.** Each valid frame replaces
+  the commander snapshot: address and requested blocks (`wifi_link.cpp:170-174`).
+  - Another commander's frame takes the beacon. bipedd then sees `NO_LINK`,
+    and while its `L` is low it registers again within 2 s, taking it back.
+  - The two flip the beacon between them.
+- **At start with no beacon, the daemon's first frame carries `ARM` low.**
+  The adopt table says "no fresh beacon → disarmed". If another commander
+  armed the robot (latch level 1), that frame is a 1→0 edge and benches it.
+- **`tools/estop.py` stays safe to use from anywhere.**
+  - Its default stop is `STOP|ESTOP` with `ARM` clear. `takeOperatorStop`
+    takes it out of band (`app_main.cpp:71-76`, `wifi_link.cpp:163`): it never
+    reaches the arm latch, the home latch or the watchdog.
+  - It does take the beacon (`wifi_link.cpp:172`). bipedd sees `NO_LINK`,
+    then gets the beacon back as above. With `L==1` that happens by the
+    holder's next intent or, with no holder, after the arm-silence time.
+- **The tether's CLI.**
+  - *Benched (bench work):* a frame reaches only the arm and home latches
+    (`ctrl_task.cpp:525`). A stand frame with `ARM` and `HOME` low makes no
+    edge unless the latch's level is 1; then it is a `bench` request to a
+    robot already benched. Edges are applied only between CLI lines, never
+    in the middle of a bench bus command (`shared.h:44-52`). A holder's 0→1
+    edge does arm the robot, between lines.
+  - *Running after a typed `run`:* the watchdog is re-created at every run
+    (`ctrl_task.cpp:448`). Until a frame arrives it reports STAND for ever
+    (`linkproto/watchdog.cpp:53-58`).
+  - Any frame, `ENABLE` off included, starts its clock
+    (`ctrl_task.cpp:526`): STAND at 250 ms, then RELAX at 5 s. In RELAX the
+    loop goes limp (`ctrl_task.cpp:682-686`), and on a power-lite board the
+    rail drops and the robot benches (`ctrl_task.cpp:695-705`).
+  - So a tethered run is **not** unaffected. A registration frame from
+    bipedd, sent because nobody commands the board, relaxes the robot 5 s
+    later. Run bipedd with no board address (or stop it) while running the
+    robot from the tether.
+- **Power lite's rail guard.** On a power-lite board, a frame with `ENABLE`,
+  `ARM` and `ESTOP` all clear is a "disabled command" (`ctrl_task.cpp:501`).
+  It clears the rail guard's E-stop latch once the physical toggle is back at
+  RUN (`railguard.cpp:148-150`). bipedd's stand and registration frames with
+  `L==0` are such frames, as every console's stand is. Re-powering still
+  needs a fresh arm.
+
 ## Link → bus
 
 Keys: `<ns>/robot/<id>/{info,state,event,control/state}` are published and
@@ -156,7 +256,7 @@ Its `limits` hold:
 
 - `<channel>_min` and `<channel>_max` for every channel;
 - `vx_fwd_min`, `vx_back_min`, `vy_abs_min` (the envelope's holes);
-- `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `link_version`;
+- `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `arm_silent_ms`, `link_version`;
 - `board` (`host:port`, or `none`).
 
 **State** goes out once per decoded beacon (10 Hz). After 500 ms without a
@@ -188,7 +288,7 @@ Pi's wall clock at receipt: the robot's `t_us` is 0 until its SNTP syncs.
 | `HOME`, `HOME_DENIED` | a Home accepted / refused |
 | `HOMED` | the diagnostic reports `DISARMED_HOME` after the request |
 | `HOME_TIMEOUT` | another home verdict (`HOME_NOT_REACHED`, `RAIL_DOWN`, …); no `DISARMED_HOME` within 20 s (the text names the last verdict seen, or "no verdict"); a stop during the Home; or no board configured |
-| `ARMED`, `BENCHED` | every change of `L`, with why (the holder's edge, a stop, a Home, or the robot benching itself with its verdict) |
+| `ARMED`, `BENCHED` | every change of `L`, with why (the holder's edge, a stop, a Home, the robot benching itself with its verdict, or arm silence) |
 | `NO_LINK`, `LINK_OK` | 500 ms without a beacon; beacons again |
 | `LINK_STATE` | every link-state change, `OLD -> NEW` |
 | `BENCH_REASON` | every change of the bench diagnostic's verdict or calibration bit, with its reason |
