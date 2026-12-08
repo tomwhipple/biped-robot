@@ -4,8 +4,9 @@ The Pi 4B (`biped.local`, Debian 13, Raspberry Pi OS Lite) is brought into a usa
 scripts here, never by a command typed once. Each script sets one thing up and reports it; with
 `--check` it only reports (no sudo, no change). Run `make pi-setup`, reboot, then `make pi-check`.
 
-The daemon that will run here, the control board's single commander and the biped on the lab's bus, is
-`bipedd`: see [bipedd/README.md](bipedd/README.md).
+The daemon that runs here, the control board's single commander and the biped on the lab's bus, is
+`bipedd`: see [bipedd/README.md](bipedd/README.md). It is cross-built on the lab server and installed by
+`make pi-deploy` ([below](#bipedd-cross-build-and-deploy)); nothing is compiled on the Pi.
 
 | script | sets up | why |
 |---|---|---|
@@ -43,6 +44,53 @@ libprotobuf32t64 is installed only after `apt-get -s` shows that one package and
 make pi-setup PI_HOST=claw@biped.local PI_SSH='ssh -i ~/.ssh/biped_ed25519 -o IdentitiesOnly=yes' ZENOH_DEB=/path/to/the-reviewed.deb
 ```
 
+## bipedd: cross-build and deploy
+
+`make deploy` is the policy's (into the firmware); the Pi's are `pi-deploy` and `pi-deployed`. They follow
+rover-bot's `make deploy`/`make deployed` for `roverd`, for one program.
+
+**The cross-build** (`pi/cross/`, `mk/cross.mk`) runs on the lab server, never on the Pi:
+
+- the container is rover-bot's reviewed cross image, pinned by ID in `cross/image.pin` (Debian 13 arm64 cross
+  toolchain, the Pi's release). It is built in the rover repo (`make cross-image` there); this repo never
+  builds or pulls one and refuses any other;
+- zenoh-c and zenoh-cpp 1.10.2 are the rover's release zips in `~/.cache/rover-bot/cross-dl` (its
+  `make cross-fetch`), checked against `cross/zenoh.pins` before every use and never downloaded here. The
+  libzenohc they unpack to must be the file `zenoh-lib.pins` pins on the Pi;
+- `docker run --network none`, the checkout and robo-control's `core/` and `schemas/` read-only;
+- `cross/check-binaries.sh` checks the binary: aarch64, its NEEDED libraries within `cross/allowed-needed.txt`
+  (the Pi's libc, libstdc++, libgcc_s, libprotobuf32t64 and the pinned libzenohc), no RPATH or RUNPATH, symbol
+  versions the Pi's libraries define (`cross/pi-verdef/`, `cross/pi-abi.txt`);
+- `build/pi/` gets `bipedd` and `manifest`: both commits, whether either tree was dirty, bipedd's version,
+  the image, the toolchain, and the binary's sha256.
+
+**On the Pi**, `pi/deploy.sh` (run there by `make pi-deploy`, as the login user with sudo) installs:
+
+| file | from | |
+|---|---|---|
+| `/usr/local/bin/bipedd` | the cross-build | root:root 0755, renamed into place; the one it replaces is kept as `bipedd.prev` |
+| `/usr/local/share/biped/manifest`, `deployed.env` | the manifest; the description commit | the manifest only after bipedd is up |
+| `/etc/systemd/system/bipedd.service` | `bipedd.service` | `User=robot`, `Restart=always`, `RuntimeDirectory=bipedd`, hardened; no `LD_LIBRARY_PATH`/`LD_PRELOAD` |
+| `/etc/systemd/system/biped-halt.path`, `biped-halt.service` | the same names | the low-battery halt ([bipedd/README.md](bipedd/README.md#the-pis-low-battery-halt)): when `/run/bipedd/halt-request` appears, log it and power off |
+| `/etc/biped.conf` | `biped.conf` | **only when the Pi has none**; an existing one is never overwritten or edited. As shipped it sets no board address: bipedd is on the bus and sends nothing |
+
+Before it installs anything it checks the manifest (no note; not dirty unless `ALLOW_DIRTY=1`), the program's
+sha256, size and `--version`, that `/usr/lib/libzenohc.so` is the pinned file, and that `ldd` (with no library
+path or preload) resolves `libzenohc.so` to it. It runs `ldd` again on the installed program and starts nothing
+unless that holds. It then enables and starts `biped-halt.path`, enables bipedd, restarts it, waits for it to
+stay up (active, the same main PID a second later) and prints its first journal lines. If bipedd does not stay
+up, the previous program and `deployed.env` are put back and bipedd restarted on them, and it exits 1. Run again
+with nothing new, it changes nothing and calls no sudo; `deploy.sh --check` reports without changing anything.
+
+```
+make pi-deploy PI_HOST=claw@biped.local PI_SSH='ssh -i ~/.ssh/biped_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes'
+make pi-deployed PI_HOST=claw@biped.local PI_SSH='...'   # exit 0 only when the Pi runs this checkout's build
+make pi-deploy-dry-run ...                               # print the commands, run nothing
+```
+
+To give bipedd the board, edit `/etc/biped.conf` on the Pi (`board_host = ...`; read the file's warning first:
+bipedd becomes that board's only commander) and `sudo systemctl restart bipedd`.
+
 ## Exit codes
 
 | script | 0 | 1 | 2 | 3 | other |
@@ -52,6 +100,8 @@ make pi-setup PI_HOST=claw@biped.local PI_SSH='ssh -i ~/.ssh/biped_ed25519 -o Id
 | `board-time.sh` | drop-in installed and matching | not installed, or it did not take | systemd-timesyncd is not the NTP client; nothing changed | the lab server does not answer with synchronised time; nothing changed (set-up mode) | 64 |
 | `board-buslibs.sh` | both libraries installed, libzenohc matches its pin | missing or wrong: no `.deb` given, wrong `.deb` hash, installed file not the pinned one | | refused: the `.deb` pin is the placeholder | 64 |
 | `setup.sh` | every script exited 0 | at least one did not | | | 64 bad argument, 66 not a Raspberry Pi |
+| `deploy.sh` | installed and running (`--check`: nothing to do) | refused, failed (the previous program put back), or (`--check`) something to do | | | 64 |
+| `deployed.sh` | the Pi runs this checkout's build | it does not (the last line says why) | | | |
 
 ## Tests
 
@@ -59,3 +109,8 @@ make pi-setup PI_HOST=claw@biped.local PI_SSH='ssh -i ~/.ssh/biped_ed25519 -o Id
 `systemctl`, `apt-get`, `dpkg` and the SNTP probe; it needs no Pi, root or network. The scripts read test-only
 environment variables (`BOARD_UART_CMDLINE`, `BOARD_TIME_PROBE`, ...) that redirect their paths; each script's
 header lists its own.
+
+`tests/test_pi_deploy.py` (`make cross-test`) does the same for the cross-build and the deploy: `cross.sh` with
+a stand-in docker, `deploy-send.sh` with stand-in ssh and rsync, `deploy.sh` and `deployed.sh` against a
+scratch root with stubs for `sudo`, `systemctl`, `journalctl` and `ldd`, and the units' content. The real
+cross-build is `make cross-build`, and the pre-push hook's `make cross-gate`, where the pinned image is present.

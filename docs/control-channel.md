@@ -495,9 +495,14 @@ format, and a new commander is a class in `link/sources.py`, a front end on
     board bipedd commands makes ARM edges against it and takes the beacon.
     `tools/estop.py` stays safe from anywhere. The README's "bipedd is the
     only commander" has the details, the tether included.
-  - It is built and tested against `link/link_twin.py` (`make bipedd-test`).
-    It is not yet deployed on the Pi, so today the consoles below talk to
-    the board directly.
+  - **It halts the Pi on a low pack.** Fresh beacons showing battguard at
+    landing or safe for 5 s make it request the Pi's power-off (event
+    `PI_HALT`; root units do the halt). It sends nothing for it: the robot's
+    own reaction to the levels is battguard's.
+  - It is built and tested against `link/link_twin.py` (`make bipedd-test`)
+    and installed on the Pi by `make pi-deploy`, with no board address until
+    the owner sets one in `/etc/biped.conf`; until then the consoles below
+    talk to the board directly.
 
 - **`bimo_tui`** (`link/tui.cpp`; `make -C firmware/host tui`): the terminal
   console, for SSH. Built from the firmware's own `linkproto` sources, so the

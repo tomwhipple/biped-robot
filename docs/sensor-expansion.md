@@ -103,7 +103,15 @@ The tick has room, though the robot's figure is unmeasured:
     `tools/estop.py` stays safe from anywhere (its README, "bipedd is the only
     commander").
   - It is built and tested on a desktop against `link/link_twin.py`
-    (`make bipedd-test`). It is not yet cross-built for the Pi or deployed there.
+    (`make bipedd-test`), cross-built on the lab server and installed on the Pi as
+    the systemd service `bipedd` (`make pi-deploy`, [pi/README.md](../pi/README.md)).
+  - **The Pi's low-battery halt.** When fresh beacons show the pack's guard at
+    LANDING or SAFE for 5 s, bipedd asks for the halt (it writes
+    `/run/bipedd/halt-request` and publishes `PI_HALT`); the root units
+    `biped-halt.path` and `biped-halt.service` power the Pi off. The Pi so halts
+    cleanly before the BMS or the operator cuts the pack. `pi_halt = off` in
+    `/etc/biped.conf` turns it off for bench work
+    ([pi/bipedd/README.md](../pi/bipedd/README.md#the-pis-low-battery-halt)).
 
 **The Pi ↔ ESP32 transport is not chosen yet.** These are the options:
 
@@ -113,10 +121,11 @@ The tick has room, though the robot's figure is unmeasured:
 | USB to the `USB` port | one cable | The CP2102N reaches UART0, the CLI console at 115200. Needs a binary host mode in firmware | Opening the port toggles DTR/RTS, which the auto-program circuit turns into an ESP32 reset. UART0 is also the console |
 | Wired UART | 3–4 wires | Option 1: UART0, on P3 pin 7 (`U0RX`) and on the 40-pin's `P_TX`/`P_RX`, shared with the `USB` bridge through 1 kΩ. Option 2: a second UART (the ESP32's UART2 through the GPIO matrix) on P3's IO16/IO27/IO5. Both sides are 3.3 V logic | Either option needs firmware work. The Pi is not on the header, so it is a small harness |
 
-Also open: pack voltage for the Pi's low-battery shutdown. The telemetry beacon's
-power block carries the INA219's pack voltage and the guard's level when a commander
-asks for it (`PWR`, [control-channel.md](control-channel.md#the-power-block)), so the
-Wi-Fi option gets it for free. The UART tether's beacon is the 31 B frame only.
+The Pi's low-battery halt reads the guard's level from the telemetry beacon's
+power block, which carries it with the INA219's pack voltage when a commander asks
+for it (`PWR`, [control-channel.md](control-channel.md#the-power-block)). The Wi-Fi
+option has it today. A wired transport must carry the power block too, or the halt
+has no level to act on: the UART tether's beacon is the 31 B frame only.
 
 ## 4. Other sensors, by connector
 

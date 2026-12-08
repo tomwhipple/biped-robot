@@ -637,8 +637,12 @@ Detail: [docs/wiring.md](docs/wiring.md), [docs/sensor-expansion.md](docs/sensor
   board; the Pi powered from the General Driver's 5 V buck through the 40-pin
   header, the board plugged onto it as a HAT (§5.3).
 - **The ESP32 runs the 50 Hz control loop** and the servo bus; the Pi does
-  vision and navigation and talks to the ESP32. How the Pi gets bus voltage and
-  current for a low-battery shutdown is open.
+  vision and navigation and talks to the ESP32.
+- **The Pi halts on a low pack**: the pack's guard (LANDING, SAFE) ends with the
+  BMS or the operator cutting the power, so the Pi shuts itself down first.
+  `bipedd` reads the guard's level from the beacon's power block; held at
+  LANDING or SAFE for 5 s, it requests the halt and root units power the Pi off
+  ([pi/bipedd/README.md](pi/bipedd/README.md#the-pis-low-battery-halt)).
 
 ## 7. Mass
 
