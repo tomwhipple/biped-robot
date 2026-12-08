@@ -28,8 +28,10 @@ def test_fault_commands_parse():
     assert f.apply("fall") and f.fall
     assert f.apply("restart") and f.restart
     assert f.apply("silence 0.5") and f.silent_until > time.monotonic()
+    assert f.apply("mute 0.5") and f.mute_until > time.monotonic()
     assert f.apply("")
-    for bad in ("batt", "batt x", "pack -1", "cal 2", "silence -1", "bogus", "fall now"):
+    for bad in ("batt", "batt x", "pack -1", "cal 2", "silence -1", "mute -1", "mute", "bogus",
+                "fall now"):
         assert not f.apply(bad), bad
 
 
@@ -59,10 +61,11 @@ def test_record_power_and_control(tmp_path):
     base = free_udp_ports(2)
     port, tlm = base, base + 1
     ready, record = tmp_path / "ready", tmp_path / "rec.jsonl"
+    states = tmp_path / "states.jsonl"
     twin = subprocess.Popen(
         [sys.executable, os.path.join(ROOT, "link", "link_twin.py"), "--port", str(port),
          "--tlm-port", str(tlm), "--bind", "127.0.0.1", "--ready-file", str(ready),
-         "--record", str(record), "--power", "--control", "--quiet"],
+         "--record", str(record), "--state-log", str(states), "--power", "--control", "--quiet"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     peer = Peer(port, tlm)
 
@@ -95,6 +98,13 @@ def test_record_power_and_control(tmp_path):
         peer.send(REQ)
         assert peer.beacons(0.4) == []
         assert peer.beacons(1.0)                       # back, to the last commander
+        # a one-way link: the frame arrives (recorded, not silent), no beacon goes out
+        control("mute 1.0")
+        time.sleep(0.15)
+        peer.beacons(0.1)
+        peer.send(REQ)
+        assert peer.beacons(0.4) == []
+        assert peer.beacons(1.0)
         # a reboot: no commander until the next frame, then BENCH with no verdict
         control("restart")
         time.sleep(0.2)
@@ -104,9 +114,12 @@ def test_record_power_and_control(tmp_path):
         b = peer.beacons(0.4)
         assert b and P.diag_arm_result(b[-1].diag) is P.ArmResult.NONE
         recs = [json.loads(ln) for ln in record.read_text().splitlines()]
-        assert [r["flags"] for r in recs] == [REQ, P.FLAG_POSE, REQ, REQ]
-        assert [r["silent"] for r in recs] == [False, False, True, False]
+        assert [r["flags"] for r in recs] == [REQ, P.FLAG_POSE, REQ, REQ, REQ]
+        assert [r["silent"] for r in recs] == [False, False, True, False, False]
         assert all(r["len"] == 14 and "t" in r for r in recs)
+        # never armed: one line, benched with torque off
+        logged = [json.loads(ln) for ln in states.read_text().splitlines()]
+        assert [(s["state"], s["torque"]) for s in logged] == [("BENCH", False)]
     finally:
         twin.terminate()
         twin.wait(5)

@@ -26,10 +26,17 @@ using linkproto::Telemetry;
 // -- timing ---------------------------------------------------------------------------------------
 // No beacon for this long: State says NO_LINK (robo-control docs/interfaces.md section 5's 500 ms).
 constexpr int64_t kNoLinkMs = 500;
-// No beacon and no frame for this long, with a board address: one stand frame, so the board,
-// which beacons only to the sender of its last valid command frame (firmware/main/wifi_link.cpp,
-// the Commander snapshot), beacons to this daemon again.
+// No beacon and no frame for this long, with a board address and the ARM level low: one stand
+// frame, so the board, which beacons only to the sender of its last valid command frame
+// (firmware/main/wifi_link.cpp, the Commander snapshot), beacons to this daemon again.
 constexpr int64_t kRegisterMs = 2000;
+// ARM held, and neither a beacon nor a frame for this long: twice the firmware's RELAX_MS, so a
+// robot that is alive has gone limp by its own watchdog (STAND at kStaleMs, torque off at
+// kRelaxMs) well before. The daemon then takes the robot as limp and drops its level, sending
+// nothing; registration (ARM low) follows on its own schedule. While ARM is held the daemon never
+// sends unprompted: a stand frame every 2 s would pet the watchdog of a robot it cannot hear, and
+// put torque back on one already in RELAX.
+constexpr int64_t kArmSilentMs = static_cast<int64_t>(2.0f * linkproto::kRelaxMs);
 // A beacon younger than this is fresh: client.h kTlmLostMs, the adopt rule's "fresh beacon".
 constexpr int64_t kFreshMs = 1000;
 // ARM held but the robot BENCH this long after the level rose: the robot refused, rebooted or
@@ -165,11 +172,18 @@ Adopted adopt(bool fresh, LinkState state);
 // longer than kArmSyncMs: the robot refused, rebooted or benched itself.
 bool armLost(bool armed, int64_t armed_since_ms, bool fresh, LinkState state, int64_t now_ms);
 
-// One stand frame is due to register with the board: there is a board, nothing else is on the
-// wire (`busy`), no beacon for kRegisterMs (since `start_ms` when there never was one) and no
-// frame for kRegisterMs. last_* are -1 for never.
-bool registrationDue(bool have_board, bool busy, int64_t start_ms, int64_t last_beacon_ms,
-                     int64_t last_frame_ms, int64_t now_ms);
+// One stand frame is due to register with the board: there is a board, the ARM level is low and
+// no E-stop level is held (`level_low`), nothing else is on the wire (`busy`), no beacon for
+// kRegisterMs (since `start_ms` when there never was one) and no frame for kRegisterMs. last_* are
+// -1 for never.
+bool registrationDue(bool have_board, bool level_low, bool busy, int64_t start_ms,
+                     int64_t last_beacon_ms, int64_t last_frame_ms, int64_t now_ms);
+
+// ARM held, and neither a beacon nor a sent frame for `silent_ms` (kArmSilentMs; since `start_ms`
+// for one that never was): the robot is taken as limp and the level dropped. last_* are -1 for
+// never.
+bool armSilent(bool armed, int64_t start_ms, int64_t last_beacon_ms, int64_t last_frame_ms,
+               int64_t now_ms, int64_t silent_ms);
 
 // What the bus calls things.
 const char* stateName(LinkState s);

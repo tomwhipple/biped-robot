@@ -89,7 +89,10 @@ def test_no_board_sends_nothing(make_rig, tmp_path):
 
 # ---- registration ----------------------------------------------------------------------------------
 
-def test_registration_only_while_silent(make_rig):
+@pytest.mark.parametrize("fault", ["silence", "mute"])
+def test_registration_only_while_silent(make_rig, fault):
+    """ARM low: with no beacon, a registration frame at most every 2 s, out of reach (`silence`:
+    frames dropped) or on a one-way link (`mute`: frames arrive, no beacon comes back)."""
     rig = make_rig()
     twin, bus = rig.twin, rig.bus
     st = wait_beacons(rig)
@@ -107,9 +110,9 @@ def test_registration_only_while_silent(make_rig):
     f = frames[0]
     assert f["len"] == 14 and f["flags"] == REQUEST   # a stand: ENABLE off, ARM 0 (no beacon yet)
 
-    # out of reach for 5 s: NO_LINK, then a registration frame at most every 2 s
+    # no beacon for 5 s: NO_LINK, then a registration frame at most every 2 s
     t0 = time.monotonic()
-    twin.control("silence 5")
+    twin.control(f"{fault} 5")
     ev = bus.wait_event("NO_LINK", since=t0)
     assert twin.board in ev.text
     assert bus.state(t0, lambda s: s.mode == "NO_LINK")
@@ -122,6 +125,81 @@ def test_registration_only_while_silent(make_rig):
     assert all(g >= 1.9 for g in gaps), gaps
     time.sleep(3.0)
     assert twin.frames(since=t1 + 0.5) == []
+
+
+def test_armed_and_unheard_sends_nothing_then_benches(make_rig):
+    """ARM held through this daemon, nobody in control, and a one-way link (frames would arrive,
+    no beacon comes back): nothing goes out, so the robot's own watchdog relaxes it. After the
+    arm-silence time the daemon takes the robot as limp (BENCHED, no frame), and only then
+    registers, ARM low. The robot, in RELAX all along, never gets a frame that would put torque
+    back on; the ARM-low frame benches it."""
+    rig = make_rig(args=["--arm-silent-ms", "7000"])     # > the twin's RELAX_MS (5 s)
+    twin, bus = rig.twin, rig.bus
+    assert bus.wait("info").limits["arm_silent_ms"] == "7000"
+    arm(rig)
+    t0 = mark()
+    bus.release("alice")
+    bus.wait_event("CONTROL_RELEASED", since=t0)
+    t1 = mark()
+    assert len(twin.frames(since=t0, until=t1)) == 1      # the release's stand frame, ARM held
+    twin.control("mute 30")
+    t_mute = time.monotonic()
+    bus.wait_event("NO_LINK", since=t_mute)
+    ev = bus.wait_event("BENCHED", since=t_mute, timeout=20)
+    assert "no beacon and no command" in ev.text and "limp" in ev.text
+    st = bus.state(time.monotonic(), lambda s: s.mode == "NO_LINK")
+    assert "ARMED" not in st.flags
+    wait_for(lambda: twin.frames(since=t1), 10, "the registration frame")
+    first = twin.frames(since=t1)[0]
+    # nothing at all from the release until the arm-silence time had passed (the last beacon came
+    # at most a beacon period before the mute)
+    assert first["t"] >= t_mute + 6.8, (first["t"] - t_mute)
+    assert first["flags"] == REQUEST and first["len"] == 14          # a stand, ARM low
+    # The twin went STAND, then RELAX (torque off) by its own watchdog, and stayed there until
+    # that frame benched it: no torque-on in between.
+    at = twin.state_at(first["t"] - 0.03)
+    assert at is not None and at["state"] == "RELAX" and not at["torque"], at
+    went = twin.states(since=t1, until=first["t"] - 0.03)
+    assert "RELAX" in [s["state"] for s in went], went
+    assert {s["state"] for s in went} <= {"STAND", "RELAX"}, went
+    relaxed = next(i for i, s in enumerate(went) if s["state"] == "RELAX")
+    assert not any(s["torque"] for s in went[relaxed:]), went
+    wait_for(lambda: any(s["state"] == "BENCH" for s in twin.states(since=first["t"] - 0.05)), 5,
+             "the twin benched by the ARM-low frame")
+    assert not any(s["torque"] for s in twin.states(since=first["t"] - 0.05))
+    # then registration as for any disarmed daemon: ARM low, at most every 2 s
+    time.sleep(4.5)
+    regs = twin.frames(since=t1)
+    assert 2 <= len(regs) <= 4 and all(r["flags"] == REQUEST for r in regs), regs
+    gaps = [b["t"] - a["t"] for a, b in zip(regs, regs[1:])]
+    assert all(g >= 1.9 for g in gaps), gaps
+    # beacons back: no more frames
+    twin.control("mute 0")
+    t2 = time.monotonic()
+    bus.wait_event("LINK_OK", since=t2)
+    t3 = mark()
+    time.sleep(3.0)
+    assert twin.frames(since=t3) == []
+
+
+def test_holder_streaming_to_an_unheard_robot(make_rig):
+    """ARM held and a holder streaming intents to a one-way link: exactly one frame per intent,
+    no registration frame between them, and no arm-silence drop (frames are going out)."""
+    rig = make_rig(args=["--arm-silent-ms", "2000"])
+    twin, bus = rig.twin, rig.bus
+    t_take = arm(rig)
+    twin.control("mute 30")
+    t0 = mark()
+    n = 150
+    for _ in range(n):
+        bus.intent("alice", vx=0.3, arm=1)
+        time.sleep(0.03)                    # 4.5 s: longer than the arm-silence and register times
+    t1 = mark()
+    f = twin.frames(since=t0, until=t1)
+    assert len(f) == n, len(f)
+    assert all(x["flags"] & ENABLE and x["flags"] & ARM for x in f)
+    assert not bus.events("BENCHED", since=t_take)
+    assert "ARMED" in bus.state(time.monotonic()).flags
 
 
 # ---- intents -----------------------------------------------------------------------------------------
@@ -382,23 +460,34 @@ def test_preemption_sends_one_stand(make_rig):
 # ---- the board's faults ----------------------------------------------------------------------------
 
 def test_link_lost_and_board_restart(make_rig):
-    rig = make_rig()
+    rig = make_rig(args=["--arm-silent-ms", "3000"])
     twin, bus = rig.twin, rig.bus
     arm(rig)
-    t0 = time.monotonic()
+    t0 = mark()
+    bus.release("alice")
+    bus.wait_event("CONTROL_RELEASED", since=t0)
+    t0 = mark()
+    # Out of reach for less than the arm-silence time: NO_LINK, LINK_OK, and with ARM held
+    # nothing sent meanwhile.
     twin.control("silence 1.5")
     bus.wait_event("NO_LINK", since=t0)
     bus.wait_event("LINK_OK", since=t0, timeout=10)
-    # A reboot: benched, no verdict, no commander until a frame (the registration frame)
+    assert twin.frames(since=t0, silent=True) == []
+    assert not bus.events("BENCHED", since=t0)
+    # A reboot: benched, no verdict, and no commander, so no beacon until a frame comes. With ARM
+    # held the daemon sends none; after the arm-silence time it drops its level (BENCHED), then
+    # registers ARM low, and the beacon that answers shows the restart.
     t1 = time.monotonic()
     twin.control("restart")
+    ev = bus.wait_event("BENCHED", since=t1, timeout=15)
+    assert "no beacon and no command" in ev.text
     ev = bus.wait_event("BOARD_RESTART", since=t1, timeout=15)
     assert "restarted" in ev.text
-    # ARM was held: the robot is BENCH for longer than the grace, so the level drops
-    ev = bus.wait_event("BENCHED", since=t1, timeout=10)
-    assert "BENCH with ARM held" in ev.text
-    assert any(f["flags"] == REQUEST | ARM for f in twin.frames(since=t1))   # registered holding ARM
-    states = [e.text for e in bus.events("LINK_STATE", since=t1)]
+    f = twin.frames(since=t1, silent=True)
+    assert f and f[0]["flags"] == REQUEST and f[0]["t"] >= t1 + 2.5, f   # registered, ARM low
+    assert all(not x["flags"] & ARM for x in f)
+    bus.wait_event("LINK_OK", since=t1, timeout=10)
+    states = [e.text for e in bus.events("LINK_STATE", since=t0)]
     assert any(s.endswith("-> BENCH") for s in states), states
 
 

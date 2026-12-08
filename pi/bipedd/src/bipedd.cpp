@@ -250,6 +250,7 @@ private:
         lim["stale_ms"] = fmt(linkproto::kStaleMs);
         lim["relax_ms"] = fmt(linkproto::kRelaxMs);
         lim["home_timeout_ms"] = std::to_string(opts_.home_timeout_ms);
+        lim["arm_silent_ms"] = std::to_string(opts_.arm_silent_ms);
         lim["link_version"] = std::to_string(linkproto::kVersion);
         lim["board"] = transport_ ? opts_.board.str() : "none";
         m.set_hostname(hostname_);
@@ -620,10 +621,11 @@ private:
                               seqr_.deadline()});
         const int64_t silent_since = have_t_ ? last_beacon_ms_ : start_ms_;
         d = std::min(d, std::max(silent_since + kNoLinkMs, next_no_link_ms_));
-        if (transport_) {
+        if (transport_ && !armed_ && !estop_) {
             d = std::min(d, std::max(silent_since + kRegisterMs,
                                      last_frame_ms_ < 0 ? 0 : last_frame_ms_ + kRegisterMs));
         }
+        if (transport_ && armed_) d = std::min(d, std::max(silent_since, last_frame_ms_) + opts_.arm_silent_ms);
         if (home_.active()) {
             d = std::min(d, home_.startMs() + opts_.home_timeout_ms);
             if (!home_.sawVerdict()) d = std::min(d, home_.startMs() + kHomeAnswerMs);
@@ -658,8 +660,19 @@ private:
                       "nothing is sent to the robot");
             }
         }
-        if (registrationDue(transport_ != nullptr, seqr_.busy(), start_ms_, have_t_ ? last_beacon_ms_ : -1,
-                            last_frame_ms_, now)) {
+        // ARM held and nothing heard or sent for the arm-silence time: the robot, if alive, is limp
+        // by its own watchdog. Drop the level and send nothing; registration (ARM low) follows.
+        if (transport_ && armSilent(armed_, start_ms_, have_t_ ? last_beacon_ms_ : -1, last_frame_ms_, now,
+                                    opts_.arm_silent_ms)) {
+            const int64_t heard = std::max(have_t_ ? last_beacon_ms_ : start_ms_, last_frame_ms_);
+            estop_ = false;
+            setArmed(false, now,
+                     "no beacon and no command for " + std::to_string(now - heard) +
+                         " ms: the robot is taken as limp (its watchdog relaxes it after " +
+                         fmt(linkproto::kRelaxMs) + " ms)");
+        }
+        if (registrationDue(transport_ != nullptr, !armed_ && !estop_, seqr_.busy(), start_ms_,
+                            have_t_ ? last_beacon_ms_ : -1, last_frame_ms_, now)) {
             commit(now);
             sendFrame(kFrameRegister, standFrame(armed_, estop_, false), now);
             last_frame_ms_ = now;   // a failed send waits its 2 s too

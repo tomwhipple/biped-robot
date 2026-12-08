@@ -36,9 +36,15 @@ does without it:
                        `batt N` (battguard level 0-3), `pack MV` (the INA219's
                        pack_mv; 0 = no reading), `servo_err MASK`, `cal 0|1`
                        (arming refused or allowed), `silence S` (out of reach
-                       for S seconds: frames dropped, no beacon), `restart`
+                       for S seconds: frames dropped, no beacon), `mute S`
+                       (a one-way link for S seconds: frames arrive and act,
+                       no beacon goes out; `mute 0` ends it), `restart`
                        (a reboot: benched, no verdict, and it forgets its
                        commander until the next frame)
+    --state-log PATH   one JSON line per change of the link state or of the
+                       torque: its time (time.monotonic()), the state's name
+                       and torque on/off -- what the robot did while it sent
+                       no beacon (out of reach, or no commander)
 """
 import argparse
 import json
@@ -65,6 +71,7 @@ class Faults:
         self.pack_mv = 11400         # the INA219's pack voltage (vbat's 11.4 V)
         self.servo_err = 0
         self.silent_until = 0.0      # time.monotonic() before which the twin is out of reach
+        self.mute_until = 0.0        # ... before which it hears frames but sends no beacon
         self.fall = False            # one-shot: trip the fall latch
         self.restart = False         # one-shot: reboot
         self.arm_allowed = None      # None = unchanged; else the new calibration state
@@ -90,6 +97,8 @@ class Faults:
                 self.arm_allowed = args[0] == "1"
             elif cmd == "silence" and len(args) == 1 and float(args[0]) >= 0:
                 self.silent_until = time.monotonic() + float(args[0])
+            elif cmd == "mute" and len(args) == 1 and float(args[0]) >= 0:
+                self.mute_until = time.monotonic() + float(args[0])
             else:
                 return False
         except ValueError:
@@ -115,13 +124,16 @@ def _record(fh, buf, addr, silent):
 
 def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         duration=None, quiet=False, deaf_home=False, bind="0.0.0.0",
-        ready_file=None, record=None, power=False, control=False):
+        ready_file=None, record=None, power=False, control=False,
+        state_log=None):
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     rx.bind((bind, port))
     rx.setblocking(False)
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rec_fh = open(record, "a") if record else None
+    state_fh = open(state_log, "a") if state_log else None
+    logged = None                     # (state, torque) last written to --state-log
     faults = Faults()
     control_open = control
     control_buf = b""
@@ -207,6 +219,13 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         # order, which is NOT the wire order (vy sits between vx and wz).
         cmd = sup.command_ext(now_ms)
         diag = sup.diag()
+        if state_fh:
+            now_logged = (state, sup.torque_on(now_ms))
+            if now_logged != logged:
+                logged = now_logged
+                state_fh.write(json.dumps({"t": time.monotonic(), "state": state.name,
+                                           "torque": now_logged[1]}) + "\n")
+                state_fh.flush()
         # Announced BEFORE the state line, because that is the order it
         # happens in: the request benches the loop and only then moves the
         # joints. There is no plant here, so "moved" is a claim about what
@@ -245,7 +264,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                   f"{'requested -- beaconing the up vector' if want_att else 'off'}",
                   flush=True)
             last_att = want_att
-        if peer and tick % 5 == 0 and not silent:
+        muted = time.monotonic() < faults.mute_until
+        if peer and tick % 5 == 0 and not silent and not muted:
             # seq_echo carries the bench diagnostic while BENCH, exactly as
             # firmware/main/wifi_link.cpp does it -- the twin has to be
             # faithful about that or the console is tested against a fiction.
@@ -293,6 +313,8 @@ def main():
                    help="answer FLAG_PWR with the power block")
     p.add_argument("--control", action="store_true",
                    help="read fault commands from stdin (see the module doc)")
+    p.add_argument("--state-log", default=None,
+                   help="append one JSON line per change of state or torque")
     p.add_argument("--boot-armed", action="store_true",
                    help="start in run mode, as if `run` was typed on the "
                         "tether")
@@ -307,7 +329,7 @@ def main():
     run(a.port, a.tlm_port, armed=a.boot_armed, arm_allowed=not a.no_cal,
         duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home,
         bind=a.bind, ready_file=a.ready_file, record=a.record,
-        power=a.power, control=a.control)
+        power=a.power, control=a.control, state_log=a.state_log)
 
 
 if __name__ == "__main__":
