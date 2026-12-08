@@ -1,0 +1,15 @@
+# The zenoh C library the robot's daemon links against, pinned. Read by pi/board-buslibs.sh.
+#
+#   deb  <sha256 of the .deb>  <the .deb's file name>
+#   lib  <size in bytes>  <sha256>  <path inside the .deb, from the root>
+#
+# The lib line is the file the rover's cross-build links against (rover-bot pi/cross/zenoh-lib.pins,
+# libzenohc 1.10.2, arm64): what the .deb unpacks to at /usr/lib/libzenohc.so must be that file, byte for
+# byte. pi/board-buslibs.sh carries the same values for a --check piped over ssh, where this file is not
+# beside it; tests/test_pi_setup.py keeps the two equal.
+#
+# The deb line is set from the dependency review of the release package, recorded in
+# claude-runs/reviews/biped-robot-394-zenoh-pi.pins.txt. While it is the placeholder below,
+# pi/board-buslibs.sh REFUSES to install libzenohc: nothing is installed before that review.
+deb  PLACEHOLDER-sha256-of-the-reviewed-deb-from-the-dependency-review  PLACEHOLDER-libzenohc-1.10.2-arm64.deb
+lib  16792256  33d9deb105caa7352fa84722720f5ec1859fe1ed4300da6d30ee2699b8bd02f1  usr/lib/libzenohc.so
