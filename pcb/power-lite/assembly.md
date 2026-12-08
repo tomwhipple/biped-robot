@@ -3,13 +3,19 @@
 *How to solder and check the [power lite](README.md) board, make its leads, and wire the BMS
 and main switch. The powered checks are the README's
 [Before it goes in the robot](README.md#before-it-goes-in-the-robot). The figures are renders
-of this board (`tools/asm_figs.py`), so each one shows the board after its step.*
+of this board (`tools/asm_figs.py`), so each one shows the board after its step; they do not show
+the wire-pad connectors.*
+
+**No wire is soldered to this board** ([DESIGN.md §14](../../DESIGN.md#14-design-principles), #385).
+Rev A has single-hole wire pads, W1–W7, for the BMS and main-switch leads. Each takes a drop-in
+connector instead: a binding post in W1, W2, W6 and W7, and a JST PH tap header across W3–W5. Every
+lead then unplugs, or comes out of its post, and the board can be replaced.
 
 ![The finished board](../../docs/design-v6/figs/powerlite_3d.png)
 
 ## Order of work
 
-1. Solder the parts, lowest first (steps 1–12).
+1. Solder the parts, lowest first (steps 1–12), then the wire-pad connectors.
 2. Clean the board, inspect it, and run the meter checks with no power.
 3. Make the leads.
 4. Fit the fuses and bring the board up on the lab supply: the README's step 2.
@@ -39,6 +45,9 @@ of this board (`tools/asm_figs.py`), so each one shows the board after its step.
 | J1         | Amass XT60PW-M                                                                | 1      |
 | K1         | TE 1-1414610-0 relay                                                          | 1      |
 | fuses      | MINI blade, 15 A (F1) and 3 A (F2)                                            | 1 each |
+| W1, W2, W6, W7 | Keystone 8737 mini binding post (M2.5 screw, 15 A)                        | 4      |
+| W3–W5      | JST B5B-PH-K-S, pins 2 and 4 pulled                                           | 1      |
+| tap lead   | JST PHR-5 and 3 SPH contacts                                                  | 1      |
 
 **Tools and supplies:**
 
@@ -46,6 +55,8 @@ of this board (`tools/asm_figs.py`), so each one shows the board after its step.
 - Desoldering braid or a pump, flush cutters and wire strippers.
 - A multimeter with a diode range.
 - A crimper for the JST PH and XH contacts.
+- Pliers, to pull the tap header's two spare pins and to hold a binding post while its screw
+  is tightened, and a screwdriver for the posts' M2.5 screws.
 - Isopropyl alcohol and a brush, and tape to hold parts while you solder.
 - Heat-shrink.
 
@@ -220,6 +231,25 @@ then faces the servo headers. A backwards electrolytic on the 12 V rail fails, a
 - **The contact pins carry the servo rail, up to 15 A.** There are three 30s and three 87s. Fill
   every hole.
 
+### Wire-pad connectors: binding posts in W1, W2, W6, W7, and the tap header in W3–W5
+
+No render: the connectors are not parts of the board's design.
+
+- **The binding posts** (Keystone 8737) go in W1, W2, W6 and W7, from the top. Each is a
+  4 mm square body on a single 1.0 mm pin; the wire passes through a 2.8 mm cross hole and the
+  M2.5 screw clamps it.
+  - The pin is much thinner than the 2.5 mm hole. Tape the post square to the board, with its
+    cross hole facing where the lead will leave, and fill the hole from the bottom until the
+    solder shows on the top.
+  - These pads are in the copper pours (W2 also on the ground plane): use more flux and hold
+    the iron until the solder flows through.
+- **The tap header** (JST B5B-PH-K-S) goes across W3, W4 and W5, from the top.
+  - Pull pins 2 and 4 out of the body with pliers first. Pins 1, 3 and 5 are 4.0 mm apart,
+    as W3–W5 are.
+  - Seat it flat, clear of J2, tack one pin, check that it is square, then solder the other two.
+  - Which end is pin 1 does not matter on the board. The tap lead is checked with the meter in
+    step 13 so that each wire reaches the right pad.
+
 ## Clean, inspect and check
 
 1. **Clean off the flux** with isopropyl alcohol and a brush, and let the board dry.
@@ -253,6 +283,7 @@ then tug the wire to check it is held.
 | J11 to the E-stop             | PHR-2                                   | the E-Switch's solder lugs 2 and 3 | 24–26 AWG (PH contacts take 24–30)    | below                                            |
 | J12 to the General Driver     | PHR-8                                   | P3, H3, H2                         | 24–26 AWG                             | below                                            |
 | J4–J8 to the servos           | stock servo leads, 5264-03 at both ends |                                    |                                       | J8 to the General Driver's H5                    |
+| W3–W5 to the BMS's taps       | PHR-5, contacts at positions 1, 3, 5    | the BMS's B3, B2, B1+ pads, soldered | 24 AWG (PH contacts take 24–30)     | step 13                                          |
 
 - **The E-stop** is an E-Switch 100SP1T1B1M1QEH miniature toggle (5 A at 28 V DC; the coil
   current is about 0.16 A at a full pack). It is a 2-position changeover: solder the lead to
@@ -296,23 +327,32 @@ is a separate module beside the board, wired to it:
 ```
 pack ─XT60─> J1 ─┬─ + ─> W6 ─wire─> main switch ─wire─> W7 ─> fuses, relay, servos
                  └─ − ─> W1 ─wire─> BMS B−  [BMS switch]  BMS P− ─wire─> W2 = system ground
-balance plug ─> J2 ─> W3, W4, W5 ─wires─> BMS B3, B2, B1+   (cell-voltage sensing)
+balance plug ─> J2 ─> W3, W4, W5 ─PHR-5 lead─> BMS B3, B2, B1+   (cell-voltage sensing)
 ```
 
 The BMS sits in the pack's negative lead, so a trip cuts the whole robot off from the pack.
 
-| pad        | top silkscreen                   | to                              | wire                   |
-| ---------- | -------------------------------- | ------------------------------- | ---------------------- |
-| W1         | BMS B-                           | the BMS's B−                    | 14 AWG silicone, black |
-| W2         | BMS P-                           | the BMS's P−, the system ground | 14 AWG silicone, black |
-| W3, W4, W5 | W3, W4, W5                       | the BMS's B3, B2 and B1+        | 24 AWG                 |
-| W6, W7     | SW (the pair along the top edge) | the main switch's two terminals | 14 AWG silicone, red   |
+| pad        | top silkscreen                   | connector    | to                              | wire                   |
+| ---------- | -------------------------------- | ------------ | ------------------------------- | ---------------------- |
+| W1         | BMS B-                           | binding post | the BMS's B−                    | 14 AWG silicone, black |
+| W2         | BMS P-                           | binding post | the BMS's P−, the system ground | 14 AWG silicone, black |
+| W3, W4, W5 | W3, W4, W5                       | tap header   | the BMS's B3, B2 and B1+        | 24 AWG, PHR-5 lead     |
+| W6, W7     | SW (the pair along the top edge) | binding post | the main switch's two terminals | 14 AWG silicone, red   |
 
-- **Tin each wire end**, push it through from the top, and solder from the bottom until the hole
-  is full.
-- **Keep the heavy wires short**, and tie them down so the joints don't carry their weight.
-- **Without the main switch,** join W6 to W7 (the two SW pads) with a short 14 AWG link. Unplugging the XT60 is
-  then the off switch.
+- **Solder the leads to the BMS's pads first**: the BMS has pads only, so its end of each lead
+  stays soldered.
+- **The heavy leads go into the binding posts bare.** Strip enough to pass through the cross
+  hole, twist the strands, and do not tin them: a tinned end creeps under the screw and loosens.
+  Push the wire through, hold the post's body with pliers so the joint does not take the
+  torque, tighten the screw, and tug the wire. On the first board, check that a 14 AWG
+  silicone conductor passes the 2.8 mm cross hole.
+- **The tap lead:** crimp the three wires into the PHR-5 at positions 1, 3 and 5, and plug it
+  into the tap header. With the meter, before the pack is connected, find which wire reaches W3,
+  W4 and W5, and solder those to the BMS's B3, B2 and B1+ in that order. Check each again,
+  BMS pad to board pad, 0 Ω.
+- **Keep the heavy wires short**, and tie them down so the posts don't carry their weight.
+- **Without the main switch,** join the W6 and W7 posts (the two SW pads) with a short 14 AWG
+  link. Unplugging the XT60 is then the off switch.
 - Then check the inrush with the pack and the servos: the README's step 3.
 
 ## Rework: J4–J8 seated with the bevel at pin 3

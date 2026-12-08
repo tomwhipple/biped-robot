@@ -9,7 +9,7 @@ connectors and cables: [harness.md](harness.md).*
 
 A 2-layer board, 97 × 64.5 mm, with through-hole parts only, soldered by hand. It carries:
 - the pack's connectors;
-- the solder pads for an off-the-shelf 3S BMS and for the main switch;
+- the wire pads for an off-the-shelf 3S BMS and for the main switch, which take binding posts and a tap header;
 - the fuses;
 - a relay that the E-stop drops;
 - the servo distribution;
@@ -390,10 +390,14 @@ The quantities include spares. Prices are Digi-Key's, as listed on 2026-11-02.
 | headers B4B-XH-A, B2B-XH-A, B8B-PH-K-S | 455-B4B-XH-A-ND, 455-B2B-XH-A-ND, 455-1710-ND | 3–4 each | $0.10–0.35 |
 | servo headers Molex 22-03-5035 | 900-0022035035-ND | 11 | $0.20 |
 | housings XHP-2, PHR-8 and XH crimps SXH-001T-P0.6 | 455-2266-ND, 455-1189-ND, 455-1135-100-ND | 6, 3, 100 | |
+| wire-pad binding posts Keystone 8737 (W1, W2, W6, W7) | 36-8737-ND | 16 | $0.39 |
+| tap header JST B5B-PH-K-S (W3–W5) and its PHR-5 housing | 455-1707-ND, 455-1163-ND | 4 each | $0.25, $0.10 |
 
 - **The 47k and 4K7 resistors** are MFR-25FRF52: the MFR-25FBF52 values in `tools/parts.py`
   are out of stock at Digi-Key until 2027-03. The two series have the same rating, size and
   tempco.
+- **The wire-pad connectors** (the binding posts, the tap header and PHR-5) were bought on
+  2026-12-02 at the prices above, enough for four boards.
 - **Total:** the Digi-Key cart for two robots, with spares, was $60.22 before shipping, tariff
   and tax on 2026-11-04. The two relays are the largest part of it.
 
@@ -439,8 +443,9 @@ The other parts use KiCad's stock models; LED1 uses the green one.
   its 60 × 34 mm, and a check that it carries the get-up's 12 A (#371).
 - **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses, the
   BMS on a bracket over its +y end, and the switches on the cap.
-- **Soldered leads (rev A):** the BMS and main-switch leads are soldered into the wire pads
-  W1–W7, against the rule that every board can be unplugged ([DESIGN.md §14](../../DESIGN.md#14-design-principles)).
-  Rev B gives them connector footprints with two legs or more, placed where a wire can leave
-  (#385), and turns J2 into a side-entry header that opens out of the left edge with the XT60
-  (#386). Boards already built keep their soldered leads and upright J2.
+- **Rev A's wire pads:** W1–W7 are single plated holes, so no wire is soldered into them: they
+  take drop-in connectors, Keystone 8737 binding posts in W1, W2, W6, W7 and a JST
+  B5B-PH-K-S with two pins pulled across W3–W5 (assembly.md, [DESIGN.md §14](../../DESIGN.md#14-design-principles)).
+  Rev B, on its own branch (`pcb/385-power-lite-rev-b`), gives the leads connector footprints with two legs
+  or more (#385) and turns J2 into a side-entry header that opens out of the left edge with the
+  XT60 (#386).
