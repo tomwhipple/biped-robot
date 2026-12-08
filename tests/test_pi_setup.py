@@ -1006,18 +1006,25 @@ def test_time_check_says_why_the_drop_in_is_missing(box):
     assert "why:" not in r.stdout
 
 
+def run_make(*args, **env):
+    """make as a fresh top-level run: the gate runs pytest under `make pytest`, whose MAKEFLAGS, MFLAGS,
+    MAKELEVEL and MAKEOVERRIDES would make this make print "Entering/Leaving directory" lines."""
+    e = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")}
+    e.update(env)
+    return subprocess.run(["make", "--no-print-directory", *args], cwd=ROOT, env=e, capture_output=True,
+                          text=True, timeout=60)
+
+
 @pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
 def test_make_pi_check_ends_with_a_summary_line(box):
     fake = box.tmp / "fakessh"
     fake.write_text('#!/bin/sh\nshift\ncat > /dev/null\ncase "$*" in *) ;; esac\n'
                     'exit "${FAKE_RC:-0}"\n')
     fake.chmod(0o755)
-    r = subprocess.run(["make", "-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}"], cwd=ROOT,
-                       capture_output=True, text=True, timeout=60)
+    r = run_make("-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().splitlines()[-1] == "pi-check: uart ok, journal ok, time ok, buslibs ok"
-    r = subprocess.run(["make", "-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}"], cwd=ROOT,
-                       env=dict(os.environ, FAKE_RC="1"), capture_output=True, text=True, timeout=60)
+    r = run_make("-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}", FAKE_RC="1")
     assert r.returncode != 0
     assert r.stdout.strip().splitlines()[-1] == ("pi-check: uart NOT set up, journal NOT set up, "
                                                  "time NOT set up, buslibs NOT set up")
@@ -1137,18 +1144,17 @@ def test_setup_refuses_on_a_machine_that_is_not_a_pi(box, model):
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
 def test_make_targets_take_their_ssh_options_from_variables():
-    base = ["make", "-n", "-f", "mk/pi.mk"]
+    base = ["-n", "-f", "mk/pi.mk"]
     ssh = "ssh -i ~/.ssh/biped_ed25519 -o IdentitiesOnly=yes"
-    r = subprocess.run(base + ["pi-setup", "PI_HOST=claw@biped.local", f"PI_SSH={ssh}", "ZENOH_DEB=/tmp/x/" + DEB_NAME],
-                       cwd=ROOT, capture_output=True, text=True, timeout=60)
+    r = run_make(*base, "pi-setup", "PI_HOST=claw@biped.local", f"PI_SSH={ssh}", "ZENOH_DEB=/tmp/x/" + DEB_NAME)
     assert r.returncode == 0, r.stderr
     out = r.stdout
     assert f"{ssh} claw@biped.local 'mkdir -p biped/pi'" in out
     assert f"rsync -rlpc --exclude __pycache__ -e '{ssh}' --delete pi/ claw@biped.local:biped/pi/" in out
     assert f"'/tmp/x/{DEB_NAME}' claw@biped.local:biped/debs/" in out
     assert f"ZENOH_DEB=biped/debs/{DEB_NAME} sh biped/pi/setup.sh" in out
-    r = subprocess.run(base + ["pi-setup"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    r = run_make(*base, "pi-setup")
     assert "ssh biped.local 'sh biped/pi/setup.sh'" in r.stdout and "ZENOH_DEB" not in r.stdout
-    r = subprocess.run(base + ["pi-check"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    r = run_make(*base, "pi-check")
     assert "sh -s -- --check" in r.stdout and "uart journal time buslibs" in r.stdout
     assert "sudo" not in r.stdout
