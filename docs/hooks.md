@@ -34,9 +34,9 @@ and why. A push it cannot diff runs everything.
 - **Any other push** runs the Python gates. The suites read `sim/`, `cad/`
   (the plant's meshes), `tools/`, `link/`, `firmware/` sources and headers,
   and `experiments/`, so every non-docs file triggers both.
-- **A push that changes what bipedd reads** — `pi/bipedd/`, `link/`,
-  `firmware/components/linkproto/`, `robo/` or `mk/bipedd.mk` — also runs the
-  bipedd gate, beside the others. C++ under `pi/` is C/C++ like any other, so
+- **A push that changes what bipedd reads** — `pi/bipedd/`, `pi/cross/`,
+  `link/`, `firmware/components/linkproto/`, `robo/`, `mk/bipedd.mk` or
+  `mk/cross.mk` — also runs the bipedd gates, beside the others. C++ under `pi/` is C/C++ like any other, so
   it turns the C/C++ gates on too.
 
 Python gates (every push but a docs-only one):
@@ -91,6 +91,16 @@ bipedd pushes (see above):
   **fails**, as a missing ESP-IDF fails esp32-build. `SKIP_BIPEDD=1` turns
   that into a printed SKIP on a machine that cannot have them; on host
   `mira`, where they are installed, it is ignored and the gate never skips.
+- **bipedd cross** — `make cross-gate`, after the bipedd gate in the same
+  chain (the two builds never run side by side): bipedd cross-built for the
+  Pi in the pinned cross image (`pi/cross/image.pin`, rover-bot's reviewed
+  image) with no network, into `build/pi-gate`, and the binary checked by
+  `pi/cross/check-binaries.sh` (aarch64, only the Pi's libraries, no
+  RPATH/RUNPATH, symbol versions the Pi's Debian 13 has). **Hard where the
+  image is on the machine**; elsewhere it prints `skipped: no cross image`
+  and passes. It never builds or pulls an image and never downloads the
+  zenoh zips (both come from the rover repo; see
+  [pi/README.md](../pi/README.md)).
 
 Toolchain-guarded gates (cmake, clang-tidy, cppcheck, esp32) print a SKIP
 note when the tool is absent, and the C/C++, Python and bipedd gates print

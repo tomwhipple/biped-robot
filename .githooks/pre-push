@@ -47,12 +47,15 @@
 #                         (idf.py on PATH, else $IDF_PATH/export.sh,
 #                         else ~/esp/esp-idf or ~/.espressif/frameworks/esp-idf-v5.4;
 #                         no ESP-IDF fails the push unless SKIP_ESP32=1)
-#   [10/10] bipedd        make bipedd-gate (pushes that change pi/bipedd/, link/,
-#                         firmware/components/linkproto/, robo/ or mk/bipedd.mk:
-#                         the Pi's daemon against link/link_twin.py on loopback;
-#                         without robo-control, its venv or zenoh-cpp it fails,
-#                         saying what is missing, unless SKIP_BIPEDD=1, which
-#                         host mira ignores)
+#   [10/10] bipedd        make bipedd-gate (pushes that change pi/bipedd/, pi/cross/,
+#                         link/, firmware/components/linkproto/, robo/, mk/bipedd.mk
+#                         or mk/cross.mk: the Pi's daemon against link/link_twin.py
+#                         on loopback; without robo-control, its venv or zenoh-cpp
+#                         it fails, saying what is missing, unless SKIP_BIPEDD=1,
+#                         which host mira ignores), then make cross-gate (bipedd
+#                         cross-built for the Pi in the pinned image and its
+#                         binary checked; "skipped: no cross image" where the
+#                         image is not on the machine)
 # Static-analysis gates fail on findings (same pass/fail semantics as the old
 # CI jobs: run-clang-tidy honours WarningsAsErrors from .clang-tidy;
 # cppcheck.sh fails on ANY finding).
@@ -138,10 +141,10 @@ is_cpp() {
   return 1
 }
 # What the bipedd gate [10] reads: the daemon, the link it speaks and the twin it is tested
-# against, the codec it is built from, the robot description, its own make file.
+# against, the codec it is built from, the robot description, its cross-build, their make files.
 is_bipedd() {
   case "$1" in
-    pi/bipedd/*|link/*|firmware/components/linkproto/*|robo/*|mk/bipedd.mk) return 0 ;;
+    pi/bipedd/*|pi/cross/*|link/*|firmware/components/linkproto/*|robo/*|mk/bipedd.mk|mk/cross.mk) return 0 ;;
   esac
   return 1
 }
@@ -238,7 +241,7 @@ fi
 if [ -n "$bipedd" ]; then
   echo "bipedd gate: ON ($bipedd)"
 else
-  echo "bipedd gate: SKIP -- this push changes nothing under pi/bipedd/, link/, firmware/components/linkproto/, robo/ or mk/bipedd.mk (PREPUSH_ALL=1 forces it)"
+  echo "bipedd gate: SKIP -- this push changes nothing under pi/bipedd/, pi/cross/, link/, firmware/components/linkproto/, robo/, mk/bipedd.mk or mk/cross.mk (PREPUSH_ALL=1 forces it)"
 fi
 
 [ "${PREPUSH_CLASSIFY_ONLY:-0}" = "0" ] || exit 0
@@ -400,9 +403,11 @@ elif [ -n "$py" ]; then
 fi
 
 # [10/10] bipedd: its own build directory, its own loopback ports and bus namespaces; it
-# shares nothing with the gates above.
+# shares nothing with the gates above. Then the cross-build of the same sources for the Pi
+# (build/pi-gate, in the pinned image with no network; a SKIP line and a pass where the image
+# is not on this machine), after it, so the two builds never run side by side.
 if [ -n "$bipedd" ]; then
-  launch "10/10 bipedd" bipedd-gate
+  launch "10/10 bipedd" bipedd-gate "10/10 bipedd cross" cross-gate
 else
   echo "" >&2
   echo "SKIP: bipedd (nothing it reads changed)" >&2
