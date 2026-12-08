@@ -139,7 +139,7 @@ control must not drop the robot"):
 | the same, while a Home is pending | nothing; it counts as a heartbeat (counted as "dropped while homing") |
 | `arm` channel | the first relayed intent after a granted take only records the value. After that, 0→1 sets `L=1` and 1→0 sets `L=0`; the frame carrying the intent carries the edge |
 | `cmd/stop` (anyone; `lease.stop`) | `STOP|ESTOP` with `ARM` and `ENABLE` clear (plus the request bits), 100 frames at 100 Hz, like `tools/estop.py`. `L=0`. The lease latches the stop: intents are dropped until the next granted take |
-| `cmd/home` (`lease.accept_home`) | `HOME` with `ARM` clear for 8 frames at 20 Hz (400 ms), then one frame with `HOME` low. `L=0`; a held E-stop level stays (client.cpp `requestHome`). Denied while a stop burst is still going out |
+| `cmd/home` (`lease.accept_home`) | `HOME` with `ARM` clear for 8 frames at 20 Hz (400 ms), then one frame with `HOME` low. `L=0`; a held E-stop level stays (client.cpp `requestHome`). A Home is denied (`HOME_DENIED`, "a stop is still being sent") while the stop burst is still going out, about 1 s after a Stop, even after the holder has taken control again |
 | release, lease expiry (3000 ms without the holder's intent), pre-emption | one stand frame (`ENABLE` off, motion zero, extras at their defaults, current `L`), then silence. The firmware's watchdog (STAND at 250 ms, RELAX at 5 s) does the rest |
 | no beacon for 2 s, with a board configured, `L==0` and no E-stop level held | one registration stand frame (`ENABLE` off, `ARM` low); see "Registration" below |
 | no beacon, `L==1` | nothing |
