@@ -119,11 +119,12 @@ TIDY_PATH = $(PATH)$(if $(LLVM_BIN),:$(LLVM_BIN))
 TIDY_LIBCXX = $(firstword $(wildcard $(LLVM_BIN)/../include/c++/v1))
 TIDY_EXTRA = $(if $(TIDY_LIBCXX),-extra-arg=-nostdinc++ -extra-arg=-isystem$(TIDY_LIBCXX))
 
-tidy: $(HOST_VECTORS) $(POLICY_DATA) ## clang-tidy over the host firmware (.clang-tidy, WarningsAsErrors)
+tidy: $(HOST_VECTORS) $(POLICY_DATA) ## clang-tidy over the host firmware and pi/bipedd (.clang-tidy, WarningsAsErrors)
 	@PATH="$(TIDY_PATH)"; export PATH; if ! command -v run-clang-tidy > /dev/null; then echo "SKIP: clang-tidy not installed" >&2; exit 0; fi; \
 	if ! command -v cmake > /dev/null; then echo "SKIP: cmake not installed (needed for compile_commands.json)" >&2; exit 0; fi; \
 	cmake -S firmware/host -B build/host-cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > /dev/null && \
 	run-clang-tidy -p build/host-cmake -quiet $(TIDY_EXTRA) '^(?!.*/third_party/)'
+	@$(MAKE) --no-print-directory tidy-bipedd
 
 # clang-tidy-gui.sh reads firmware/host/build/compile_commands.json; a build
 # folder configured here only for it is removed again.

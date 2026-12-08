@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# cppcheck over the firmware + link sources, failing on ANY finding.
+# cppcheck over the firmware + link sources and the Pi's bipedd (pi/bipedd), failing on ANY
+# finding.
 #
 # cppcheck's --error-exitcode only fires on *error* severity, not on the
 # warning/style/unusedFunction findings this gate is meant to catch, so a
@@ -38,8 +39,10 @@ cppcheck --inline-suppr \
     -I"$ROOT/firmware/components/flailguard/include" \
     -I"$ROOT/firmware/components/railguard/include" \
     -I"$ROOT/link" \
+    -I"$ROOT/pi/bipedd/src" \
     "$ROOT/firmware/components" "$ROOT/firmware/host" \
     "$ROOT/firmware/main" "$ROOT/link" \
+    "$ROOT/pi/bipedd/src" "$ROOT/pi/bipedd/tests" \
     2>&1 | tee "$LOG"
 
 # Fail on any finding line. cppcheck severities are error/warning/style/

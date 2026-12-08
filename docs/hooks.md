@@ -34,6 +34,10 @@ and why. A push it cannot diff runs everything.
 - **Any other push** runs the Python gates. The suites read `sim/`, `cad/`
   (the plant's meshes), `tools/`, `link/`, `firmware/` sources and headers,
   and `experiments/`, so every non-docs file triggers both.
+- **A push that changes what bipedd reads** — `pi/bipedd/`, `link/`,
+  `firmware/components/linkproto/`, `robo/` or `mk/bipedd.mk` — also runs the
+  bipedd gate, beside the others. C++ under `pi/` is C/C++ like any other, so
+  it turns the C/C++ gates on too.
 
 Python gates (every push but a docs-only one):
 
@@ -54,12 +58,16 @@ C/C++ pushes only:
   CMakeLists.txt and the Makefile in step. **Hard when cmake is installed**;
   skips with a note when it isn't.
 - **clang-tidy** (host) — `run-clang-tidy` over the host build with the
-  repo's `.clang-tidy` (WarningsAsErrors). Runs when clang-tidy is installed.
+  repo's `.clang-tidy` (WarningsAsErrors), then over `pi/bipedd`
+  (`make tidy-bipedd`, from its own build directory `build/bipedd-tidy`).
+  Runs when clang-tidy is installed. Without robo-control or zenoh-cpp only
+  bipedd's bus-free half can be configured; it checks that and says so.
 - **clang-tidy-gui** — `firmware/host/clang-tidy-gui.sh` over the GUI/console
   sources. Runs when clang-tidy is installed (fetches the pinned imgui/stb
   deps first).
-- **cppcheck** — `firmware/host/cppcheck.sh`, whole-program, fails on ANY
-  finding. Runs when cppcheck is installed.
+- **cppcheck** — `firmware/host/cppcheck.sh`, whole-program (the firmware,
+  the consoles and `pi/bipedd`), fails on ANY finding. Runs when cppcheck is
+  installed.
 - **esp32-build** — `idf.py build` of the project in `firmware/` (the TARGET
   link; no flashing), and again with the power-lite build option
   (`make firmware-powerlite`), so an image nobody flashes yet cannot rot.
@@ -67,15 +75,33 @@ C/C++ pushes only:
   else `~/.espressif/frameworks/esp-idf-v5.4`. Blocks the push when no
   toolchain is found unless `SKIP_ESP32=1` is set.
 
+bipedd pushes (see above):
+
+- **bipedd** — `make bipedd-gate`: `make bipedd-prereq`, then
+  `make bipedd-test`, which builds the Pi's daemon
+  ([pi/bipedd/README.md](../pi/bipedd/README.md)) against robo-control,
+  runs its unit tests, and runs its pytest suite: the real binary against
+  `link/link_twin.py` on loopback, each test on a bus namespace of its own,
+  on robo-control's interpreter (`$ROBO_CONTROL_DIR/.venv/bin/python`).
+  **Hard.** It needs a robo-control checkout (`ROBO_CONTROL_DIR`, default
+  `../robo-control`), that checkout's venv, zenoh-c/zenoh-cpp and protobuf
+  (`CMAKE_PREFIX_PATH`; `~/.local/opt/robo-native` when it exists and the
+  variable is unset) and `protoc`. When any is missing, `bipedd-prereq`
+  prints one line per missing piece saying how to provide it, and the gate
+  **fails**, as a missing ESP-IDF fails esp32-build. `SKIP_BIPEDD=1` turns
+  that into a printed SKIP on a machine that cannot have them; on host
+  `mira`, where they are installed, it is ignored and the gate never skips.
+
 Toolchain-guarded gates (cmake, clang-tidy, cppcheck, esp32) print a SKIP
-note when the tool is absent, and the C/C++ and Python gates print one when
-the push does not reach them — a skip is visible in the hook output, never
-silent.
+note when the tool is absent, and the C/C++, Python and bipedd gates print
+one when the push does not reach them — a skip is visible in the hook
+output, never silent.
 
 ## Escape hatches
 
 ```bash
 git push --no-verify    # skip all gates (you know what you're doing)
 SKIP_ESP32=1 git push   # skip just the esp32-build gate
+SKIP_BIPEDD=1 git push  # skip the bipedd gate where its prerequisites are missing (not on mira)
 PREPUSH_ALL=1 git push  # run every gate, whatever the push changes
 ```
