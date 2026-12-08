@@ -1,0 +1,97 @@
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#include "bipedd.hpp"
+#include "conf.hpp"
+
+namespace {
+
+void usage(FILE* out) {
+    std::fprintf(out,
+                 "usage: bipedd [--board HOST[:PORT]] [--tlm-port N] [--robot-id ID] [--simulated]\n"
+                 "              [--description-commit HASH]\n"
+                 "       bipedd --version\n"
+                 "The control board's address comes from --board, else board_host and board_port in\n"
+                 "/etc/biped.conf (or the file $BIPED_CONF names); the command port defaults to 4210.\n"
+                 "With no address bipedd is on the bus (State NO_LINK, Event NO_BOARD) and sends nothing.\n"
+                 "--tlm-port is the local UDP port the board's beacons arrive on (default 4211, the\n"
+                 "firmware's). Bus settings come from ROBO_NS, ROBO_ZENOH_MODE, ROBO_ZENOH_LISTEN,\n"
+                 "ROBO_ZENOH_CONNECT and ROBO_ZENOH_SCOUTING. Without ROBO_ZENOH_LISTEN it listens on\n"
+                 "tcp/[::]:7447 (a free port if that one is taken).\n");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    bipedd::Options opts;
+    bool board_given = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto value = [&](const char* name) -> const char* {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "bipedd: %s needs a value\n", name);
+                return nullptr;
+            }
+            return argv[++i];
+        };
+        if (a == "--version") {
+            std::printf("bipedd %s\n", bipedd::version());
+            return 0;
+        } else if (a == "-h" || a == "--help") {
+            usage(stdout);
+            return 0;
+        } else if (a == "--simulated") {
+            opts.simulated = true;
+        } else if (a == "--board" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
+                   a == "--home-timeout-ms") {
+            const char* v = value(a.c_str());
+            if (v == nullptr) return 2;
+            const std::string s = v;
+            if (a == "--board") {
+                if (!bipedd::parseBoard(s, opts.board)) {
+                    std::fprintf(stderr, "bipedd: --board wants HOST or HOST:PORT, got '%s'\n", v);
+                    return 2;
+                }
+                board_given = true;
+            } else if (a == "--tlm-port") {
+                if (!bipedd::parsePort(s, opts.tlm_port)) {
+                    std::fprintf(stderr, "bipedd: --tlm-port wants 1..65535, got '%s'\n", v);
+                    return 2;
+                }
+            } else if (a == "--robot-id") {
+                opts.robot_id = s;
+            } else if (a == "--description-commit") {
+                opts.description_commit = s;
+            } else {
+                // For tests: the home's time limit, 1000..600000 ms (default 20000).
+                char* end = nullptr;
+                const long ms = std::strtol(v, &end, 10);
+                if (*end != '\0' || ms < 1000 || ms > 600000) {
+                    std::fprintf(stderr, "bipedd: --home-timeout-ms wants 1000..600000, got '%s'\n", v);
+                    return 2;
+                }
+                opts.home_timeout_ms = ms;
+            }
+        } else {
+            std::fprintf(stderr, "bipedd: unknown argument '%s'\n", a.c_str());
+            usage(stderr);
+            return 2;
+        }
+    }
+    if (opts.robot_id.empty() || opts.robot_id.find_first_of("/*$?#") != std::string::npos) {
+        std::fprintf(stderr, "bipedd: bad --robot-id '%s'\n", opts.robot_id.c_str());
+        return 2;
+    }
+    // Settings the service reads at start: /etc/biped.conf, or the file $BIPED_CONF names. A bad
+    // file stops the start even when --board is given: a typo must not wait for the day the
+    // command line changes.
+    bipedd::BoardAddress conf;
+    std::string err;
+    if (!bipedd::readConf(conf, err)) {
+        std::fprintf(stderr, "bipedd: %s\n", err.c_str());
+        return 1;
+    }
+    if (!board_given) opts.board = conf;
+    return bipedd::run(opts);
+}
