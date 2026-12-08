@@ -44,8 +44,8 @@ PLACE = {
     # J10, the BMS's B-/P- terminal block, under J1 (and under the bracket's plate, 13.5 of its 15 mm): its wire
     # openings face down, toward the bottom edge
     "J10": (14.0, 29.2, 0),
-    # J2, the side-entry balance header: its mating face 0.2 mm inside the left edge (its pin row 9.45 in, its
-    # body reaches 9.25 forward of the pins), opening out of the board with the XT60, pin 1 (B-) at the top;
+    # J2, the side-entry balance header: its mating face 0.25 mm inside the left edge (its pin row 9.45 in, its
+    # body reaches 9.2 forward of the pins: JST's dimension C), opening out of the board with the XT60, pin 1 (B-) at the top;
     # below the balance park in the XT60's room (cad/v6/dimensions_v6.py BAL_*)
     "J2": (9.45,46.25, 270),
     # J13, the BMS's taps, beside J2 pin for pin: J2.2-J2.4 straight across to J13.1-J13.3

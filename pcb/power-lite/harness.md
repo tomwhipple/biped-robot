@@ -43,7 +43,7 @@ parts and are done before the first connection.
 
 - **Board:** JST S4B-XH-A, the side-entry XH header
   ([datasheet](../../docs/datasheets/power-lite/jst-xh.pdf): 3 A, 250 V, p.1; the S4B's
-  outline p.5, its board layout p.2). Its mating face is 0.2 mm inside the board's left edge,
+  outline p.5, its board layout p.2). Its mating face is 0.25 mm inside the board's left edge,
   below J1, so the plug goes in from the left like the XT60's and the lead leaves into the room
   beside that edge.
 - **Pins:** 1 B− (0 V), 2 cell 1+, 3 cell 2+, 4 B+, pin 1 the upper one (toward J1), the

@@ -82,7 +82,7 @@ pack balance lead (J2) ─ BMS cell taps (J13)                           ├─ 
   with its pins 16.1 mm in. Ask the board house for no rail or panel on
   that edge.
 - **J2's plug goes in from the left edge too**, beside J1's: the S4B-XH-A's mating face is
-  0.2 mm inside the edge, its pins 9.45 mm in, pin 1 (B−) the upper one. The pack's XHP-4
+  0.25 mm inside the edge, its pins 9.45 mm in (the header reaches 9.2 mm forward of them), pin 1 (B−) the upper one. The pack's XHP-4
   mates directly, and its lead leaves into the same room beside the board as the XT60's.
 - **J9 and J10 are screw terminals for 14 AWG**, no crimp tool needed (harness.md). Their wire
   openings face where the leads go: J9's along the top edge toward K1, the way the switch's pair
@@ -479,6 +479,6 @@ with the `kicad/kicad` docker image, which has no stock models, so the parts dra
 - **The leads' routes in the bay** are drawn in the CAD for rev A's pads and upright J2
   (`cad/v6/dimensions_v6.py` `PWRB_PARTS`, `cad/v6/torso_v8.py` `wire_paths` and
   `balance_lead_path`). Rev B's J9, J10, J13 and side-entry J2 are not yet in it, and the
-  BMS bracket for the PCB-LI3S10A (#371) has to leave J10's and J13's leads a way out (#385).
+  BMS bracket for the PCB-LI3S10A (#371) has to leave J10's and J13's leads a way out. Both are for when rev B is built (#390).
 - **The BMS end of its leads** is still soldered: the ShillehTek and the PCB-LI3S10A have
   pads only.
