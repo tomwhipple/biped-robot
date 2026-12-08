@@ -93,12 +93,19 @@ The tick has room, though the robot's figure is unmeasured:
 - **Division of labour.**
   - The ESP32 runs the 50 Hz loop, the servo bus, the IMU and the guards.
   - The Pi runs vision and navigation. It sends intent (`cmd`: velocity, crouch, and so on), never joint targets.
+- **The Pi's commander.** `bipedd` ([pi/bipedd/README.md](../pi/bipedd/README.md)) is the
+  daemon that owns the link on the Pi. It is the single commander of the control board and
+  puts the biped on the lab's bus, as `roverd` does for the rover.
+  - It speaks the link with the firmware's own codec, over Wi-Fi UDP, behind a transport
+    interface that a serial transport can join.
+  - It is built and tested on a desktop against `link/link_twin.py`
+    (`make bipedd-test`). It is not yet cross-built for the Pi or deployed there.
 
-**The Pi ↔ ESP32 link is not chosen yet.** These are the options:
+**The Pi ↔ ESP32 transport is not chosen yet.** These are the options:
 
 | option | wiring | what it takes | caveats |
 |---|---|---|---|
-| Wi-Fi UDP | none | Works today. The Pi runs a commander that speaks `link/protocol.py` to port 4210 and reads the 10 Hz beacon on 4211 | Two boards 10 cm apart talk through the access point. One commander at a time (control-channel "Taking control") |
+| Wi-Fi UDP | none | Works today. `bipedd` sends to port 4210 and reads the 10 Hz beacon on 4211 | Two boards 10 cm apart talk through the access point. One commander at a time (control-channel "Taking control") |
 | USB to the `USB` port | one cable | The CP2102N reaches UART0, the CLI console at 115200. Needs a binary host mode in firmware | Opening the port toggles DTR/RTS, which the auto-program circuit turns into an ESP32 reset. UART0 is also the console |
 | Wired UART | 3–4 wires | Option 1: UART0, on P3 pin 7 (`U0RX`) and on the 40-pin's `P_TX`/`P_RX`, shared with the `USB` bridge through 1 kΩ. Option 2: a second UART (the ESP32's UART2 through the GPIO matrix) on P3's IO16/IO27/IO5. Both sides are 3.3 V logic | Either option needs firmware work. The Pi is not on the header, so it is a small harness |
 

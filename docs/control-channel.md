@@ -467,9 +467,25 @@ the address of the last valid command frame, and to nobody else.
 
 ## Consoles
 
-All commanders live laptop-side, so the robot learns one wire format and a
-new commander is a class in `link/sources.py` or a front end on
-`link/client.h`, not a firmware change.
+Every commander lives off the control board, so the robot learns one wire
+format, and a new commander is a class in `link/sources.py`, a front end on
+`link/client.h`, or a client of the lab's bus, not a firmware change.
+
+- **`bipedd`** (`pi/bipedd/`; [README](../pi/bipedd/README.md)): the
+  commander on the robot's own Raspberry Pi, the board's single commander.
+  It puts the biped on the lab's bus (robo-control's interface, like the
+  rover's `roverd`) and turns the bus's control rules into frames.
+  - Built from the firmware's own `linkproto` sources, as the consoles are.
+  - It sends a frame only for a reason: one per relayed intent, the
+    out-of-band stop burst, the `HOME` hold, one stand frame when control
+    ends, and a registration frame every 2 s while no beacon arrives. A
+    robot nobody commands is left to the watchdog.
+  - It adopts the beacon's arm level as the table under "Taking control
+    must not drop the robot" says. ARM edges come only from the holder's
+    `arm` channel, from a stop, or from `HOME`.
+  - It is built and tested against `link/link_twin.py` (`make bipedd-test`).
+    It is not yet deployed on the Pi, so today the consoles below talk to
+    the board directly.
 
 - **`bimo_tui`** (`link/tui.cpp`; `make -C firmware/host tui`): the terminal
   console, for SSH. Built from the firmware's own `linkproto` sources, so the
@@ -604,7 +620,13 @@ console can be exercised on a laptop.
   slow deterministic wobble. Flags: `--boot-armed`, `--no-cal` (refuses to
   arm, like an uncalibrated robot), `--deaf-home` (ignores `HOME`, like
   firmware that does not know it). It is what the console end-to-end tests
-  drive.
+  drive. For a commander under test (`bipedd`'s suite), more options:
+  - `--bind` sets the listening address;
+  - `--ready-file` writes the two ports once bound;
+  - `--record` writes every datagram received, decoded, as JSON lines;
+  - `--power` adds the power block when asked for;
+  - `--control` reads faults on stdin: `fall`, `restart`, `batt N`,
+    `pack MV`, `servo_err MASK`, `cal 0|1`, `silence S`.
 - **`sim/sil_twin.py`**: the firmware's own control code (`libctrl_sil`:
   observation, gait clock, network, actuation) driving the CPU plant behind
   the real link, so a console drives the same control law the robot runs.

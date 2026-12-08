@@ -1,0 +1,217 @@
+# bipedd: the Pi's commander of the link
+
+`bipedd` runs on the biped's Raspberry Pi. It is the single commander of the
+ESP32 control board, and it puts the biped on the lab's Zenoh bus the way
+`roverd` puts the rover there. The bus side is robo-control's interface
+(`docs/interfaces.md` there): the keys, the messages of
+`schemas/robo_v1.proto`, and the control lease of `core/` (`robo::ControlLease`,
+not reimplemented here). The board side is the link of
+[docs/control-channel.md](../../docs/control-channel.md), spoken with the
+firmware's own codec (`firmware/components/linkproto`).
+
+It is built and tested on a desktop against the plant-free twin
+`link/link_twin.py`. It is not yet cross-built for the Pi or deployed there.
+
+## Building and testing
+
+```sh
+make bipedd             # build/bipedd/bipedd and its unit tests (BIPEDD_SANITIZE=1: build/bipedd-asan)
+make bipedd-test        # unit tests, then the real binary against link_twin.py on loopback
+make robo-control       # what robo-control's console needs: bipedd and the command envelope
+make tidy-bipedd        # clang-tidy (make tidy runs it); cppcheck covers it via make cppcheck
+```
+
+It needs:
+
+- a robo-control checkout (`ROBO_CONTROL_DIR`, default `../robo-control`);
+- zenoh-c and zenoh-cpp, protobuf and `protoc` (`CMAKE_PREFIX_PATH`;
+  `~/.local/opt/robo-native` is used when it exists and the variable is unset);
+- the generated command envelope (`make envelope`).
+
+The pytest suite runs on robo-control's reviewed interpreter,
+`$ROBO_CONTROL_DIR/.venv/bin/python`, and installs nothing.
+`make bipedd-prereq` names whatever is missing.
+
+The suite keeps every test off the lab's bus and off the LAN:
+
+- every test gets its own `ROBO_NS`, scouting off, and a loopback listen endpoint;
+- the twin binds 127.0.0.1 on ports the test reserved.
+
+## Command line
+
+```
+bipedd [--board HOST[:PORT]] [--tlm-port N] [--robot-id ID] [--simulated]
+       [--description-commit HASH]
+bipedd --version
+```
+
+| option | meaning |
+|---|---|
+| `--board HOST[:PORT]` | the control board; port default 4210. Overrides the conf file |
+| `--tlm-port N` | the local UDP port the beacons arrive on (default 4211, where the firmware sends them) |
+| `--robot-id ID` | the bus id (default `biped`) |
+| `--simulated` | `Info.simulated`: the board is a twin |
+| `--description-commit HASH` | `Info.description_commit`: the commit of `robo/robot.json` |
+| `--version` | `bipedd <git describe> (link vN)` |
+
+The conf file is `/etc/biped.conf`, or the file `$BIPED_CONF` names (which
+must then exist). It holds `key = value` lines; `#` starts a comment. The
+keys are `board_host` (may be empty) and `board_port` (1..65535). An unknown
+key or a bad value exits 1, naming the file and line, even when `--board` is
+given. Bad arguments exit 2.
+
+**With no board address** from either source, bipedd is still on the bus
+(Info, ControlState, State with mode `NO_LINK` and the flag `NO_BOARD`, and
+one `NO_BOARD` event). It opens no socket and never sends a datagram.
+
+**One commander per board.** With a board address, bipedd takes
+`flock(LOCK_EX|LOCK_NB)` on `bipedd-<host>-<port>.lock` in
+`$RUNTIME_DIRECTORY`, else `$XDG_RUNTIME_DIR`, else `/tmp`. A second bipedd
+for the same board exits 1, naming the lock.
+
+The bus settings are robo-control's: `ROBO_NS`, `ROBO_ZENOH_MODE`,
+`ROBO_ZENOH_LISTEN`, `ROBO_ZENOH_CONNECT`, `ROBO_ZENOH_SCOUTING`. The default
+listen endpoint is `tcp/[::]:7447`, or a free port if that one is taken.
+
+## Structure
+
+| file | what |
+|---|---|
+| `src/link_rules.{hpp,cpp}` | pure logic, no I/O. Channels and clamping, the arm-edge rule, frame building, adoption, the registration rule, the stop and home sequencer, the home watch, beacon-change events, names |
+| `src/bipedd.{hpp,cpp}` | the adapter, roverd's pattern. A poll loop on a self-pipe and the transport. Zenoh callbacks only push into a mutex-guarded inbox; all logic runs on the main thread |
+| `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive) and its UDP implementation. A serial transport implements the same interface |
+| `src/conf.{hpp,cpp}` | the conf file, `--board` parsing |
+| `src/instance_lock.{hpp,cpp}` | the one-commander lock |
+| `tests/test_units.cpp` | the pure logic (`bipedd_units`) |
+| `tests/test_bipedd.py` | the real binary against `link/link_twin.py` |
+| `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
+
+`link/client.{h,cpp}` is not linked. It pulls in the observation layer's
+generated headers, and its `Link`/`Intent` are shaped for a keyboard console
+that sends every 50 ms. bipedd uses `linkproto` directly and mirrors
+client.cpp's rules, as described below.
+
+## Bus → link
+
+The daemon keeps one link arm level `L` and one E-stop level. Every frame it
+sends carries the current `L` and the request bits `POSE|ATT|PWR`. Sequence
+numbers start from the wall clock in milliseconds, as `tools/estop.py` does.
+The watchdog rejects a frame less than 1000 below the last seq it applied,
+so a restarted bipedd must not start again from 1.
+
+**Adoption.** `L` and the E-stop level are adopted from the beacon, once,
+before the first frame bipedd sends. The rule is `Intent::adopt()`'s table
+(control-channel.md, "Taking control must not drop the robot"):
+
+| beacon says | adopted |
+|---|---|
+| any state but `BENCH` | armed |
+| `ESTOP` | armed + E-stopped |
+| `BENCH` | disarmed |
+| no beacon in the last 1 s | disarmed |
+
+| input | what goes on the wire |
+|---|---|
+| `cmd/intent` from the holder (`lease.accept_intent`), no Home pending | exactly one command frame, at once. Motion channels absent → 0; hold channels absent → their last value. Values are clamped to the description's ranges, then by the codec. 14 B while the extras are at their defaults, 24 B otherwise |
+| the same, while a Home is pending | nothing; it counts as a heartbeat (counted as "dropped while homing") |
+| `arm` channel | the first relayed intent after a granted take only records the value. After that, 0→1 sets `L=1` and 1→0 sets `L=0`; the frame carrying the intent carries the edge |
+| `cmd/stop` (anyone; `lease.stop`) | `STOP|ESTOP` with `ARM` and `ENABLE` clear (plus the request bits), 100 frames at 100 Hz, like `tools/estop.py`. `L=0`. The lease latches the stop: intents are dropped until the next granted take |
+| `cmd/home` (`lease.accept_home`) | `HOME` with `ARM` clear for 8 frames at 20 Hz (400 ms), then one frame with `HOME` low. `L=0`; a held E-stop level stays (client.cpp `requestHome`). Denied while a stop burst is still going out |
+| release, lease expiry (3000 ms without the holder's intent), pre-emption | one stand frame (`ENABLE` off, motion zero, extras at their defaults, current `L`), then silence. The firmware's watchdog (STAND at 250 ms, RELAX at 5 s) does the rest |
+| no beacon for 2 s, with a board configured | one registration stand frame (`ENABLE` off, adopted `L`), at most one per 2 s. Not during a stop burst or a home hold, and not in the first 2 s after start, so a board still beaconing to this address is heard and adopted first |
+
+**ENABLE.** `ENABLE` is set exactly when `L==1`, the E-stop level is low,
+and some channel is off its wire default after clamping. That means a
+motion channel non-zero, or an extra (`crouch` ≠ 1, `lift`, `foot_dx`,
+`foot_dz`) off its default. This is client.cpp's `Intent::frame`: the
+watchdog applies the extras only under `ENABLE`, so a crouch held at zero
+velocity is a command, not a stand. Without `ENABLE` the frame carries no
+channel values. While E-stopped, a frame carries `ESTOP` and nothing else.
+
+**The robot benches itself.** Suppose `L==1` and the beacon shows `BENCH`
+more than 1.5 s after `L` rose. The cause can be a refusal, a fall, a flail,
+`HOME` or a stop. bipedd then drops `L` to 0 and clears its E-stop level, as
+client.cpp's `Intent::syncToRobot` does, so the next 0→1 from the holder is
+a real edge. It publishes `BENCHED` with the bench diagnostic's verdict and
+reason.
+
+**The holder's arm record is forgotten** on every granted take, release,
+expiry, pre-emption and Home. The crouch hold returns to 1.0 at the same
+points.
+
+## Link → bus
+
+Keys: `<ns>/robot/<id>/{info,state,event,control/state}` are published and
+`{control/request,cmd/intent,cmd/stop,cmd/home}` are subscribed.
+
+**Info** goes out every 2 s and carries:
+
+- `kind "biped"`, `robot_id`, `hostname`, `endpoints`, `simulated`,
+  `description_commit`;
+- `adapter_version` (`bipedd <git describe> (link vN)`);
+- `firmware_version`: `link v2` once a beacon has arrived. The beacon carries
+  the protocol version and no build id.
+
+Its `limits` hold:
+
+- `<channel>_min` and `<channel>_max` for every channel;
+- `vx_fwd_min`, `vx_back_min`, `vy_abs_min` (the envelope's holes);
+- `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `link_version`;
+- `board` (`host:port`, or `none`).
+
+**State** goes out once per decoded beacon (10 Hz). After 500 ms without a
+beacon it goes out every 500 ms with mode `NO_LINK`. The header stamp is the
+Pi's wall clock at receipt: the robot's `t_us` is 0 until its SNTP syncs.
+`synced` is `robo::bus::clock_synced()`.
+
+| field | from |
+|---|---|
+| `mode` | the link state: `LIVE`, `STAND`, `RELAX`, `ESTOP`, `VLAND`, `VSAFE`, `FALLEN`, `BENCH`; `NO_LINK` |
+| `actuators` | the 17 joints of `robo/robot.json`, in wire order. `measured` in rad from the POSE block (`has_measured`). `commanded` and `applied` are unset: the link carries no joint commands. `active` is false for a joint whose `servo_err` bit is set |
+| `sensors` | `up_x`, `up_y` (valid with the ATT block), `up_z`, `vbat` (servo-bus V), `pack` (INA219 V; valid when the power block came and `pack_mv` ≠ 0), `rail` (valid with `PWR_LITE` and `PWR_RAIL_VALID`), `batt_level` (0–3), `loop_late_pct` |
+| `pack_v` | pack volts when valid, else `vbat` |
+| `flags` | `NO_BOARD`. While `BENCH`, the diagnostic: `RUN`, `CAL_OK`/`NO_CAL`, and the verdict's name. The power block's `PWR_*` flags. `BATT_WARN`/`BATT_LANDING`/`BATT_SAFE`. `SERVO_ERR`. Then `ARMED` (`L==1`), `ESTOP`, `STOPPED` (a stop is latched), `HOMING` |
+| `firmware_link_age_ms` | ms since the last beacon (-1: none yet) |
+| `last_intent_seq` | the last relayed intent's header seq |
+| `at_home` | the diagnostic says `DISARMED_HOME` |
+
+**ControlState** goes out on every lease change and every 500 ms.
+
+**Events** are published reliably:
+
+| code | when |
+|---|---|
+| `READY`, `SHUTDOWN` | start (once a subscriber can hear it), SIGTERM/SIGINT |
+| `NO_BOARD` | at start, no board address configured |
+| `CONTROL_TAKEN`, `CONTROL_DENIED`, `CONTROL_RELEASED`, `CONTROL_EXPIRED` | the lease, as roverd |
+| `STOP` | a stop latched |
+| `HOME`, `HOME_DENIED` | a Home accepted / refused |
+| `HOMED` | the diagnostic reports `DISARMED_HOME` after the request |
+| `HOME_TIMEOUT` | another home verdict (`HOME_NOT_REACHED`, `RAIL_DOWN`, …); no `DISARMED_HOME` within 20 s (the text names the last verdict seen, or "no verdict"); a stop during the Home; or no board configured |
+| `ARMED`, `BENCHED` | every change of `L`, with why (the holder's edge, a stop, a Home, or the robot benching itself with its verdict) |
+| `NO_LINK`, `LINK_OK` | 500 ms without a beacon; beacons again |
+| `LINK_STATE` | every link-state change, `OLD -> NEW` |
+| `BENCH_REASON` | every change of the bench diagnostic's verdict or calibration bit, with its reason |
+| `BATT_WARN`, `BATT_LAND`, `BATT_SAFE` | a rising battery-guard level, with the pack voltage |
+| `SERVO_ERR` | a change of the servo error mask, naming the joints |
+| `BOARD_RESTART` | a beacon in `BENCH` with no verdict after the board had been seen running, or after a verdict |
+
+A verdict counts for a Home only when it is new. It must differ from the
+verdict shown at the request, come after `HOME_PENDING`, or arrive once
+1.5 s have passed (control-channel.md, "Reset the servos").
+
+## Counters
+
+Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
+
+- frames sent by kind (intent, stand, register, stop, home) and send errors;
+- beacons received;
+- bad datagrams by reason (length, magic, version, CRC, state, wrong sender);
+- intents relayed, dropped, dropped while homing, and unknown channels.
+
+## Not yet
+
+- Cross-building for the Pi, the systemd unit, and deployment.
+- The low-battery halt of the Pi.
+- A serial transport (issue #395): implement `Transport` over the UART and
+  choose it from the command line or the conf file.
