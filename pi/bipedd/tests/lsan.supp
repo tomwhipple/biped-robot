@@ -1,0 +1,4 @@
+# LeakSanitizer suppressions for bipedd under BIPEDD_SANITIZE=1 (conftest.py sets LSAN_OPTIONS).
+# zenoh-c's runtime (its tokio threads, the session's config and locators) is built once per process
+# and never torn down: what it holds at exit is not a leak of bipedd's. Nothing else is suppressed.
+leak:libzenohc.so
