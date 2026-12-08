@@ -8,6 +8,7 @@ Run:  .venv/bin/python -m pytest tests/test_pi_setup.py -n 4 -q
 import grp
 import hashlib
 import os
+import pwd
 import re
 import shutil
 import stat
@@ -94,12 +95,49 @@ esac
 exit 0
 ''',
     "systemd-tmpfiles": 'echo "systemd-tmpfiles $*" >> "$CALLS"\n',
-    "apt-get": 'echo "apt-get $*" >> "$CALLS"\ncase "$*" in *install*) : > "$STATE/pkg-installed" ;; esac\n',
-    "dpkg-query": 'echo "dpkg-query $*" >> "$CALLS"\n[ -e "$STATE/pkg-installed" ] || exit 1\necho installed\n',
-    "dpkg": '''echo "dpkg $*" >> "$CALLS"
-[ "$1" = -i ] || exit 0
-[ -z "${STUB_DPKG_FAIL:-}" ] || exit 1
-cp "$STUB_PAYLOAD" "$BOARD_BUSLIBS_LIB"
+    "apt-get": r'''echo "apt-get $*" >> "$CALLS"
+case "$1" in
+  -s)
+    if [ -e "$STATE/apt-sim" ]; then cat "$STATE/apt-sim"; else
+      printf '%s\n' 'NOTE: This is only a simulation!' 'The following NEW packages will be installed:' '  libprotobuf32t64' \
+        '0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.' \
+        'Inst libprotobuf32t64 (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])' \
+        'Conf libprotobuf32t64 (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])'
+    fi ;;
+  install) : > "$STATE/pkg-installed" ;;
+esac
+exit 0
+''',
+    "apt-mark": r'''echo "apt-mark $*" >> "$CALLS"
+case "$1" in
+  showhold) cat "$STATE/holds" 2>/dev/null || true ;;
+  hold) echo "$2" >> "$STATE/holds" ;;
+esac
+exit 0
+''',
+    "ldconfig": 'echo "ldconfig $*" >> "$CALLS"\n',
+    "dpkg-query": r'''printf '%s\n' "dpkg-query $*" >> "$CALLS"
+for last; do :; done
+if [ "$last" = libzenohc ]; then
+  [ -e "$STATE/zenohc-status" ] || exit 1
+  s=$(cat "$STATE/zenohc-status")
+  if [ -e "$STATE/holds" ] && grep -qx libzenohc "$STATE/holds"; then s=$(echo "$s" | sed 's/ install ok/ hold ok/'); fi
+  echo "$s"
+  exit 0
+fi
+[ -e "$STATE/pkg-installed" ] || exit 1
+case "$*" in *Status-Status*) echo installed ;; *) echo 3.21.12-11+deb13u1 ;; esac
+''',
+    "dpkg": r'''echo "dpkg $*" >> "$CALLS"
+case "$1" in
+  -i)
+    [ -z "${STUB_DPKG_FAIL:-}" ] || exit 1
+    cp "$STUB_PAYLOAD" "$BOARD_BUSLIBS_LIB"; chmod "${STUB_LIB_MODE:-644}" "$BOARD_BUSLIBS_LIB"
+    echo "${STUB_ZENOH_STATUS:-1.10.2 arm64 install ok installed}" > "$STATE/zenohc-status" ;;
+  -V) [ ! -e "$STATE/verify" ] || cat "$STATE/verify" ;;
+  -P) rm -f "$BOARD_BUSLIBS_LIB" "$STATE/zenohc-status" "$STATE/holds" ;;
+esac
+exit 0
 ''',
     "timedatectl": r'''echo "timedatectl $*" >> "$CALLS"
 case "$*" in
@@ -119,7 +157,8 @@ exec /usr/bin/id "$@"
 
 # Calls that read and never change anything.
 READONLY = ("systemctl is-enabled", "systemctl is-active", "journalctl --disk-usage",
-            "journalctl --list-boots", "dpkg-query", "timedatectl", "id ")
+            "journalctl --list-boots", "dpkg-query", "timedatectl", "id ", "apt-get -s", "apt-mark showhold",
+            "dpkg -V")
 
 DEB_BYTES = b"a stand-in for the reviewed zenoh .deb\n"
 LIB_BYTES = b"a stand-in for libzenohc.so\n"
@@ -190,6 +229,7 @@ class Box:
             BOARD_BUSLIBS_LIB=str(self.lib),
             BOARD_BUSLIBS_PINS=str(self.pins),
             STUB_PAYLOAD=str(self.payload),
+            BOARD_BUSLIBS_OWNER=f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}",
             SETUP_MODEL_FILE=str(self.model),
             STUB_ROBOT_GROUPS=f"robot {self.group} video",
         )
@@ -473,6 +513,48 @@ def test_uart_check_says_reboot_needed(box):
     assert r.returncode == 2 and "reboot needed" in r.stdout
 
 
+def test_uart_keeps_the_originals_once(box):
+    cb = box.cmdline.with_name("cmdline.txt.pre-board-uart")
+    fb = box.config.with_name("config.txt.pre-board-uart")
+    r = box.run("board-uart.sh")
+    assert cb.read_text() == PI_CMDLINE and fb.read_text() == PI_CONFIG
+    assert f"kept the original as {box.cmdline}.pre-board-uart" in r.stdout
+    assert f"kept the original as {box.config}.pre-board-uart" in r.stdout
+    # the files change again (someone puts the console back): the backups stay the first originals
+    box.cmdline.write_text("console=serial0,9600 " + REST + "\n")
+    box.config.write_text(PI_CONFIG + "x=1\n")
+    r = box.run("board-uart.sh")
+    assert cb.read_text() == PI_CMDLINE and fb.read_text() == PI_CONFIG
+    assert "kept the original" not in r.stdout
+
+
+def test_uart_makes_no_backup_when_nothing_changes(box):
+    box.cmdline.write_text(REST + "\n")
+    box.config.write_text(PI_CONFIG + UART_LINES)
+    box.run("board-uart.sh")
+    assert not list(box.cmdline.parent.glob("*.pre-board-uart"))
+
+
+def test_uart_check_makes_no_backup(box):
+    box.run("board-uart.sh", "--check")
+    assert not list(box.cmdline.parent.glob("*.pre-board-uart"))
+
+
+def test_uart_backup_goes_through_sudo_where_the_directory_is_not_writable(box):
+    box.cmdline.parent.chmod(0o555)
+    try:
+        if os.access(box.cmdline.parent, os.W_OK):
+            pytest.skip("running as a user who can write anywhere")
+        box.cmdline.chmod(0o644)
+        r = box.run("board-uart.sh")
+        # the stub sudo runs tee as the same user, so the write fails, and the file is left alone
+        assert box.cmdline.read_text() == PI_CMDLINE
+        assert any(c.startswith("sudo tee") and c.endswith(".pre-board-uart") for c in box.call_log())
+        assert r.returncode != 0 or "kept the original" not in r.stdout
+    finally:
+        box.cmdline.parent.chmod(0o755)
+
+
 def test_uart_missing_files_are_not_created(box):
     box.cmdline.unlink()
     box.config.unlink()
@@ -741,10 +823,125 @@ def test_buslibs_dpkg_failure(box):
     assert "dpkg -i failed" in r.stderr and not box.lib.exists()
 
 
-def test_buslibs_replaces_a_wrong_installed_library_from_the_right_deb(box):
+def test_buslibs_never_installs_over_a_library_that_is_already_there(box):
     box.lib.write_bytes(b"old")
     r = buslibs(box)
-    assert r.returncode == 0 and box.lib.read_bytes() == LIB_BYTES
+    assert r.returncode == 1
+    assert "already there" in r.stderr and "FAILED" in r.stderr
+    assert not any("dpkg" in c and (" -i" in c or " -P" in c) for c in box.call_log())
+    assert box.lib.read_bytes() == b"old"
+
+
+def test_buslibs_never_uses_a_force_option():
+    src = (PI / "board-buslibs.sh").read_text()
+    assert "--force" not in "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+
+
+def test_buslibs_fresh_install_checks_holds_and_runs_ldconfig(box):
+    r = buslibs(box)
+    assert r.returncode == 0, text(r)
+    calls = box.call_log()
+    assert "sudo apt-mark hold libzenohc" in calls
+    assert "sudo ldconfig" in calls
+    assert calls.index("sudo apt-mark hold libzenohc") > calls.index([c for c in calls if c.startswith("sudo dpkg -i")][0])
+    assert "dpkg -V libzenohc" in calls
+    assert "installing libprotobuf32t64 3.21.12-11+deb13u1" in r.stdout
+    assert "libzenohc package: 1.10.2 arm64 hold ok installed" in r.stdout
+    assert "libzenohc is held" in r.stdout
+    assert "dpkg -V libzenohc is clean" in r.stdout
+    assert not any(" --force" in c for c in calls)
+
+
+@pytest.mark.parametrize("what,env,fragment", [
+    ("wrong version", {"STUB_ZENOH_STATUS": "1.10.3 arm64 install ok installed"}, "package status"),
+    ("wrong architecture", {"STUB_ZENOH_STATUS": "1.10.2 amd64 install ok installed"}, "package status"),
+    ("half-installed", {"STUB_ZENOH_STATUS": "1.10.2 arm64 install ok half-configured"}, "package status"),
+    ("wrong mode", {"STUB_LIB_MODE": "664"}, "wrongmode"),
+])
+def test_buslibs_a_failed_post_install_check_purges_the_package(box, what, env, fragment):
+    r = buslibs(box, **env)
+    assert r.returncode == 1, text(r)
+    assert "FAILED right after the install" in r.stderr and fragment in r.stderr
+    calls = box.call_log()
+    assert "sudo dpkg -P libzenohc" in calls
+    assert not any(c.startswith("sudo apt-mark hold") for c in calls)
+    assert not box.lib.exists()
+
+
+def test_buslibs_dpkg_verify_output_after_install_purges(box):
+    (box.stub / "state/verify").write_text("??5?????? /usr/lib/libzenohc.so\n")
+    r = buslibs(box)
+    assert r.returncode == 1
+    assert "dpkg -V libzenohc prints something" in r.stderr
+    assert "sudo dpkg -P libzenohc" in box.call_log()
+
+
+def test_buslibs_wrong_owner_after_install_purges(box):
+    r = buslibs(box, BOARD_BUSLIBS_OWNER="root:root" if os.getuid() else "nobody:nogroup")
+    assert r.returncode == 1 and "wrongowner" in r.stderr
+    assert "sudo dpkg -P libzenohc" in box.call_log()
+
+
+def test_buslibs_later_run_reapplies_a_missing_hold(box):
+    buslibs(box)
+    (box.stub / "state/holds").write_text("")
+    box.clear_calls()
+    r = box.run("board-buslibs.sh")
+    assert r.returncode == 0, text(r)
+    assert [c for c in box.call_log() if c.startswith("sudo")] == ["sudo apt-mark hold libzenohc"]
+
+
+def test_buslibs_check_reports_a_missing_hold_without_changing_it(box):
+    buslibs(box)
+    (box.stub / "state/holds").write_text("")
+    box.clear_calls()
+    before = box.snap()
+    r = box.run("board-buslibs.sh", "--check")
+    assert r.returncode == 1 and "NOT held" in r.stdout
+    assert box.snap() == before
+    box.assert_readonly()
+
+
+def test_buslibs_later_mismatch_is_loud_and_not_purged(box):
+    buslibs(box)
+    box.lib.chmod(0o755)
+    (box.stub / "state/verify").write_text("..?...... /usr/lib/libzenohc.so\n")
+    box.clear_calls()
+    for args in ((), ("--check",)):
+        r = box.run("board-buslibs.sh", *args)
+        assert r.returncode == 1
+        assert "FAILED" in r.stderr and "mode 755" in r.stderr and "dpkg -V libzenohc says" in r.stderr
+    assert not [c for c in box.call_log() if c.startswith("sudo")]
+
+
+@pytest.mark.parametrize("sim", [
+    "Inst libprotobuf32t64 (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])\nInst libother (1 Debian [arm64])\n",
+    "Inst libprotobuf32t64 (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])\nRemv libold [1.0]\n",
+    "Inst libprotobuf32t64 [3.21.12-1] (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])\nInst libx [1] (2 Debian [arm64])\n",
+    "Inst libprotobuf32t64 [3.21.12-1] (3.21.12-11+deb13u1 Debian:13.2/stable [arm64])\n",
+    "E: Unable to locate package libprotobuf32t64\n",
+    "",
+])
+def test_buslibs_protobuf_install_is_refused_unless_apt_shows_exactly_one_new_package(box, sim):
+    (box.stub / "state/apt-sim").write_text(sim)
+    r = buslibs(box)
+    assert r.returncode == 1
+    assert "REFUSED" in r.stderr
+    for line in sim.splitlines():
+        if line.startswith(("Inst", "Remv")):
+            assert line in r.stderr
+    assert not any(c.startswith("sudo apt-get install") for c in box.call_log())
+    assert box.lib.read_bytes() == LIB_BYTES        # the zenoh part still ran
+
+
+def test_buslibs_protobuf_already_installed_runs_no_simulation(box):
+    (box.stub / "state/pkg-installed").write_text("")
+    buslibs(box)
+    assert not any(c.startswith("apt-get") for c in box.call_log())
+
+
+def test_buslibs_script_pins_no_protobuf_version():
+    assert "3.21.12" not in (PI / "board-buslibs.sh").read_text()
 
 
 def test_buslibs_check_changes_nothing(box):
@@ -766,11 +963,16 @@ def test_buslibs_check_after_install_is_zero(box):
     box.assert_readonly()
 
 
-def test_buslibs_check_says_when_the_pin_is_the_placeholder():
-    # the repo's own pins file: either a real sha256 or the marked placeholder
+def test_buslibs_repo_pins_file_holds_the_reviewed_deb():
     deb = [l.split() for l in (PI / "zenoh-lib.pins").read_text().splitlines() if l.startswith("deb")]
-    assert len(deb) == 1 and len(deb[0]) == 3
-    assert re.fullmatch(r"[0-9a-f]{64}", deb[0][1]) or deb[0][1].startswith("PLACEHOLDER")
+    assert deb == [["deb", "0486e5b4249fd0f9b682a4fae91d11501d83984d9abdc54ca1bc8e6f404a5a77",
+                    "libzenohc_1.10.2_arm64.deb"]]
+
+
+def test_buslibs_check_says_when_the_pin_is_the_placeholder(box):
+    box.pins.write_text(f"deb  PLACEHOLDER  PLACEHOLDER.deb\nlib  {len(LIB_BYTES)}  {sha(LIB_BYTES)}  usr/lib/libzenohc.so\n")
+    r = box.run("board-buslibs.sh", "--check")
+    assert "the .deb pin is still the placeholder" in r.stdout
 
 
 def test_buslibs_script_and_pins_file_carry_the_same_library_pin():

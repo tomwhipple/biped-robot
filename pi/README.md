@@ -12,6 +12,16 @@ scripts here, never by a command typed once. Each script sets one thing up and r
 | `board-buslibs.sh` | `libprotobuf32t64` (apt) and `libzenohc` 1.10.2 from a reviewed `.deb` | the robot's daemon needs both. The `.deb`'s sha256 must equal the pin in `zenoh-lib.pins` before `dpkg -i`, and `/usr/lib/libzenohc.so` must then be the pinned file (16792256 bytes, the one the rover's cross-build links against). Refuses while the `.deb` pin is the placeholder. Never downloads |
 | `setup.sh` | runs the four in this order, goes on past a failure, prints one summary line each, exits 1 if any did not finish set up | refuses (exit 66) on a machine that is not a Raspberry Pi |
 
+Before `board-uart.sh` first changes `cmdline.txt` or `config.txt` it keeps the original beside it as
+`cmdline.txt.pre-board-uart` and `config.txt.pre-board-uart` (once, never overwritten). If the Pi does not
+boot, put the SD card in another machine (the boot partition is FAT and readable anywhere) and copy each
+`.pre-board-uart` file over the file it is named after.
+
+`board-buslibs.sh` enforces the dependency review's conditions (`claude-runs/reviews/biped-robot-394-zenoh-pi.review.md`):
+libzenohc is checked right after `dpkg -i` (status, version, architecture, `dpkg -V`, file size, hash, mode,
+owner) and purged again if any check fails; it is then held with `apt-mark` and every later run re-checks it.
+libprotobuf32t64 is installed only after `apt-get -s` shows that one package and nothing else.
+
 ## Make targets (`mk/pi.mk`)
 
 - `make pi-sync` copies `pi/` to `~/$(PI_DIR)/pi` on `$(PI_HOST)` by checksum.
