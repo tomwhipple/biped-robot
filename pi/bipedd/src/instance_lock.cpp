@@ -70,8 +70,9 @@ bool writeFileAtomic(const std::string& dir, const std::string& name, const std:
     return true;
 }
 
-std::string lockName(const std::string& host, unsigned port) {
-    std::string out = "bipedd-" + host + "-" + std::to_string(port) + ".lock";
+namespace {
+
+std::string sanitized(std::string out) {
     for (char& c : out) {
         const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
                         c == '.' || c == '-';
@@ -79,6 +80,14 @@ std::string lockName(const std::string& host, unsigned port) {
     }
     return out;
 }
+
+}  // namespace
+
+std::string lockName(const std::string& host, unsigned port) {
+    return sanitized("bipedd-" + host + "-" + std::to_string(port) + ".lock");
+}
+
+std::string serialLockName(const std::string& path) { return sanitized("bipedd-serial" + path + ".lock"); }
 
 InstanceLock::~InstanceLock() {
     if (fd_ >= 0) ::close(fd_);

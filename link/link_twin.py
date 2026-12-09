@@ -47,6 +47,17 @@ does without it:
                        torque: its time (time.monotonic()), the state's name
                        and torque on/off -- what the robot did while it sent
                        no beacon (out of reach, or no commander)
+    --pty PATH         the board's UART0 instead of UDP (issue #395): a
+                       pseudo-terminal whose device PATH links to, carrying
+                       what the firmware's link task does -- command frames
+                       split from CLI lines by the firmware's rule
+                       (framing.h: 14 B when those bytes decode, else 24 B),
+                       the classic 31 B beacon while armed until a commander
+                       frame arrives, then that commander's beacon in every
+                       mode with the blocks it asked for. Text shares the
+                       wire, as on the board: a boot banner at start and
+                       after `restart`, "? (try `help`)" for every CLI line,
+                       and `say TEXT` (with --control) writes TEXT as a line
 """
 import argparse
 import json
@@ -57,12 +68,71 @@ import socket
 import struct
 import sys
 import time
+import tty
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from protocol import (CMD_PORT, FLAG_HOME, NUM_JOINTS, TLM_PORT,  # noqa
-                      LinkState, Power, ProtocolError, Supervisor, Telemetry,
-                      decode_command, diag_reason, encode_telemetry)
+from protocol import (CMD_LEN, CMD_LEN_EXT, CMD_PORT, FLAG_HOME,  # noqa
+                      NUM_JOINTS, TLM_PORT, LinkState, Power, ProtocolError,
+                      Supervisor, Telemetry, decode_command, diag_reason,
+                      encode_telemetry)
+
+# What a board says on UART0 when it boots (the ROM, then the firmware), and the
+# CLI's answer to a line it does not know: text the beacons share the wire with.
+BOOT_TEXT = (b"ets Jun  8 2016 00:22:57\r\n\r\nrst:0x1 (POWERON_RESET),boot:0x13\r\n"
+             b"I (312) bimo: link twin on a pty\r\nbimo ready -- `help` for commands\r\n")
+CLI_REPLY = b"? (try `help`)\r\n"
+MAX_CLI_LINE = 192                     # linkproto::kMaxCliLine
+
+
+def _decodes(buf):
+    try:
+        decode_command(bytes(buf))
+        return True
+    except ProtocolError:
+        return False
+
+
+class StreamDemux:
+    """firmware/components/linkproto's Demux (framing.cpp), byte for byte in
+    behaviour: at the start of a line "BM" begins a command frame, which is
+    14 B when those 14 bytes decode and 24 B otherwise; anything else is a CLI
+    line, ended by CR or LF. feed() returns ("frame", bytes) and ("line",
+    bytes) items in order."""
+
+    def __init__(self):
+        self.buf = bytearray()
+        self.in_frame = False
+
+    def feed(self, data):
+        out = []
+        for b in data:
+            if self.in_frame:
+                self.buf.append(b)
+                n = len(self.buf)
+                if (n == CMD_LEN and _decodes(self.buf)) or n == CMD_LEN_EXT:
+                    out.append(("frame", bytes(self.buf)))
+                    self.buf.clear()
+                    self.in_frame = False
+                continue
+            if not self.buf and b == ord("B"):
+                self.buf.append(b)
+                continue
+            if len(self.buf) == 1 and self.buf[0] == ord("B") and b == ord("M"):
+                self.buf.append(b)
+                self.in_frame = True
+                continue
+            if b in (10, 13):
+                if self.buf:
+                    out.append(("line", bytes(self.buf)))
+                    self.buf.clear()
+                continue
+            if len(self.buf) >= MAX_CLI_LINE:
+                self.buf.clear()
+                out.append(("overflow", b""))
+                continue
+            self.buf.append(b)
+        return out
 
 
 class Faults:
@@ -78,6 +148,7 @@ class Faults:
         self.fall = False            # one-shot: trip the fall latch
         self.restart = False         # one-shot: reboot
         self.arm_allowed = None      # None = unchanged; else the new calibration state
+        self.say = []                # --pty: lines to write on the wire
 
     def apply(self, line):
         """One control line; returns False for one the twin does not know."""
@@ -102,6 +173,8 @@ class Faults:
                 self.silent_until = time.monotonic() + float(args[0])
             elif cmd == "mute" and len(args) == 1 and float(args[0]) >= 0:
                 self.mute_until = time.monotonic() + float(args[0])
+            elif cmd == "say" and args:
+                self.say.append(" ".join(args))
             else:
                 return False
         except ValueError:
@@ -134,19 +207,50 @@ def _record(fh, buf, addr, silent, t_rx=None):
     fh.flush()
 
 
+def _open_pty(path):
+    """A pseudo-terminal for --pty: (master fd, slave fd), with `path` a symlink
+    to the slave's device. The twin keeps the slave open (a master whose slave
+    nobody holds reads EIO) and never reads it: bipedd opens the device."""
+    master, slave = os.openpty()
+    tty.setraw(slave)
+    os.set_blocking(master, False)
+    tmp = path + ".tmp"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    os.symlink(os.ttyname(slave), tmp)
+    os.replace(tmp, path)
+    return master, slave
+
+
+def _pty_write(master, data):
+    """Onto the wire, or dropped when the reader has let the pty fill: a UART
+    with nobody reading loses bytes too."""
+    try:
+        os.write(master, data)
+    except (BlockingIOError, OSError):
+        pass
+
+
 def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         duration=None, quiet=False, deaf_home=False, bind="0.0.0.0",
         ready_file=None, record=None, power=False, control=False,
-        state_log=None):
-    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    rx.bind((bind, port))
-    rx.setblocking(False)
+        state_log=None, pty=None):
+    rx = None
+    master = slave = None
+    demux = StreamDemux()
+    if pty:
+        master, slave = _open_pty(pty)
+        _pty_write(master, BOOT_TEXT)
+    else:
+        rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        rx.bind((bind, port))
+        rx.setblocking(False)
     # --record stamps each datagram with the kernel's arrival time where the system has it: Linux's
     # SO_TIMESTAMPNS (Python's socket module does not name it; 35 is the asm-generic value, x86 and
     # ARM included). Refused, the record goes without it.
     ts_opt = None
-    if record and sys.platform.startswith("linux"):
+    if record and rx is not None and sys.platform.startswith("linux"):
         ts_opt = getattr(socket, "SO_TIMESTAMPNS", 35)
         try:
             rx.setsockopt(socket.SOL_SOCKET, ts_opt, 1)
@@ -172,11 +276,15 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     homes_seen = sup.homes
     t0 = time.monotonic()
     tick = 0
-    print(f"link_twin: listening on :{port}, telemetry -> :{tlm_port}, "
-          f"boot {'armed' if armed else 'benched'}", flush=True)
+    if pty:
+        print(f"link_twin: UART0 on {pty} -> {os.ttyname(slave)}, "
+              f"boot {'armed' if armed else 'benched'}", flush=True)
+    else:
+        print(f"link_twin: listening on :{port}, telemetry -> :{tlm_port}, "
+              f"boot {'armed' if armed else 'benched'}", flush=True)
     if ready_file:
         with open(ready_file + ".tmp", "w") as f:
-            f.write(f"{port} {tlm_port}\n")
+            f.write(f"pty {pty}\n" if pty else f"{port} {tlm_port}\n")
         os.replace(ready_file + ".tmp", ready_file)
     while duration is None or time.monotonic() - t0 < duration:
         now_ms = (time.monotonic() - t0) * 1000.0
@@ -210,8 +318,48 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             homes_seen = sup.homes
             peer = None
             want_pose = want_att = want_pwr = False
+            if master is not None:
+                demux = StreamDemux()
+                _pty_write(master, BOOT_TEXT)
+        if master is not None:
+            while faults.say:
+                _pty_write(master, faults.say.pop(0).encode() + b"\r\n")
         silent = time.monotonic() < faults.silent_until
-        while True:
+        # UART0 (--pty): what the link task reads, split by the firmware's demux.
+        while master is not None:
+            try:
+                chunk = os.read(master, 4096)
+            except (BlockingIOError, OSError):
+                break                     # nothing waiting (EIO: nobody has the device open)
+            if not chunk:
+                break
+            for kind, data in demux.feed(chunk):
+                if kind == "overflow":
+                    if not silent:
+                        _pty_write(master, b"line too long\r\n")
+                    continue
+                if kind == "line":
+                    if not silent:
+                        _pty_write(master, CLI_REPLY)
+                    continue
+                if rec_fh:
+                    _record(rec_fh, data, ("pty", 0), silent)
+                if silent:
+                    continue              # out of reach: it never arrived
+                try:
+                    pkt = decode_command(data)
+                except ProtocolError:
+                    continue
+                # Whoever sent it is the tether's commander from now on
+                # (linkproto::TetherCommander), an operator stop included.
+                peer = "pty"
+                if deaf_home:
+                    pkt = pkt._replace(flags=pkt.flags & ~FLAG_HOME)
+                sup.accept(pkt, now_ms)
+                want_pose = pkt.pose
+                want_att = pkt.att
+                want_pwr = pkt.pwr
+        while rx is not None:
             t_rx = None
             try:
                 if ts_opt is not None:
@@ -295,7 +443,10 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                   flush=True)
             last_att = want_att
         muted = time.monotonic() < faults.mute_until
-        if peer and tick % 5 == 0 and not silent and not muted:
+        # UART0 without a commander: the classic 31 B beacon while armed only,
+        # no blocks (link_task.cpp houseTask), as the tether always had.
+        classic = master is not None and not peer and state is not LinkState.BENCH
+        if (peer or classic) and tick % 5 == 0 and not silent and not muted:
             # seq_echo carries the bench diagnostic while BENCH, exactly as
             # firmware/main/wifi_link.cpp does it -- the twin has to be
             # faithful about that or the console is tested against a fiction.
@@ -303,7 +454,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             # mirror mode should see something MOVE, or it cannot tell a
             # working pose feed from ten zeros.
             joints = ()
-            if want_pose:
+            if want_pose and not classic:
                 ph = now_ms / 1000.0
                 joints = tuple(0.3 * math.sin(ph + 0.6 * i)
                                for i in range(NUM_JOINTS))
@@ -312,10 +463,10 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             # hard-coded upright. A slow lean (<= 14.5 deg), well inside the firmware's
             # armed fall line (fallguard::kPolicyLimits, 45 deg).
             up_xy = ()
-            if want_att:
+            if want_att and not classic:
                 ph = now_ms / 1000.0
                 up_xy = (0.25 * math.sin(0.5 * ph), 0.25 * math.cos(0.5 * ph))
-            tx.sendto(encode_telemetry(Telemetry(
+            frame = encode_telemetry(Telemetry(
                 seq_echo=sup.seq_echo(now_ms), state=state, vbat_v=11.4,
                 up_z=(1.0 - (up_xy[0] ** 2 + up_xy[1] ** 2)) ** 0.5
                 if up_xy else 1.0,
@@ -323,8 +474,12 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                 loop_late_pct=0, joints=joints, up_xy=up_xy,
                 t_us=int(time.time() * 1e6),      # a twin is always synced
                 pwr=Power(pack_mv=faults.pack_mv, batt=faults.batt, flags=0)
-                if power and want_pwr else None,
-            )), (peer, tlm_port))
+                if power and want_pwr and not classic else None,
+            ))
+            if master is not None:
+                _pty_write(master, frame)
+            else:
+                tx.sendto(frame, (peer, tlm_port))
         tick += 1
         time.sleep(0.02)                          # the 50 Hz control tick
 
@@ -353,13 +508,16 @@ def main():
     p.add_argument("--deaf-home", action="store_true",
                    help="ignore FLAG_HOME, like firmware older than "
                         "2026-09-02")
+    p.add_argument("--pty", default=None,
+                   help="the board's UART0 on a pseudo-terminal, linked from "
+                        "this path, instead of UDP")
     p.add_argument("--duration", type=float, default=None)
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     run(a.port, a.tlm_port, armed=a.boot_armed, arm_allowed=not a.no_cal,
         duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home,
         bind=a.bind, ready_file=a.ready_file, record=a.record,
-        power=a.power, control=a.control, state_log=a.state_log)
+        power=a.power, control=a.control, state_log=a.state_log, pty=a.pty)
 
 
 if __name__ == "__main__":

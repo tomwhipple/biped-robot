@@ -31,6 +31,10 @@ bool writeFileAtomic(const std::string& dir, const std::string& name, const std:
 // "bipedd-<host>-<port>.lock", every character but [A-Za-z0-9.-] as '_'.
 std::string lockName(const std::string& host, unsigned port);
 
+// "bipedd-serial<path>.lock" for a board on a serial device, with the same substitution
+// ("/dev/serial0": "bipedd-serial_dev_serial0.lock").
+std::string serialLockName(const std::string& path);
+
 class InstanceLock {
 public:
     InstanceLock() = default;

@@ -1,10 +1,10 @@
-// How bipedd's datagrams reach the control board. The link is the same frames over any carrier:
-// UDP over Wi-Fi today (UdpTransport); a serial transport (the Pi's UART to the ESP32, issue #395)
-// implements the same three calls.
+// How bipedd's frames reach the control board. The link is the same frames over any carrier: UDP
+// over Wi-Fi (openUdp), or the Pi's header UART to the ESP32's UART0 (openSerial, issue #395).
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -24,6 +24,10 @@ public:
     virtual ssize_t receive(uint8_t* buf, size_t cap, bool& from_board) = 0;
     // For the log and Info: where the board is and where its beacons arrive.
     virtual std::string describe() const = 0;
+    // Milliseconds until receive() may have something although fd() has not turned readable (a
+    // serial frame waiting for the stream to settle, a device to open again); -1 when only a
+    // readable fd() brings anything. The caller polls no longer than this and then calls receive().
+    virtual int64_t pendingMs() const { return -1; }
 };
 
 // The board's command port at `host:port`; its beacons arrive on local UDP `tlm_port` (the
@@ -35,5 +39,23 @@ public:
 // cannot be bound.
 std::unique_ptr<Transport> openUdp(const std::string& host, uint16_t port, uint16_t tlm_port,
                                    std::string& err);
+
+// The board on a serial device: the Pi's /dev/serial0, wired to the ESP32's UART0 through the
+// 40-pin header (P_TX/P_RX). Raw 8N1 at kSerialBaud, no flow control, no hang-up on close, and
+// TIOCEXCL, so no other program opens the device while bipedd has it.
+//
+// The wire is UART0's: command frames go out as they do over UDP, each after a '\n', so a frame
+// always starts a line for the board's demux (linkproto::Demux), whatever came before it. The
+// board's beacons come back among text (its boot log, CLI replies), and BeaconStream finds them;
+// every text line is logged ("board: ..."), at most kSerialTextLogMax lines per 10 s. A serial
+// line has one peer: everything that decodes is from the board.
+//
+// A device that hangs up (a USB adapter unplugged, a pty's master closed) is closed and opened
+// again every second until it is back. nullptr, with the reason in `err`, when the device cannot be
+// opened or is not a terminal at start. `log` takes one line at a time.
+constexpr unsigned kSerialBaud = 115200;   // firmware/main/board.h kHostBaud
+constexpr int kSerialTextLogMax = 20;
+std::unique_ptr<Transport> openSerial(const std::string& path, std::function<void(const std::string&)> log,
+                                      std::string& err);
 
 }  // namespace bipedd

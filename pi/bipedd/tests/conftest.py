@@ -93,29 +93,42 @@ def wait_for(pred, timeout: float, what: str, poll: float = 0.02):
 
 class Twin:
     """link/link_twin.py bound to 127.0.0.1, recording every datagram it receives (--record) and
-    taking fault commands on stdin (--control)."""
+    taking fault commands on stdin (--control). With `pty`, the board's UART0 on a pseudo-terminal
+    instead (--pty, issue #395): `uart` is the path bipedd opens, a link to the pty's device. No
+    real serial port is ever opened."""
 
-    def __init__(self, tmp: Path, *args: str, name: str = "twin") -> None:
+    def __init__(self, tmp: Path, *args: str, name: str = "twin", pty: bool = False,
+                 uart: Path | None = None) -> None:
         self.port = free_port()
         self.tlm_port = free_port()
         while self.tlm_port == self.port:
             self.tlm_port = free_port()
+        self.uart = (uart or tmp / f"{name}.pty") if pty else None
         self.record = tmp / f"{name}.jsonl"
         self.state_log = tmp / f"{name}.states.jsonl"
         self.log = tmp / f"{name}.log"
         ready = tmp / f"{name}.ready"
+        if ready.exists():
+            ready.unlink()
         self.args = list(args)
-        self._log_fh = open(self.log, "wb")
+        self._log_fh = open(self.log, "ab")
+        link = ["--pty", str(self.uart)] if pty else \
+            ["--port", str(self.port), "--tlm-port", str(self.tlm_port), "--bind", "127.0.0.1"]
         self.proc = subprocess.Popen(
-            [sys.executable, str(TWIN), "--port", str(self.port), "--tlm-port", str(self.tlm_port),
-             "--bind", "127.0.0.1", "--ready-file", str(ready), "--record", str(self.record),
+            [sys.executable, str(TWIN), *link, "--ready-file", str(ready), "--record", str(self.record),
              "--state-log", str(self.state_log), "--power", "--control", "--quiet", *args],
             stdin=subprocess.PIPE, stdout=self._log_fh, stderr=subprocess.STDOUT, cwd=REPO)
         wait_for(ready.exists, 20, "the twin's ready file")
 
     @property
     def board(self) -> str:
-        return f"127.0.0.1:{self.port}"
+        """What bipedd reports as its board: the pty's path, or host:port."""
+        return str(self.uart) if self.uart else f"127.0.0.1:{self.port}"
+
+    def board_args(self) -> list[str]:
+        if self.uart:
+            return ["--board-uart", str(self.uart)]
+        return ["--board", self.board, "--tlm-port", str(self.tlm_port)]
 
     def control(self, line: str) -> None:
         assert self.proc.stdin is not None
@@ -321,7 +334,7 @@ def start_bipedd(tmp: Path, twin: Twin | None = None, args: list[str] | None = N
             env[k] = v
     cmd = [str(BIPEDD_BIN), "--simulated", "--description-commit", "abc123"]
     if twin is not None:
-        cmd += ["--board", twin.board, "--tlm-port", str(twin.tlm_port)]
+        cmd += twin.board_args()
     log = tmp / f"{name}.log"
     log_fh = open(log, "wb")
     started = time.monotonic()
@@ -377,8 +390,8 @@ def make_rig(tmp_path):
     twins: list[Twin] = []
     daemons: list[Daemon] = []
 
-    def twin(*args: str, name: str = "twin") -> Twin:
-        t = Twin(tmp_path, *args, name=name)
+    def twin(*args: str, name: str = "twin", pty: bool = False, uart: Path | None = None) -> Twin:
+        t = Twin(tmp_path, *args, name=name, pty=pty, uart=uart)
         twins.append(t)
         return t
 
@@ -388,8 +401,8 @@ def make_rig(tmp_path):
         return d
 
     def make(*twin_args: str, board: bool = True, args: list[str] | None = None, conf: str = "",
-             env_set: dict | None = None) -> Rig:
-        t = twin(*twin_args) if board else None
+             env_set: dict | None = None, pty: bool = False) -> Rig:
+        t = twin(*twin_args, pty=pty) if board else None
         return Rig(t, daemon(t, args=args, conf=conf, env_set=env_set))
 
     make.twin = twin

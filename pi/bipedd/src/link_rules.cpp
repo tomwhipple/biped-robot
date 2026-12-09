@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "linkproto/framing.h"
+
 namespace bipedd {
 
 using linkproto::kFlagArm;
@@ -158,6 +160,13 @@ size_t encodeFrame(uint8_t* out, uint32_t seq, const Frame& f) {
     cmd.foot_dx = f.foot_dx;
     cmd.foot_dz = f.foot_dz;
     return linkproto::encodeCommandExt(out, cmd);
+}
+
+size_t encodeFrameNext(uint8_t* out, uint32_t& seq, const Frame& f) {
+    for (;;) {
+        const size_t n = encodeFrame(out, seq++, f);
+        if (n != linkproto::kCmdLenExt || !linkproto::extFrameSplits(out)) return n;
+    }
 }
 
 Adopted adopt(bool fresh, LinkState state) {

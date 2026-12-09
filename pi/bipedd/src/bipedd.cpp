@@ -143,7 +143,11 @@ public:
             int64_t now = monoMs();
             pollfd fds[2] = {{wake_[0], POLLIN, 0}, {transport_ ? transport_->fd() : -1, POLLIN, 0}};
             const nfds_t nfds = transport_ ? 2 : 1;
-            const int timeout = static_cast<int>(std::clamp<int64_t>(nextDeadline(now) - now, 0, 500));
+            int64_t wait = nextDeadline(now) - now;
+            // A serial transport's frame waiting for its stream to settle, or its device to reopen.
+            const int64_t pending = transport_ ? transport_->pendingMs() : -1;
+            if (pending >= 0) wait = std::min(wait, pending);
+            const int timeout = static_cast<int>(std::clamp<int64_t>(wait, 0, 500));
             const int pr = ::poll(fds, nfds, timeout);
             if (pr < 0 && errno != EINTR) {
                 log(std::string("poll: ") + std::strerror(errno));
@@ -154,7 +158,7 @@ public:
                 while (::read(wake_[0], sink, sizeof sink) > 0) {
                 }
             }
-            if (pr > 0 && nfds == 2 && fds[1].revents != 0) {
+            if (transport_ && ((pr > 0 && fds[1].revents != 0) || transport_->pendingMs() == 0)) {
                 for (int i = 0; i < 64; ++i) {
                     bool from_board = false;
                     const ssize_t n = transport_->receive(buf.data(), buf.size(), from_board);
@@ -389,7 +393,7 @@ private:
     void sendFrame(FrameKind kind, const Frame& f, int64_t now) {
         if (!transport_) return;   // no board configured: nothing is ever sent
         uint8_t wire[linkproto::kCmdLenExt];
-        const size_t n = encodeFrame(wire, seq_++, f);
+        const size_t n = encodeFrameNext(wire, seq_, f);
         std::string err;
         if (!transport_->send(wire, n, err)) {
             ++send_errors_;
@@ -818,13 +822,16 @@ int run(const Options& opts) {
         InstanceLock lock;
         std::unique_ptr<Transport> transport;
         if (opts.board.configured()) {
-            const std::string path = runtimeDir() + "/" + lockName(opts.board.host, opts.board.port);
+            const std::string path =
+                runtimeDir() + "/" +
+                (opts.board.serial() ? serialLockName(opts.board.uart) : lockName(opts.board.host, opts.board.port));
             std::string err;
             if (!lock.acquire(path, err)) {
                 log(err);
                 return 1;
             }
-            transport = openUdp(opts.board.host, opts.board.port, opts.tlm_port, err);
+            transport = opts.board.serial() ? openSerial(opts.board.uart, [](const std::string& s) { log(s); }, err)
+                                            : openUdp(opts.board.host, opts.board.port, opts.tlm_port, err);
             if (!transport) {
                 log(err);
                 return 1;

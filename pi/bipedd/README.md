@@ -43,14 +43,15 @@ The suite keeps every test off the lab's bus and off the LAN:
 ## Command line
 
 ```
-bipedd [--board HOST[:PORT]] [--tlm-port N] [--robot-id ID] [--simulated]
-       [--description-commit HASH]
+bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--robot-id ID]
+       [--simulated] [--description-commit HASH]
 bipedd --version
 ```
 
 | option | meaning |
 |---|---|
-| `--board HOST[:PORT]` | the control board; port default 4210. Overrides the conf file |
+| `--board HOST[:PORT]` | the control board on the network (UDP); port default 4210. Overrides the conf file's board |
+| `--board-uart DEVICE` | the control board on a serial device wired to its UART0 (the Pi's `/dev/serial0`; [Over the header UART](#over-the-header-uart)). Overrides the conf file's board; not with `--board` |
 | `--tlm-port N` | the local UDP port the beacons arrive on (default 4211, where the firmware sends them) |
 | `--robot-id ID` | the bus id (default `biped`) |
 | `--simulated` | `Info.simulated`: the board is a twin |
@@ -59,21 +60,24 @@ bipedd --version
 
 The conf file is `/etc/biped.conf`, or the file `$BIPED_CONF` names (which
 must then exist). It holds `key = value` lines; `#` starts a comment. The
-keys are `board_host` (may be empty), `board_port` (1..65535) and `pi_halt`
-(`on`, the default, or `off`: see [The Pi's low-battery
-halt](#the-pis-low-battery-halt)). An unknown key or a bad value exits 1,
-naming the file and line, even when `--board` is given. Bad arguments exit 2.
+keys are `board_host` (may be empty), `board_port` (1..65535), `board_uart`
+(a device's absolute path, may be empty) and `pi_halt` (`on`, the default, or
+`off`: see [The Pi's low-battery halt](#the-pis-low-battery-halt)). The board
+is `board_host` or `board_uart`, never both: both set exits 1. An unknown key
+or a bad value exits 1, naming the file and line, even when `--board` or
+`--board-uart` is given. Bad arguments exit 2.
 The file the Pi gets when it has none is [pi/biped.conf](../biped.conf):
 every key commented out.
 
 **With no board address** from either source, bipedd is still on the bus
 (Info, ControlState, State with mode `NO_LINK` and the flag `NO_BOARD`, and
-one `NO_BOARD` event). It opens no socket and never sends a datagram.
+one `NO_BOARD` event). It opens no socket or device and never sends a frame.
 
 **One commander per board.** With a board address, bipedd takes
-`flock(LOCK_EX|LOCK_NB)` on `bipedd-<host>-<port>.lock` in
-`$RUNTIME_DIRECTORY`, else `$XDG_RUNTIME_DIR`, else `/tmp`. A second bipedd
-for the same board exits 1, naming the lock.
+`flock(LOCK_EX|LOCK_NB)` on `bipedd-<host>-<port>.lock` (on a serial device,
+`bipedd-serial<path>.lock`, `/` as `_`) in `$RUNTIME_DIRECTORY`, else
+`$XDG_RUNTIME_DIR`, else `/tmp`. A second bipedd for the same board exits 1,
+naming the lock.
 
 The bus settings are robo-control's: `ROBO_NS`, `ROBO_ZENOH_MODE`,
 `ROBO_ZENOH_LISTEN`, `ROBO_ZENOH_CONNECT`, `ROBO_ZENOH_SCOUTING`. The default
@@ -94,17 +98,59 @@ listening on **tcp port 7447** on every interface. The console finds it as
 to it by address (`ROBO_ZENOH_CONNECT=tcp/biped.local:7447`, or the host
 typed into the console). `make pi-deployed` reports what the Pi runs.
 
+## Over the header UART
+
+With `board_uart = /dev/serial0` (or `--board-uart`) bipedd reaches the board
+through the 40-pin header: the Pi's UART (set up by `pi/board-uart.sh`) wired
+to the ESP32's UART0, which the board's USB port also reaches. The board's
+Wi-Fi can stay off. The link is the radio's, frame for frame
+([control-channel.md](../../docs/control-channel.md#on-uart0)), and every rule
+on this page holds as it does over UDP:
+
+- **The device.** Raw 8N1 at 115200 baud, no flow control, no modem lines, no
+  hang-up on close, and `TIOCEXCL`: nothing else (root aside) opens the device
+  while bipedd has it. A device that cannot be opened at start exits 1, as a
+  taken UDP port does. One that hangs up later (a USB adapter unplugged) is
+  logged, closed and opened again every second; the link meanwhile goes
+  `NO_LINK` as it would out of radio reach.
+- **Frames out.** Each frame goes out after a `\n`, so it starts a line for
+  the board's demux whatever came before it. A 24 B frame whose first 14 bytes
+  would read as a 14 B frame on the stream is never sent; the next seq is
+  (`encodeFrameNext`, on every transport).
+- **Beacons in.** The board's UART0 also carries its boot log, the CLI's
+  replies and its asynchronous lines. `BeaconStream` finds the beacons among
+  them by magic, version and a length whose CRC checks, the longest such
+  length once 75 bytes are in or the line has been quiet for 20 ms. Every other
+  line is logged as `board: <text>`, at most 20 lines per 10 s. A boot banner
+  there means the board restarted.
+- **The board's side.** UART0 beacons only while the loop runs (the 31 B
+  frame) until a command frame arrives on it. From bipedd's first frame on,
+  the board beacons bipedd at 10 Hz in every mode, benched too, with the
+  blocks it asks for, as over the radio. So registration, `NO_LINK` and
+  adoption work unchanged. A board armed from the tether before bipedd sent
+  anything shows its 31 B beacons, and bipedd adopts it as armed.
+- **One commander.** A console on the board's USB port is on the same UART0:
+  the frames it would send count as commands (see [bipedd is the only
+  commander](#bipedd-is-the-only-commander)), and it sees bipedd's beacons as
+  binary among the CLI text.
+
+Tested over a pseudo-terminal against `link/link_twin.py --pty`, which plays
+the firmware's UART0 (`tests/test_serial.py`); no test opens a real serial
+port.
+
 ## Structure
 
 | file | what |
 |---|---|
 | `src/link_rules.{hpp,cpp}` | pure logic, no I/O. Channels and clamping, the arm-edge rule, frame building, adoption, the registration rule, the stop and home sequencer, the home watch, beacon-change events, names |
 | `src/bipedd.{hpp,cpp}` | the adapter, roverd's pattern. A poll loop on a self-pipe and the transport. Zenoh callbacks only push into a mutex-guarded inbox; all logic runs on the main thread |
-| `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive) and its UDP implementation. A serial transport implements the same interface |
-| `src/conf.{hpp,cpp}` | the conf file, `--board` parsing |
+| `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive / describe, and pendingMs for a stream) and its UDP and serial implementations |
+| `src/beacon_stream.{hpp,cpp}` | pure: the board's beacons out of a serial byte stream that also carries text |
+| `src/conf.{hpp,cpp}` | the conf file, `--board` and `--board-uart` parsing |
 | `src/instance_lock.{hpp,cpp}` | the one-commander lock |
 | `tests/test_units.cpp` | the pure logic (`bipedd_units`) |
 | `tests/test_bipedd.py` | the real binary against `link/link_twin.py` |
+| `tests/test_serial.py` | the real binary over a pseudo-terminal against `link/link_twin.py --pty` |
 | `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
 
 `link/client.{h,cpp}` is not linked. It pulls in the observation layer's
@@ -286,7 +332,7 @@ Its `limits` hold:
 - `<channel>_min` and `<channel>_max` for every channel;
 - `vx_fwd_min`, `vx_back_min`, `vy_abs_min` (the envelope's holes);
 - `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `arm_silent_ms`, `link_version`;
-- `board` (`host:port`, or `none`);
+- `board` (`host:port`, the serial device's path, or `none`);
 - `pi_halt` (`on`/`off`) and `halt_hold_ms`.
 
 **State** goes out once per decoded beacon (10 Hz). After 500 ms without a
@@ -370,8 +416,3 @@ Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
 - beacons received;
 - bad datagrams by reason (length, magic, version, CRC, state, wrong sender);
 - intents relayed, dropped, dropped while homing, and unknown channels.
-
-## Not yet
-
-- A serial transport (issue #395): implement `Transport` over the UART and
-  choose it from the command line or the conf file.
