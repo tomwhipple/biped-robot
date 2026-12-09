@@ -124,3 +124,26 @@ def test_record_power_and_control(tmp_path):
         twin.terminate()
         twin.wait(5)
         peer.rx.close()
+
+
+def test_stream_demux_is_the_firmwares():
+    """--pty's demux (issue #395) splits UART0 as firmware/components/linkproto's Demux does: "BM" at
+    the start of a line begins a frame, 14 B when those bytes decode, else 24 B; the rest is lines."""
+    d = link_twin.StreamDemux()
+    classic = P.encode_command(7, 0.3, 0.0, P.FLAG_ENABLE | REQ)
+    ext = None
+    for seq in range(100, 200):
+        f = P.encode_command(seq, 0.2, 0.1, P.FLAG_ENABLE | REQ, vy=0.1)
+        if not link_twin._decodes(f[:P.CMD_LEN]):    # what a stream sender sends (extFrameSplits)
+            ext = f
+            break
+    assert ext is not None and len(ext) == P.CMD_LEN_EXT
+    out = d.feed(b"stat\r\n" + ext + b"\n" + classic + b"Bus ok\n" + b"x" * 200)
+    assert out[:4] == [("line", b"stat"), ("frame", ext), ("frame", classic), ("line", b"Bus ok")]
+    assert out[4] == ("overflow", b"")
+    assert P.decode_command(out[1][1]).vy == P.decode_command(ext).vy
+    # a 24 B frame whose 14 B prefix decodes is cut there: the rule stream senders avoid
+    split = next(f for f in (P.encode_command(s, 0.2, 0.1, P.FLAG_ENABLE, vy=0.1) for s in range(1 << 21))
+                 if link_twin._decodes(f[:P.CMD_LEN]))
+    d = link_twin.StreamDemux()
+    assert d.feed(split[:P.CMD_LEN]) == [("frame", split[:P.CMD_LEN])]

@@ -12,9 +12,11 @@
 
 #include <unistd.h>
 
+#include "beacon_stream.hpp"
 #include "conf.hpp"
 #include "instance_lock.hpp"
 #include "link_rules.hpp"
+#include "linkproto/framing.h"
 
 using namespace bipedd;
 using linkproto::kFlagArm;
@@ -160,6 +162,161 @@ void testFrameLengthsAndBytes() {
     CHECK((f.flags & (kFlagArm | kFlagEnable)) == 0);
     CHECK(encodeFrame(wire, 11, f) == linkproto::kCmdLen);
     CHECK(milli(40.0f) == 32767 && milli(-40.0f) == -32768 && milli(0.0015f) == 2);
+}
+
+// A frame a byte stream cannot cut short (issue #395): the board's UART demux takes 14 bytes that
+// decode as a frame of their own, so a 24 B frame whose prefix does is never sent; the next seq is.
+void testEncodeFrameNext() {
+    Setpoint sp;
+    sp.vx = 0.3f;
+    sp.vy = 0.2f;
+    const Frame f = intentFrame(true, false, sp);
+    uint8_t wire[linkproto::kCmdLenExt];
+    // a seq at which the 24 B frame splits (about 1 in 65536)
+    uint32_t bad = 0;
+    bool found = false;
+    for (uint32_t q = 0; q < 2000000u && !found; ++q) {
+        CHECK(encodeFrame(wire, q, f) == linkproto::kCmdLenExt);
+        if (linkproto::extFrameSplits(wire)) {
+            bad = q;
+            found = true;
+        }
+    }
+    CHECK(found);
+    uint32_t seq = bad;
+    const size_t n = encodeFrameNext(wire, seq, f);
+    CHECK(n == linkproto::kCmdLenExt && !linkproto::extFrameSplits(wire));
+    linkproto::Command c;
+    CHECK(linkproto::decodeCommand(wire, n, c) == linkproto::Err::kOk);
+    CHECK(c.seq > bad && seq == c.seq + 1);
+    // the board's demux takes it whole
+    linkproto::Demux d;
+    int frames = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (d.push(wire[i]) == linkproto::Demux::Event::kFrame) ++frames;
+    }
+    CHECK(frames == 1 && d.frameLen() == linkproto::kCmdLenExt);
+    // an ordinary seq is used as it is, and a classic frame never moves it
+    seq = bad + 1000;
+    encodeFrameNext(wire, seq, f);
+    CHECK(seq >= bad + 1001);
+    seq = bad;
+    CHECK(encodeFrameNext(wire, seq, standFrame(true, false, false)) == linkproto::kCmdLen && seq == bad + 1);
+}
+
+// -- the beacon on a serial stream ------------------------------------------------------------------
+
+std::vector<uint8_t> beaconBytes(linkproto::LinkState state, bool att, bool pwr, bool joints, uint32_t seq) {
+    linkproto::Telemetry t;
+    t.seq_echo = seq;
+    t.state = state;
+    t.vbat_v = 11.4f;
+    t.up_z = 1.0f;
+    if (att) {
+        t.have_att = 1;
+        t.up_x = 0.1f;
+    }
+    if (pwr) {
+        t.have_pwr = 1;
+        t.pack_mv = 11400;
+        t.batt = 1;
+    }
+    if (joints) {
+        t.n_joints = static_cast<uint8_t>(linkproto::kNumJoints);
+        for (size_t i = 0; i < linkproto::kNumJoints; ++i) t.joints[i] = 0.01f * static_cast<float>(i);
+    }
+    std::vector<uint8_t> out(linkproto::kTlmLenMax);
+    out.resize(linkproto::encodeTelemetry(out.data(), t));
+    return out;
+}
+
+void pushText(BeaconStream& s, const char* text, int64_t now) {
+    s.push(reinterpret_cast<const uint8_t*>(text), std::strlen(text), now);
+}
+
+void testBeaconStream() {
+    uint8_t out[linkproto::kTlmLenMax];
+    const auto b41 = beaconBytes(linkproto::LinkState::kBench, true, true, false, 0x23);
+    const auto b75 = beaconBytes(linkproto::LinkState::kLive, true, true, true, 9);
+    const auto b31 = beaconBytes(linkproto::LinkState::kStand, false, false, false, 5);
+    CHECK(b41.size() == linkproto::kTlmLenAttPwr && b75.size() == linkproto::kTlmLenMax && b31.size() == 31);
+
+    // boot text, then a long frame and text right behind it: the frame comes out whole at once
+    BeaconStream s;
+    pushText(s, "ets Jun  8 2016 00:22:57\r\nbimo: boot\r\n", 0);
+    s.push(b75.data(), b75.size(), 1);
+    pushText(s, "balance ARMED\r\n", 1);
+    CHECK(s.next(out, 1) == linkproto::kTlmLenMax);
+    CHECK(std::memcmp(out, b75.data(), b75.size()) == 0);
+    CHECK(s.next(out, 1) == 0);
+    auto lines = s.takeLines();
+    CHECK(lines.size() == 3 && lines[0] == "ets Jun  8 2016 00:22:57" && lines[1] == "bimo: boot" &&
+          lines[2] == "balance ARMED");
+
+    // a shorter frame with nothing behind it waits for the stream to settle: a longer frame could
+    // still be arriving
+    s.push(b41.data(), b41.size(), 100);
+    CHECK(s.next(out, 100) == 0);
+    CHECK(s.deadline() == 100 + BeaconStream::kSettleMs);
+    CHECK(s.next(out, 100 + BeaconStream::kSettleMs - 1) == 0);
+    CHECK(s.next(out, 100 + BeaconStream::kSettleMs) == linkproto::kTlmLenAttPwr);
+    CHECK(std::memcmp(out, b41.data(), b41.size()) == 0);
+    CHECK(s.deadline() == -1);
+
+    // a frame in pieces, split anywhere, and inside a text line
+    pushText(s, "cmd rx 12 ", 200);
+    s.push(b31.data(), 2, 200);
+    CHECK(s.next(out, 205) == 0);
+    s.push(b31.data() + 2, 20, 210);
+    CHECK(s.next(out, 215) == 0);
+    s.push(b31.data() + 22, b31.size() - 22, 220);
+    pushText(s, " bad 0\r\n", 221);
+    CHECK(s.next(out, 221) == 0);   // 31 B and text: fewer than 75 bytes, not settled yet
+    CHECK(s.next(out, 221 + BeaconStream::kSettleMs) == 31);
+    CHECK(std::memcmp(out, b31.data(), b31.size()) == 0);
+    CHECK(s.next(out, 221 + BeaconStream::kSettleMs) == 0);   // the text behind it
+    lines = s.takeLines();
+    CHECK(lines.size() == 1 && lines[0] == "cmd rx 12  bad 0");
+
+    // back to back: each frame whole
+    std::vector<uint8_t> two(b41);
+    two.insert(two.end(), b75.begin(), b75.end());
+    s.push(two.data(), two.size(), 300);
+    CHECK(s.next(out, 300) == linkproto::kTlmLenAttPwr);
+    CHECK(s.next(out, 300) == linkproto::kTlmLenMax);
+    CHECK(std::memcmp(out, b75.data(), b75.size()) == 0);
+
+    // a corrupted frame is text, and the next one still comes out
+    std::vector<uint8_t> bad(b41);
+    bad[10] ^= 0x01;
+    s.push(bad.data(), bad.size(), 400);
+    s.push(b31.data(), b31.size(), 400);
+    pushText(s, "\n", 400);
+    CHECK(s.next(out, 400 + BeaconStream::kSettleMs) == 31);
+    CHECK(s.next(out, 400 + BeaconStream::kSettleMs) == 0);
+    lines = s.takeLines();
+    CHECK(!lines.empty() && lines[0].compare(0, 2, "BT") == 0);
+
+    // a head's prefix at the end of text is held, then is text once the stream is quiet
+    pushText(s, "B", 500);
+    CHECK(s.next(out, 500) == 0 && s.deadline() == 500 + BeaconStream::kSettleMs);
+    CHECK(s.next(out, 500 + BeaconStream::kSettleMs) == 0 && s.deadline() == -1);
+    pushText(s, "us ok\n", 600);
+    CHECK(s.next(out, 600) == 0);
+    lines = s.takeLines();
+    CHECK(lines.size() == 1 && lines[0] == "Bus ok");
+
+    // non-printing bytes show as '.', and an endless line comes out in pieces
+    const uint8_t noise[] = {0x00, 0xff, 'x', '\n'};
+    s.push(noise, sizeof noise, 700);
+    std::string longline(BeaconStream::kMaxLine + 5, 'a');
+    longline += "\n";
+    pushText(s, longline.c_str(), 700);
+    CHECK(s.next(out, 700) == 0);
+    lines = s.takeLines();
+    CHECK(lines.size() == 3 && lines[0] == "..x" && lines[1].size() == BeaconStream::kMaxLine &&
+          lines[2] == "aaaaa");
+    CHECK(s.textBytes() > 0);
 }
 
 // -- the beacon -------------------------------------------------------------------------------------
@@ -443,11 +600,33 @@ void testConf() {
     CHECK(parseBoard("robot", b) && b.host == "robot" && b.port == 4210);
     CHECK(!parseBoard("", b) && !parseBoard(":4210", b) && !parseBoard("x:", b) && !parseBoard("x:99999", b));
     CHECK(!parseBoard("[::1]:4210", b));
+
+    // board_uart (issue #395): a serial device instead of a host; one link only
+    c = {};
+    CHECK(parseConf("board_uart = /dev/serial0\n", "f", c, err));
+    CHECK(c.board.configured() && c.board.serial() && c.board.uart == "/dev/serial0" && c.board.host.empty());
+    CHECK(c.board.str() == "/dev/serial0");
+    c = {};
+    CHECK(parseConf("board_uart =\nboard_host = robot.local\n", "f", c, err) && !c.board.serial());
+    c = {};
+    CHECK(!parseConf("board_host = robot.local\nboard_uart = /dev/serial0\n", "/etc/biped.conf", c, err));
+    CHECK(err == "/etc/biped.conf: board_host and board_uart are both set: one link only");
+    CHECK(!c.board.configured());
+    for (const char* bad : {"board_uart = serial0\n", "board_uart = /dev/../etc/x\n", "board_uart = /dev/a b\n",
+                            "board_uart = /dev/\n", "board_uart = //dev/x\n", "board_uart = /\n"}) {
+        c = {};
+        CHECK(!parseConf(bad, "f", c, err) && !c.board.configured());
+    }
+    CHECK(validUartPath("/dev/ttyAMA0") && validUartPath("/tmp/pytest-1/board.pty"));
+    CHECK(!validUartPath("") && !validUartPath("dev/x"));
+    c = {};
+    CHECK(parseConf("# board_uart = /dev/serial0\n", "f", c, err) && !c.board.configured());
 }
 
 void testLock() {
     CHECK(lockName("127.0.0.1", 4210) == "bipedd-127.0.0.1-4210.lock");
     CHECK(lockName("a/b c", 1) == "bipedd-a_b_c-1.lock");
+    CHECK(serialLockName("/dev/serial0") == "bipedd-serial_dev_serial0.lock");
     char dir[] = "/tmp/bipedd-units-XXXXXX";
     CHECK(::mkdtemp(dir) != nullptr);
     const std::string path = std::string(dir) + "/x.lock";
@@ -594,6 +773,8 @@ int main() {
     testArmEdges();
     testEnableRule();
     testFrameLengthsAndBytes();
+    testEncodeFrameNext();
+    testBeaconStream();
     testAdopt();
     testArmLost();
     testRegistration();

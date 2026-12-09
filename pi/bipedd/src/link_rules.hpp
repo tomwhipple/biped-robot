@@ -158,6 +158,11 @@ Frame stopFrame();
 // Into `out` (linkproto::kCmdLenExt bytes): the 14 B frame when every extended channel is at its
 // default, else the 24 B one (protocol.py encode_command; client.cpp Link::sendFull).
 size_t encodeFrame(uint8_t* out, uint32_t seq, const Frame& f);
+// encodeFrame() at `seq`, or at the next seq that makes a frame a byte stream cannot mistake: a 24 B
+// frame whose first 14 bytes decode as a 14 B frame is cut there by the board's UART demux
+// (linkproto::extFrameSplits, about 1 in 65536 frames), so it is never sent; the next seq is.
+// `seq` is left one past the seq used. Every frame bipedd sends goes through it, on any transport.
+size_t encodeFrameNext(uint8_t* out, uint32_t& seq, const Frame& f);
 
 // -- what the beacon means ------------------------------------------------------------------------
 // client.cpp Intent::adopt: any state but BENCH is armed (the loop holds the level, FALLEN and the

@@ -9,11 +9,13 @@ namespace {
 
 void usage(FILE* out) {
     std::fprintf(out,
-                 "usage: bipedd [--board HOST[:PORT]] [--tlm-port N] [--robot-id ID] [--simulated]\n"
-                 "              [--description-commit HASH]\n"
+                 "usage: bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--robot-id ID]\n"
+                 "              [--simulated] [--description-commit HASH]\n"
                  "       bipedd --version\n"
-                 "The control board's address comes from --board, else board_host and board_port in\n"
-                 "/etc/biped.conf (or the file $BIPED_CONF names); the command port defaults to 4210.\n"
+                 "The control board is a host on the network (--board, else board_host and board_port in\n"
+                 "/etc/biped.conf or the file $BIPED_CONF names; the command port defaults to 4210), or a\n"
+                 "serial device wired to its UART0 (--board-uart, else board_uart in the file, e.g.\n"
+                 "/dev/serial0, at 115200 baud). Either option overrides the file's board.\n"
                  "With no address bipedd is on the bus (State NO_LINK, Event NO_BOARD) and sends nothing.\n"
                  "The battery guard at LANDING or SAFE for 5 s raises the Pi's halt request\n"
                  "($RUNTIME_DIRECTORY/halt-request, Event PI_HALT); pi_halt = off in the file turns it off.\n"
@@ -28,6 +30,7 @@ void usage(FILE* out) {
 int main(int argc, char** argv) {
     bipedd::Options opts;
     bool board_given = false;
+    bool uart_given = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto value = [&](const char* name) -> const char* {
@@ -45,7 +48,7 @@ int main(int argc, char** argv) {
             return 0;
         } else if (a == "--simulated") {
             opts.simulated = true;
-        } else if (a == "--board" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
+        } else if (a == "--board" || a == "--board-uart" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
                    a == "--home-timeout-ms" || a == "--arm-silent-ms" || a == "--halt-hold-ms") {
             const char* v = value(a.c_str());
             if (v == nullptr) return 2;
@@ -56,6 +59,13 @@ int main(int argc, char** argv) {
                     return 2;
                 }
                 board_given = true;
+            } else if (a == "--board-uart") {
+                if (!bipedd::validUartPath(s)) {
+                    std::fprintf(stderr, "bipedd: --board-uart wants a device's absolute path, got '%s'\n", v);
+                    return 2;
+                }
+                opts.board.uart = s;
+                uart_given = true;
             } else if (a == "--tlm-port") {
                 if (!bipedd::parsePort(s, opts.tlm_port)) {
                     std::fprintf(stderr, "bipedd: --tlm-port wants 1..65535, got '%s'\n", v);
@@ -84,6 +94,10 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    if (board_given && uart_given) {
+        std::fprintf(stderr, "bipedd: --board and --board-uart: one link only\n");
+        return 2;
+    }
     if (opts.robot_id.empty() || opts.robot_id.find_first_of("/*$?#") != std::string::npos) {
         std::fprintf(stderr, "bipedd: bad --robot-id '%s'\n", opts.robot_id.c_str());
         return 2;
@@ -97,7 +111,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "bipedd: %s\n", err.c_str());
         return 1;
     }
-    if (!board_given) opts.board = conf.board;
+    if (!board_given && !uart_given) opts.board = conf.board;
     opts.pi_halt = conf.pi_halt;
     return bipedd::run(opts);
 }

@@ -7,12 +7,15 @@
 
 namespace bipedd {
 
-// Where the control board is. An empty host: no board configured.
+// Where the control board is: a host on the network (UDP), or a serial device (the Pi's header
+// UART, issue #395). Neither: no board configured. Never both.
 struct BoardAddress {
     std::string host;
     uint16_t port = 4210;   // linkproto::kCmdPort
-    bool configured() const { return !host.empty(); }
-    std::string str() const { return host + ":" + std::to_string(port); }
+    std::string uart;       // a serial device's path, e.g. /dev/serial0
+    bool configured() const { return !host.empty() || !uart.empty(); }
+    bool serial() const { return !uart.empty(); }
+    std::string str() const { return serial() ? uart : host + ":" + std::to_string(port); }
 };
 
 // What the conf file sets.
@@ -22,9 +25,11 @@ struct Conf {
 };
 
 // The conf file: lines of "key = value", '#' starts a comment. Keys: board_host (a host name or
-// an IPv4 address; empty = none), board_port (1..65535), pi_halt (on or off). An unknown key or a
-// bad value is an error (`err` = "<path>:<line>: bad setting: <line>"), and `out` is left as it
-// was: a typo must not pass for a setting.
+// an IPv4 address; empty = none), board_port (1..65535), board_uart (a serial device's absolute
+// path; empty = none), pi_halt (on or off). An unknown key or a bad value is an error (`err` =
+// "<path>:<line>: bad setting: <line>"), and so are board_host and board_uart both set (`err` =
+// "<path>: board_host and board_uart are both set: one link only"); `out` is then left as it was:
+// a typo must not pass for a setting.
 bool parseConf(const std::string& text, const std::string& path, Conf& out, std::string& err);
 
 // Reads /etc/biped.conf, or $BIPED_CONF. A missing /etc/biped.conf is no settings; a missing
@@ -33,6 +38,10 @@ bool readConf(Conf& out, std::string& err);
 
 // "HOST" or "HOST:PORT" (the --board option). False on an empty host, a bad host or a bad port.
 bool parseBoard(const std::string& arg, BoardAddress& out);
+
+// An absolute path of letters, digits, '/', '_', '-' and '.', at most 255 characters, with no ".."
+// and no "//", not ending in '/': a serial device (/dev/serial0, /dev/ttyAMA0).
+bool validUartPath(const std::string& path);
 
 // A host name or a dotted IPv4 address: letters, digits, '-' and '.', at most 253 characters.
 bool validHost(const std::string& host);

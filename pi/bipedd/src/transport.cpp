@@ -1,6 +1,8 @@
 #include "transport.hpp"
 
+#include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <utility>
 
@@ -8,8 +10,13 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <termios.h>
 #include <unistd.h>
+
+#include "beacon_stream.hpp"
+#include "linkproto/protocol.h"
 
 namespace bipedd {
 
@@ -93,7 +100,175 @@ private:
     in_addr board_{};
 };
 
+int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+// Opens and configures the board's serial device: raw 8N1 at kSerialBaud, no flow control, no
+// modem control, no hang-up on close, exclusive. -1, with the reason in `err`, on failure.
+int openTty(const std::string& path, std::string& err) {
+    const int fd = ::open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        err = "cannot open " + path + ": " + std::strerror(errno);
+        return -1;
+    }
+    termios tio{};
+    if (::tcgetattr(fd, &tio) != 0) {
+        err = path + " is not a serial device: " + std::strerror(errno);
+        ::close(fd);
+        return -1;
+    }
+    ::cfmakeraw(&tio);
+    tio.c_cflag &= ~static_cast<tcflag_t>(CSTOPB | PARENB | CRTSCTS | HUPCL | CSIZE);
+    tio.c_cflag |= CS8 | CLOCAL | CREAD;
+    // VMIN 1: with O_NONBLOCK a read of nothing is EAGAIN, so 0 means a hang-up (VMIN 0 would
+    // return 0 for nothing as well).
+    tio.c_cc[VMIN] = 1;
+    tio.c_cc[VTIME] = 0;
+    static_assert(kSerialBaud == 115200, "the speed constant below is B115200");
+    ::cfsetispeed(&tio, B115200);
+    ::cfsetospeed(&tio, B115200);
+    if (::tcsetattr(fd, TCSANOW, &tio) != 0) {
+        err = "cannot set up " + path + ": " + std::strerror(errno);
+        ::close(fd);
+        return -1;
+    }
+    (void)::ioctl(fd, TIOCEXCL);     // no second opener (root aside) while bipedd has it
+    (void)::tcflush(fd, TCIFLUSH);   // what came before bipedd is not for it
+    return fd;
+}
+
+class SerialTransport : public Transport {
+public:
+    SerialTransport(int fd, std::string path, std::function<void(const std::string&)> log)
+        : fd_(fd), path_(std::move(path)), log_(std::move(log)) {}
+    SerialTransport(const SerialTransport&) = delete;
+    SerialTransport& operator=(const SerialTransport&) = delete;
+    ~SerialTransport() override {
+        if (fd_ >= 0) ::close(fd_);
+    }
+
+    int fd() const override { return fd_; }
+
+    bool send(const uint8_t* data, size_t len, std::string& err) override {
+        if (fd_ < 0) {
+            err = "serial " + path_ + " is not open (it hung up; opening it again every second)";
+            return false;
+        }
+        // A newline first: the board's demux takes "BM" as a frame only at the start of a line, so
+        // whatever noise came before, this frame starts one (linkproto/framing.h).
+        uint8_t wire[1 + linkproto::kCmdLenExt];
+        if (len > linkproto::kCmdLenExt) {
+            err = "frame too long for the serial link";
+            return false;
+        }
+        wire[0] = '\n';
+        std::memcpy(wire + 1, data, len);
+        const ssize_t n = ::write(fd_, wire, len + 1);
+        if (n == static_cast<ssize_t>(len + 1)) return true;
+        const int e = errno;
+        err = n < 0 ? "write " + path_ + ": " + std::strerror(e) : "write " + path_ + ": short write";
+        if (n < 0 && e != EAGAIN && e != EINTR) hangUp(nowMs(), std::strerror(e));
+        return false;
+    }
+
+    ssize_t receive(uint8_t* buf, size_t cap, bool& from_board) override {
+        from_board = true;   // one peer on a wire
+        const int64_t now = nowMs();
+        if (fd_ < 0 && now >= reopen_ms_) reopen(now);
+        if (fd_ >= 0) {
+            uint8_t chunk[512];
+            for (int i = 0; i < 16; ++i) {
+                const ssize_t n = ::read(fd_, chunk, sizeof chunk);
+                if (n > 0) {
+                    stream_.push(chunk, static_cast<size_t>(n), now);
+                    continue;
+                }
+                if (n < 0 && (errno == EAGAIN || errno == EINTR)) break;
+                // 0 or an error other than "nothing yet": the other end hung up.
+                hangUp(now, n == 0 ? "end of file" : std::strerror(errno));
+                break;
+            }
+        }
+        logText(now);
+        if (cap < linkproto::kTlmLenMax) return -1;
+        const size_t n = stream_.next(buf, now);
+        logText(now);
+        return n > 0 ? static_cast<ssize_t>(n) : -1;
+    }
+
+    std::string describe() const override {
+        return "serial " + path_ + " at " + std::to_string(kSerialBaud) + " baud";
+    }
+
+    int64_t pendingMs() const override {
+        const int64_t now = nowMs();
+        const int64_t d = fd_ < 0 ? reopen_ms_ : stream_.deadline();
+        return d < 0 ? -1 : std::max<int64_t>(0, d - now);
+    }
+
+private:
+    void hangUp(int64_t now, const std::string& why) {
+        log_("serial " + path_ + " hung up (" + why + "): opening it again every second");
+        ::close(fd_);
+        fd_ = -1;
+        reopen_ms_ = now + 1000;
+    }
+
+    void reopen(int64_t now) {
+        std::string err;
+        fd_ = openTty(path_, err);
+        if (fd_ < 0) {
+            reopen_ms_ = now + 1000;
+            if (err != last_reopen_err_) log_(err);
+            last_reopen_err_ = err;
+            return;
+        }
+        last_reopen_err_.clear();
+        log_("serial " + path_ + " is open again");
+    }
+
+    // The board's text, to the log: at most kSerialTextLogMax lines in any 10 s window.
+    void logText(int64_t now) {
+        for (const std::string& line : stream_.takeLines()) {
+            if (now - window_ms_ >= 10000) {
+                if (dropped_ > 0) {
+                    log_(std::to_string(dropped_) + " more lines from the board were not logged");
+                }
+                window_ms_ = now;
+                logged_ = 0;
+                dropped_ = 0;
+            }
+            if (logged_ < kSerialTextLogMax) {
+                ++logged_;
+                log_("board: " + line);
+            } else {
+                ++dropped_;
+            }
+        }
+    }
+
+    int fd_;
+    std::string path_;
+    std::function<void(const std::string&)> log_;
+    BeaconStream stream_;
+    int64_t reopen_ms_ = 0;
+    std::string last_reopen_err_;
+    int64_t window_ms_ = -10000;
+    int logged_ = 0;
+    uint64_t dropped_ = 0;
+};
+
 }  // namespace
+
+std::unique_ptr<Transport> openSerial(const std::string& path, std::function<void(const std::string&)> log,
+                                      std::string& err) {
+    const int fd = openTty(path, err);
+    if (fd < 0) return nullptr;
+    return std::make_unique<SerialTransport>(fd, path, std::move(log));
+}
 
 std::unique_ptr<Transport> openUdp(const std::string& host, uint16_t port, uint16_t tlm_port,
                                    std::string& err) {

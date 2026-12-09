@@ -29,6 +29,16 @@ bool validHost(const std::string& host) {
     return host.front() != '-' && host.front() != '.';
 }
 
+bool validUartPath(const std::string& path) {
+    if (path.size() < 2 || path.size() > 255 || path.front() != '/' || path.back() == '/') return false;
+    for (const char c : path) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                        c == '/' || c == '_' || c == '-' || c == '.';
+        if (!ok) return false;
+    }
+    return path.find("..") == std::string::npos && path.find("//") == std::string::npos;
+}
+
 bool parsePort(const std::string& s, uint16_t& out) {
     if (s.empty() || s.size() > 5 || s.find_first_not_of("0123456789") != std::string::npos) {
         return false;
@@ -66,6 +76,9 @@ bool parseConf(const std::string& text, const std::string& path, Conf& out, std:
             if (ok) b.host = val;
         } else if (ok && key == "board_port") {
             ok = parsePort(val, b.port);
+        } else if (ok && key == "board_uart") {
+            ok = val.empty() || validUartPath(val);
+            if (ok) b.uart = val;
         } else if (ok && key == "pi_halt") {
             ok = val == "on" || val == "off";
             if (ok) c.pi_halt = val == "on";
@@ -76,6 +89,10 @@ bool parseConf(const std::string& text, const std::string& path, Conf& out, std:
             err = path + ":" + std::to_string(n) + ": bad setting: " + line;
             return false;
         }
+    }
+    if (!b.host.empty() && !b.uart.empty()) {
+        err = path + ": board_host and board_uart are both set: one link only";
+        return false;
     }
     out = c;
     return true;
