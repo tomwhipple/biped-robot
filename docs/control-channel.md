@@ -31,8 +31,9 @@ and foot offsets) — at 20 Hz.
 ## Wire format
 
 Little-endian (ESP32 and host are both LE). **Identical framing over UDP and
-UART0**: one encoder, both paths. On UART0 the frames share the line with
-CLI text, and `linkproto::Demux` separates the two.
+UART0**: one encoder, both paths. On UART0 (the USB tether, and the 40-pin
+header's `P_TX`/`P_RX`, where the Pi's `bipedd` connects) the frames share the
+line with CLI text; [On UART0](#on-uart0) says how each side separates them.
 
 **Command**, console → robot, UDP port 4210, 20 Hz, 14 B or 24 B:
 
@@ -49,7 +50,7 @@ CLI text, and `linkproto::Demux` separates the two.
 
 Length selects the layout. A 14 B frame decodes with the extra channels at
 their trained defaults (0, 1.0, 0, 0, 0), and senders emit the 24 B frame
-only when an extra is off its default. The UART path takes 14 B frames only.
+only when an extra is off its default. Both paths take both lengths.
 
 | bit | flag | meaning |
 |---|---|---|
@@ -85,9 +86,8 @@ only when an extra is off its default. The UART path takes 14 B frames only.
 
 Eight lengths: 31 base, 35 + attitude, 65 + joints, 69 + both, and each of
 them + 6 with the power block (37, 41, 71, 75). Every block has a fixed size,
-so the length alone selects the layout. The UART tether sends the 31 B frame
-only, and only while armed: it shares 115200 baud with CLI text and the
-observation dump.
+so the length alone selects the layout. On UART0 the beacon depends on whether
+a commander is on the line ([On UART0](#on-uart0)).
 
 ### The power block
 
@@ -465,6 +465,51 @@ mode). Modem power save is off, because its ~100 ms latency spikes are the
 wrong trade on a 20 Hz link with a 250 ms stale window. The robot beacons to
 the address of the last valid command frame, and to nobody else.
 
+## On UART0
+
+UART0 is the board's one serial port: the `USB` connector's CP2102N and the
+40-pin header's `P_TX`/`P_RX`, where the Pi connects
+([sensor-expansion.md](sensor-expansion.md) §3), share it at 115200 baud. It
+carries the same frames as the radio, beside CLI text, the boot log and the
+observation dump. A datagram gives UDP each frame's length; on the stream each
+side finds frames by their shape.
+
+**Commands in** (`linkproto::Demux`, `framing.h`). At the start of a line,
+`BM` begins a frame. After 14 bytes, if they decode as a 14 B frame (magic,
+version, CRC), the frame is those 14 bytes; otherwise it runs to 24. Anything
+else is a CLI line. A 24 B frame whose first 14 bytes happen to carry a valid
+CRC (about 1 in 65536) would be cut short, so a sender on the stream never
+sends one: it takes the next seq (`linkproto::extFrameSplits`). `bipedd`
+sends every frame that way, after a `\n`, so each frame starts a line
+whatever noise came before it.
+
+**Beacons out** (`linkproto::TetherCommander`, `main/link_task.cpp`):
+
+- **No commander** (no valid command frame on UART0 since boot): the tether
+  is a console's. It beacons the classic 31 B frame while the loop runs
+  (`run`), and nothing while benched. A console that never sends a frame sees
+  the tether as it always was.
+- **A commander**: the first valid command frame, an operator stop included,
+  makes one of whatever is on the line, until the board restarts. From then on
+  the link task beacons it at 10 Hz in every mode, benched too, with the bench
+  diagnostic and the blocks its last frame asked for. It is the radio's
+  assembly (`main/beacon.cpp`), so a request gets the same bytes on both. The
+  classic beacon stops. A long CLI command does not stall it: it is written
+  from the link task, not the CLI's.
+
+Each beacon is written in one piece, so its bytes are contiguous on the wire,
+but it can fall between two pieces of a CLI reply. A reader finds beacons by
+the magic `BT`, the version and a length whose CRC checks, never by lines.
+`bipedd` (`pi/bipedd/src/beacon_stream.hpp`) takes the longest valid length
+once 75 bytes have arrived from the magic, or once the line has been quiet for
+20 ms, and logs every other line as the board's text.
+
+The radio and the tether keep a commander each. Both feed the one command
+mailbox and the one arm latch, so the rule that a board has one commander
+([pi/bipedd/README.md](../pi/bipedd/README.md), "bipedd is the only
+commander") holds across the two as well. `tether` on the CLI shows whether
+UART0 has a commander, what it asks for, and the frame counters.
+
 ## Consoles
 
 Every commander lives off the control board, so the robot learns one wire
@@ -681,7 +726,7 @@ least one valid frame arrives and more than half the expected 10 Hz beacons
 are heard. Point it at a benched robot only: its `ARM`-off frames disarm a
 robot another console has armed. On the tether, `wifi` shows association,
 IP, RSSI, frame counters (`cmd rx`, `bad`, `tlm tx`) and the current
-commander; `ntp` shows the clock.
+commander; `tether` the same for UART0; `ntp` shows the clock.
 
 ## How the firmware implements it
 
@@ -698,7 +743,9 @@ bytes:
    `Watchdog.accept()` → `state()` → `commandExt()` → policy → servo bus at
    50 Hz. `link/protocol.py:Supervisor` is that composition in Python, used
    by both twins. On the robot: `main/wifi_link.cpp` (UDP),
-   `main/link_task.cpp` (UART), `main/ctrl_task.cpp` (the loop).
+   `main/link_task.cpp` (UART), `main/beacon.cpp` (the beacon both send),
+   `main/ctrl_task.cpp` (the loop). `link/link_twin.py --pty` plays the
+   UART side on a pseudo-terminal.
 5. `RELAX`, `ESTOP`, `FALLEN`, `VSAFE` and `BENCH` → torque-enable
    (register 40) off, one broadcast frame to every servo.
 

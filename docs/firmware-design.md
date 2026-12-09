@@ -177,11 +177,11 @@ Also:
 | task | core | priority | job |
 |---|---|---|---|
 | `ctrl` | 1 | `configMAX_PRIORITIES - 2` | the §1 loop. An `esp_timer` fires every 20 ms and wakes it with `vTaskNotifyGiveFromISR`, so wake jitter is microseconds, not scheduler ticks |
-| `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines |
+| `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines; once a frame has come in on UART0, the 10 Hz beacon to that commander ([control-channel.md](control-channel.md#on-uart0)) |
 | `wifi_link` | 0 | 5 | UDP command frames in on 4210; the 10 Hz telemetry beacon out on 4211 |
 | `imu` | 0 | 4 | the 250 Hz IMU sampler and fusion |
 | `flightrec` | 0 | 3 | drains the flight recorder's two rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
-| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry, the observation dump |
+| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry while UART0 has no commander, the observation dump |
 | `wcli` | 0 | 1 | the authenticated Wi-Fi CLI's socket on UDP 4213: authenticates, queues lines for `housekeeping`, sends their output ([wifi-cli.md](wifi-cli.md)). Lowest on purpose: a datagram flood can starve only this task |
 
 The WiFi/LwIP tasks stay on core 0 (IDF default), so nothing they do can

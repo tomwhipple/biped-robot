@@ -28,6 +28,7 @@
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
+#include "link_task.h"
 #include "home_pose.h"
 #include "mech_envelope.h"
 #include "net_bench.h"
@@ -5247,6 +5248,27 @@ void cmdWifi(Sink out, int argc, char** argv) {
     }
 }
 
+// `tether` -- the UART0 link: whether a commander is on it (the Pi on the
+// header, issue #395) and its frame counts. With one, the tether beacons it
+// at 10 Hz in every mode, with the blocks its last frame asked for.
+void cmdTether(Sink out) {
+    robot::TetherStatus t;
+    robot::tetherGetStatus(t);
+    if (!t.commander) {
+        out("tether: no commander (no command frame on UART0 since boot): "
+            "the 31 B beacon while armed only\r\n");
+    } else {
+        say(out, "tether: commander, asks%s%s%s%s\r\n", t.pose ? " pose" : "",
+            t.att ? " att" : "", t.pwr ? " pwr" : "",
+            (t.pose || t.att || t.pwr) ? "" : " nothing");
+    }
+    say(out, "  cmd rx %lu  bad %lu  tlm tx %lu (pose %lu)\r\n",
+        static_cast<unsigned long>(t.rx_frames),
+        static_cast<unsigned long>(t.rx_bad),
+        static_cast<unsigned long>(t.tx_tlm),
+        static_cast<unsigned long>(t.tx_tlm_ext));
+}
+
 // `wcli` -- the authenticated Wi-Fi CLI (wifi_cli.h, docs/wifi-cli.md).
 // Status anywhere; the key and the session are managed from the TETHER only.
 void cmdWcli(Sink out, int argc, char** argv) {
@@ -5366,6 +5388,7 @@ void banner(Sink out) {
     out("  imu [scan|raw [n]|ring [ms]|avg [on|off]|gscale [x y z]|reinit|bias|mount|forget]\r\n");
     out("  imu bias online [on|off|save]  the gyro bias learned at stand-still (on at boot; save = NVS)\r\n");
     out("  wifi [<ssid> <psk>|clear]   UDP link status / credentials (NVS)\r\n");
+    out("  tether               UART0 link status: its commander and frame counts\r\n");
     out("  wcli [key <64 hex>|key clear|drop]   Wi-Fi CLI status / key (NVS, tether)\r\n");
     out("  ntp                  wall clock: SNTP sync state (server from DHCP)\r\n");
     out("  rec [status|<ip>[:port]|on|off|idle <hz>]   flight recorder -> UDP collector\r\n");
@@ -5498,6 +5521,7 @@ void execute(const char* line, Sink out, bool remote) {
     else if (!strcmp(c, "sweep")) cmdSweep(out, argc, argv);
     else if (!strcmp(c, "wifi")) cmdWifi(out, argc, argv);
     else if (!strcmp(c, "wcli")) cmdWcli(out, argc, argv);
+    else if (!strcmp(c, "tether")) cmdTether(out);
     else if (!strcmp(c, "ntp")) cmdNtp(out, argc, argv);
     else if (!strcmp(c, "rec")) cmdRec(out, argc, argv);
     else if (!strcmp(c, "stat")) cmdStat(out);
