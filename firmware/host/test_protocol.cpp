@@ -581,6 +581,158 @@ void testDemux() {
     CHECK(ev == Demux::Event::kOverflow || ev == Demux::Event::kNone);
 }
 
+// Feeds `n` bytes; returns the last event that was not kNone and how many
+// kFrame events there were.
+Demux::Event feed(Demux& d, const uint8_t* p, size_t n, int* frames = nullptr) {
+    Demux::Event last = Demux::Event::kNone;
+    for (size_t i = 0; i < n; ++i) {
+        const Demux::Event e = d.push(p[i]);
+        if (e == Demux::Event::kFrame && frames != nullptr) ++*frames;
+        if (e != Demux::Event::kNone) last = e;
+    }
+    return last;
+}
+
+// A 24 B frame whose 14 B prefix does not decode on its own (the sender's
+// rule, extFrameSplits): from `seq` up.
+uint32_t encodeUnsplit(uint8_t* wire, Command c) {
+    for (;; ++c.seq) {
+        CHECK_EQ(encodeCommandExt(wire, c), kCmdLenExt);
+        if (!extFrameSplits(wire)) return c.seq;
+    }
+}
+
+void testDemuxExtended() {
+    // issue #395: UART0 takes the 24 B frame the radio takes, beside the 14 B
+    // one and CLI lines, with nothing between them.
+    Command c{};
+    c.seq = 40;
+    c.vx = 0.2f;
+    c.wz = -0.3f;
+    c.flags = kFlagEnable | kFlagArm | kFlagPose | kFlagAtt | kFlagPwr;
+    c.vy = 0.05f;
+    c.crouch = 0.8f;
+    c.lift = 1.0f;
+    c.foot_dx = 0.01f;
+    c.foot_dz = 0.02f;
+    uint8_t ext[kCmdLenExt];
+    const uint32_t seq = encodeUnsplit(ext, c);
+    uint8_t classic[kCmdLen];
+    encodeCommand(classic, 77, 0.4f, 0.0f, kFlagEnable | kFlagArm);
+
+    Demux d;
+    int frames = 0;
+    CHECK_EQ(static_cast<int>(feed(d, ext, sizeof ext, &frames)),
+             static_cast<int>(Demux::Event::kFrame));
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLenExt);
+    Command got{};
+    CHECK_EQ(static_cast<int>(decodeCommand(d.frame(), d.frameLen(), got)),
+             static_cast<int>(Err::kOk));
+    CHECK_EQ(got.seq, seq);
+    CHECK_NEAR(got.vy, 0.05f, 1e-3);
+    CHECK_NEAR(got.crouch, 0.8f, 1e-3);
+    CHECK_NEAR(got.foot_dz, 0.02f, 1e-3);
+    CHECK(got.pose() && got.att() && got.pwr());
+
+    // ... then a 14 B frame straight after it: still 14 B.
+    frames = 0;
+    CHECK_EQ(static_cast<int>(feed(d, classic, sizeof classic, &frames)),
+             static_cast<int>(Demux::Event::kFrame));
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLen);
+    CHECK_EQ(static_cast<int>(decodeCommand(d.frame(), d.frameLen(), got)),
+             static_cast<int>(Err::kOk));
+    CHECK_EQ(got.seq, 77u);
+
+    // A line, a 24 B frame, a line, with the newline before each frame a
+    // stream sender puts there: every one comes out whole.
+    d.reset();
+    const char* l1 = "stat\n";
+    CHECK_EQ(static_cast<int>(feed(d, reinterpret_cast<const uint8_t*>(l1),
+                                   strlen(l1))),
+             static_cast<int>(Demux::Event::kLine));
+    CHECK(strcmp(d.line(), "stat") == 0);
+    const uint8_t nl = '\n';
+    CHECK_EQ(static_cast<int>(feed(d, &nl, 1)), static_cast<int>(Demux::Event::kNone));
+    frames = 0;
+    feed(d, ext, sizeof ext, &frames);
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLenExt);
+    const char* l2 = "volt\r\n";
+    CHECK_EQ(static_cast<int>(feed(d, reinterpret_cast<const uint8_t*>(l2),
+                                   strlen(l2))),
+             static_cast<int>(Demux::Event::kLine));
+    CHECK(strcmp(d.line(), "volt") == 0);
+
+    // A corrupted 24 B frame: one kFrame of 24 bytes that does not decode
+    // (the link task counts it bad and drops it), and the stream goes on.
+    uint8_t bad[kCmdLenExt];
+    memcpy(bad, ext, sizeof bad);
+    bad[15] ^= 0x40;
+    d.reset();
+    frames = 0;
+    feed(d, bad, sizeof bad, &frames);
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLenExt);
+    CHECK(decodeCommand(d.frame(), d.frameLen(), got) != Err::kOk);
+    frames = 0;
+    feed(d, &nl, 1);
+    feed(d, classic, sizeof classic, &frames);
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLen);
+
+    // The rule the sender keeps: a 24 B frame whose 14 B prefix decodes is cut
+    // at 14 by the stream, so a stream sender never sends one. Find such a
+    // frame by seq (about 1 in 65536) and show both halves of the rule.
+    Command s = c;
+    uint8_t split[kCmdLenExt];
+    bool found = false;
+    for (uint32_t q = 0; q < 2000000u && !found; ++q) {
+        s.seq = q;
+        encodeCommandExt(split, s);
+        found = extFrameSplits(split);
+    }
+    CHECK(found);
+    d.reset();
+    frames = 0;
+    for (size_t i = 0; i < kCmdLen; ++i) {
+        if (d.push(split[i]) == Demux::Event::kFrame) ++frames;
+    }
+    CHECK_EQ(frames, 1);
+    CHECK_EQ(d.frameLen(), kCmdLen);
+    uint8_t fixed[kCmdLenExt];
+    CHECK(encodeUnsplit(fixed, s) > s.seq);   // a later seq that does not split
+    CHECK(!extFrameSplits(fixed));
+}
+
+void testTetherCommander() {
+    // issue #395: a tether with no commander stays as it was -- the classic
+    // beacon while the loop runs, nothing benched, no blocks.
+    TetherCommander t;
+    CHECK(!t.present());
+    CHECK(TetherCommander::classicBeacon(t.present(), true));
+    CHECK(!TetherCommander::classicBeacon(t.present(), false));
+    CHECK(!t.ask().pose && !t.ask().att && !t.ask().pwr);
+
+    // The first valid frame makes a commander: from then on its beacon is the
+    // tether's only one, in every mode, with what its LAST frame asked for.
+    Command c{};
+    c.flags = kFlagPose | kFlagPwr;
+    t.onFrame(c);
+    CHECK(t.present());
+    CHECK(!TetherCommander::classicBeacon(t.present(), true));
+    CHECK(!TetherCommander::classicBeacon(t.present(), false));
+    CHECK(t.ask().pose && !t.ask().att && t.ask().pwr);
+    c.flags = kFlagAtt;              // levels, replaced together
+    t.onFrame(c);
+    CHECK(!t.ask().pose && t.ask().att && !t.ask().pwr);
+    c.flags = kFlagStop | kFlagEstop; // an operator stop is a frame too
+    t.onFrame(c);
+    CHECK(t.present());
+    CHECK(!t.ask().pose && !t.ask().att && !t.ask().pwr);
+}
+
 }  // namespace
 
 // Extended telemetry (mirror mode): the classic body plus 10 joint angles,
@@ -1057,5 +1209,7 @@ int main() {
     testArmLatch();
     testEndToEnd();
     testDemux();
+    testDemuxExtended();
+    testTetherCommander();
     return testutil::report("protocol");
 }

@@ -1,14 +1,18 @@
 // Core-0 tasks: the tethered command link and housekeeping.
 //
-// v1 carries the protocol over UART0 (the USB tether). That is the must-have
+// v1 carries the protocol over UART0 (the USB tether, and the 40-pin
+// header's P_TX/P_RX, which the Pi uses: issue #395). That is the must-have
 // path -- docs/control-channel.md specifies identical framing over UDP and
 // UART0, so adding the WiFi socket later is a second producer into the same
 // mailbox, not a second protocol. See firmware/README.md for the v2 seam.
 #include "link_task.h"
+#include "beacon.h"
 #include "timesync.h"
 
 #include <stdio.h>
 #include <string.h>
+
+#include <atomic>
 
 #include "board.h"
 #include "cli.h"
@@ -29,7 +33,10 @@
 namespace robot {
 namespace {
 
-constexpr int kLinkStackWords = 3072;
+// Bytes on ESP-IDF. 4096 since the link task assembles the tether
+// commander's beacon (#395): a Telemetry, a 75 B frame and 17 joint angles
+// on top of the CLI line it already held.
+constexpr int kLinkStackWords = 4096;
 constexpr int kHouseStackWords = 8192;   // bytes on ESP-IDF; 4096 left 1264 B free once the flight recorder encoded from here (10-30)
 constexpr size_t kCliLineMax = linkproto::kMaxCliLine + 1;
 constexpr int kCliQueueLen = 4;
@@ -55,6 +62,16 @@ uint8_t g_cmd_storage[sizeof(CommandMsg)];
 StaticQueue_t g_cmd_qbuf;
 
 linkproto::Demux g_demux;
+
+// UART0's commander (linkproto::TetherCommander). The link task is the only
+// writer of all of these; the housekeeping task reads g_tether_present to
+// leave the classic beacon to it, `tether` reads the rest.
+std::atomic<bool> g_tether_present{false};
+std::atomic<uint8_t> g_tether_ask{0};   // bit 0 pose, 1 att, 2 pwr
+std::atomic<uint32_t> g_tether_rx{0};
+std::atomic<uint32_t> g_tether_bad{0};
+std::atomic<uint32_t> g_tether_tx{0};
+std::atomic<uint32_t> g_tether_tx_ext{0};
 
 // The observation dump's one line buffer (obs_dump.h). File scope rather than
 // on the housekeeping stack: 1.5 KB is most of a small task stack, and there
@@ -85,21 +102,64 @@ void houseSay(const char* s) {
     wcliAsyncOutput(s);
 }
 
+// The tether commander's beacon, when one is due (TetherCommander): the
+// same assembly and the same request rule as the radio's (beacon.h), on a
+// drift-free 10 Hz schedule of its own. Written from this task, not the
+// housekeeping one, so a long CLI command cannot stall it -- a commander
+// calls the link lost after 500 ms without a beacon. One uart_write_bytes
+// per frame keeps its bytes contiguous on the wire (the driver holds its TX
+// lock for the call), so a frame lands between two writes, never inside one;
+// it can land between two pieces of one text line, so a reader finds frames
+// by their magic and CRC, never by lines (pi/bipedd's serial transport).
+void tetherBeacon(const linkproto::TetherCommander& cmdr, Beacon& beacon,
+                  int64_t& next_us) {
+    if (!cmdr.present()) return;
+    const int64_t now_us = esp_timer_get_time();
+    if (now_us < next_us) return;
+    // Resync after a stall rather than bursting to catch up (wifi_link.cpp).
+    if (now_us - next_us > 500 * 1000) next_us = now_us;
+    next_us += 100 * 1000;
+    const linkproto::TetherCommander::Ask a = cmdr.ask();
+    uint8_t wire[linkproto::kTlmLenMax];
+    bool joints = false;
+    const size_t len =
+        beacon.build(wire, Beacon::Ask{a.pose, a.att, a.pwr}, now_us, joints);
+    if (uart_write_bytes(board::kHostUart, reinterpret_cast<const char*>(wire),
+                         len) == static_cast<int>(len)) {
+        g_tether_tx.fetch_add(1);
+        if (joints) g_tether_tx_ext.fetch_add(1);
+    }
+}
+
 void linkTask(void*) {
     uint8_t rx[64];
+    linkproto::TetherCommander cmdr;
+    Beacon beacon;
+    int64_t next_tlm_us = 0;
     for (;;) {
+        // 20 ms: the read returns at least that often, so the beacon below
+        // keeps its 10 Hz whether or not bytes are coming in.
         const int n = uart_read_bytes(board::kHostUart, rx, sizeof rx,
                                       pdMS_TO_TICKS(20));
-        if (n <= 0) continue;
         for (int i = 0; i < n; ++i) {
             switch (g_demux.push(rx[i])) {
                 case linkproto::Demux::Event::kFrame: {
                     linkproto::Command pkt{};
                     if (linkproto::decodeCommand(g_demux.frame(),
-                                                 linkproto::kCmdLen, pkt) !=
+                                                 g_demux.frameLen(), pkt) !=
                         linkproto::Err::kOk) {
+                        g_tether_bad.fetch_add(1);
                         break;    // CRC did its job; drop it silently
                     }
+                    // Whoever sent it is the tether's commander from now on,
+                    // with the blocks this frame asked for -- an operator
+                    // stop included, as over WiFi (it hears the verdict).
+                    cmdr.onFrame(pkt);
+                    g_tether_ask.store(static_cast<uint8_t>(
+                        (pkt.pose() ? 1u : 0u) | (pkt.att() ? 2u : 0u) |
+                        (pkt.pwr() ? 4u : 0u)));
+                    g_tether_present.store(true);
+                    g_tether_rx.fetch_add(1);
                     // Out of band, as over WiFi (shared.h g_op_stops).
                     if (takeOperatorStop(pkt)) break;
                     CommandMsg msg;
@@ -129,6 +189,7 @@ void linkTask(void*) {
                     break;
             }
         }
+        tetherBeacon(cmdr, beacon, next_tlm_us);
     }
 }
 
@@ -198,21 +259,22 @@ void houseTask(void*) {
         // is the same with the recorder on as off.
         const uint32_t rec_us = cli::recorderTick();
 
-        // 10 Hz telemetry, back up the same tether the commands came down.
+        // 10 Hz telemetry, back up the same tether the commands came down:
+        // the CLASSIC beacon, for a tether with no commander on it.
         //
-        // The tether stays CLASSIC-ONLY (kTlmLen), deliberately, even when a
-        // tethered commander sets kFlagPose. Mirror mode (docs/mirror-mode.md)
-        // is a bimo_gui-over-UDP feature -- wifi_link.cpp answers kFlagPose
-        // with the kTlmLenExt frame; nothing consumes joint angles over the
-        // UART, and this tether is 115200 baud already shared with CLI text
-        // and the 5 Hz obs dump, where 20 more bytes per beacon is not free.
-        // Honouring the flag here would also mean carrying the commander's
-        // level from linkTask to this task across the mailbox. If a tethered
-        // consumer ever appears, do it the way wifi_link.cpp does; until
-        // then the decision is: the UART beacon is always kTlmLen (31 B).
+        // Without a commander the tether is what it always was: the 31 B
+        // frame (kTlmLen) only, and only while the loop runs. It is 115200
+        // baud shared with CLI text and the 5 Hz obs dump, and a console on
+        // the USB port asked for nothing. Once a command frame has come in on
+        // UART0, its sender is the tether's commander and the link task
+        // beacons it instead, in every mode, with the blocks it asked for
+        // (tetherBeacon above, linkproto::TetherCommander, issue #395); this
+        // one then stays quiet, so the tether never carries two beacons.
         if (xTaskGetTickCount() >= next_tlm) {
             next_tlm += pdMS_TO_TICKS(100);
-            if (g_mode_request.load() == Mode::kRun) {
+            if (linkproto::TetherCommander::classicBeacon(
+                    g_tether_present.load(),
+                    g_mode_request.load() == Mode::kRun)) {
                 linkproto::Telemetry t{};
                 t.seq_echo = g_telemetry.seq_echo.load();
                 t.state = static_cast<linkproto::LinkState>(
@@ -292,6 +354,18 @@ void houseTask(void*) {
 }
 
 }  // namespace
+
+void tetherGetStatus(TetherStatus& out) {
+    out.commander = g_tether_present.load();
+    const uint8_t ask = g_tether_ask.load();
+    out.pose = (ask & 1u) != 0;
+    out.att = (ask & 2u) != 0;
+    out.pwr = (ask & 4u) != 0;
+    out.rx_frames = g_tether_rx.load();
+    out.rx_bad = g_tether_bad.load();
+    out.tx_tlm = g_tether_tx.load();
+    out.tx_tlm_ext = g_tether_tx_ext.load();
+}
 
 bool submitWifiCliLine(const char* text, uint32_t seq) {
     if (g_cli_queue == nullptr) return false;

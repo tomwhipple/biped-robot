@@ -177,8 +177,9 @@ firmware/
     board.h             the pinout, from the vendor schematic
     app_main.cpp        NVS, UARTs, IMU, calibration restore, torque off, start tasks
     ctrl_task.cpp       core 1, 50 Hz: sense, guard, observe, act (owns the bus when armed)
-    link_task.cpp       core 0: UART0 reader (`link`) and the `housekeeping` task
+    link_task.cpp       core 0: UART0 reader and its commander's beacon (`link`), the `housekeeping` task
     wifi_link.cpp       core 0: WiFi station, UDP commands in, telemetry beacon out
+    beacon.cpp          the telemetry beacon a link channel sends its commander (UDP and UART0)
     wifi_cli.cpp        core 0: the authenticated Wi-Fi CLI on UDP 4213 (docs/wifi-cli.md)
     imu_sampler.cpp     core 0: 250 Hz IMU read + fusion, tick-averaged gyro
     timesync.cpp        SNTP wall clock for telemetry timestamps
