@@ -104,6 +104,31 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·09 · night 49: a wider loop-gain range cuts the falls under gain</span></p>
+    <p><b>Last night tested two changes to the teacher recipe against plain X2 seeds.</b> Widening the loop-gain randomisation to
+    1.0–1.45 (LG) gave 6 of 9 passing students and students that fall far less when the servo loop is stiffer than nominal (9 falls of 56
+    at 1.5x on average, against 34 for the control). Continuing training from the best teacher (W) gave 5 of 9 and cost margin. The
+    control gave 2 of 9. Neither change met the bar set in advance (7 of 9 students, 2 of 3 teachers), LG by one student and one teacher.
+    One LG teacher passes with all three students, by far the best margin so far, and one of its students is the new candidate.</p>
+    <p><b>Tonight</b> repeats LG against the control at three new seeds. LG becomes the recipe if, over six seeds, at least 13 of 18
+    students and 3 of 6 teachers pass, more than the control. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1_line_1m.jpg" src="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1</b> · loop gain 1.0-1.45, seed 75, student d1: the new candidate (9 falls of 56 at 1.5x loop gain, no miss on any check)<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s62_s128r24_line_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s62_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s62_s128r24</b> · the control (X2, loop gain 1.0-1.3), seed 76, stock student: 36 falls of 56 at 1.5x, misses on the compass<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 4s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·08 · night 48: a better teacher, and a test of the recipe</span></p>
     <p><b>Fourteen more teachers now have three students each, and 21 of their 39 students pass the deploy check.</b> Four teachers pass
     with all three students, against one of eleven before. One of them, a fallback teacher trained at seed 102, has the best margin of
