@@ -104,6 +104,31 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·10 · night 50: the wider gain range is not adopted; next, turning while walking</span></p>
+    <p><b>The repeat at three new seeds did not confirm the wider loop-gain range (LG).</b> Over six seeds it passed 8 of 18 students
+    and 1 of 6 teachers, against a bar of 13 and 3; the control passed 4 and 0. LG's students still fall far less when the servo loop
+    is stiffer than nominal (6 falls of 56 at 1.5x on average, against 37), but they fail the same compass check as the control. One
+    LG teacher (seed 82) passes with all three students and the best margin so far, and one of its students is the new candidate.</p>
+    <p><b>Why the compass fails:</b> while walking and turning, the students turn at about 0.44 of the commanded rate (the check needs
+    0.5). The training reward barely charges a half-speed turn. <b>Tonight</b> adds a reward on the accumulated heading error
+    (<code>--w-heading 0.5</code>) to the standard recipe and to LG, against the standard recipe at the same three seeds. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2_line_1m.jpg" src="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2</b> · loop gain 1.0-1.45, seed 82, student d2: the new candidate (3 falls of 56 at 1.5x loop gain)<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 4s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24_line_1m.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24</b> · the control (X2), seed 80, stock student: 48 falls of 56 at 1.5x, misses the compass and the step back at 1.25x<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·09 · night 49: a wider loop-gain range cuts the falls under gain</span></p>
     <p><b>Last night tested two changes to the teacher recipe against plain X2 seeds.</b> Widening the loop-gain randomisation to
     1.0–1.45 (LG) gave 6 of 9 passing students and students that fall far less when the servo loop is stiffer than nominal (9 falls of 56
