@@ -694,7 +694,14 @@ console can be exercised on a laptop.
     `pack MV`, `servo_err MASK`, `cal 0|1`, `silence S` (out of reach),
     `mute S` (a one-way link: frames act, no beacon goes out);
   - `--state-log` writes every change of link state or torque as JSON
-    lines, which is what it did while beaconing nobody.
+    lines, which is what it did while beaconing nobody;
+  - `--flight HOST:PORT` sends flight records there as the board's recorder
+    does ([flight-recorder.md](flight-recorder.md)): a ctrl tick record per
+    control tick armed, an idle one at 10 Hz benched, a 1 Hz hello, a fresh
+    boot_id per start and `restart`, carrying the twin's own state (off
+    without it; with `--pty`, `rec <ip>[:port]` on its CLI turns it on), and
+    `--flight-log` writes each record sent as a hex line. The sim launch
+    (`robo/robot.json`) points it at bipedd on loopback.
 - **`sim/sil_twin.py`**: the firmware's own control code (`libctrl_sil`:
   observation, gait clock, network, actuation) driving the CPU plant behind
   the real link, so a console drives the same control law the robot runs.

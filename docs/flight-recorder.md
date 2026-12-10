@@ -17,7 +17,10 @@ records to `bipedd` instead, which puts each one on the lab's bus raw
 would have written for the same datagrams, byte for byte
 ([pi/bipedd/README.md](../pi/bipedd/README.md), "Flight records on the bus";
 robo-control#134). The collector stays until that path has been used on the
-robot.
+robot. In the simulated stack the link twin (`link/link_twin.py --flight`)
+plays the recorder, packets encoded by `tools/flightrec.py`, and the sim
+launch sends them to bipedd on loopback, so a console session against the
+twin records flight data too.
 
 ## Running it
 

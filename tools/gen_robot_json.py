@@ -206,11 +206,16 @@ def description() -> dict:
                 {"name": "twin",
                  "cmd": ["{python}", "{repo}/link/link_twin.py", "--bind", "127.0.0.1",
                          "--port", "{port:board}", "--tlm-port", "{port:beacon}", "--power", "--quiet",
+                         "--flight", "127.0.0.1:{port:flight}",
                          "--ready-file", "{run_dir}/twin.ready"],
                  "ready_file": "{run_dir}/twin.ready"},
                 {"name": "adapter", "bus": "listen",
                  "cmd": ["{build}/bipedd/bipedd", "--board", "127.0.0.1:{port:board}",
-                         "--tlm-port", "{port:beacon}", "--robot-id", "{robot_id}", "--simulated",
+                         "--tlm-port", "{port:beacon}",
+                         # the twin's flight records, on a port of the run's own on loopback (never 4220:
+                         # a collector, or the lab's bipedd, may hold it on this machine)
+                         "--flight-port", "{port:flight}", "--flight-bind", "127.0.0.1",
+                         "--robot-id", "{robot_id}", "--simulated",
                          "--description-commit", "{commit}"]},
             ],
             "real": [],

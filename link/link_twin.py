@@ -61,10 +61,26 @@ does without it:
                        and `say TEXT` (with --control) writes TEXT as a line.
                        Each CLI line goes into --record as {"t", "cli"}. The
                        CLI here is a STAND-IN, not the firmware's: it knows
-                       one command, `tether`, which answers one line saying
-                       whether UART0 has a commander and how many frames came
-                       (the real `tether` says more), and answers every other
-                       line as an unknown one
+                       `tether`, which answers one line saying whether UART0
+                       has a commander and how many frames came (the real
+                       `tether` says more), and the firmware's `rec` (below),
+                       and answers every other line as an unknown one
+    --flight HOST:PORT the board's flight recorder (firmware/main/flight_rec.h,
+                       robo-control#134), sending there: real packets in the
+                       firmware's wire format (tools/flightrec.py, which the
+                       firmware's encoder is tested against byte for byte) --
+                       a ctrl tick record every control tick while armed, an
+                       idle one at 10 Hz while benched, a hello every second,
+                       link-state events, a fresh boot_id per start and per
+                       `restart`. Each tick carries the twin's state: link
+                       state, torque, command, pack voltage, battguard level,
+                       and the 17 joints at the wobble the pose beacon sends.
+                       Off without it. With --pty, `rec <a.b.c.d>[:port]`,
+                       `rec on|off|idle <hz>|status` typed on the stand-in CLI
+                       do what the firmware's do (default port 4220), and each
+                       CLI line and reply is a cmd/out event
+    --flight-log PATH  each flight record sent, one hex line: what a test
+                       compares the receiver's bytes with
 """
 import argparse
 import json
@@ -98,6 +114,205 @@ def _cli_reply(line, commander, frames):
         return (f"tether: commander {'yes' if commander else 'no'}, "
                 f"frames {frames}\r\n").encode()
     return CLI_REPLY
+
+
+def _joint_wobble(ph):
+    """The twin's joint angles (rad, bus order) at `ph` seconds since it
+    started: a slow, deterministic wobble. No plant here, but a client in
+    mirror mode should see something MOVE, or it cannot tell a working pose
+    feed from ten zeros. The flight records carry the same angles."""
+    return tuple(0.3 * math.sin(ph + 0.6 * i) for i in range(NUM_JOINTS))
+
+
+# obs/bus_map.h kBusServoId: the servo ID of each bus joint, for the hello.
+BUS_SERVO_ID = (52, 6, 7, 8, 51, 2, 3, 4, 10, 9, 11, 12, 13, 14, 15, 16, 17)
+_LINK_STATES = list(LinkState)       # the wire encoding (linkproto::LinkState), as in the beacon
+FLIGHT_FW = "link_twin"              # the hello's firmware version string
+FLIGHT_IDLE_HZ = 10                  # flight_rec.cpp's default `rec idle` rate
+ZERO_STEPS = 2048                    # the twin's calibration: every joint fitted, dir +1, zero 2048
+
+
+def _flightrec():
+    """tools/flightrec.py, the wire format's Python side (stdlib only)."""
+    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+    import flightrec
+    return flightrec
+
+
+def _parse_dest(text, default_port):
+    """`a.b.c.d[:port]` -> (host, port), or None when it is not one (the
+    firmware's `rec` parses the same)."""
+    host, _, port = text.partition(":")
+    parts = host.split(".")
+    try:
+        if len(parts) != 4 or not all(0 <= int(p) <= 255 for p in parts):
+            return None
+        port = int(port) if port else default_port
+    except ValueError:
+        return None
+    if not 0 < port <= 65535:
+        return None
+    return host, port
+
+
+class FlightRecorder:
+    """The board's flight recorder (firmware/main/flight_rec.h), played by the
+    twin: real packets in the firmware's wire format, encoded by
+    tools/flightrec.py -- the encoder firmware/host/test_flightrec.cpp holds
+    the firmware's own to, byte for byte -- and sent over UDP to `dest`.
+
+    What goes out is what the board's recorder sends in the same state: armed
+    (any state but BENCH), a ctrl TICK every control tick, and a LINK_STATE
+    event when the reported state changes; benched, an idle TICK at 10 Hz
+    (`rec idle`'s default); a HELLO every second; with --pty, a CMD event per
+    CLI line and an OUT event per line printed; REC events from `rec`. One
+    seq counter per boot, a random boot_id per twin start (and per `restart`),
+    t_boot_us from the boot, t_utc_us from the host clock (a twin is always
+    synced). Out of reach (`silence`) or muted, packets are dropped and
+    counted in drop_net, as the board's are with no Wi-Fi.
+
+    Each tick carries the twin's state: the link state, torque, the fall
+    latch, the applied command, the pack voltage and battguard level, and all
+    17 joints with PRESENT position = the twin's wobble (the angles its pose
+    beacon sends), FB_OK, and while torque is on the same steps as the goal
+    written. No IMU: the IMU block stays invalid."""
+
+    def __init__(self, dest=None, log=None, t0=None):
+        self.F = _flightrec()
+        self.t0 = time.monotonic() if t0 is None else t0   # the twin's start: the wobble's phase origin
+        self.dest = dest                 # (host, port), or None: no collector address
+        self.enabled = dest is not None
+        self.idle_hz = FLIGHT_IDLE_HZ
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.log = open(log, "a") if log else None
+        self.boot(self.t0)
+
+    def boot(self, t=None):
+        """A (re)boot at time.monotonic() `t` (default now): a new boot_id,
+        every counter from zero."""
+        self.boot_id = int.from_bytes(os.urandom(4), "little") or 1
+        self.t_boot = time.monotonic() if t is None else t
+        self.seq = self.sent = self.drop_net = 0
+        self.house_ticks = 0              # the idle records' own tick counter
+        self.next_hello = 0.0
+        self.next_idle = 0.0
+        self.last_link_state = None
+
+    def _send(self, encode, body, t, offline):
+        if not self.enabled:
+            return
+        h = {"boot_id": self.boot_id, "seq": self.seq,
+             "t_boot_us": max(0, int((t - self.t_boot) * 1e6)),
+             "t_utc_us": int((time.time() - (time.monotonic() - t)) * 1e6),
+             "drop_net": self.drop_net}
+        self.seq = (self.seq + 1) & 0xFFFFFFFF
+        pkt = encode(h, body)
+        if offline:
+            self.drop_net += 1
+            return
+        try:
+            self.sock.sendto(pkt, self.dest)
+        except OSError:
+            self.drop_net += 1
+            return
+        self.sent += 1
+        if self.log:
+            self.log.write(pkt.hex() + "\n")
+            self.log.flush()
+
+    def event(self, code, text="", a=0, b=0, src=0, offline=False, t=None):
+        self._send(self.F.encode_event, {"code": code, "src": src, "text": text, "a": a, "b": b},
+                   time.monotonic() if t is None else t, offline)
+
+    def tick(self, t, *, tick, state, torque, cmd, pack_mv, batt, arm_allowed, offline):
+        """One control tick of the twin at time.monotonic() `t`."""
+        if not self.enabled:
+            return
+        F = self.F
+        if t >= self.next_hello:
+            self.next_hello = t + 1.0
+            self._send(F.encode_hello, {
+                "fw": FLIGHT_FW, "utc_synced": 1, "enabled": 1, "idle_hz": self.idle_hz,
+                "cal_ok": 1 if arm_allowed else 0, "produced": self.seq, "sent": self.sent,
+                "drop_net": self.drop_net, "ctrl_ticks": tick,
+                "uptime_ms": int((t - self.t_boot) * 1000) & 0xFFFFFFFF,
+                "id": list(BUS_SERVO_ID), "fitted": [1] * NUM_JOINTS, "dir": [1] * NUM_JOINTS,
+                "zero": [ZERO_STEPS] * NUM_JOINTS}, t, offline)
+        armed = state is not LinkState.BENCH
+        if not armed:
+            if self.idle_hz <= 0 or t < self.next_idle:
+                return
+            self.next_idle = t + 1.0 / self.idle_hz
+        link_state = _LINK_STATES.index(state)
+        steps = [ZERO_STEPS + round(a * F.STEPS_PER_REV / (2.0 * math.pi))
+                 for a in _joint_wobble(t - self.t0)]
+        joints = []
+        for b, pos in enumerate(steps):
+            j = {"bus": b, "flags": F.JF_FB_OK, "pos": pos,
+                 "voltage_dv": min(255, pack_mv // 100)}
+            if armed and torque:
+                j.update(flags=F.JF_FB_OK | F.JF_GOAL_VALID | F.JF_WRITTEN | F.JF_NOM_VALID
+                         | F.JF_DRIVEN, goal=pos, nominal=pos)
+            joints.append(j)
+        flags = F.TF_FB_READ
+        if armed:
+            if torque:
+                flags |= F.TF_TORQUE | F.TF_WROTE
+            if state is LinkState.FALLEN:
+                flags |= F.TF_FALLEN
+            source, n = F.SRC_CTRL, tick
+        else:
+            self.house_ticks += 1
+            source, n = F.SRC_BENCH_IDLE, self.house_ticks
+        self._send(F.encode_tick, {
+            "source": source, "flags": flags, "link_state": link_state, "tick": n,
+            "joints": joints,
+            "ctrl": {"cmd": list(cmd), "vbat_mv": pack_mv, "batt": batt & 0xFF}}, t, offline)
+        if armed and link_state != self.last_link_state:
+            self.event(F.EV_LINK_STATE, a=-1 if self.last_link_state is None else self.last_link_state,
+                       b=link_state, src=1, offline=offline, t=t)
+            self.last_link_state = link_state
+
+    def cli(self, line):
+        """The firmware's `rec` command (cli.cpp cmdRec) on the stand-in CLI:
+        the reply, or None for a line that is not `rec`."""
+        words = line.split()
+        if not words or words[0] != "rec":
+            return None
+        F = self.F
+        if words[1:2] == ["off"]:
+            self.event(F.EV_REC, "rec off")
+            self.enabled = False
+            return "rec: off"
+        if words[1:2] == ["on"]:
+            if self.dest is None:
+                return "rec: no collector address yet -- `rec <ip>[:port]`"
+            self.enabled = True
+            self.event(F.EV_REC, "rec on")
+            return "rec: on"
+        if len(words) >= 3 and words[1] == "idle":
+            try:
+                self.idle_hz = max(0, min(255, int(words[2])))
+            except ValueError:
+                pass
+            return f"rec: idle sample {self.idle_hz} Hz while benched and not streaming"
+        if len(words) >= 2 and words[1] != "status":
+            dest = _parse_dest(words[1], F.DEFAULT_PORT)
+            if dest is None:
+                return "usage: rec [status] | rec <a.b.c.d>[:port] | rec on | rec off | rec idle <hz>"
+            self.dest, self.enabled = dest, True
+            self.event(F.EV_REC, f"rec -> {dest[0]}:{dest[1]}")
+            return f"rec: on -> {dest[0]}:{dest[1]}"
+        host, port = self.dest or ("0.0.0.0", F.DEFAULT_PORT)
+        return (f"rec {'ON' if self.enabled else 'off'} -> {host}:{port}  wifi up  utc synced  "
+                f"boot {self.boot_id:08x}")
+
+    def close(self):
+        self.sock.close()
+        if self.log:
+            self.log.close()
 
 
 def _decodes(buf):
@@ -252,7 +467,7 @@ def _pty_write(master, data):
 def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         duration=None, quiet=False, deaf_home=False, bind="0.0.0.0",
         ready_file=None, record=None, power=False, control=False,
-        state_log=None, pty=None):
+        state_log=None, pty=None, flight=None, flight_log=None):
     rx = None
     master = slave = None
     demux = StreamDemux()
@@ -295,6 +510,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     pty_frames = 0                    # --pty: valid command frames since boot (`tether`)
     t0 = time.monotonic()
     tick = 0
+    # The flight recorder: on with --flight; with --pty there is one to turn on with `rec <ip>`.
+    frec = FlightRecorder(flight, flight_log, t0) if flight or pty else None
     if pty:
         print(f"link_twin: UART0 on {pty} -> {os.ttyname(slave)}, "
               f"boot {'armed' if armed else 'benched'}", flush=True)
@@ -341,6 +558,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             peer = None
             pty_frames = 0
             want_pose = want_att = want_pwr = False
+            if frec is not None:
+                frec.boot(t0 + now_ms / 1000.0)      # this tick's time: its t_boot_us is 0
             if master is not None:
                 demux = StreamDemux()
                 _pty_write(master, BOOT_TEXT)
@@ -367,7 +586,14 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                                                  "silent": silent}) + "\n")
                         rec_fh.flush()
                     if not silent:
-                        _pty_write(master, _cli_reply(data, peer is not None, pty_frames))
+                        text = data.decode(errors="replace")
+                        frec.event(frec.F.EV_CMD, text, a=frec.F.CHAN_TETHER)
+                        reply = frec.cli(text)
+                        reply = (reply + "\r\n").encode() if reply is not None \
+                            else _cli_reply(data, peer is not None, pty_frames)
+                        for out in reply.decode(errors="replace").splitlines():
+                            frec.event(frec.F.EV_OUT, out, a=frec.F.CHAN_TETHER)
+                        _pty_write(master, reply)
                     continue
                 if rec_fh:
                     _record(rec_fh, data, ("pty", 0), silent)
@@ -471,6 +697,10 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                   flush=True)
             last_att = want_att
         muted = time.monotonic() < faults.mute_until
+        if frec is not None:
+            frec.tick(t0 + now_ms / 1000.0, tick=tick, state=state, torque=sup.torque_on(now_ms),
+                      cmd=cmd, pack_mv=faults.pack_mv, batt=faults.batt, arm_allowed=arm_allowed,
+                      offline=silent or muted)
         # UART0 without a commander: the classic 31 B beacon while armed only,
         # no blocks (link_task.cpp houseTask), as the tether always had.
         classic = master is not None and not peer and state is not LinkState.BENCH
@@ -478,14 +708,10 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             # seq_echo carries the bench diagnostic while BENCH, exactly as
             # firmware/main/wifi_link.cpp does it -- the twin has to be
             # faithful about that or the console is tested against a fiction.
-            # A slow, deterministic wobble: no plant here, but a client in
-            # mirror mode should see something MOVE, or it cannot tell a
-            # working pose feed from ten zeros.
+            # The joints: the twin's wobble (_joint_wobble).
             joints = ()
             if want_pose and not classic:
-                ph = now_ms / 1000.0
-                joints = tuple(0.3 * math.sin(ph + 0.6 * i)
-                               for i in range(NUM_JOINTS))
+                joints = _joint_wobble(now_ms / 1000.0)
             # Attitude, on the same terms: only when asked (FLAG_ATT), and
             # visibly moving so a client can tell a working feed from a
             # hard-coded upright. A slow lean (<= 14.5 deg), well inside the firmware's
@@ -539,13 +765,24 @@ def main():
     p.add_argument("--pty", default=None,
                    help="the board's UART0 on a pseudo-terminal, linked from "
                         "this path, instead of UDP")
+    p.add_argument("--flight", default=None, metavar="HOST:PORT",
+                   help="send flight records there (the board's `rec <ip>`)")
+    p.add_argument("--flight-log", default=None,
+                   help="append each flight record sent, as one hex line")
     p.add_argument("--duration", type=float, default=None)
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
+    flight = None
+    if a.flight:
+        host, _, port = a.flight.rpartition(":")
+        if not host or not port.isdigit() or not 0 < int(port) <= 65535:
+            p.error(f"--flight {a.flight}: want HOST:PORT")
+        flight = (host, int(port))
     run(a.port, a.tlm_port, armed=a.boot_armed, arm_allowed=not a.no_cal,
         duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home,
         bind=a.bind, ready_file=a.ready_file, record=a.record,
-        power=a.power, control=a.control, state_log=a.state_log, pty=a.pty)
+        power=a.power, control=a.control, state_log=a.state_log, pty=a.pty,
+        flight=flight, flight_log=a.flight_log)
 
 
 if __name__ == "__main__":
