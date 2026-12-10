@@ -2,7 +2,7 @@
 
 *How to make and connect every lead in the power bay, in the order to do it, with a meter
 check after each stage. Where the parts go mechanically is
-[assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-bracket-and-the-cap);
+[assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-frame-and-the-cap);
 why the circuit is as it is, [wiring.md](wiring.md) and
 [power lite's README](../pcb/power-lite/README.md).*
 
@@ -11,7 +11,7 @@ Five things are wired here:
 | part | what it does | where it sits |
 |---|---|---|
 | **power lite** | the power board: the pack plugs into it, and it feeds the servos and the logic | on the aft inner wall of the bay |
-| **the protection board** (BatterySpace PCB-LI3S10A, "BMS" in the CAD) | disconnects the pack below about 2.5 V a cell | on its holder, a plate aft of power lite |
+| **the protection board** (BatterySpace PCB-LI3S10A, "BMS" in the CAD) | disconnects the pack below about 2.5 V a cell | in its frame on the cap's inner face, beside the relay K1 |
 | **the main switch** (20 A toggle, screw terminals) | on/off for the whole robot | in the switch pod on the cap |
 | **the E-stop** (E-Switch 100SP1T1B1M1QEH toggle) | drops the servo rail; the logic stays up | in the switch pod, beside the main switch |
 | **the activation button** (RadioShack 275-1549 push-button) | turns the protection board on after every power-up or cut-off | in the guard pocket on the pod's −y side |
@@ -65,9 +65,13 @@ one's current rating against its maker's datasheet.
 
 ## The leads
 
-Lengths are the routes in the CAD (`torso_v8.wire_paths`), rounded up; a lever-nut's leads
-end at its port, so add the 11 mm stripped into it. **Cut each about 20 mm longer** and trim
-at the joint: a lead that is too short pulls on its pad.
+Lengths of leads 4 to 7 are the routes in the CAD (`torso_v8.wire_paths`), rounded up. The
+routes of leads 1a, 1b, 2a, 2b, 3 and 8 are not yet drawn (#405): the protection board's own
+leads leave its parts face, and the CAD keeps room
+only for their first 10 mm; their routes on to the lever-nuts and the tap header are not yet
+drawn (#405), so they have no length yet: **cut them long** and trim them in place. A
+lever-nut's leads end at its port, so add the 11 mm stripped into it. **Cut each about 20 mm
+longer** and trim at the joint: a lead that is too short pulls on its pad.
 
 B− and P− each come in two halves joined in a **WAGO 221 lever-nut**, so the protection board
 comes out with its own short leads: lift the levers, pull its two wires, and the board is free
@@ -75,16 +79,16 @@ of power lite.
 
 | # | lead | from | to | wire | routed length |
 |---|---|---|---|---|---|
-| 1a | B−, board half | power lite W1's binding post | the B− lever-nut | 14 AWG black | 103 mm |
-| 1b | B−, protection board half | protection board B− | the B− lever-nut | 14 AWG black | 32 mm |
-| 2a | P−, board half | power lite W2's binding post | the P− lever-nut | 14 AWG black | 32 mm |
-| 2b | P−, protection board half | protection board P− | the P− lever-nut | 14 AWG black | 58 mm |
-| 3 | balance taps, three wires | PHR-5 into power lite's tap header (W3, W4, W5) | protection board J1: B2, B3, B4 | 24 AWG | 57 mm each |
-| 4 | main switch, board half | power lite W6's and W7's binding posts | the large inline connector | 14 AWG red, a pair | 80 mm |
-| 5 | main switch, cap half | the large inline connector | the main switch's two terminals | 14 AWG red, a pair, ring lugs | 89 mm |
+| 1a | B−, board half | power lite W1's binding post | the B− lever-nut | 14 AWG black | not yet drawn |
+| 1b | B−, protection board half | protection board B− | the B− lever-nut | 14 AWG black | not yet drawn |
+| 2a | P−, board half | power lite W2's binding post | the P− lever-nut | 14 AWG black | not yet drawn |
+| 2b | P−, protection board half | protection board P− | the P− lever-nut | 14 AWG black | not yet drawn |
+| 3 | balance taps, three wires | PHR-5 into power lite's tap header (W3, W4, W5) | protection board J1: B2, B3, B4 | 24 AWG | not yet drawn |
+| 4 | main switch, board half | power lite W6's and W7's binding posts | the large inline connector | 14 AWG red, a pair | 84 mm |
+| 5 | main switch, cap half | the large inline connector | the main switch's two terminals | 14 AWG red, a pair, ring lugs | 98 mm |
 | 6 | E-stop | the E-stop's lugs 2 and 3 | PHR-2 into J11 | 24–26 AWG, a pair | 99 mm |
-| 7 | button, cap half | the button's COM and NO lugs | the small inline connector | 24 AWG, a pair, 470 Ω at NO | 57 mm |
-| 8 | button, board half | the small inline connector | protection board B− and P− | 24 AWG, two wires | 75 mm to B−, 80 mm to P− |
+| 7 | button, cap half | the button's COM and NO lugs | the small inline connector | 24 AWG, a pair, 470 Ω at NO | 66 mm |
+| 8 | button, board half | the small inline connector | protection board B− and P− | 24 AWG, two wires | not yet drawn |
 
 The balance taps, exactly:
 
@@ -119,15 +123,14 @@ Only the protection board's ends are soldered: it has pads only.
      it into the tap header. Use three colours, or mark W3's and W5's wires, and find with the
      meter which wire reaches which pad.
    - W6 and W7: the 14 AWG red pair, into their posts the same way.
-3. **On the protection board:** every wire goes in from its **bare side** (the face that goes
-   toward the bracket and power lite) and is soldered on its parts side, so each leaves the
-   bare face straight out; the bracket has a slot for each, open to its edge, and the board
-   rests on rigid pads clear of them. (The board on the robot is wired this way already, Tom
-   2026-12-02; the exact way each wire leaves its pad is to be confirmed on it.)
+3. **On the protection board:** every wire goes in from its **bare side** and is soldered
+   on its **parts side**, so each leaves the parts face, the face that looks toward power
+   lite once the board is on the cap, and goes forward. (Tom resolders the board's leads
+   there, 2026-12-10; the exact way each wire leaves its pad is to be confirmed on it.)
    - Lead 1b into the **B−** hole, lead 2b into the **P−** hole. All four 14 AWG leads are
      black: mark the B− pair (1a, 1b) before they go any further.
    - W3's wire into **B2**, W4's into **B3**, W5's into **B4**. Leave **B1** empty.
-   - Keep the solder on the parts side, and the insulation right up to the bare face.
+   - Keep the insulation right up to the pad.
 4. Leave room on the B− and P− pads: the button's two 24 AWG wires go on beside the 14 AWG in
    stage 3.
 5. **The lever-nuts:** lift a lever, push a stripped end in to the stop, close the lever:
@@ -160,7 +163,7 @@ terminal.
 ### Stage 3: the switches and the button in the pod
 
 Fit the three into the switch pod first
-([assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-bracket-and-the-cap),
+([assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-frame-and-the-cap),
 step 6), then wire them. It is easier to solder the E-stop's and the button's wires to their
 lugs **before** they go into the pod, and to leave the plug and connector ends for after.
 
@@ -200,42 +203,32 @@ to lug 3. If the button reads 470 Ω when *not* pressed, its wire is on NC: move
 
 ### Stage 4: into the bay
 
-In the order of [assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-bracket-and-the-cap),
+In the order of [assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-frame-and-the-cap),
 steps 2 to 7. The wiring part of each:
 
-1. **Power lite** goes onto its four standoffs (15 mm in its +y holes, 12 mm in its −y
-   holes), each screwed through the board into its boss, with the protection board hanging
-   on its wires.
+1. **Power lite** goes onto its four bosses, four M2.5 × 6 button-head screws through its
+   holes into the heat-set inserts.
 2. **The balance extension** into J2, its free end into the balance park.
-3. **The lever-nuts into their places:** P−'s under where the holder goes, between J3 and
-   J2, ports up, levers aft; B−'s past the board's +y edge under the balance park, ports aft,
-   levers toward the board.
-4. **The holder** onto the four standoffs, the board's leads laid into its three slots as it
-   goes on: P−'s (with the button's wire beside it) into the cut-away top corner on the fuses'
-   side, B−'s (with the button's) into the slot in the other long edge, and the three balance
-   wires into the slot under J1. Hold the board out of the bay on its leads while the holder's
-   four screws go in. Then **the protection board** into the holder, parts side aft. Its leads
-   lie as the CAD routes them:
-   - **P−'s black wire (2b)** goes straight forward out of its top corner, over the fuse
-     holders, down beside W1 and W2, under J1 and down into its lever-nut. W2's lead (2a)
-     takes the same way down from W2.
-   - **B−'s black wire (1b)** goes forward into its slot, out past the board's +y edge and
-     down into its lever-nut. W1's lead (1a) runs from W1 under J1's plug, past the board's
-     +y edge, aft of the holder and down to the same lever-nut.
-   - **The three balance wires** go forward through the slot under J1, out past the board's
-     +y edge, up beside the balance park, across over J2 and down to W3–W5.
-   - **The button's two wires** come out of the same slots as B−'s and P−'s, turn round the
-     board's edges and run aft of it, one down each side, to the small connector's board half.
-   - **The main switch's red pair** runs from W6/W7 out over the fuses and down to the large
-     connector's board half, which parks over the low parts at the bottom of the board. It
-     crosses in front of the fuses: it is moved aside to pull one.
-5. **The cap**, with the pod on it, comes up to the bay. Before it closes, plug in three
-   things: **the large connector** (main switch), **the small connector** (button) and
-   **the PHR-2 into J11** (E-stop). J11 is the 2-pin header on power lite's bottom edge,
+3. **The lever-nuts into their places:** B−'s stands just past power lite's +y edge, wires in
+   from the top; P−'s lies flat over power lite's low parts between J3 and J2 (below D3), wires
+   in from +y. W1's and W2's leads (1a, 2a) go into them.
+4. **The protection board onto the cap**, in its frame
+   ([assembly.md §9c](assembly.md#9c-power-lite-the-protection-board-its-frame-and-the-cap),
+   step 5), on the bench. Its leads leave its parts face forward, toward power lite. **Their
+   routes on to the lever-nuts and the tap header are not yet drawn (#405)**: the CAD keeps
+   room only for each lead's first 10 mm off the board. The button's two wires (lead 8) come
+   off the same pads; their route is not yet drawn either.
+   - **The main switch's red pair** runs from W6/W7 out over the fuses, forward of the BMS
+     frame, and down to the large connector's board half, which parks over the low parts at the
+     bottom of the board. It crosses in front of the fuses: it is moved aside to pull one.
+5. **The cap**, with the pod and the protection board on it, comes up to the bay. The
+   board's leads join the lever-nuts and the tap header as they are routed. Before it closes,
+   plug in three things: **the large connector** (main switch), **the small connector**
+   (button) and **the PHR-2 into J11** (E-stop). J11 is the 2-pin header on power lite's bottom edge,
    beside J3; J3 is a different family and the PHR-2 does not fit it.
 6. Check that no wire is trapped under the cap's edge and that nothing metal touches the
    protection board's pads or its tinned strips, which are at pack voltage. Then the cap's
-   three screws.
+   four skin screws.
 
 ### Stage 5: first power with the pack
 

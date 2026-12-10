@@ -16,7 +16,7 @@ for the collar's flange screws.
 
 | can print now | wait |
 |---|---|
-| `foot_L`, `foot_R`, `ankle_link` ×2, `leg_link_v6` ×4, `hip_yoke_glued_roll` ×2, `hip_yoke_glued_pitch` ×2, `pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `power_bracket_v8`, `balance_park_v8`, `yaw_bearing_housing`, `yaw_carrier_v6` ×2, `head_shell`, `head_face`, `neck_floor`, `shoulder_girdle_v6`, `shoulder_cheek_v6` ×2, `arm_upper_v6_L/_R`, `arm_head_insert_v6_L/_R`, `arm_fore_v6_L/_R` | nothing: the bearings are measured ([docs/bom.md §5](../docs/bom.md)), and their D2 of 62.0 keeps the housing's Ø62.6 shoulder on the outer ring's steel face. |
+| `foot_L`, `foot_R`, `ankle_link` ×2, `leg_link_v6` ×4, `hip_yoke_glued_roll` ×2, `hip_yoke_glued_pitch` ×2, `pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `bms_frame_v8`, `balance_park_v8`, `yaw_bearing_housing`, `yaw_carrier_v6` ×2, `head_shell`, `head_face`, `neck_floor`, `shoulder_girdle_v6`, `shoulder_cheek_v6` ×2, `arm_upper_v6_L/_R`, `arm_head_insert_v6_L/_R`, `arm_fore_v6_L/_R` | nothing: the bearings are measured ([docs/bom.md §5](../docs/bom.md)), and their D2 of 62.0 keeps the housing's Ø62.6 shoulder on the outer ring's steel face. |
 
 **Fit check first (#79).** Before printing the full set, print one
 `leg_link_v6` and one set of hip yoke pieces (`hip_yoke_glued_roll` +
@@ -42,8 +42,8 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 | `pelvis_v8` | 1 | 56.4 | 114.5 × 56 × 36 | ceiling down, the cell walls rising | no | holds the legs: both yaw cells under one 2.6 mm ceiling (a hole for each servo's free-hub post, a window for its back-cover platform, a slit over its connector trench), the windows for the torso's snap fingers, and the bearing housing's five pilot bosses; glued into `torso_v8` ([assembly §7a](../docs/assembly.md)) |
 | `torso_v8` | 1 | 125.4 | 128.4 × 122.5 × 71.5 | deck top down | **in its wide windows only**: 26 enforcer boxes in `print_settings.json` (manual supports, snug) | the deck with the girdle's ten pilots, the skins, the battery layer, the bay for the Pi + General Driver stack forward, the power bay aft and the battery door's opening in the +y skin; the windows are flat-topped |
 | `front_cover_v8` | 1 | 18.2 | 114.5 × 66.3 × 10.6 | outer face down | no | closes the board-stack bay: a flat plate with vent slots and four corner blocks; 4 × M2.5 × 8 flat-heads in through the skins |
-| `power_cover_v8` | 1 | 29.2 | 122.5 × 71.5 × 15.3 | outer face down | no | the power bay's cap, 4.7 mm proud of the torso and 2.0 mm over the relay K1, every edge square: the skins and deck carried aft to a plate with two vent slots, the switch pod's four screw holes and a notch in its bottom edge for the switches' wires, a lip inside the torso (under the deck and inside both skins), three corner blocks (pilots teardropped) and a tab in the fourth (+y bottom) corner; 3 × M2.5 × 8 flat-heads in through the skins ([assembly §9c](../docs/assembly.md)) |
-| `power_bracket_v8` | 1 | 3.9 | 65.7 × 37.8 × 6.7 | the face that sits on the standoffs down | no | the pack protection board's tray (the PCB-LI3S10A, 60 × 34 mm standing, its leads hardwired out of its bare face): a 2.5 mm plate with a window on two M2.5 × 15 standoffs in power lite's +y holes, two M2.5 × 6 flat heads countersunk flush; three slots for the leads, each open to an edge; six rigid pads under the board's bare face; a ledge under it; two rigid hooks over its top edge, rigid stops beside its side edges, and one latch under its bottom edge, a 7.5 mm tongue in the plate's plane (2.0 mm at its root, bending within its layers). Print it after the board's edges are checked against `BMS_BARE` ([assembly §9c](../docs/assembly.md)) |
+| `power_cover_v8` | 1 | 29.8 | 122.5 × 71.5 × 15.3 | outer face down | no | the power bay's cap, 4.7 mm proud of the torso and 2.0 mm over the relay K1, every edge square: the skins and deck carried aft to a plate with two vent slots, the switch pod's four screw holes and a notch in its bottom edge for the switches' wires, a lip inside the torso (under the deck and inside both skins), four corner posts (pilots teardropped) for the four skin screws, and four bosses on its inner face, 0.2 mm short of the BMS frame, for the frame's screws; 4 × M2.5 × 8 flat-heads in through the skins ([assembly §9c](../docs/assembly.md)) |
+| `bms_frame_v8` | 1 | 3.1 | 64.5 × 48.0 × 2.5 | the face that sits on the BMS down | no | the pack protection board's frame (the PCB-LI3S10A, 60 × 34 mm, on the cap's inner face): one flat plate 2.5 mm thick round the board, with lips 1.2 mm over the board's bare edge spans (`BMS_BARE`) and a hole at each corner for an M2.5 × 6 pan-head self-tapping screw into the cap's bosses, which clamps the board between the lips and the pads. Print it after the board's edges are checked against `BMS_BARE` ([assembly §9c](../docs/assembly.md)) |
 | `balance_park_v8` | 1 | 0.6 | 15.9 × 9.2 × 6.6 | floor down | no | a cup for the balance extension lead's male end, pins up; foam-taped to the aft inner wall's aft face, its top at the battery door's sill ([assembly §9c](../docs/assembly.md)) |
 | `switch_pod_v8` | 1 | 51.2 | 89.4 × 74.5 × 26.0 | aft face down | no | the block on the cap's outer face at its top, its top flush with the deck's, that holds the main switch and the E-stop side by side, levers up in one pocket walled all round: the E-stop on a platform at the −y end; each hole with a tab in its bushing's keyway (the main one's size assumed: `SW_KEY_*`); and the protection board's activation button through its −y side wall (a 6.5 mm hole in a 3 mm panel at the bottom of a 13 mm recess, a tab hole for its keyed washer), in a guard pocket on that side, open outboard (the button's sizes estimated: `BTN_*`); 4 × M2.5 × 8 flat-heads in from the cap's inner face into its side walls ([assembly §9c](../docs/assembly.md)) |
 | `battery_door_v8` | 1 | 11.4 | 79.8 × 29.6 × 12.4 | outer face down | no | the +y skin over the pack and power lite's J1: a bevelled tab aft, one M2.5 × 8 flat-head forward, two ribs that stop the pack ([assembly §10](../docs/assembly.md)) |
@@ -65,18 +65,19 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 **Part notes:**
 
-- **`pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `power_bracket_v8`, `balance_park_v8`, `battery_door_v8`**
+- **`pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `bms_frame_v8`, `balance_park_v8`, `battery_door_v8`**
   - The torso is eight prints (the pelvis, the torso, two covers, the switch
-    pod, the protection board's bracket, the balance park and the battery door): two plates
+    pod, the protection board's frame, the balance park and the battery door): three plates
     and the front cover on its own (`print_settings.json` `plates`,
     `make slice`): `torso_frame` (the torso, the pelvis and the door:
-    6 h 16 m, 191 g), `power_bay` (the power bay's cap, the protection board's
-    bracket, the balance park and the switch pod: 2 h 11 m, 75 g) and `front_cover_v8`
-    (37 m, 18 g). The covers do not fit beside the torso. The pelvis, the covers, the
-    bracket, the park, the pod and the door print without supports: the
+    6 h 16 m, 191 g), `power_cap` (the cap and the BMS frame, outer and flat
+    faces down: 58 min 44 s, 29.78 g of PETG; OrcaSlicer, AD5M Pro, 0.20 mm
+    Standard, Generic PETG), `power_bay` (the balance park and the switch pod)
+    and `front_cover_v8` (37 m, 18 g). The covers do not fit beside the torso. The
+    pelvis, the covers, the frame, the park, the pod and the door print without supports: the
     pelvis's ceiling is on the bed, the covers' vent slots are cut through
-    flat plates, everything on the cap and the bracket rises from its plate,
-    every wall of the pod rises from its aft face, the park is a cup printed
+    flat plates, everything on the cap rises from its plate, the frame is a flat
+    plate, every wall of the pod rises from its aft face, the park is a cup printed
     floor down, and the door's tab is bevelled 40° off vertical.
   - The torso's windows have flat tops. Printed deck down, a window's bottom
     edge is the top of its opening, so each one wider than an 8 mm bridge (26

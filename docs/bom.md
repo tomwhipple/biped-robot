@@ -174,7 +174,7 @@ board. The parts of that plan that are still bought are marked below.
 | item | qty | spec / filter | have |
 |---|---|---|---|
 | **3S LiPo pack** | 1–2 | OVONIC 3S 4200 mAh 130C, XT60 (#107): 205 g weighed, listed 96 × 44.5 × 25.5 mm; **11.1 V, not 11.4 V HV** | ordered 2026-10-07 |
-| **3S protection board** | 1 | BatterySpace PCB-LI3S10A (#3511): cuts off at about 2.5 V a cell, needs activating ([bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)). 60 × 34 × 2.5 mm (silkscreen, not calipered), on its bracket in the power bay (#371) | ordered 2026-11-29 |
+| **3S protection board** | 1 | BatterySpace PCB-LI3S10A (#3511): cuts off at about 2.5 V a cell, needs activating ([bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)). 60 × 34 mm, PCB 1.13 mm thick (measured, 2026-12-10), 2.5 mm overall, in its frame on the power cap's inner face (#371) | ordered 2026-11-29 |
 | activation button | 1 | RadioShack 275-1549 SPDT momentary panel-mount push-button, threaded bushing (M6 × 0.75 by the look), cap, nut and washers; reaches about 21 mm behind its panel; COM and NO across the protection board's B− and P− with a **470 Ω** inline: in the switch pod's −y guard pocket ([assembly.md §9c](assembly.md)). Its sizes are estimated from a photo: measure them | on hand |
 | inline 2-pin disconnect, small | 1 pair | in the activation button's 24 AWG pair, so the cap comes off; JST-PH size assumed (16 × 6 × 4.5 mm mated) | |
 | 3S balance extension lead | 1 | JST-XH 4-pin, female (into power lite's J2) to male (pins, takes the pack's balance plug), about 100 mm; parks its male end in `balance_park_v8` ([assembly.md §9c](assembly.md)). Its male end's body is taken as JST's B4B-XH-A (12.4 × 5.75 × 7.0 mm): measure it | |
@@ -203,10 +203,10 @@ board. The parts of that plan that are still bought are marked below.
     [the replacement options](design-v6/2026-11-19-bms-replacement-options.md)),
     characterised on the bench before it goes in the robot
     ([2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)).
-  - The torso holds one 60 × 34 × 2.5 mm board, standing, on its bracket over
-    power lite ([DESIGN.md §5.3](../DESIGN.md), [assembly.md §9c](assembly.md));
-    one more than 45 mm across or wider than 34 mm standing has no place
-    without a new bracket.
+  - The torso holds one 60 × 34 × 2.5 mm board, standing, in its frame on the
+    cap's inner face beside the relay K1 ([DESIGN.md §5.3](../DESIGN.md),
+    [assembly.md §9c](assembly.md)); a board larger than that has no place
+    without a new frame.
   - The UART "smart" boards that give per-cell telemetry are the JBD SP04S010
     (80 × 60 × 12 mm) and the Daly R05J (100 × 65 × 13 mm).
 - **The Pi's 5 V** comes from the General Driver's own buck, through the
@@ -300,23 +300,23 @@ The counts come from each part module's `SCREWS()` (the robot's build, with
 arms), times the number of each part.
 
 **The build uses no washers, and heat-set inserts only for power lite.** All
-servo-case and printed-pilot screws are M2.5 flat-head self-tappers. The servo
-case holes take M2.5, not M3. Power lite mounts on M2.5 machine screws and
-standoffs into four M2.5 heat-set inserts (Tom, 2026-11-18), its holes used as
+servo-case and printed-pilot screws are M2.5 flat-head self-tappers, except the
+four pan heads that hold the protection board's frame. The servo
+case holes take M2.5, not M3. Power lite mounts on four M2.5 machine screws
+into four M2.5 heat-set inserts (Tom, 2026-11-18), its holes used as
 made.
 
 | fastener | qty | where | have |
 |---|---|---|---|
-| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **131** | leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, bearing housing to the pelvis 5, front cover 4 and power cap 3 to the torso, switch pod to the cap 4, battery door 1, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
+| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **132** | leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, bearing housing to the pelvis 5, front cover 4 and power cap 4 to the torso, switch pod to the cap 4, battery door 1, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
 | M2.5 × 5 flat-head self-tapping | 8 | yaw-servo stators: 2.6 mm through the cell ceiling, 2.4 mm into the idler-face holes (3.0 deep in the vendor STEP; an × 8 would bottom out) | |
 | M2.5 × 17 male-female standoff, 6 mm male | 4 | the Pi onto its four bosses; the General Driver screws onto them | |
 | M2.5 × 6 pan, machine | 4 | the General Driver onto the Pi's standoffs | |
 | 2 × 20 GPIO riser | 1 | the General Driver on the Pi, 17 mm board to board (`HAT_GAP`): part **open** | |
 | M2.5 heat-set insert, M2.5 × 5.7 × Ø4.0 | 4 | power lite's four bosses in the torso (Ø3.6 pilots, 6.5 deep; assumed: check against the inserts bought) | |
-| M2.5 × 15 male-female standoff, 6 mm male, 5 mm hex | 2 | power lite onto its +y bosses; the protection board's bracket screws onto them | |
-| M2.5 × 6 button head, machine | 2 | power lite onto its −y bosses | |
-| M2.5 × 6 flat head (90° countersunk), machine | 2 | the protection board's bracket onto its two standoffs, flush under the board | |
-| double-sided foam tape, about 1 mm | 1 strip | a pad between the protection board and its bracket (its hooks hold it), the balance park onto the aft inner wall (#213) | |
+| M2.5 × 6 button head, machine | 4 | power lite onto its four bosses | |
+| M2.5 × 6 pan head, self-tapping | 4 | the protection board's frame onto the cap's four bosses | |
+| double-sided foam tape, about 1 mm | 1 strip | the balance park onto the aft inner wall (#213) | |
 | M2 × 4 self-tap | 4 | Camera Module 3 onto the head face | |
 | **M3 button head, disc screws** | **116** = 56 × M3×5 + 52 × M3×6 + 8 × M3×8 | 4 per servo disc | **40 M3 × 6 on hand** |
 

@@ -165,8 +165,8 @@ The numbers are totals for the robot (both legs, both arms), from each module's
 | §9a Pi | M2.5 × 17 male-female standoff (6 mm male) | 4 |
 | §9b General Driver onto the standoffs / front cover | M2.5 × 6 / M2.5 × 8 flat | 4 / 4 |
 | §9c power lite's bosses | M2.5 heat-set insert, M2.5 × 5.7 × Ø4.0 | 4 |
-| §9c power lite: −y holes / +y holes | M2.5 × 6 button head / M2.5 × 15 male-female standoff (6 mm male) | 2 / 2 |
-| §9c the protection board's bracket onto the standoffs / power cap | M2.5 × 6 flat / M2.5 × 8 flat | 2 / 3 |
+| §9c power lite onto its bosses | M2.5 × 6 button head, machine | 4 |
+| §9c the protection board's frame onto the cap / the cap onto the torso | M2.5 × 6 pan head, self-tapping / M2.5 × 8 flat, self-tapping | 4 / 4 |
 | §9c balance park onto the aft wall | double-sided foam tape, 1 mm | — |
 | §9c switch pod onto the cap (from the cap's inner face) | M2.5 × 8 flat | 4 |
 | §10 battery door | M2.5 × 8 flat | 1 |
@@ -443,8 +443,8 @@ Offer each leg up so that the hip yoke's roll clevis straddles its roll servo:
 The Pi and the General Driver go in as one stack, in the bay in front of the
 pelvis, with the front cover off: the Pi on four standoffs off the front inner
 wall, the General Driver plugged onto it as a HAT. Power lite goes into
-the bay right behind the pelvis, with the cap off, and its pack protection
-board on a bracket over it.
+the bay right behind the pelvis, with the cap off; its pack protection board
+rides on the cap.
 
 ![The stack in from the front, power lite from aft](assembly/v6_11_boards.png)
 
@@ -481,12 +481,12 @@ board on a bracket over it.
 - **The front cover:** set it between the skins' front ends and drive **4 ×
   M2.5 × 8 flat-heads** in through the skins into its corner blocks.
 
-### 9c. Power lite, the protection board, its bracket and the cap
+### 9c. Power lite, the protection board, its frame and the cap
 
 The power bay holds power lite
 ([pcb/power-lite](../pcb/power-lite/README.md)), its pack protection board
 (a BatterySpace PCB-LI3S10A, its leads soldered at its own pads and into
-power lite's binding posts and tap header; called the BMS in the CAD) on its **bracket** (`power_bracket_v8`), the **balance park**
+power lite's binding posts and tap header; called the BMS in the CAD) in its **frame** (`bms_frame_v8`) on the cap's inner face, the **balance park**
 (`balance_park_v8`) for the balance lead's free end, and the **cap**
 (`power_cover_v8`) over them, with the main switch and the E-stop side by
 side in the **switch pod** (`switch_pod_v8`) on it, and the board's
@@ -500,9 +500,11 @@ side in the **switch pod** (`switch_pod_v8`) on it, and the board's
   ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)).
   Press it with the main switch off, then switch on. Its pads and the
   button's sizes are scaled from photos and printed as drawn, not calipered
-  (Tom, 2026-12-09): a bracket or pod that does not fit is corrected from the
-  part in hand (`BMS_*`, `BTN_*` in `cad/v6/dimensions_v6.py`;
-  [the decision record](design-v6/2026-12-01-pcm-bracket-and-button.md)).
+  (Tom, 2026-12-09): a frame or pod that does not fit is corrected from the
+  part in hand (`BMS_*`, `BMF_*`, `BTN_*` in `cad/v6/dimensions_v6.py`;
+  the decision records are
+  [the frame on the cap](design-v6/2026-12-10-bms-on-the-cap.md) and
+  [the bracket and button](design-v6/2026-12-01-pcm-bracket-and-button.md)).
   Whether it carries the get-up's 12 A without tripping is not yet checked
   (#371): until it is fitted and checked, **unplug the pack's XT60 after every
   session** ([wiring.md](wiring.md#battery-protection)).
@@ -516,109 +518,77 @@ side in the **switch pod** (`switch_pod_v8`) on it, and the board's
   [assembly guide](../pcb/power-lite/assembly.md#rework-j4j8-seated-with-the-bevel-at-pin-3)).
   Whether that board has been reworked is **(check on first fit, #207)**.
 
-![The power bay from aft: exploded; the board, the bracket and the protection board in place; the cap with its switch pod on; a section at z = −25; from +y with the skin cut away, the balance park under J1; the keep-outs for the wires, the switches' bodies and terminals and their levers (yellow)](assembly/power_bay_v8.png)
+![The power bay from aft: exploded; power lite in place; the cap with the protection board in its frame and its switch pod on; a section at z = −25; from +y with the skin cut away, the balance park under J1; the keep-outs for the wires, the switches' bodies and terminals and their levers (yellow)](assembly/power_bay_v8.png)
 
 **The wiring, lead by lead, with a meter check after each stage, is
 [power-bay-wiring.md](power-bay-wiring.md).** The steps below say where each
 part goes.
 
-1. **Wire the protection board to power lite first**, on the bench, after
-   its bench check: W1 → B−, W2 → P− (14 AWG), W3 → B2, W4 → B3, W5 → B4
-   (24 AWG); B1, T1 and T2 stay open
-   ([bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)).
-   - Cut the wires for its place in the bay: it stands 60 mm tall and 34 mm
-     across, 18.5 mm off the board's parts face, beside the fuses. Seen from
-     aft, its P− pad is its top corner toward the fuses (−y), and its B− pad
-     and its balance taps (J1) are on its other long edge (+y), B− at mid
-     height and J1 low.
-   - **Every lead leaves its bare face** (the face toward the bracket and
-     power lite): each wire goes into its pad's hole from the bare side and is
-     soldered on the component side (Tom's board is wired so, 2026-12-02; the
-     exact way each leaves its pad is to be confirmed). The bracket has a slot
-     for each, open to its edge, and the board rests on rigid pads clear of
-     them.
-   - **P−'s 14 AWG** goes straight forward out of its top −y corner, over
-     the fuses' holders, across behind the bracket and down to W2 (38 mm).
-   - **B−'s 14 AWG** goes straight forward out of its +y edge, up beside J2,
-     under J1's plug, across behind the bracket and up to W1 (61 mm); it
-     crosses P−'s wire there, one behind the other.
-   - **The balance taps' 24 AWG** go straight forward out of J1, across
-     between the bracket's bottom standoff and the balance lead, and up to
-     W3–W5 (52 mm).
-   - The button's two 24 AWG go on the B− and P− pads beside the 14 AWG, out
-     of the same face (power-bay-wiring.md, stage 3).
-   - The board then hangs on its wires while power lite goes in.
+1. **Wire the protection board first**, on the bench, after its bench check:
+   W1 → B−, W2 → P− (14 AWG), W3 → B2, W4 → B3, W5 → B4 (24 AWG); B1, T1 and
+   T2 stay open ([bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)).
+   - It lies on the cap's inner face, 60 mm tall and 34 mm across, beside the
+     relay K1 (step 5). **Every lead leaves its parts face** and goes forward
+     toward power lite: each wire goes into its pad's hole from the bare side
+     and is soldered on the parts face (Tom resolders them there). B−'s and
+     P−'s 14 AWG go to two **WAGO 221 lever-nuts**, where they join the
+     leads from power lite's W1 and W2; the three taps' 24 AWG go to a plug for
+     power lite's tap header (W3–W5).
+   - **The routes are not yet drawn** (#405): the CAD keeps room only for each
+     lead's first 10 mm off the board, so cut the leads long and trim them at
+     the lever-nuts and the plug when the board is in its place.
+   - The button's two 24 AWG go on the B− and P− pads beside the 14 AWG, out of
+     the same face (power-bay-wiring.md, stage 3).
    - At the same time, solder the board's half of the main switch's lead into
      W6/W7: a 14 AWG pair to the board half of its inline disconnect (step 6).
-2. **The board** goes in from aft: vertical, parts facing aft, onto the four
-   6 mm standoff bosses on the aft inner wall. Boards mount on M2.5 machine
-   screws and standoffs into heat-set inserts, not self-tappers, and the
-   board's holes are used as made (Tom, 2026-11-18).
+2. **Power lite** goes in from aft: vertical, parts facing aft, onto the four
+   6 mm bosses on the aft inner wall. Boards mount on M2.5 machine screws into
+   heat-set inserts, not self-tappers, and the board's holes are used as made
+   (Tom, 2026-11-18).
    - **Before the board, the inserts:** press an **M2.5 heat-set insert**
      (M2.5 × 5.7 × Ø4.0) into each of the four bosses with the iron, from
      aft, flush with the boss's face. The pilots are Ø3.6, 6.5 deep: an
      assumed size, so check it against the inserts you have.
-   - Its −y holes (H2, H4): **2 × M2.5 × 6 button heads**, 4.4 mm into the
-     inserts.
-     **No washer under H2's head:** J4's housing, with its bevel at pin 1,
-     stands 0.35 mm from it.
-   - Its +y holes (H1 at the top, H3 at the bottom): **2 × M2.5 × 15
-     male-female standoffs**, their 6 mm male thread through the board into the
-     inserts. Turn them with a 5 mm nut driver.
+   - **4 × M2.5 × 6 button heads** through its four holes, 4.4 mm into the
+     inserts. **No washer under H2's head:** J4's housing, with its bevel at
+     pin 1, stands 0.35 mm from it.
 3. **The balance lead.** A 3S JST-XH balance extension lead stays plugged into
    J2, and its free end parks where the battery door reaches it: J2 itself is
-   under the protection board and below the door's sill.
+   below the door's sill.
    - Plug the lead's female end into J2.
    - Tape the **balance park** (`balance_park_v8`) onto the aft inner wall's
-     aft face, in the room beside the board's +y edge, under J1: its top at
+     aft face, in the room beside power lite's +y edge, under J1: its top at
      the door's sill, 1 mm of foam tape.
-   - Run the lead out of J2 aft, across +y under where the bracket goes, past
-     the board's edge, under the park and up through the slot in its floor
-     (about 42 mm), and drop its male end into the park, pins up. Fold the
-     slack under the park.
+   - Run the lead out of J2 aft, across +y, past the board's edge, under the
+     park and up through the slot in its floor (about 42 mm), and drop its male
+     end into the park, pins up. Fold the slack under the park.
    - The male end is taken as JST's B4B-XH-A body (12.4 × 5.75 × 7.0 mm):
      **measure the lead's end on arrival** (`BAL_MALE` in
      `cad/v6/dimensions_v6.py`).
-4. **The protection board's bracket** onto the two standoffs, **with the
-   board's leads laid into its slots**: P−'s (and the button's wire beside it)
-   into its cut-away top corner on the fuses' side, B−'s (and the button's)
-   into the slot in its other long edge, the three balance wires into the
-   slot under J1. Each slot is open to the bracket's edge, so the leads drop
-   in sideways as the bracket goes on from aft. Hold the board out of the bay
-   on its leads (they are 38–61 mm) so a straight driver reaches the two
-   screws: **2 × M2.5 × 6 flat heads** (machine), countersunk flush; both end
-   up under the board.
-5. **The protection board** onto the bracket, component side aft, its bare
-   face on the bracket's six **rigid pads** (no foam). A ledge carries it,
-   and it is held only where its edge is bare PCB:
-   - **two rigid hooks** over its top edge, one by each corner, each lip
-     0.5 mm over its PCB, 0.1 mm over its top edge;
-   - **rigid stops** (no lip) beside both side edges, high and low, 0.3 mm
-     off them;
-   - **one latch** under its bottom edge toward the fuses: a short, stout
-     tongue in the bracket's own plane (7.5 mm free, 2.0 mm at its root
-     tapering to 0.8 mm) whose lip reaches 0.5 mm over the PCB. It bends
-     down 0.5 mm to let the board by, about 16 N.
-
-   It moves at most 0.3 mm across, 0.1 mm up and down and 0.1 mm aft, and
-   turns at most 0.18° in its plane; every lip still reaches 0.4 mm over it.
-   - Tilt it about 25°, its bottom out toward you. Put its top edge in under
-     both top hooks: low enough to pass under the lips, then up against the
-     bracket, the leads folding into their slots.
-   - Swing its bottom in, between the side stops. The latch's ramp lets its
-     bottom edge by and the latch clicks over it.
-   - **To take it out:** press the latch's lip down with a fingertip or a
-     small screwdriver (it is under the board's bottom edge, by the fuses'
-     side), swing the bottom out and lower the top edge out of the two top
-     hooks. The latch needs only its lip's 0.5 mm; do not lever it further.
-   - It ends 12 mm short of the +y skin, its top passes 5.7 mm beside the
-     cap's +y top corner block, and the cap is 7.7 mm off its parts.
+4. **The lever-nuts** into their places, with W1's and W2's leads in them:
+   - **B−'s** stands just past power lite's +y edge, its wires going in from
+     the top.
+   - **P−'s** lies flat over power lite's low parts between J3 and J2 (below
+     D3), its wires going in from +y.
+   - Plug the tap header's plug in.
+5. **The protection board onto the cap**, on the bench, before the switch pod
+   (step 6) and before the cap goes on.
+   - Lay the board on the cap's inner face on its pads, **parts face
+     forward**, its bare face 1.0 mm off the cap: the pads are under its bare
+     edge spans (`BMS_BARE`), and the lift keeps it clear of the two flush screw
+     heads of the switch pod that sit under it.
+   - Lay the **frame** (`bms_frame_v8`) over it, its lips on the board's bare
+     edge spans, the leads out through the frame's opening.
+   - **4 × M2.5 × 6 pan heads**, self-tapping, one at each corner of the frame,
+     into the four bosses on the cap. The bosses stop 0.2 mm short of the
+     frame, so tightening the screws clamps the board between the lips and the
+     pads. No tape, no foam.
    - Its pads and tinned strips carry pack voltage: nothing metal may touch
      them.
    - **Where its edges are bare is read from a photo** (`BMS_BARE`): look at
-     the board at the lips' places before printing the bracket.
+     the board at the lips' places before printing the frame.
 
-   ![The protection board's bracket onto its standoffs, then the board into its hooks](assembly/v6_11b_power_bay.png)
+   ![The cap with the protection board in its frame, then the cap onto the bay](assembly/v6_11b_power_bay.png)
 6. **The switch pod onto the cap**, on the bench. The cap carries the main
    switch and the E-stop side by side in the **switch pod**
    (`switch_pod_v8`), one block on the cap's outer face at its top, its top
@@ -657,7 +627,7 @@ part goes.
      notch in the cap's bottom edge, to the cap's half of a two-pin inline
      disconnect (an XT30-size pair; its rating is to be checked against the
      maker's datasheet). The board's half runs from W6/W7 out over the fuses,
-     between K1 and the BMS, and down to the disconnect, which parks mated
+     forward of the BMS frame, and down to the disconnect, which parks mated
      over the board's low parts behind the cap (Q1/Q2 and the resistors).
      It is soldered to W6/W7 in step 1.
    - **The E-stop's wires:** a 24–26 AWG pair soldered to lugs 2 (common)
@@ -678,39 +648,35 @@ part goes.
      soldered inline at the NO lug and sleeved, down the pod to its channel,
      through the notch with the E-stop's pair, to the cap's half of a
      two-pin inline disconnect (assumed JST-PH-size, 16 × 6 × 4.5 mm mated).
-     The board's half runs aft of the protection board: one wire up its +y
-     side to the B− pad, the other up its −y edge to the P− pad, each on the
-     pad beside the 14 AWG.
+     The board's half goes to the protection board's B− and P− pads, each on
+     the pad beside the 14 AWG; its route is not yet drawn (#405).
    - Drive **4 × M2.5 × 8 flat-heads** from the cap's inner face, through
      the cap, into the front edges of the pod's side walls.
-7. **The cap** goes on from aft, its switches with it: its plate stands
-   4.7 mm aft of the torso and 2.0 mm over the relay K1. Plug the two
-   disconnects and J11 first, then drive **3 × M2.5 × 8 flat-heads** in through the
-   skins into its corner blocks: the +y top, −y top and −y bottom holes.
-   - The fourth corner, +y bottom, has a **tab** instead of a block: it goes
-     in 4.0 mm inside the +y skin; the torso has no skin hole there. A lip
-     inside each skin and under the deck locates the cap's edges.
-   - **To take the cap off** (a fuse): the three skin screws out, the cap
-     back far enough to reach in, then the two disconnects and J11 apart. The cap
-     comes away whole with its switches; nothing is unscrewed from them.
+7. **The cap** goes on from aft, its switches and the protection board with
+   it: its plate stands 4.7 mm aft of the torso and 2.0 mm over the relay K1.
+   Plug the two disconnects and J11 first, then drive **4 × M2.5 × 8
+   flat-heads** in through the skins into its four corner posts, one in each
+   corner. A lip inside each skin and under the deck locates the cap's edges.
+   - **To take the cap off** (a fuse): the four skin screws out, the cap back
+     far enough to reach in, then the two disconnects, J11, the two lever-nuts
+     and the tap plug apart. The cap comes away whole with its switches and
+     the protection board; nothing is unscrewed from them.
 
-   ![The cap, its switch pod on it, over them: three screws in through the skins](assembly/v6_11c_power_cap.png)
+   ![The cap, its switch pod on it, over the bay: four screws in through the skins](assembly/v6_11c_power_cap.png)
 
    ![The switch pod on the cap from outside, its top flush with the deck: from aft and −y, from above and aft (the main switch at left, the E-stop on its platform at right, lever IN: run), from aft and +y](assembly/switch_pod_v8.png)
 
 **What is reached how:**
 
 - **F1/F2**, the fuses, pull straight out aft with the cap off. The
-  protection board stands 1.0 mm past their +y ends and 2.2 mm above their
-  tops; neither it, its bracket nor its leads nor the button's cross their
-  way out. The main switch's board-side pair runs up aft of them: move it
-  aside. Grip their wide faces, or use a MINI fuse puller.
+  protection board is on the cap and comes away with it. The main switch's
+  board-side pair runs up forward of the BMS frame: move it aside. Grip their wide faces, or use a MINI fuse puller.
 - **The activation button** is in its guard pocket on the switch pod's −y
   side, its cap 1.5 mm under the rim: press it from −y with a fingertip,
   with the main switch off, then switch on.
 - **J1**, the pack's XT60, is on the board's +y edge. The pack's lead comes
   through the aft wall's +y end window and loops into it in the 17.4 mm beside
-  that edge, under the bracket. It is unplugged through the battery door
+  that edge. It is unplugged through the battery door
   (§10). Whether the plug and its 12 AWG lead fit there is **not checked**:
   check it at the first fit.
 - **The pack's balance plug** goes onto the extension's male end in the
@@ -748,23 +714,26 @@ not zero-margin fits). Each lead is a swept envelope in the checks
 | each lever's throw (the main switch's 15° each way, an estimate; the E-stop's 25°, the datasheet's) | 3 mm | the pocket's walls: the main switch's 5.8 mm; the E-stop's, the end wall, at the margin's edge |
 | the main switch's 14 AWG pair, in the pod, through the cap, to the disconnect | 2 mm round two 3.4 mm wires side by side | the pod's floor, 0.1 mm; J4–J8, 0.5 mm; the cap's notch, 0.6 mm |
 | the disconnect (an XT30-size pair, 26 × 11 × 6 mm assumed) | 2 mm | the board's parts, 2.0 mm |
-| the board's half of that pair, up over the fuses to W6/W7 | 2 mm | the protection board's bracket, 0.2 mm |
+| the board's half of that pair, up over the fuses to W6/W7 | 2 mm | not re-measured since the protection board moved to the cap |
 | the E-stop's 24–26 AWG pair, in the pod (down its aft wall, behind the button), through the cap, to J11 | 2 mm | the cap's notch, 0.3 mm |
 | the activation button's room behind its panel: 25 mm deep, its body's outline | 1 mm round the body; its leads and the 470 Ω in it | the pod's side wall (its face on it); the E-stop's lead, 0.25 mm; the main pair's channel, 0.3 mm |
 | the button's 24 AWG pair, in the pod, through the cap, to its disconnect | 2 mm | the cap, 0.3 mm |
 | the button's disconnect (16 × 6 × 4.5 mm assumed) | 2 mm | the cap, 0.25 mm |
-| the protection board's P− and B− 14 AWG leads, from its bare face to W2 and W1 | 0.8 mm in the bracket's slots (5.2 mm wide for a 3.4 mm wire); 2 mm beyond | F1's holder, 0.26 mm; J2, 0.04 mm; J1's plug, 0.65 mm |
-| its balance leads, J1 to W3–W5 | 0.8 mm in the bracket's slot; 2 mm beyond | the bracket's bottom standoff, 0.1 mm |
-| the button's board half, from its disconnect round the board's edges into the slots | 1.0 mm round the board's edges; 2 mm aft of it | the cap, 0.3 mm |
-| the balance extension, J2 to the park | 1.5 mm across its ribbon, under the bracket; 2 mm elsewhere | J2's plug and the bracket, 0.35 mm |
+| the protection board's P− and B− 14 AWG leads, their first 10 mm off its parts face | 0.8 mm round the wire | the routes on to the lever-nuts are not yet drawn (#405) |
+| its balance leads B2–B4, their first 10 mm off its parts face | 1.0 mm round each | the route on to the tap header is not yet drawn (#405) |
+| the lever-nuts (WAGO 221: 13.1 × 8.6 × 18.8 mm) | 1.0 mm | checked against the BMS frame and its screw heads |
+| the balance extension, J2 to the park | 1.5 mm across its ribbon under the park (1.0 mm round it there); 2 mm elsewhere | not re-measured since the protection board moved to the cap |
 
 The leads' envelopes overlap each other where the leads cross; that is
 allowed. **Where the margin is less than 2 mm:** the balance extension's run
-between J2's plug and the bracket (1.5 mm).
+under the park (1.5 mm across its ribbon).
 
-The cap, the bracket, the park and the switch pod print without supports:
+The cap with the BMS frame, the park and the switch pod print without supports
+(the cap and the frame on one plate, `power_cap`: 58 min 44 s and 29.78 g of
+PETG on an AD5M Pro, 0.20 mm Standard, Generic PETG; the park and the pod on
+another, `power_bay`):
 
-![The cap, the protection board's bracket, the balance park and the switch pod as they lie on the bed](assembly/power_bay_prints_v8.png)
+![The cap, the protection board's frame, the balance park and the switch pod as they lie on the bed](assembly/power_bay_prints_v8.png)
 
 ## 10. The pack and the battery door
 
