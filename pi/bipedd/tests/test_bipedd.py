@@ -387,6 +387,15 @@ def test_home(make_rig):
     t0 = mark()
     bus.home("alice")
     bus.wait_event("HOME", since=t0)
+    # The twin homes as the firmware does: HOME_PENDING for the slew (2.5-8 s) and the hips' play
+    # take-up (4.1 s), then DISARMED_HOME. That outlasts the lease (3 s without an intent), so the
+    # holder keeps it as a console does, with intents that count as heartbeats while the Home is
+    # pending and are not relayed.
+    end = time.monotonic() + 15
+    while not bus.events("HOMED", since=t0):
+        assert time.monotonic() < end, "no HOMED within 15 s"
+        bus.intent("alice")
+        time.sleep(0.5)
     ev = bus.wait_event("HOMED", since=t0)
     assert "DISARMED_HOME" in ev.text
     st = bus.state(t0, lambda s: s.at_home)
@@ -394,7 +403,11 @@ def test_home(make_rig):
     wait_for(lambda: len(twin.frames(since=t0)) >= 9, 10, "the home hold and its falling frame")
     time.sleep(0.5)
     f = twin.frames(since=t0)
-    assert len(f) == 9, flags_of(f)
+    # The home hold and its falling frame. A heartbeat that crossed the verdict on its way is
+    # relayed as an intent after it -- HOME and ARM low.
+    assert len(f) in (9, 10), flags_of(f)
+    assert all(not x["flags"] & (HOME | ARM) for x in f[9:]), flags_of(f)
+    f = f[:9]
     assert all(x["flags"] & HOME and not x["flags"] & (ARM | ENABLE) for x in f[:8])
     assert not f[8]["flags"] & HOME and not f[8]["flags"] & ARM
     # The firmware's control loop takes the latest frame from a one-deep mailbox once a 20 ms tick
