@@ -100,6 +100,7 @@ import json
 import math
 import os
 import select
+import signal
 import socket
 import struct
 import sys
@@ -298,15 +299,20 @@ class FlightRecorder:
         if offline:
             self.drop_net += 1
             return
+        # SIGTERM held across the send and its log line, so the --flight-log always matches the wire.
+        held = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
         try:
-            self.sock.sendto(pkt, self.dest)
-        except OSError:
-            self.drop_net += 1
-            return
-        self.sent += 1
-        if self.log:
-            self.log.write(pkt.hex() + "\n")
-            self.log.flush()
+            try:
+                self.sock.sendto(pkt, self.dest)
+            except OSError:
+                self.drop_net += 1
+                return
+            self.sent += 1
+            if self.log:
+                self.log.write(pkt.hex() + "\n")
+                self.log.flush()
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, held)
 
     def event(self, code, text="", a=0, b=0, src=0, offline=False, t=None):
         self._send(self.F.encode_event, {"code": code, "src": src, "text": text, "a": a, "b": b},
