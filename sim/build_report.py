@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-10 card: night 50 -- LG (loop gain 1.0-1.45) not adopted: 8/18 students over six seeds (bar 13), control 4/18; LG seed 82 passes on all
+# three students (mean G 1.5 8.0) and its d2 student is the candidate; the compass misses are under-turning; tonight --w-heading 0.5.
+fig_1210 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2_line_1m',
+                 'loop gain 1.0-1.45, seed 82, student d2: the new candidate (3 falls of 56 at 1.5x loop gain)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24', ['line_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24_line_1m',
+                 'the control (X2), seed 80, stock student: 48 falls of 56 at 1.5x, misses the compass and the step back at 1.25x'),
+] if f)
 # 2026-12-09 card: night 49 -- the teacher-recipe test: LG (loop gain 1.0-1.45) 6/9 students, W (warm start) 5/9, C (X2) 2/9; LG mean G 1.5
 # 9.0 vs C 34.4; LG seed 75 passes on all three students (mean 10.7) and its d1 student is the candidate; tonight LG vs C at three new seeds.
 fig_1209 = "\n    ".join(f for f in [
@@ -1423,6 +1433,20 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·10 · night 50: the wider gain range is not adopted; next, turning while walking</span></p>
+    <p><b>The repeat at three new seeds did not confirm the wider loop-gain range (LG).</b> Over six seeds it passed 8 of 18 students
+    and 1 of 6 teachers, against a bar of 13 and 3; the control passed 4 and 0. LG's students still fall far less when the servo loop
+    is stiffer than nominal (6 falls of 56 at 1.5x on average, against 37), but they fail the same compass check as the control. One
+    LG teacher (seed 82) passes with all three students and the best margin so far, and one of its students is the new candidate.</p>
+    <p><b>Why the compass fails:</b> while walking and turning, the students turn at about 0.44 of the commanded rate (the check needs
+    0.5). The training reward barely charges a half-speed turn. <b>Tonight</b> adds a reward on the accumulated heading error
+    (<code>--w-heading 0.5</code>) to the standard recipe and to LG, against the standard recipe at the same three seeds. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1210}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·09 · night 49: a wider loop-gain range cuts the falls under gain</span></p>
     <p><b>Last night tested two changes to the teacher recipe against plain X2 seeds.</b> Widening the loop-gain randomisation to
