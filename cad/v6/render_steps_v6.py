@@ -128,7 +128,7 @@ STEPS = [
     ("11_boards", "9. The Pi with the General Driver on it in from the front; the power board and the balance park from aft",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R, STACK, 45, (150, -20), ["torso_v8"]),
     ("11b_power_bay", "9c (bench). The BMS onto the cap's inner face, then its frame over it: four screws",
-     ["power_cover_v8"], POWER_BAY[:2], 35, (25, -15), ["power_cover_v8", "bms_frame_v8", "bms_mock"]),
+     ["power_cover_v8"], POWER_BAY[:2], 35, (155, -15), ["power_cover_v8", "bms_frame_v8", "bms_mock"]),
     ("11c_power_cap", "9c. The cap, the BMS and its switch pod on it: four screws in through the skins",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER_BAY, 40, (-40, -20), ["torso_v8"]),
     ("12_pack", "10. The pack in sideways through the battery door's opening, then the door: one screw",
