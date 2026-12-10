@@ -298,7 +298,10 @@ bench/run mode), the command slew and the armed loop's fall guard.
 - **A home ends released.** A reset-servos request (`FLAG_HOME`) benches
   the loop and releases torque, as the robot's `home` does after its
   readback; the twin has no bench half to slew the joints to the stand
-  first, so the plant goes limp where it is.
+  first, so the plant goes limp where it is. (The plant-free
+  `link/link_twin.py`, which the console launches, does time the home as
+  the firmware does; [control-channel.md](control-channel.md), "Simulated
+  robots behind the link", lists what each twin still lacks.)
 - With `--hang` the torso is welded upright and the guard never trips.
 
 `test_sil_twin.py` pins the limits against the header, the debounce, the

@@ -13,6 +13,19 @@ sim twin with a plant is sim/sil_twin.py, which runs the firmware's own code.
 Telemetry is synthetic: vx_est/wz_est echo the applied command, vbat is a
 fixed 11.4 V, up_z is 1.0.
 
+A HOME edge runs the firmware's home on the twin's joints, timed as
+firmware/main/cli.cpp homeAll and homeVerify time it (HomeSlew): benched,
+torque ON, every joint to the home pose (home_pose.h: legs and neck at zero,
+arms folded) in one minimum-jerk move as long as the longest move takes at
+300 steps/s (2.5..8 s), 700 ms later each hip roll 5 deg out and back
+(600 ms moves, 250 ms settles), then DISARMED_HOME and torque released.
+The beacon says HOME_PENDING until then, and the pose block and the flight
+records carry the slew; the joints rest at the home pose until the next arm
+hands them back to the wobble. An arm during the home ends it (the arm's
+verdict stands; homeVerify skips the readback); a new HOME restarts it from
+where the joints are. tests/test_link_twin_home.py reads the constants off
+the firmware's source.
+
 The per-tick line carries the EXTENDED channels too, but only when they are
 off their trained defaults -- so the ordinary two-channel trace stays exactly
 as it was, and a client that moves a slider (link/gui.cpp) is visibly
@@ -96,7 +109,7 @@ import tty
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from protocol import (CMD_LEN, CMD_LEN_EXT, CMD_PORT, FLAG_HOME,  # noqa
-                      NUM_JOINTS, TLM_PORT, LinkState, Power, ProtocolError,
+                      NUM_JOINTS, TLM_PORT, ArmResult, LinkState, Power, ProtocolError,
                       Supervisor, Telemetry, decode_command, diag_reason,
                       encode_telemetry)
 
@@ -130,6 +143,78 @@ _LINK_STATES = list(LinkState)       # the wire encoding (linkproto::LinkState),
 FLIGHT_FW = "link_twin"              # the hello's firmware version string
 FLIGHT_IDLE_HZ = 10                  # flight_rec.cpp's default `rec idle` rate
 ZERO_STEPS = 2048                    # the twin's calibration: every joint fitted, dir +1, zero 2048
+STEPS_PER_REV = 4096
+
+# The home (firmware/main/cli.cpp homeAll + homeVerify, home_pose.h). Bus order.
+HOME_DEG = (0.0,) * 13 + (-15.0, -100.0, -15.0, -100.0)   # home_pose.h kHomeDeg: arms folded
+HOME_STEPS_PER_SEC = 300             # cli.cpp kHomeStepsPerSec: the longest move's rate
+HOME_MIN_MS, HOME_MAX_MS = 2500, 8000  # homeAll's clamp on the move's duration
+HOME_SETTLE_MS = 700                 # homeAll: the slew deadline is the move + this
+HOME_WIGGLE_DEG = 5.0                # kHomeWiggleDeg: each hip roll out and back (play take-up)
+HOME_WIGGLE_MS = 600                 # kHomeWiggleMs, per move
+HOME_WIGGLE_SETTLE_MS = 250          # kHomeWiggleSettleMs, after each
+BUS_R_ROLL, BUS_L_ROLL = 0, 4        # obs/bus_map.h: R_hip_roll, L_hip_roll
+
+
+def _to_steps(a):
+    """A joint angle (rad) as the twin's servo ticks (dir +1, zero 2048)."""
+    return ZERO_STEPS + round(a * STEPS_PER_REV / (2.0 * math.pi))
+
+
+def _to_rad(s):
+    return (s - ZERO_STEPS) * 2.0 * math.pi / STEPS_PER_REV
+
+
+def _min_jerk(x):
+    """cli.cpp's smooth streamer: the quintic minimum-jerk s(t), t in [0, 1]."""
+    x = min(1.0, max(0.0, x))
+    return x * x * x * (10.0 + x * (-15.0 + 6.0 * x))
+
+
+class HomeSlew:
+    """The firmware's home, timed as the robot times it (cli.cpp homeAll and
+    homeVerify), from the joints where they are (`start`, rad, bus order) at
+    `t_ms`:
+
+      * every joint to the home pose (home_pose.h: legs and neck at zero, the
+        arms folded) in one minimum-jerk move whose length is the longest
+        move at 300 steps/s, clamped to 2.5..8 s;
+      * 700 ms after the move ends, the hip-roll play take-up: the left roll
+        5 deg out and back, then the right, each a 600 ms move + 250 ms settle;
+      * then the readback (every joint is where it was sent: the twin has no
+        load to miss it by) and torque RELEASED.
+
+    The beacon says HOME_PENDING with torque on until `done_ms`, then
+    DISARMED_HOME with torque off."""
+
+    def __init__(self, t_ms, start):
+        tgt = [_to_steps(math.radians(d)) for d in HOME_DEG]
+        cur = [_to_steps(a) for a in start]
+        worst = max(abs(c - g) for c, g in zip(cur, tgt))
+        self.move_ms = min(HOME_MAX_MS, max(HOME_MIN_MS, worst * 1000 // HOME_STEPS_PER_SEC))
+        self.worst = worst
+        # (start ms, duration ms, from steps, to steps): the move, then the four wiggles.
+        self.moves = [(t_ms, self.move_ms, cur, tgt)]
+        t = t_ms + self.move_ms + HOME_SETTLE_MS
+        ticks = int(HOME_WIGGLE_DEG * STEPS_PER_REV / 360.0 + 0.5)   # homeVerify's rounding: 57
+        prev = tgt
+        for b, sign in ((BUS_L_ROLL, 1), (BUS_L_ROLL, 0), (BUS_R_ROLL, -1), (BUS_R_ROLL, 0)):
+            to = list(tgt)
+            to[b] += sign * ticks
+            self.moves.append((t, HOME_WIGGLE_MS, prev, to))
+            prev = to
+            t += HOME_WIGGLE_MS + HOME_WIGGLE_SETTLE_MS
+        self.done_ms = t
+        self.final = tuple(_to_rad(s) for s in tgt)
+
+    def angles(self, t_ms):
+        """The joints (rad, bus order) at `t_ms`: whole servo steps, as a readback gives."""
+        t0, dur, a, b = self.moves[0]
+        for m in self.moves:
+            if t_ms >= m[0]:
+                t0, dur, a, b = m
+        s = _min_jerk((t_ms - t0) / dur)
+        return tuple(_to_rad(round(x + (y - x) * s)) for x, y in zip(a, b))
 
 
 def _flightrec():
@@ -175,8 +260,9 @@ class FlightRecorder:
 
     Each tick carries the twin's state: the link state, torque, the fall
     latch, the applied command, the pack voltage and battguard level, and all
-    17 joints with PRESENT position = the twin's wobble (the angles its pose
-    beacon sends), FB_OK, and while torque is on the same steps as the goal
+    17 joints with PRESENT position = the twin's joints (the wobble, or a
+    home's slew and rest: the angles its pose beacon sends), FB_OK, and
+    while torque is on the same steps as the goal
     written. No IMU: the IMU block stays invalid."""
 
     def __init__(self, dest=None, log=None, t0=None):
@@ -226,8 +312,9 @@ class FlightRecorder:
         self._send(self.F.encode_event, {"code": code, "src": src, "text": text, "a": a, "b": b},
                    time.monotonic() if t is None else t, offline)
 
-    def tick(self, t, *, tick, state, torque, cmd, pack_mv, batt, arm_allowed, offline):
-        """One control tick of the twin at time.monotonic() `t`."""
+    def tick(self, t, *, tick, state, torque, cmd, pack_mv, batt, arm_allowed, offline, joints=None):
+        """One control tick of the twin at time.monotonic() `t`; `joints` (rad, bus order) are
+        where the twin's joints are (default: the wobble)."""
         if not self.enabled:
             return
         F = self.F
@@ -246,8 +333,7 @@ class FlightRecorder:
                 return
             self.next_idle = t + 1.0 / self.idle_hz
         link_state = _LINK_STATES.index(state)
-        steps = [ZERO_STEPS + round(a * F.STEPS_PER_REV / (2.0 * math.pi))
-                 for a in _joint_wobble(t - self.t0)]
+        steps = [_to_steps(a) for a in (_joint_wobble(t - self.t0) if joints is None else joints)]
         joints = []
         for b, pos in enumerate(steps):
             j = {"bus": b, "flags": F.JF_FB_OK, "pos": pos,
@@ -507,6 +593,9 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     want_att, last_att = False, None
     want_pwr = False
     homes_seen = sup.homes
+    # The home under way (HomeSlew), and where it left the joints: they rest there,
+    # benched and released, until the next arm hands them back to the wobble.
+    home, rest = None, None
     pty_frames = 0                    # --pty: valid command frames since boot (`tether`)
     t0 = time.monotonic()
     tick = 0
@@ -555,6 +644,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             faults.restart = False
             sup = Supervisor(armed=False, arm_allowed=arm_allowed)
             homes_seen = sup.homes
+            if home is not None:      # the streamer stops where it was; nothing reads back
+                rest, home = home.angles(now_ms), None
             peer = None
             pty_frames = 0
             want_pose = want_att = want_pwr = False
@@ -646,29 +737,51 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             want_pose = pkt.pose
             want_att = pkt.att
             want_pwr = pkt.pwr
+        # The home, as the firmware runs it (HomeSlew): the request benches the
+        # loop, torque goes on and the joints slew from wherever they are --
+        # mid-way through an earlier home included, which a new one restarts
+        # (homeAll) -- with HOME_PENDING in the beacon until the readback says
+        # DISARMED_HOME and torque is released. Announced BEFORE the state
+        # line, because that is the order it happens in.
+        if sup.homes != homes_seen:
+            homes_seen = sup.homes
+            start = (home.angles(now_ms) if home is not None
+                     else rest if rest is not None else _joint_wobble(now_ms / 1000.0))
+            home, rest = HomeSlew(now_ms, start), None
+            sup.result = ArmResult.HOME_PENDING
+            if not quiet:
+                print(f"  [{now_ms/1000:7.2f}s] home: benched, all "
+                      f"{NUM_JOINTS} joints -> the home pose (the stand) over "
+                      f"{home.move_ms} ms (worst move {home.worst} ticks), hips "
+                      f"out/back, readback, then torque RELEASED "
+                      f"at {home.done_ms/1000:.2f}s", flush=True)
+        if home is not None and sup.armed:
+            # Armed before the readback: the arm's verdict replaced the home's
+            # and the loop owns the bus (homeVerify skips the readback).
+            home = None
+        if home is not None and now_ms >= home.done_ms:
+            rest, home = home.final, None
+            sup.result = ArmResult.DISARMED_HOME
+            if not quiet:
+                print(f"  [{now_ms/1000:7.2f}s] readback: all {NUM_JOINTS} "
+                      f"joints at the home pose, torque released", flush=True)
+        if sup.armed:
+            rest = None                     # the loop has the joints again: the wobble
+        joints_now = (home.angles(now_ms) if home is not None
+                      else rest if rest is not None else _joint_wobble(now_ms / 1000.0))
+        torque = sup.torque_on(now_ms) or home is not None
         state = sup.state(now_ms)
         # (vx, vy, wz, crouch, lift, foot_dx, foot_dz) -- walker_env ext_cmd
         # order, which is NOT the wire order (vy sits between vx and wz).
         cmd = sup.command_ext(now_ms)
         diag = sup.diag()
         if state_fh:
-            now_logged = (state, sup.torque_on(now_ms))
+            now_logged = (state, torque)
             if now_logged != logged:
                 logged = now_logged
                 state_fh.write(json.dumps({"t": time.monotonic(), "state": state.name,
                                            "torque": now_logged[1]}) + "\n")
                 state_fh.flush()
-        # Announced BEFORE the state line, because that is the order it
-        # happens in: the request benches the loop and only then moves the
-        # joints. There is no plant here, so "moved" is a claim about what
-        # the firmware would do (cli.cpp cmdHome) -- the honest twin of a
-        # bus transaction this file cannot perform.
-        if sup.homes != homes_seen:
-            homes_seen = sup.homes
-            if not quiet:
-                print(f"  [{now_ms/1000:7.2f}s] home: benched, all "
-                      f"{NUM_JOINTS} joints -> calibrated zero (the stand), "
-                      f"then torque RELEASED", flush=True)
         if not quiet and (state is not last_state or cmd != last_cmd
                           or diag != last_diag):
             why = f"  -- {diag_reason(diag)}" if state is LinkState.BENCH \
@@ -683,7 +796,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                        f"fdz {cmd[6]:+.3f}")
             print(f"  [{now_ms/1000:7.2f}s] {state.value:5s} "
                   f"vx {cmd[0]:+.2f} wz {cmd[2]:+.2f}{ext} "
-                  f"torque {'on' if sup.torque_on(now_ms) else 'off'}{why}",
+                  f"torque {'on' if torque else 'off'}{why}",
                   flush=True)
             last_state, last_cmd, last_diag = state, cmd, diag
         if want_pose is not last_pose:
@@ -698,9 +811,9 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             last_att = want_att
         muted = time.monotonic() < faults.mute_until
         if frec is not None:
-            frec.tick(t0 + now_ms / 1000.0, tick=tick, state=state, torque=sup.torque_on(now_ms),
+            frec.tick(t0 + now_ms / 1000.0, tick=tick, state=state, torque=torque,
                       cmd=cmd, pack_mv=faults.pack_mv, batt=faults.batt, arm_allowed=arm_allowed,
-                      offline=silent or muted)
+                      offline=silent or muted, joints=joints_now)
         # UART0 without a commander: the classic 31 B beacon while armed only,
         # no blocks (link_task.cpp houseTask), as the tether always had.
         classic = master is not None and not peer and state is not LinkState.BENCH
@@ -708,10 +821,11 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             # seq_echo carries the bench diagnostic while BENCH, exactly as
             # firmware/main/wifi_link.cpp does it -- the twin has to be
             # faithful about that or the console is tested against a fiction.
-            # The joints: the twin's wobble (_joint_wobble).
+            # The joints: the twin's wobble (_joint_wobble), or a home's slew
+            # and the home pose it leaves them at until the next arm.
             joints = ()
             if want_pose and not classic:
-                joints = _joint_wobble(now_ms / 1000.0)
+                joints = joints_now
             # Attitude, on the same terms: only when asked (FLAG_ATT), and
             # visibly moving so a client can tell a working feed from a
             # hard-coded upright. A slow lean (<= 14.5 deg), well inside the firmware's

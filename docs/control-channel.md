@@ -682,7 +682,13 @@ console can be exercised on a laptop.
 - **`link/link_twin.py`**: plant-free. Protocol, arm latch, watchdog, mode
   and 10 Hz telemetry, nothing else: `vx_est`/`wz_est` echo the applied
   command, `vbat` is 11.4 V, `up_z` 1.0, and requested joint angles are a
-  slow deterministic wobble. Flags: `--boot-armed`, `--no-cal` (refuses to
+  slow deterministic wobble. A `HOME` edge is the firmware's home, timed as
+  `cli.cpp` `homeAll`/`homeVerify` time it: torque on, the joints slew to
+  the home pose (minimum-jerk, the longest move at 300 steps/s, 2.5-8 s),
+  then the hip rolls' play take-up (4.1 s with the 700 ms settle), with
+  `HOME_PENDING` in the beacon throughout; then `DISARMED_HOME`, torque
+  released, and the joints rest at the home pose until the next arm
+  (`tests/test_link_twin_home.py`). Flags: `--boot-armed`, `--no-cal` (refuses to
   arm, like an uncalibrated robot), `--deaf-home` (ignores `HOME`, like
   firmware that does not know it). It is what the console end-to-end tests
   drive. For a commander under test (`bipedd`'s suite), more options:
@@ -716,6 +722,15 @@ console can be exercised on a laptop.
   header): a fall ends the run, torque off, and benches it with
   `DISARMED_FALL` ([sil-harness.md](sil-harness.md#the-twin-behind-the-link)).
   With `--hang` the torso cannot tip, so it never trips.
+
+**What the twins do not model yet** (robo-control `plan.md` §6 item 7, "Twin
+gaps"; the console launches `link_twin.py`, so its gaps come first): the
+takeover ramp, the flail guard, and what the battery and rail guards do
+(`link_twin.py` only reports the battguard level `--control batt N` sets).
+Its CLI is a stand-in (`tether`, `rec`; no track path). `sil_twin.py` also
+has no CLI or track path, and its home releases torque where the plant lies
+instead of slewing to the stand. Closed: flight records (`link_twin.py
+--flight`) and `link_twin.py`'s home slew.
 
 ```sh
 .venv/bin/python link/link_twin.py                       # plant-free robot
