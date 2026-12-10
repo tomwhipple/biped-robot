@@ -8,6 +8,8 @@
 #include <fstream>
 #include <sstream>
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <sys/stat.h>
 
 namespace bipedd {
@@ -53,6 +55,24 @@ bool parsePort(const std::string& s, uint16_t& out) {
     return true;
 }
 
+bool validIpv4(const std::string& s) {
+    in_addr a{};
+    if (s.empty() || s.size() > 15 || s.find_first_not_of("0123456789.") != std::string::npos) return false;
+    return ::inet_pton(AF_INET, s.c_str(), &a) == 1;
+}
+
+bool parseFlightPort(const std::string& s, FlightConf& out) {
+    if (s == "off") {
+        out.on = false;
+        return true;
+    }
+    uint16_t p = 0;
+    if (!parsePort(s, p)) return false;
+    out.on = true;
+    out.port = p;
+    return true;
+}
+
 bool parseBoard(const std::string& arg, BoardAddress& out) {
     const size_t colon = arg.find(':');
     BoardAddress b;
@@ -86,6 +106,11 @@ bool parseConf(const std::string& text, const std::string& path, Conf& out, std:
         } else if (ok && key == "wcli_key_file") {
             ok = val.empty() || validUartPath(val);
             if (ok) c.wcli_key_file = val;
+        } else if (ok && key == "flight_port") {
+            ok = parseFlightPort(val, c.flight);
+        } else if (ok && (key == "flight_bind" || key == "flight_from")) {
+            ok = val.empty() || validIpv4(val);
+            if (ok) (key == "flight_bind" ? c.flight.bind : c.flight.from) = val;
         } else if (ok && key == "pi_halt") {
             ok = val == "on" || val == "off";
             if (ok) c.pi_halt = val == "on";

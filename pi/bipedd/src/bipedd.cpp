@@ -26,6 +26,7 @@
 
 #include "bipedd_version.h"   // generated at build: BIPEDD_GIT
 #include "cli_rules.hpp"
+#include "flight.hpp"
 #include "instance_lock.hpp"
 #include "robo/bus_env.hpp"
 #include "robo/control_lease.hpp"
@@ -85,12 +86,16 @@ class Adapter {
 public:
     // `wcli_port` and `wcli_key`: the board's Wi-Fi CLI, for CLI lines to a board on UDP; without them
     // `wcli_unavailable` says why there is none.
+    // `flight`: the board's flight records' socket (nullptr: none, `flight_off` says why).
     Adapter(const Options& opts, std::unique_ptr<Transport> transport, robo::bus::AdapterSession bus,
-            std::unique_ptr<Transport> wcli_port, const uint8_t* wcli_key, std::string wcli_unavailable)
+            std::unique_ptr<Transport> wcli_port, const uint8_t* wcli_key, std::string wcli_unavailable,
+            std::unique_ptr<FlightSocket> flight, std::string flight_off)
         : opts_(opts),
           transport_(std::move(transport)),
           wcli_port_(std::move(wcli_port)),
           wcli_unavailable_(std::move(wcli_unavailable)),
+          flight_(std::move(flight)),
+          flight_off_(std::move(flight_off)),
           session_(std::move(bus.session)),
           listen_(std::move(bus.listen)),
           hostname_(robo::bus::host_name()) {
@@ -105,6 +110,7 @@ public:
         pub_event_.emplace(robo::bus::declare_robot_publisher(session_, id, "event"));
         pub_control_.emplace(robo::bus::declare_robot_publisher(session_, id, "control/state"));
         pub_cli_out_.emplace(robo::bus::declare_robot_publisher(session_, id, robo::bus::TOPIC_CLI_OUT));
+        if (flight_) pub_flight_.emplace(robo::bus::declare_robot_publisher(session_, id, robo::bus::TOPIC_FLIGHT));
         subscribe("control/request", Inbound::Request);
         subscribe("cmd/intent", Inbound::Intent);
         subscribe("cmd/stop", Inbound::Stop);
@@ -138,6 +144,7 @@ public:
         log(std::string("version ") + version() + ", robot " + opts_.robot_id + ", board " +
             (transport_ ? transport_->describe() : std::string("none (nothing is sent)")) + ", ns " +
             robo::bus::ns() + ", listening on " + listen_);
+        log("flight records: " + flightPath());
         if (!opts_.pi_halt) {
             log("the Pi's low-battery halt is off (pi_halt = off in the conf file)");
         } else if (serviceRuntimeDir().empty()) {
@@ -152,10 +159,11 @@ public:
         std::array<uint8_t, 256> buf{};
         while (g_quit == 0) {
             int64_t now = monoMs();
-            pollfd fds[3] = {{wake_[0], POLLIN, 0},
+            pollfd fds[4] = {{wake_[0], POLLIN, 0},
                              {transport_ ? transport_->fd() : -1, POLLIN, 0},
-                             {wcli_ ? wcli_port_->fd() : -1, POLLIN, 0}};
-            const nfds_t nfds = 3;   // a negative fd is ignored
+                             {wcli_ ? wcli_port_->fd() : -1, POLLIN, 0},
+                             {flight_ ? flight_->fd() : -1, POLLIN, 0}};
+            const nfds_t nfds = 4;   // a negative fd is ignored
             int64_t wait = nextDeadline(now) - now;
             // A serial transport's frame waiting for its stream to settle, or its device to reopen.
             const int64_t pending = transport_ ? transport_->pendingMs() : -1;
@@ -191,6 +199,7 @@ public:
                 }
                 flushWcli(io);
             }
+            if (flight_ && pr > 0 && fds[3].revents != 0) receiveFlight();
             now = monoMs();
             processInbox(now);
             if (wcli_ && wcli_->active()) {
@@ -299,6 +308,15 @@ private:
         // The board's command line on the bus (cli/in, cli/out): over the header UART only.
         lim["cli"] = cliPath();
         lim["cli_max_line"] = std::to_string(kCliMaxLine);
+        // The board's flight records on the bus (flight): where they are taken from, and the counts.
+        lim["flight"] = flightPath();
+        lim["flight_port"] = std::to_string(opts_.flight.port);
+        lim["flight_received"] = std::to_string(flight_received_);
+        lim["flight_published"] = std::to_string(flight_published_);
+        lim["flight_dropped_size"] = std::to_string(flight_bad_size_);
+        lim["flight_dropped_sender"] = std::to_string(flight_bad_sender_);
+        lim["flight_publish_failed"] = std::to_string(flight_publish_failed_);
+        lim["flight_sender"] = flight_last_sender_;
         m.set_hostname(hostname_);
         for (const auto& e : robo::bus::advertised_endpoints(listen_, robo::bus::local_ipv4_addresses())) {
             m.add_endpoints(e);
@@ -391,6 +409,80 @@ private:
         m.set_line_seq(line_seq);
         put(need(pub_cli_out_), m);
         ++cli_out_;
+    }
+
+    // Where the board's flight records are taken from: Info.limits `flight` and the log.
+    std::string flightPath() const {
+        if (!flight_) return flight_off_;
+        const std::string from = flight_->allowed();
+        std::string s = opts_.flight_plan.describe();
+        if (!from.empty() && from != opts_.flight_plan.from_host) s += " = " + from;
+        return s;
+    }
+
+    // Every datagram waiting on the flight socket: each one the rules take goes on the bus unparsed, stamped with
+    // this host's clock at receipt (the time tools/flight_collector.py would have written).
+    void receiveFlight() {
+        std::array<uint8_t, 2048> fbuf{};
+        for (int i = 0; i < 64; ++i) {
+            FlightSocket::Datagram d;
+            if (!flight_->receive(fbuf.data(), fbuf.size(), d)) break;
+            const int64_t rx_ns = wallNs();
+            const int64_t now = monoMs();
+            ++flight_received_;
+            const std::string sender = flightAddr(d.ip, d.port);
+            if (d.wire_len == 0 || d.wire_len > flightMaxDatagram()) {
+                if (flight_bad_size_++ == 0) {
+                    log("flight records: a datagram of " + std::to_string(d.wire_len) + " bytes from " + sender +
+                        " dropped (a record is 1.." + std::to_string(flightMaxDatagram()) + ")");
+                }
+                continue;
+            }
+            if (!flight_->accepts(d.ip, now)) {
+                ++flight_bad_sender_;
+                if (flight_refused_.note(d.ip) != FlightSenders::Seen::kKnown) {
+                    event(pb::SEVERITY_WARNING, "FLIGHT_REFUSED",
+                          "flight records from " + sender + " refused: they are taken from " + flight_->allowed() +
+                              " only");
+                }
+                continue;
+            }
+            switch (flight_senders_.note(d.ip)) {
+                case FlightSenders::Seen::kFirst:
+                    event(pb::SEVERITY_INFO, "FLIGHT_SENDER", "flight records from " + sender);
+                    break;
+                case FlightSenders::Seen::kNew:
+                    event(pb::SEVERITY_WARNING, "FLIGHT_SENDER",
+                          "flight records from " + sender + ", a sender not heard from before (the last was " +
+                              flight_last_sender_ + ")");
+                    break;
+                case FlightSenders::Seen::kOverflow:
+                    event(pb::SEVERITY_WARNING, "FLIGHT_SENDER",
+                          "flight records from " + sender + ": more than " + std::to_string(FlightSenders::kMax) +
+                              " senders, no more are announced");
+                    break;
+                case FlightSenders::Seen::kKnown:
+                    break;
+            }
+            flight_last_sender_ = sender;
+            pb::FlightRecord m;
+            stamp(m.mutable_header(), seq_flight_, rx_ns);
+            m.set_data(fbuf.data(), d.len);
+            m.set_sender(sender);
+            std::string bytes;
+            zenoh::ZResult err = 0;
+            if (m.SerializeToString(&bytes)) {
+                need(pub_flight_).put(zenoh::Bytes(std::move(bytes)), zenoh::Publisher::PutOptions::create_default(),
+                                      &err);
+            } else {
+                err = -1;
+            }
+            if (err == 0) {
+                ++flight_published_;
+            } else if (flight_publish_failed_++ == 0) {
+                log("flight records: publish failed (" + std::to_string(err) + "); counted, not logged again");
+            }
+        }
     }
 
     static void addSensor(pb::State& m, const char* name, float value, bool valid) {
@@ -934,7 +1026,10 @@ private:
              std::to_string(relayed_) + ", dropped " + std::to_string(lease_.dropped()) +
              ", dropped while homing " + std::to_string(dropped_homing_) + ", unknown channels " +
              std::to_string(unknown_channels_) + "; cli lines relayed " + std::to_string(cli_relayed_) +
-             ", denied " + std::to_string(cli_denied_) + ", out " + std::to_string(cli_out_);
+             ", denied " + std::to_string(cli_denied_) + ", out " + std::to_string(cli_out_) +
+             "; flight received " + std::to_string(flight_received_) + ", published " +
+             std::to_string(flight_published_) + ", dropped size " + std::to_string(flight_bad_size_) + " sender " +
+             std::to_string(flight_bad_sender_) + " publish " + std::to_string(flight_publish_failed_);
         if (wcli_) {
             s += "; wifi cli bad datagrams " + std::to_string(wcli_->badDatagrams()) + ", lost chunks " +
                  std::to_string(wcli_->lostChunks());
@@ -948,11 +1043,13 @@ private:
     std::string wcli_unavailable_;
     std::optional<WcliClient> wcli_;
     std::string last_wcli_error_;
+    std::unique_ptr<FlightSocket> flight_;
+    std::string flight_off_;
     std::random_device rng_;
     zenoh::Session session_;
     std::string listen_;
     std::string hostname_;
-    std::optional<zenoh::Publisher> pub_info_, pub_state_, pub_event_, pub_control_, pub_cli_out_;
+    std::optional<zenoh::Publisher> pub_info_, pub_state_, pub_event_, pub_control_, pub_cli_out_, pub_flight_;
 
     // The publishers are declared once the session is up, before anything publishes.
     static zenoh::Publisher& need(std::optional<zenoh::Publisher>& p) {
@@ -965,7 +1062,7 @@ private:
     std::mutex inbox_mu_;
     std::deque<Item> inbox_;
 
-    uint64_t seq_info_ = 0, seq_state_ = 0, seq_event_ = 0, seq_control_ = 0, seq_cli_out_ = 0;
+    uint64_t seq_info_ = 0, seq_state_ = 0, seq_event_ = 0, seq_control_ = 0, seq_cli_out_ = 0, seq_flight_ = 0;
     uint64_t control_version_ = ~uint64_t{0};
     int64_t held_since_ns_ = 0;
 
@@ -998,6 +1095,12 @@ private:
     int64_t wifi_log_window_ms_ = -10000;
     int wifi_logged_ = 0;
     uint64_t wifi_log_dropped_ = 0;
+
+    // the board's flight records
+    uint64_t flight_received_ = 0, flight_published_ = 0, flight_bad_size_ = 0, flight_bad_sender_ = 0,
+             flight_publish_failed_ = 0;
+    FlightSenders flight_senders_, flight_refused_;
+    std::string flight_last_sender_;
 
     // the board's command line
     CliRate cli_rate_;
@@ -1052,8 +1155,13 @@ int run(const Options& opts) {
             if (!wcli_unavailable.empty()) log("CLI lines to the board are refused: " + wcli_unavailable);
         }
         const uint8_t* wcli_key = wcli_port ? key : nullptr;
+        // The board's flight records: a socket of their own. One that cannot be bound (a flight collector on this
+        // machine) leaves bipedd running without it, saying why.
+        std::string flight_off;
+        std::unique_ptr<FlightSocket> flight = FlightSocket::open(opts.flight_plan, flight_off);
+        if (!flight && opts.flight_plan.on) flight_off = "off (" + flight_off + ")";
         Adapter adapter(opts, std::move(transport), robo::bus::open_adapter_session(), std::move(wcli_port), wcli_key,
-                        wcli_unavailable);
+                        wcli_unavailable, std::move(flight), flight_off);
         std::fill(std::begin(key), std::end(key), uint8_t{0});
         return adapter.run();
     } catch (const std::exception& e) {
