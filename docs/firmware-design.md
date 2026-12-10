@@ -527,9 +527,10 @@ why the ESP32 last reset. Without the option none of this exists.
 
 In the order the tick applies them:
 
-1. **Pack guard** (`components/battguard`). The only over-discharge
-   protection: the pack has none, power lite's BMS has no under-voltage
-   cut-off, and the servos' own under-voltage flag trips near 6 V. Its input
+1. **Pack guard** (`components/battguard`). The over-discharge
+   protection that acts early: the pack has none, power lite's BMS cuts off
+   only at about 2.5 V a cell (7.5 V), and the servos' own under-voltage flag
+   trips near 6 V. Its input
    each tick is the lower of servo register 62 and the INA219's pack voltage
    (truncated to 0.1 V: on it, warn below 10.6 V and land below 10.0 V), or
    whichever of the two there is

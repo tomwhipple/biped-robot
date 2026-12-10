@@ -77,7 +77,7 @@ lead then unplugs, or comes out of its post, and the board can be replaced.
   | W7         | SW                           | the right of that pair                                   | switched input (VIN)  |
   | W1         | BMS B- (above it)            | right of J1, under W6                                    | pack −                |
   | W2         | BMS P- (below it)            | under W1                                                 | system ground         |
-  | W3, W4, W5 | W3, W4, W5                   | the column right of J2 (silkscreen "BAL"); W5 at the top | cell taps B3, B2, B1+ |
+  | W3, W4, W5 | W3, W4, W5                   | the column right of J2 (silkscreen "BAL"); W5 at the top | cell taps: 1, 2, 3 cells |
   
   A switch has no polarity, so W6 and W7 can take either of its wires. W1 and W2 must not swap.
 
@@ -283,7 +283,7 @@ then tug the wire to check it is held.
 | J11 to the E-stop             | PHR-2                                   | the E-Switch's solder lugs 2 and 3 | 24–26 AWG (PH contacts take 24–30)    | below                                            |
 | J12 to the General Driver     | PHR-8                                   | P3, H3, H2                         | 24–26 AWG                             | below                                            |
 | J4–J8 to the servos           | stock servo leads, 5264-03 at both ends |                                    |                                       | J8 to the General Driver's H5                    |
-| W3–W5 to the BMS's taps       | PHR-5, contacts at positions 1, 3, 5    | the BMS's B3, B2, B1+ pads, soldered | 24 AWG (PH contacts take 24–30)     | step 13                                          |
+| W3–W5 to the BMS's taps       | PHR-5, contacts at positions 1, 3, 5    | the BMS's B2, B3, B4 pads, soldered  | 24 AWG (PH contacts take 24–30)     | step 13                                          |
 
 - **The E-stop** is an E-Switch 100SP1T1B1M1QEH miniature toggle (5 A at 28 V DC; the coil
   current is about 0.16 A at a full pack). It is a 2-position changeover: solder the lead to
@@ -320,25 +320,28 @@ then tug the wire to check it is held.
 
 Do this after the BMS's bench check (the README's step 1) and the first power.
 
-The pack plugs into the board itself: its XT60 into J1, its balance plug into J2. The BMS
-([ShillehTek 3S, 25 A](https://shillehtek.com/products/3s-12v-18650-lithium-battery-protection-board-11-1v-12-6v-balanced-25a))
-is a separate module beside the board, wired to it:
+The pack plugs into the board itself: its XT60 into J1, its balance plug into J2. The BMS,
+the pack's protection board (a BatterySpace PCB-LI3S10A, #371), is a separate module beside
+the board, wired to it, with the activation button on its B− and P−:
 
 ```
 pack ─XT60─> J1 ─┬─ + ─> W6 ─wire─> main switch ─wire─> W7 ─> fuses, relay, servos
                  └─ − ─> W1 ─wire─> BMS B−  [BMS switch]  BMS P− ─wire─> W2 = system ground
-balance plug ─> J2 ─> W3, W4, W5 ─PHR-5 lead─> BMS B3, B2, B1+   (cell-voltage sensing)
+balance plug ─> J2 ─> W3, W4, W5 ─PHR-5 lead─> BMS B2, B3, B4    (cell-voltage sensing)
 ```
 
 The BMS sits in the pack's negative lead, so a trip cuts the whole robot off from the pack.
 
 | pad        | top silkscreen                   | connector    | to                              | wire                   |
 | ---------- | -------------------------------- | ------------ | ------------------------------- | ---------------------- |
-| W1         | BMS B-                           | binding post | the BMS's B−                    | 14 AWG silicone, black |
-| W2         | BMS P-                           | binding post | the BMS's P−, the system ground | 14 AWG silicone, black |
-| W3, W4, W5 | W3, W4, W5                       | tap header   | the BMS's B3, B2 and B1+        | 24 AWG, PHR-5 lead     |
+| W1         | BMS B-                           | binding post | the BMS's B−, by a WAGO 221 lever-nut | 14 AWG silicone, black |
+| W2         | BMS P-                           | binding post | the BMS's P−, the system ground, by a WAGO 221 lever-nut | 14 AWG silicone, black |
+| W3, W4, W5 | W3, W4, W5 (see below)           | tap header   | the BMS's B2, B3 and B4         | 24 AWG, PHR-5 lead     |
 | W6, W7     | SW (the pair along the top edge) | binding post | the main switch's two terminals | 14 AWG silicone, red   |
 
+- **Rev A's back silkscreen names the taps "W3 B3  W4 B2  W5 B1+"**: those are the pads of
+  the BMS the board was drawn for. On the PCB-LI3S10A, W3 goes to B2, W4 to B3 and W5 to B4,
+  as the table says.
 - **Solder the leads to the BMS's pads first**: the BMS has pads only, so its end of each lead
   stays soldered.
 - **The heavy leads go into the binding posts bare.** Strip enough to pass through the cross
@@ -348,8 +351,8 @@ The BMS sits in the pack's negative lead, so a trip cuts the whole robot off fro
   silicone conductor passes the 2.8 mm cross hole.
 - **The tap lead:** crimp the three wires into the PHR-5 at positions 1, 3 and 5, and plug it
   into the tap header. With the meter, before the pack is connected, find which wire reaches W3,
-  W4 and W5, and solder those to the BMS's B3, B2 and B1+ in that order. Check each again,
-  BMS pad to board pad, 0 Ω.
+  W4 and W5, and solder those to the BMS's B2, B3 and B4 in that order (its B1 stays empty).
+  Check each again, BMS pad to board pad, 0 Ω.
 - **Keep the heavy wires short**, and tie them down so the posts don't carry their weight.
 - **Without the main switch,** join the W6 and W7 posts (the two SW pads) with a short 14 AWG
   link. Unplugging the XT60 is then the off switch.

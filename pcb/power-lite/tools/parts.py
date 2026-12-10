@@ -44,7 +44,7 @@ def WIRE(ref, value, netname, size, desc):
     part(ref, "Connector_Generic:Conn_01x01", value, fp, {"1": netname}, "", desc)
 
 
-# ---- the pack and the BMS (ShillehTek CF-3SJH25A-C, switches the negative lead, P+ = B1+)
+# ---- the pack and the BMS (BatterySpace PCB-LI3S10A, switches the negative lead; taps B2, B3, B4; no P+ pad)
 part("J1", "Connector_Generic:Conn_01x02", "XT60 pack", "power-lite:AMASS_XT60PW-M_1x02_P7.20mm_Horizontal_EdgeMount",
      {"1": "BATN", "2": "BATP"}, "Amass XT60PW-M",
      "pack in; pad 1 = angled-side contact (-), pad 2 = straight side (+)")

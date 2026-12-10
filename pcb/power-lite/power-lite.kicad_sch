@@ -7362,7 +7362,7 @@
 		(at 330.2 170.18)
 		(uuid "2889ff95-3177-5a66-aa97-4ccc14fcf9f6")
 	)
-	(text "Power lite: 3S pack -> ShillehTek BMS (switches the negative lead; W1-W5) -> main switch (W6/W7) -> F1 15 A servo rail through K1, F2 3 A logic feed.\nK1 drops when the E-stop (J11, NC) opens or the ESP32 releases SERVO_EN. Design: docs/design-v6/2026-11-02-power-lite-options.md"
+	(text "Power lite: 3S pack -> BMS, BatterySpace PCB-LI3S10A (switches the negative lead; W1-W5) -> main switch (W6/W7) -> F1 15 A servo rail through K1, F2 3 A logic feed.\nK1 drops when the E-stop (J11, NC) opens or the ESP32 releases SERVO_EN. Design: docs/design-v6/2026-11-02-power-lite-options.md"
 		(exclude_from_sim no)
 		(at 30.48 200.66 0)
 		(effects
