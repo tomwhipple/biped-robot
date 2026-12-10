@@ -24,6 +24,7 @@
 #include <unistd.h>
 
 #include "bipedd_version.h"   // generated at build: BIPEDD_GIT
+#include "cli_rules.hpp"
 #include "instance_lock.hpp"
 #include "robo/bus_env.hpp"
 #include "robo/control_lease.hpp"
@@ -72,7 +73,7 @@ int64_t wallNs() { return static_cast<int64_t>(robo::bus::now_ns()); }
 
 void log(const std::string& s) { std::fprintf(stderr, "bipedd: %s\n", s.c_str()); }
 
-enum class Inbound { Request, Intent, Stop, Home };
+enum class Inbound { Request, Intent, Stop, Home, Cli };
 
 // What a frame was sent for: the counts in the log.
 enum FrameKind : size_t { kFrameIntent, kFrameStand, kFrameRegister, kFrameStop, kFrameHome, kFrameKinds };
@@ -96,10 +97,12 @@ public:
         pub_state_.emplace(robo::bus::declare_robot_publisher(session_, id, "state"));
         pub_event_.emplace(robo::bus::declare_robot_publisher(session_, id, "event"));
         pub_control_.emplace(robo::bus::declare_robot_publisher(session_, id, "control/state"));
+        pub_cli_out_.emplace(robo::bus::declare_robot_publisher(session_, id, robo::bus::TOPIC_CLI_OUT));
         subscribe("control/request", Inbound::Request);
         subscribe("cmd/intent", Inbound::Intent);
         subscribe("cmd/stop", Inbound::Stop);
         subscribe("cmd/home", Inbound::Home);
+        subscribe(robo::bus::TOPIC_CLI_IN, Inbound::Cli);
         // A sequence number that rises across restarts (tools/estop.py's choice): the robot's
         // watchdog drops a frame whose seq is within 1000 below the last one it applied, so a
         // bipedd restarted at 0 under a running robot would be ignored until it caught up.
@@ -165,6 +168,7 @@ public:
                     if (n < 0) break;
                     onDatagram(buf.data(), static_cast<size_t>(n), from_board, monoMs());
                 }
+                for (const std::string& line : transport_->takeText()) publishCliOut(line, false);
             }
             now = monoMs();
             processInbox(now);
@@ -266,6 +270,9 @@ private:
         lim["board"] = transport_ ? opts_.board.str() : "none";
         lim["pi_halt"] = opts_.pi_halt ? "on" : "off";
         lim["halt_hold_ms"] = std::to_string(opts_.halt_hold_ms);
+        // The board's command line on the bus (cli/in, cli/out): over the header UART only.
+        lim["cli"] = cliPath();
+        lim["cli_max_line"] = std::to_string(kCliMaxLine);
         m.set_hostname(hostname_);
         for (const auto& e : robo::bus::advertised_endpoints(listen_, robo::bus::local_ipv4_addresses())) {
             m.add_endpoints(e);
@@ -290,6 +297,24 @@ private:
         put(need(pub_control_), m);
         control_version_ = lease_.version();
         next_control_ms_ = monoMs() + kControlPeriodMs;
+    }
+
+    // How a CLI line reaches the board: "uart", or "none" and why not.
+    std::string cliPath() const {
+        if (!transport_) return "none (no board)";
+        return opts_.board.serial() ? "uart" : "none (udp: the board's Wi-Fi CLI is not relayed)";
+    }
+
+    // One line of the board's command line on the bus: one it printed, or (input) one just relayed to it.
+    void publishCliOut(const std::string& text, bool input) {
+        pb::CliOutput m;
+        stamp(m.mutable_header(), seq_cli_out_, wallNs());
+        m.set_text(text);
+        m.set_input(input);
+        m.set_controller_id(cli_last_controller_);
+        m.set_line_seq(cli_last_seq_);
+        put(need(pub_cli_out_), m);
+        ++cli_out_;
     }
 
     static void addSensor(pb::State& m, const char* name, float value, bool valid) {
@@ -526,6 +551,7 @@ private:
                 case Inbound::Intent: onIntent(it.bytes, now); break;
                 case Inbound::Stop: onStop(it.bytes, now); break;
                 case Inbound::Home: onHome(it.bytes, now); break;
+                case Inbound::Cli: onCli(it.bytes, now); break;
             }
         }
         if (lease_.version() != control_version_) publishControl();
@@ -661,6 +687,57 @@ private:
         if (!transport_) event(pb::SEVERITY_WARNING, "HOME_TIMEOUT", "no board address is configured");
     }
 
+    // A line for the board's command line (robo-control docs/interfaces.md section 12): only from the human
+    // holding control (the lease's rule), with no stop latched, over the header UART, to a board that beacons,
+    // within the line rules and the rate. Every refusal is a CLI_DENIED and sends nothing.
+    void onCli(const std::string& bytes, int64_t now) {
+        pb::CliLine in;
+        if (!in.ParseFromString(bytes)) return;
+        const auto r = lease_.accept_cli(in.controller_id(), now);
+        if (r.expired) onExpired(now);
+        const std::string who = (in.controller_id().empty() ? std::string("anonymous") : in.controller_id()) +
+                                " line " + std::to_string(in.line_seq());
+        std::string why;
+        switch (r.result) {
+            case robo::CliResult::DenyNotHolder: why = "does not hold control"; break;
+            case robo::CliResult::DenyNotHuman:
+                why = std::string("holds control as ") + robo::to_string(lease_.holder_role()) +
+                      ": only a person may use the robot's command line";
+                break;
+            case robo::CliResult::DenyStopped: why = "a stop is latched: take control again first"; break;
+            case robo::CliResult::Accept: break;
+        }
+        if (why.empty() && !transport_) {
+            why = "no board address is configured (NO_LINK): nothing is sent to the robot";
+        } else if (why.empty() && !opts_.board.serial()) {
+            why = "the board is on UDP: its command line is the authenticated Wi-Fi CLI (tools/wcli.py), which "
+                  "bipedd does not relay; with board_uart it relays the board's UART CLI";
+        } else if (why.empty() && (!have_t_ || now - last_beacon_ms_ >= kNoLinkMs)) {
+            why = have_t_ ? "no beacon from the board for " + std::to_string(now - last_beacon_ms_) + " ms (NO_LINK)"
+                          : std::string("no beacon from the board yet (NO_LINK)");
+        }
+        if (why.empty()) {
+            const std::string problem = cliLineProblem(in.text());
+            if (!problem.empty()) why = "not a line for the board's CLI: " + problem;
+        }
+        if (why.empty() && !cli_rate_.allow(now)) {
+            why = "more than " + std::to_string(kCliLinesPerWindow) + " lines in " + std::to_string(kCliWindowMs) +
+                  " ms";
+        }
+        std::string err;
+        if (why.empty() && !transport_->sendCliLine(in.text(), err)) why = "not sent: " + err;
+        if (!why.empty()) {
+            ++cli_denied_;
+            event(pb::SEVERITY_WARNING, "CLI_DENIED", who + ": " + why);
+            return;
+        }
+        ++cli_relayed_;
+        cli_last_controller_ = in.controller_id();
+        cli_last_seq_ = in.line_seq();
+        log("cli from " + who + ": " + in.text());
+        publishCliOut(in.text(), true);
+    }
+
     // ---- timers ----
 
     int64_t nextDeadline(int64_t now) const {
@@ -755,7 +832,8 @@ private:
              std::to_string(bad_[5]) + " sender " + std::to_string(bad_sender_) + "; intents relayed " +
              std::to_string(relayed_) + ", dropped " + std::to_string(lease_.dropped()) +
              ", dropped while homing " + std::to_string(dropped_homing_) + ", unknown channels " +
-             std::to_string(unknown_channels_);
+             std::to_string(unknown_channels_) + "; cli lines relayed " + std::to_string(cli_relayed_) +
+             ", denied " + std::to_string(cli_denied_) + ", out " + std::to_string(cli_out_);
         log(s);
     }
 
@@ -764,7 +842,7 @@ private:
     zenoh::Session session_;
     std::string listen_;
     std::string hostname_;
-    std::optional<zenoh::Publisher> pub_info_, pub_state_, pub_event_, pub_control_;
+    std::optional<zenoh::Publisher> pub_info_, pub_state_, pub_event_, pub_control_, pub_cli_out_;
 
     // The publishers are declared once the session is up, before anything publishes.
     static zenoh::Publisher& need(std::optional<zenoh::Publisher>& p) {
@@ -777,7 +855,7 @@ private:
     std::mutex inbox_mu_;
     std::deque<Item> inbox_;
 
-    uint64_t seq_info_ = 0, seq_state_ = 0, seq_event_ = 0, seq_control_ = 0;
+    uint64_t seq_info_ = 0, seq_state_ = 0, seq_event_ = 0, seq_control_ = 0, seq_cli_out_ = 0;
     uint64_t control_version_ = ~uint64_t{0};
     int64_t held_since_ns_ = 0;
 
@@ -806,6 +884,12 @@ private:
     std::array<uint64_t, 6> bad_{};   // by linkproto::Err
     uint64_t bad_sender_ = 0, beacons_ = 0, send_errors_ = 0;
     uint64_t relayed_ = 0, dropped_homing_ = 0, unknown_channels_ = 0;
+    uint64_t cli_relayed_ = 0, cli_denied_ = 0, cli_out_ = 0;
+
+    // the board's command line
+    CliRate cli_rate_;
+    std::string cli_last_controller_;   // the latest line relayed: CliOutput's loose correlation
+    uint64_t cli_last_seq_ = 0;
 
     bool ready_sent_ = false;
     int64_t start_ms_ = 0;

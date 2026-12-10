@@ -57,7 +57,13 @@ does without it:
                        mode with the blocks it asked for. Text shares the
                        wire, as on the board: a boot banner at start and
                        after `restart`, "? (try `help`)" for every CLI line,
-                       and `say TEXT` (with --control) writes TEXT as a line
+                       and `say TEXT` (with --control) writes TEXT as a line.
+                       Each CLI line goes into --record as {"t", "cli"}. The
+                       CLI here is a STAND-IN, not the firmware's: it knows
+                       one command, `tether`, which answers one line saying
+                       whether UART0 has a commander and how many frames came
+                       (the real `tether` says more), and answers every other
+                       line as an unknown one
 """
 import argparse
 import json
@@ -83,6 +89,14 @@ BOOT_TEXT = (b"ets Jun  8 2016 00:22:57\r\n\r\nrst:0x1 (POWERON_RESET),boot:0x13
              b"I (312) bimo: link twin on a pty\r\nbimo ready -- `help` for commands\r\n")
 CLI_REPLY = b"? (try `help`)\r\n"
 MAX_CLI_LINE = 192                     # linkproto::kMaxCliLine
+
+
+def _cli_reply(line, commander, frames):
+    """The stand-in CLI's answer to one line (--pty): `tether`, else unknown."""
+    if line.strip() == b"tether":
+        return (f"tether: commander {'yes' if commander else 'no'}, "
+                f"frames {frames}\r\n").encode()
+    return CLI_REPLY
 
 
 def _decodes(buf):
@@ -274,6 +288,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     want_att, last_att = False, None
     want_pwr = False
     homes_seen = sup.homes
+    pty_frames = 0                    # --pty: valid command frames since boot (`tether`)
     t0 = time.monotonic()
     tick = 0
     if pty:
@@ -317,6 +332,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             sup = Supervisor(armed=False, arm_allowed=arm_allowed)
             homes_seen = sup.homes
             peer = None
+            pty_frames = 0
             want_pose = want_att = want_pwr = False
             if master is not None:
                 demux = StreamDemux()
@@ -339,8 +355,12 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                         _pty_write(master, b"line too long\r\n")
                     continue
                 if kind == "line":
+                    if rec_fh:
+                        rec_fh.write(json.dumps({"t": time.monotonic(), "cli": data.decode(errors="replace"),
+                                                 "silent": silent}) + "\n")
+                        rec_fh.flush()
                     if not silent:
-                        _pty_write(master, CLI_REPLY)
+                        _pty_write(master, _cli_reply(data, peer is not None, pty_frames))
                     continue
                 if rec_fh:
                     _record(rec_fh, data, ("pty", 0), silent)
@@ -353,6 +373,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                 # Whoever sent it is the tether's commander from now on
                 # (linkproto::TetherCommander), an operator stop included.
                 peer = "pty"
+                pty_frames += 1
                 if deaf_home:
                     pkt = pkt._replace(flags=pkt.flags & ~FLAG_HOME)
                 sup.accept(pkt, now_ms)

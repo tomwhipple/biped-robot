@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <sys/types.h>
 
@@ -28,7 +29,20 @@ public:
     // serial frame waiting for the stream to settle, a device to open again); -1 when only a
     // readable fd() brings anything. The caller polls no longer than this and then calls receive().
     virtual int64_t pendingMs() const { return -1; }
+    // One line for the board's command line, `text` already checked (cli_rules.hpp cliLineProblem), written whole
+    // between frames. False, with the reason in `err`, when it did not go out. Only the serial board takes one: over
+    // UDP the board's command line is its authenticated Wi-Fi CLI (firmware/main/wifi_cli.h), not this link.
+    virtual bool sendCliLine(const std::string& text, std::string& err) {
+        (void)text;
+        err = "this link carries no command line";
+        return false;
+    }
+    // The board's text lines received since the last call, oldest first (serial only: the CLI's replies, its
+    // asynchronous lines, the boot log), each without its line end. At most kTextQueueMax are kept.
+    virtual std::vector<std::string> takeText() { return {}; }
 };
+
+constexpr size_t kTextQueueMax = 1000;
 
 // The board's command port at `host:port`; its beacons arrive on local UDP `tlm_port` (the
 // firmware sends them to the IP of the last valid command frame's sender, on linkproto::kTlmPort:
@@ -47,14 +61,17 @@ std::unique_ptr<Transport> openUdp(const std::string& host, uint16_t port, uint1
 // The wire is UART0's: command frames go out as they do over UDP, each after a '\n', so a frame
 // always starts a line for the board's demux (linkproto::Demux), whatever came before it. The
 // board's beacons come back among text (its boot log, CLI replies), and BeaconStream finds them;
-// every text line is logged ("board: ..."), at most kSerialTextLogMax lines per 10 s. A serial
-// line has one peer: everything that decodes is from the board.
+// every text line is logged ("board: ..."), at most kSerialTextLogMax lines per 10 s, and handed to bipedd whole
+// (takeText) for the bus. A CLI line goes out as serialCliBytes, in one write that is finished, waiting for the
+// device at most kCliWriteMs, before anything else is written: frames and lines never interleave. A serial line has
+// one peer: everything that decodes is from the board.
 //
 // A device that hangs up (a USB adapter unplugged, a pty's master closed) is closed and opened
 // again every second until it is back. nullptr, with the reason in `err`, when the device cannot be
 // opened or is not a terminal at start. `log` takes one line at a time.
 constexpr unsigned kSerialBaud = 115200;   // firmware/main/board.h kHostBaud
 constexpr int kSerialTextLogMax = 20;
+constexpr int kCliWriteMs = 200;
 std::unique_ptr<Transport> openSerial(const std::string& path, std::function<void(const std::string&)> log,
                                       std::string& err);
 

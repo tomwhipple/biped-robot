@@ -32,7 +32,8 @@ set(_warn -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion)
 set(_linkproto "${_biped_root}/firmware/components/linkproto")
 add_library(bipedd_link STATIC
   "${_linkproto}/protocol.cpp" "${_linkproto}/watchdog.cpp" "${_linkproto}/framing.cpp"
-  src/link_rules.cpp src/conf.cpp src/instance_lock.cpp src/transport.cpp src/beacon_stream.cpp)
+  src/link_rules.cpp src/conf.cpp src/instance_lock.cpp src/transport.cpp src/beacon_stream.cpp
+  src/cli_rules.cpp)
 target_include_directories(bipedd_link PUBLIC src "${_linkproto}/include" "${BIPEDD_ENVELOPE_DIR}")
 target_compile_options(bipedd_link PRIVATE ${_warn})
 

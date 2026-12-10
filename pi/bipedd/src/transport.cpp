@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -16,6 +17,7 @@
 #include <unistd.h>
 
 #include "beacon_stream.hpp"
+#include "cli_rules.hpp"
 #include "linkproto/protocol.h"
 
 namespace bipedd {
@@ -174,6 +176,51 @@ public:
         return false;
     }
 
+    bool sendCliLine(const std::string& text, std::string& err) override {
+        if (fd_ < 0) {
+            err = "serial " + path_ + " is not open (it hung up; opening it again every second)";
+            return false;
+        }
+        // Written whole before anything else goes out: a line cut short would reach the CLI as another line
+        // (a `cal set 3 0.25` as `cal set 3 0.2`). The device drains at the baud rate, a line in ~20 ms.
+        const std::string bytes = serialCliBytes(text);
+        size_t done = 0;
+        const int64_t give_up = nowMs() + kCliWriteMs;
+        while (done < bytes.size()) {
+            const ssize_t n = ::write(fd_, bytes.data() + done, bytes.size() - done);
+            if (n > 0) {
+                done += static_cast<size_t>(n);
+                continue;
+            }
+            const int e = errno;
+            if (n < 0 && e != EAGAIN && e != EINTR) {
+                err = "write " + path_ + ": " + std::strerror(e);
+                hangUp(nowMs(), std::strerror(e));
+                break;
+            }
+            const int64_t left = give_up - nowMs();
+            if (left <= 0) {
+                err = "write " + path_ + ": the device took nothing for " + std::to_string(kCliWriteMs) + " ms";
+                break;
+            }
+            pollfd p{fd_, POLLOUT, 0};
+            (void)::poll(&p, 1, static_cast<int>(left));
+        }
+        if (done == bytes.size()) return true;
+        if (done > linkproto::kCmdLenExt) {
+            // Part of the line went out; the next frame's line end will end it on the board.
+            err += " (" + std::to_string(done - linkproto::kCmdLenExt) + " of the line's " +
+                   std::to_string(text.size()) + " characters went out: the board may run that part)";
+        }
+        return false;
+    }
+
+    std::vector<std::string> takeText() override {
+        std::vector<std::string> out;
+        out.swap(text_);
+        return out;
+    }
+
     ssize_t receive(uint8_t* buf, size_t cap, bool& from_board) override {
         from_board = true;   // one peer on a wire
         const int64_t now = nowMs();
@@ -230,9 +277,11 @@ private:
         log_("serial " + path_ + " is open again");
     }
 
-    // The board's text, to the log: at most kSerialTextLogMax lines in any 10 s window.
+    // The board's text, to the log: at most kSerialTextLogMax lines in any 10 s window. Every line is kept for
+    // takeText (the bus), up to kTextQueueMax.
     void logText(int64_t now) {
         for (const std::string& line : stream_.takeLines()) {
+            if (text_.size() < kTextQueueMax) text_.push_back(line);
             if (now - window_ms_ >= 10000) {
                 if (dropped_ > 0) {
                     log_(std::to_string(dropped_) + " more lines from the board were not logged");
@@ -254,6 +303,7 @@ private:
     std::string path_;
     std::function<void(const std::string&)> log_;
     BeaconStream stream_;
+    std::vector<std::string> text_;
     int64_t reopen_ms_ = 0;
     std::string last_reopen_err_;
     int64_t window_ms_ = -10000;

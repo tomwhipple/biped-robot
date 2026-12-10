@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "beacon_stream.hpp"
+#include "cli_rules.hpp"
 #include "conf.hpp"
 #include "instance_lock.hpp"
 #include "link_rules.hpp"
@@ -767,6 +768,61 @@ void testWriteFileAtomic() {
 
 }  // namespace
 
+// The board's command line: which lines go out, the bytes on UART0, the rate (cli_rules.hpp).
+void testCliRules() {
+    CHECK(kCliMaxLine == 192);
+    CHECK(cliLineProblem("tether").empty());
+    CHECK(cliLineProblem("cal set 3 0.25").empty());
+    CHECK(cliLineProblem(std::string(192, 'x')).empty());
+    CHECK(cliLineProblem("~ ok").empty());
+    CHECK(cliLineProblem("B").empty());
+    CHECK(cliLineProblem("BMX").find("command frame") != std::string::npos);
+    CHECK(cliLineProblem("BM").find("command frame") != std::string::npos);
+    CHECK(cliLineProblem("bm ok").empty());
+    CHECK(cliLineProblem("").find("empty") != std::string::npos);
+    CHECK(cliLineProblem(std::string(193, 'x')).find("193 characters") != std::string::npos);
+    CHECK(cliLineProblem("stat\n").find("0x0a") != std::string::npos);
+    CHECK(cliLineProblem("st\rat").find("0x0d") != std::string::npos);
+    CHECK(cliLineProblem("a\tb").find("0x09") != std::string::npos);
+    CHECK(cliLineProblem(std::string("a\0b", 3)).find("0x00") != std::string::npos);
+    CHECK(cliLineProblem("x\x7f").find("0x7f") != std::string::npos);
+    CHECK(cliLineProblem("caf\xc3\xa9").find("0xc3") != std::string::npos);
+
+    // On the board's demux the bytes are blank lines and then exactly the line, whatever it held before:
+    // nothing, part of a line, or a command frame cut short.
+    const std::string bytes = serialCliBytes("tether");
+    CHECK(bytes == std::string(linkproto::kCmdLenExt, '\n') + "tether\n");
+    const auto lines = [](const std::string& before, const std::string& wire) {
+        linkproto::Demux d;
+        std::vector<std::string> out;
+        for (const char c : before + wire) {
+            if (d.push(static_cast<uint8_t>(c)) == linkproto::Demux::Event::kLine) out.emplace_back(d.line());
+        }
+        return out;
+    };
+    CHECK(lines("", bytes) == std::vector<std::string>{"tether"});
+    CHECK((lines("stat", bytes) == std::vector<std::string>{"stat", "tether"}));
+    uint8_t frame[linkproto::kCmdLenExt];
+    linkproto::Command c{};
+    c.seq = 7;
+    const size_t n = linkproto::encodeCommandExt(frame, c);
+    CHECK(n == linkproto::kCmdLenExt);
+    for (size_t cut = 1; cut < n; ++cut) {
+        const std::string partial(reinterpret_cast<const char*>(frame), cut);
+        const auto got = lines(partial, bytes);
+        CHECK(!got.empty() && got.back() == "tether");
+    }
+
+    CliRate rate;
+    for (int i = 0; i < kCliLinesPerWindow; ++i) CHECK(rate.allow(1000 + i));
+    CHECK(!rate.allow(1500));
+    CHECK(!rate.allow(1999));
+    CHECK(rate.allow(2000));       // the first line has left the window
+    CHECK(rate.allow(2001));       // and the second
+    CHECK(!rate.allow(2001));
+    CHECK(rate.allow(3100));
+}
+
 int main() {
     testChannelTable();
     testResolveDefaultsAndClamps();
@@ -789,6 +845,7 @@ int main() {
     testHaltWatch();
     testHaltLine();
     testWriteFileAtomic();
+    testCliRules();
     std::printf("bipedd_units: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
