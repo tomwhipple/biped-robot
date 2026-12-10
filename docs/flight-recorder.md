@@ -10,6 +10,15 @@ Firmware: `firmware/main/flight_rec.{h,cpp}`, wire format
 (start/stop), `tools/flight_reader.py` (summary, CSV, video/serial alignment,
 plot). Data stays on mira; nothing here uploads anywhere.
 
+**On the bus.** With the Pi on the robot, `rec <the Pi's address>` sends the
+records to `bipedd` instead, which puts each one on the lab's bus raw
+(`robot/biped/flight`) and the lab's logger records it with the session;
+`tools/flight_export.py <session>` writes the `.frec` files this collector
+would have written for the same datagrams, byte for byte
+([pi/bipedd/README.md](../pi/bipedd/README.md), "Flight records on the bus";
+robo-control#134). The collector stays until that path has been used on the
+robot.
+
 ## Running it
 
 On mira, around a session:
