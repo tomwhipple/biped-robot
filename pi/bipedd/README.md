@@ -44,6 +44,7 @@ The suite keeps every test off the lab's bus and off the LAN:
 
 ```
 bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--wcli-port N]
+       [--flight-port N|off] [--flight-bind ADDR] [--flight-from ADDR]
        [--robot-id ID] [--simulated] [--description-commit HASH]
 bipedd --version
 ```
@@ -54,6 +55,9 @@ bipedd --version
 | `--board-uart DEVICE` | the control board on a serial device wired to its UART0 (the Pi's `/dev/serial0`; [Over the header UART](#over-the-header-uart)). Overrides the conf file's board; not with `--board` |
 | `--tlm-port N` | the local UDP port the beacons arrive on (default 4211, where the firmware sends them) |
 | `--wcli-port N` | the board's Wi-Fi CLI port (default 4213; [The board's command line on the bus](#the-boards-command-line-on-the-bus)) |
+| `--flight-port N\|off` | the UDP port the board's flight records arrive on (default 4220), or `off`; over the conf file's `flight_port` ([Flight records on the bus](#flight-records-on-the-bus)) |
+| `--flight-bind ADDR` | the IPv4 address that port is opened on (default every address; 127.0.0.1 for a board on a loopback address); over `flight_bind` |
+| `--flight-from ADDR` | take flight records from this IPv4 address only; over `flight_from` |
 | `--robot-id ID` | the bus id (default `biped`) |
 | `--simulated` | `Info.simulated`: the board is a twin |
 | `--description-commit HASH` | `Info.description_commit`: the commit of `robo/robot.json` |
@@ -64,8 +68,10 @@ must then exist). It holds `key = value` lines; `#` starts a comment. The
 keys are `board_host` (may be empty), `board_port` (1..65535), `board_uart`
 (a device's absolute path, may be empty), `wcli_key_file` (the absolute path
 of the board's Wi-Fi CLI key, may be empty: see [The board's command line on
-the bus](#the-boards-command-line-on-the-bus)) and `pi_halt` (`on`, the
-default, or `off`: see [The Pi's low-battery halt](#the-pis-low-battery-halt)). The board
+the bus](#the-boards-command-line-on-the-bus)), `pi_halt` (`on`, the
+default, or `off`: see [The Pi's low-battery halt](#the-pis-low-battery-halt)),
+and `flight_port` (1..65535 or `off`), `flight_bind` and `flight_from` (an IPv4
+address, may be empty: see [Flight records on the bus](#flight-records-on-the-bus)). The board
 is `board_host` or `board_uart`, never both: both set exits 1. An unknown key
 or a bad value exits 1, naming the file and line, even when `--board` or
 `--board-uart` is given. Bad arguments exit 2.
@@ -271,6 +277,80 @@ a `run` typed on the USB tether), and over UDP against
 policy, a stand-in CLI that answers `ping`), built beside bipedd:
 `tests/test_cli.py`.
 
+## Flight records on the bus
+
+The board's flight recorder (`firmware/main/flight_rec.h`,
+[docs/flight-recorder.md](../../docs/flight-recorder.md)) sends one UDP datagram
+per control tick, its events and a hello every second to the host its `rec <ip>`
+names, port 4220. With the Pi's address there (`rec <the Pi's address>`, typed
+over the tether or through the bus's `cli/in`), bipedd takes each datagram and
+publishes it on `robot/<id>/flight` as a `FlightRecord` (robo-control
+`docs/interfaces.md` section 13): `data` every byte, unparsed; the header's
+source time this Pi's clock when it arrived (what `tools/flight_collector.py`
+writes as the receive time); `sender` the address it came from. The lab's logger
+records it with the session, and `tools/flight_export.py` turns a session back
+into the collector's `.frec` files (below). bipedd decodes nothing: a datagram
+of 1 to 576 bytes (the firmware's largest packet, `flightrec::kMaxPacket`) is
+published as it came, whatever it holds; an empty or a longer one is dropped.
+
+**Where.** UDP `flight_port` (default 4220; `--flight-port`), on `flight_bind`
+(default every address, so the board's Wi-Fi reaches it; 127.0.0.1 when the
+board is on a loopback address, a test). Off with `flight_port = off`, and with
+no board configured. A port that cannot be opened (a flight collector running on
+the same machine) leaves bipedd running without it; the log and `Info.limits`
+`flight` say why.
+
+**Whose.** No host on the network puts records into a session unseen:
+
+- the board on UDP (`board_host`): only datagrams from the board's own address
+  (its host resolved, again every 2 s while it does not resolve), any source
+  port. Anyone else's are dropped and counted, and each new address is announced
+  once with `FLIGHT_REFUSED`;
+- the board on the UART (`board_uart`): bipedd does not know the board's Wi-Fi
+  address, so datagrams from any address that reaches the socket are taken. Each
+  carries its `sender`, and each sender not heard from before is announced with
+  `FLIGHT_SENDER`: the first as info, a different one as a warning naming the
+  last. `flight_bind` keeps it to one interface;
+- `flight_from = <address>` (`--flight-from`) takes them from that address only,
+  in either case.
+
+At most 32 senders are remembered; past that one more `FLIGHT_SENDER` says so
+and none is announced again.
+
+**Counted** in `Info.limits` (every 2 s) and the 10 s log line:
+`flight_received` (every datagram on the port), `flight_published`,
+`flight_dropped_size` (empty or over 576 bytes), `flight_dropped_sender` (not
+from the address taken), `flight_publish_failed` (the publish returned an error;
+a drop on congestion is Zenoh's and not seen here, but every record carries the
+board's own sequence number, so any loss shows as a hole in the export's
+summary). `flight` says where they are taken from (`udp 0.0.0.0:4220 from
+192.168.2.90 (the board)`, `... from anyone (the board is on the UART ...)`,
+`off (...)`), `flight_port` the port, `flight_sender` the latest sender.
+
+**Back to `.frec`.** On robo-control's interpreter, with its checkout at
+`ROBO_CONTROL_DIR` (default the one beside this repo's main checkout):
+
+```sh
+$ROBO_PY tools/flight_export.py ~/robo-sessions/<session>     # -> <session>/frec/
+```
+
+writes, from the session's `bus.mcap`, the files `tools/flight_collector.py`
+would have written for the same datagrams with the same receive times: it feeds
+them to the collector's own writer, so the names, the `.frec` bytes and the
+`summary.json` are the same, split by the same rules (a robot reboot, 30 s of
+silence: `--split-gap`, `--no-split-on-boot`). The metadata's `host` is the
+receiving host (the robot's `Info.hostname`: the Pi) and its `port` bipedd's
+flight port; the creation stamp is the first record's receive time, as the
+collector's. Only what the session holds is there: the logger records while there
+is activity, with 5 s of pre-roll. `tools/flight_reader.py` reads the files
+unchanged. `tests/test_flight.py` puts the same datagrams through the collector's
+writer and through bipedd, the bus, robo-control's logger and the export, and
+compares the files byte for byte.
+
+The link twin sends no flight records: the tests' sender is `frec_sender`
+(`tests/frec_sender.cpp`, built beside bipedd), real packets from the firmware's
+own encoder (`firmware/components/flightrec`).
+
 ## Structure
 
 | file | what |
@@ -282,11 +362,13 @@ policy, a stand-in CLI that answers `ping`), built beside bipedd:
 | `src/cli_rules.{hpp,cpp}` | pure: which lines go to the board's CLI (and over the UART, in which mode), their bytes on UART0, the rate |
 | `src/wcli_client.{hpp,cpp}` | the board's Wi-Fi CLI session, a state machine with no I/O (link/wcliproto.py's client rules) |
 | `src/conf.{hpp,cpp}` | the conf file, `--board` and `--board-uart` parsing |
+| `src/flight.{hpp,cpp}` | the board's flight records: where to listen and whose to take (`planFlight`), the senders heard, the socket |
 | `src/instance_lock.{hpp,cpp}` | the one-commander lock |
 | `tests/test_units.cpp` | the pure logic (`bipedd_units`) |
 | `tests/test_bipedd.py` | the real binary against `link/link_twin.py` |
 | `tests/test_serial.py` | the real binary over a pseudo-terminal against `link/link_twin.py --pty` |
 | `tests/test_cli.py` | the board's command line on the bus, against the same |
+| `tests/test_flight.py` | the board's flight records on the bus, from `frec_sender`, and a recorded session's export against the collector's files |
 | `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
 
 `link/client.{h,cpp}` is not linked. It pulls in the observation layer's
@@ -510,6 +592,8 @@ Pi's wall clock at receipt: the robot's `t_us` is 0 until its SNTP syncs.
 | `SERVO_ERR` | a change of the servo error mask, naming the joints |
 | `BOARD_RESTART` | a beacon in `BENCH` with no verdict after the board had been seen running, or after a verdict |
 | `CLI_DENIED` (warning) | a CLI line refused, with the sender, its seq and why ([The board's command line on the bus](#the-boards-command-line-on-the-bus)) |
+| `FLIGHT_SENDER` | flight records from an address not heard from before: info for the first, warning for another ([Flight records on the bus](#flight-records-on-the-bus)) |
+| `FLIGHT_REFUSED` (warning) | flight records from an address they are not taken from, once per address |
 
 A verdict counts for a Home only when it is new. It must differ from the
 verdict shown at the request, come after `HOME_PENDING`, or arrive once
@@ -555,5 +639,7 @@ Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
 - bad datagrams by reason (length, magic, version, CRC, state, wrong sender);
 - intents relayed, dropped, dropped while homing, and unknown channels;
 - CLI lines relayed and denied, and `cli/out` lines published;
+- flight records received, published, and dropped by reason (size, sender,
+  publish failure; also in `Info.limits`);
 - with a Wi-Fi CLI key, that session's datagrams dropped for a bad tag and
   output chunks the board no longer held.

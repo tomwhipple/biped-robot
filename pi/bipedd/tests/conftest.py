@@ -50,6 +50,7 @@ TYPES = {
     "cmd/home": pb.Home,
     "cli/in": pb.CliLine,
     "cli/out": pb.CliOutput,
+    "flight": pb.FlightRecord,
 }
 
 
@@ -344,6 +345,7 @@ class Daemon:
     started: float
     ns: str
     checked: bool = field(default=True)   # the teardown asserts rc 0 and no sanitizer report
+    endpoint: str = ""                    # bipedd's bus endpoint, tcp/127.0.0.1:<port>
 
     def log_text(self) -> str:
         return self.log.read_text(errors="replace")
@@ -385,13 +387,17 @@ def start_bipedd(tmp: Path, twin: Twin | None = None, args: list[str] | None = N
         else:
             env[k] = v
     cmd = [str(BIPEDD_BIN), "--simulated", "--description-commit", "abc123"]
+    # The board's flight records on a port of the test's own, never the default 4220 (bipedds run side by side, and
+    # a collector may hold 4220 on the machine), unless the test sets one.
+    if "flight_port" not in conf and "--flight-port" not in (args or []):
+        cmd += ["--flight-port", str(free_port())]
     if twin is not None:
         cmd += twin.board_args()
     log = tmp / f"{name}.log"
     log_fh = open(log, "wb")
     started = time.monotonic()
     proc = subprocess.Popen(cmd + (args or []), env=env, stdout=subprocess.DEVNULL, stderr=log_fh)
-    d = Daemon(proc, None, log, log_fh, started, ns)
+    d = Daemon(proc, None, log, log_fh, started, ns, endpoint=f"tcp/127.0.0.1:{port}")
     if not wait_bus:
         return d
 

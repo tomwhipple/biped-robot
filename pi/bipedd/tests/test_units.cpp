@@ -11,12 +11,14 @@
 #include <string>
 #include <vector>
 
+#include <arpa/inet.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "beacon_stream.hpp"
 #include "cli_rules.hpp"
 #include "conf.hpp"
+#include "flight.hpp"
 #include "instance_lock.hpp"
 #include "link_rules.hpp"
 #include "linkproto/framing.h"
@@ -638,6 +640,61 @@ void testConf() {
     }
 }
 
+// The board's flight records (robo-control#134): the settings, the plan, the senders.
+void testFlight() {
+    Conf c;
+    std::string err;
+    CHECK(c.flight.on && c.flight.port == 4220 && c.flight.bind.empty() && c.flight.from.empty());
+    CHECK(parseConf("flight_port = 4300\nflight_bind = 192.168.2.5\nflight_from = 192.168.2.90\n", "f", c, err));
+    CHECK(c.flight.on && c.flight.port == 4300 && c.flight.bind == "192.168.2.5" && c.flight.from == "192.168.2.90");
+    c = {};
+    CHECK(parseConf("flight_port = off\n", "f", c, err) && !c.flight.on);
+    CHECK(parseConf("flight_bind =\nflight_from =\n", "f", c, err) && c.flight.bind.empty());
+    for (const char* bad : {"flight_port = 0\n", "flight_port = on\n", "flight_port = 70000\n",
+                            "flight_bind = robot.local\n", "flight_from = 1.2.3\n", "flight_from = 1.2.3.256\n",
+                            "flight_bind = 1.2.3.4:5\n"}) {
+        c = {};
+        CHECK(!parseConf(bad, "f", c, err) && c.flight.on && c.flight.port == 4220 && c.flight.from.empty());
+    }
+    CHECK(validIpv4("0.0.0.0") && validIpv4("127.0.0.2") && !validIpv4("") && !validIpv4("localhost"));
+
+    BoardAddress none, udp, loop, uart;
+    udp.host = "biped-board.local";
+    loop.host = "127.0.0.1";
+    uart.uart = "/dev/serial0";
+    FlightConf fc;
+    FlightPlan p = planFlight(none, fc);
+    CHECK(!p.on && p.describe() == "off (no board)");
+    p = planFlight(udp, fc);
+    CHECK(p.on && p.port == 4220 && p.bind == "0.0.0.0" && p.from == FlightFrom::kBoard &&
+          p.from_host == "biped-board.local");
+    CHECK(p.describe() == "udp 0.0.0.0:4220 from biped-board.local (the board)");
+    p = planFlight(loop, fc);
+    CHECK(p.on && p.bind == "127.0.0.1" && p.from == FlightFrom::kBoard);   // a test never listens on the LAN
+    p = planFlight(uart, fc);
+    CHECK(p.on && p.bind == "0.0.0.0" && p.from == FlightFrom::kAny && p.from_host.empty());
+    fc.from = "192.168.2.90";
+    fc.bind = "192.168.2.5";
+    p = planFlight(uart, fc);
+    CHECK(p.from == FlightFrom::kPinned && p.from_host == "192.168.2.90" && p.bind == "192.168.2.5");
+    CHECK(p.describe() == "udp 192.168.2.5:4220 from 192.168.2.90 (flight_from)");
+    p = planFlight(udp, fc);
+    CHECK(p.from == FlightFrom::kPinned);   // flight_from wins over the board's address
+    fc.on = false;
+    p = planFlight(udp, fc);
+    CHECK(!p.on && p.describe() == "off (flight_port = off)");
+
+    CHECK(flightMaxDatagram() == 576);
+    CHECK(flightAddr(htonl(0x7f000001u), htons(4220)) == "127.0.0.1:4220");
+
+    FlightSenders s;
+    CHECK(s.note(1) == FlightSenders::Seen::kFirst && s.note(1) == FlightSenders::Seen::kKnown);
+    CHECK(s.note(2) == FlightSenders::Seen::kNew && s.note(1) == FlightSenders::Seen::kKnown && s.count() == 2);
+    for (uint32_t ip = 3; ip <= FlightSenders::kMax; ++ip) CHECK(s.note(ip) == FlightSenders::Seen::kNew);
+    CHECK(s.note(1000) == FlightSenders::Seen::kOverflow);   // once
+    CHECK(s.note(1001) == FlightSenders::Seen::kKnown && s.count() == FlightSenders::kMax);
+}
+
 void testKeyFile() {
     char dir[] = "/tmp/bipedd-units-XXXXXX";
     CHECK(::mkdtemp(dir) != nullptr);
@@ -1074,6 +1131,7 @@ int main() {
     testBeaconTracker();
     testConf();
     testKeyFile();
+    testFlight();
     testLock();
     testHaltWatch();
     testHaltLine();

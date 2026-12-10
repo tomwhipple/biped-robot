@@ -19,9 +19,19 @@ struct BoardAddress {
     std::string str() const { return serial() ? uart : host + ":" + std::to_string(port); }
 };
 
+// Where the board's flight records (UDP datagrams, firmware/main/flight_rec.h) are taken from: README "Flight
+// records on the bus".
+struct FlightConf {
+    bool on = true;          // flight_port = off: no listener
+    uint16_t port = 4220;    // flightrec::kDefaultPort
+    std::string bind;        // an IPv4 address to listen on; empty = 127.0.0.1 for a loopback board, else every address
+    std::string from;        // an IPv4 address whose records alone are taken; empty = the board's (UDP), anyone's (UART)
+};
+
 // What the conf file sets.
 struct Conf {
     BoardAddress board;
+    FlightConf flight;
     bool pi_halt = true;   // the Pi's low-battery halt request (README "The Pi's low-battery halt")
     std::string wcli_key_file;   // the board's Wi-Fi CLI key, for CLI lines to a board on UDP; empty = none
 };
@@ -35,8 +45,9 @@ bool readKeyFile(const std::string& path, uint8_t key[kWcliKeyLen], std::string&
 
 // The conf file: lines of "key = value", '#' starts a comment. Keys: board_host (a host name or
 // an IPv4 address; empty = none), board_port (1..65535), board_uart (a serial device's absolute
-// path; empty = none), pi_halt (on or off), wcli_key_file (an absolute path; empty = none). An unknown key or a
-// bad value is an error (`err` =
+// path; empty = none), pi_halt (on or off), wcli_key_file (an absolute path; empty = none), flight_port (1..65535 or
+// off), flight_bind and flight_from (a dotted IPv4 address; empty = the default). An unknown key or a bad value is an
+// error (`err` =
 // "<path>:<line>: bad setting: <line>"), and so are board_host and board_uart both set (`err` =
 // "<path>: board_host and board_uart are both set: one link only"); `out` is then left as it was:
 // a typo must not pass for a setting.
@@ -58,5 +69,11 @@ bool validHost(const std::string& host);
 
 // 1..65535, digits only.
 bool parsePort(const std::string& s, uint16_t& out);
+
+// A dotted IPv4 address (four decimal parts 0..255), no name.
+bool validIpv4(const std::string& s);
+
+// flight_port's value (and --flight-port's): "off", or 1..65535 (the listener on). False on anything else.
+bool parseFlightPort(const std::string& s, FlightConf& out);
 
 }  // namespace bipedd

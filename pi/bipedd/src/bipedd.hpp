@@ -7,6 +7,7 @@
 #include <string>
 
 #include "conf.hpp"
+#include "flight.hpp"
 #include "link_rules.hpp"
 
 namespace bipedd {
@@ -24,6 +25,10 @@ struct Options {
     // The board's Wi-Fi CLI, where CLI lines for a board on UDP go (README "The board's command line on the bus").
     uint16_t wcli_port = 4213;           // wcli::kPort
     std::string wcli_key_file;           // the conf file's wcli_key_file; empty = no key, no relay over UDP
+    // The board's flight records (README "Flight records on the bus"): the settings, and the plan made from them
+    // and the board (planFlight), which run() follows.
+    FlightConf flight;
+    FlightPlan flight_plan;
 };
 
 // Opens the bus from the ROBO_* environment and runs until SIGINT/SIGTERM. Returns the exit code:

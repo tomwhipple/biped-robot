@@ -32,12 +32,15 @@ set(_warn -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion)
 set(_linkproto "${_biped_root}/firmware/components/linkproto")
 # The Wi-Fi CLI's codec and session logic, the firmware's own (CLI lines for a board on UDP).
 set(_wcli "${_biped_root}/firmware/components/wcli")
+# The flight recorder's wire format: its packet size limit, and the encoder the tests' sender uses.
+set(_flightrec "${_biped_root}/firmware/components/flightrec")
 add_library(bipedd_link STATIC
   "${_linkproto}/protocol.cpp" "${_linkproto}/watchdog.cpp" "${_linkproto}/framing.cpp"
   src/link_rules.cpp src/conf.cpp src/instance_lock.cpp src/transport.cpp src/beacon_stream.cpp
-  src/cli_rules.cpp src/wcli_client.cpp
+  src/cli_rules.cpp src/wcli_client.cpp src/flight.cpp
   "${_wcli}/wcli.cpp" "${_wcli}/sha256.cpp" "${_wcli}/policy.cpp")
-target_include_directories(bipedd_link PUBLIC src "${_linkproto}/include" "${_wcli}/include" "${BIPEDD_ENVELOPE_DIR}")
+target_include_directories(bipedd_link PUBLIC src "${_linkproto}/include" "${_wcli}/include" "${BIPEDD_ENVELOPE_DIR}"
+  "${_flightrec}/include")
 target_compile_options(bipedd_link PRIVATE ${_warn})
 
 enable_testing()
@@ -53,6 +56,11 @@ add_executable(wcli_twin "${_biped_root}/firmware/host/wcli_twin.cpp"
   "${_wcli}/wcli.cpp" "${_wcli}/sha256.cpp" "${_wcli}/policy.cpp")
 target_include_directories(wcli_twin PRIVATE "${_wcli}/include")
 target_link_libraries(wcli_twin PRIVATE Threads::Threads)
+
+# A board's flight recorder on a loopback UDP socket: real packets from the firmware's own encoder
+# (tests/frec_sender.cpp), for tests/test_flight.py. The link twin sends no flight records.
+add_executable(frec_sender tests/frec_sender.cpp "${_flightrec}/record.cpp")
+target_include_directories(frec_sender PRIVATE "${_flightrec}/include")
 
 if(BIPEDD_UNITS_ONLY)
   return()
