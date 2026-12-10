@@ -544,6 +544,24 @@ def test_home_needs_no_arm_and_never_arms():
     assert sup.armed and not sup.holding
 
 
+def test_tether_run_arms_without_an_edge():
+    # The tethered CLI's `run` arms with no frame: a commander holding ARM
+    # low keeps it low, and its next frame neither benches nor re-arms.
+    sup = Supervisor(arm_allowed=False)
+    sup.tether_run()
+    assert not sup.armed
+    assert diag_arm_result(sup.diag()) is ArmResult.REFUSED_NO_CAL
+    sup.arm_allowed = True
+    sup.accept(live(seq=1, flags=0), 0.0)
+    sup.tether_run()
+    assert sup.armed and sup.state(0.0) is not LinkState.BENCH
+    sup.accept(live(seq=2, flags=0), 1.0)
+    assert sup.armed
+    sup.accept(live(seq=3, flags=FLAG_ARM), 2.0)     # 0 -> 1 to a running robot
+    sup.accept(live(seq=4, flags=0), 3.0)            # 1 -> 0 benches it
+    assert not sup.armed and sup.state(3.0) is LinkState.BENCH
+
+
 def test_home_ends_a_soft_stops_hold_released():
     # A soft operator stop freezes the joints and HOLDS them; a home after it
     # takes the bus over and, like every home, ends with torque off -- on the

@@ -860,6 +860,23 @@ void testCliRules() {
         CHECK(!got.empty() && got.back() == "tether");
     }
 
+    // The UART's mode rule: never `run`; while the robot runs, only the status reads the Wi-Fi CLI takes armed.
+    for (const char* run : {"run", "run 3", "  run", "run\tx"}) {
+        CHECK(cliModeProblem(run, false).find("`arm` channel") != std::string::npos);
+        CHECK(cliModeProblem(run, true).find("`arm` channel") != std::string::npos);
+    }
+    for (const char* bench : {"runs", "rerun", "tether", "bench", "torque off", "move 3 2048", "pose stand",
+                              "cal set 3 0.25", "track play", "stat"}) {
+        CHECK(cliModeProblem(bench, false).empty());
+    }
+    for (const char* status : {"stat", "stat x", "help", "ntp", "batt", "cal", "cal show", "rec status", "wcli"}) {
+        CHECK(cliModeProblem(status, true).empty());
+    }
+    for (const char* armed : {"torque off", "move 3 2048", "pose stand", "bench", "tether", "cal set 3 0.25",
+                              "track play", "batt reset", "wifi a b"}) {
+        CHECK(cliModeProblem(armed, true).find("the robot is armed: only status reads") == 0);
+    }
+
     CliRate rate;
     for (int i = 0; i < kCliLinesPerWindow; ++i) CHECK(rate.allow(1000 + i));
     CHECK(!rate.allow(1500));

@@ -1020,6 +1020,21 @@ class Supervisor:
         self.holding = False
         self.result = ArmResult.DISARMED_FALL
 
+    def tether_run(self) -> None:
+        """The tethered CLI's `run` (firmware cli.cpp cmdMode): arms as an
+        ARM edge does, fresh watchdog, with no frame and no edge -- so a
+        commander's ARM level does not change. Refused (and recorded) without
+        a calibration, like an edge. No-op while armed."""
+        if self.armed:
+            return
+        if not self.arm_allowed:
+            self.result = ArmResult.REFUSED_NO_CAL
+            return
+        self.result = ArmResult.ACCEPTED
+        self.armed = True
+        self.dog = Watchdog()
+        self.holding = False
+
     def diag(self) -> int:
         """The bench diagnostic byte the robot would beacon right now.
 
