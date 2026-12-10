@@ -58,10 +58,9 @@ BENCH = {
     "neck_floor": (0, 0, -1),            # up into the tube from below, on the bench (neck_floor.INSERT)
     "pelvis_v8": (0, 0, -1),             # up into the torso from below, snapped and glued (torso_v8)
     "power_board_mock": (-1, 0, 0),      # onto its standoff bosses from aft, the cap off
-    "power_standoffs_mock": (-1, 0, 0),  # the BMS bracket's standoffs in its +y holes
-    "power_bracket_v8": (-1, 0, 0),      # then the BMS bracket onto them, the BMS into its hooks (torso_v8)
-    "bms_mock": (-1, 0, 0),
-    "balance_park_v8": (-1, 0, 0),       # the balance park onto the aft wall, its lead from J2, before the bracket
+    "bms_mock": (1, 0, 0),               # on the bench, onto the cap's inner face
+    "bms_frame_v8": (1, 0, 0),           # then its frame over it, four screws into the cap (torso_v8)
+    "balance_park_v8": (-1, 0, 0),       # the balance park onto the aft wall, its lead from J2
     "balance_male_mock": (-1, 0, 0),
     "balance_lead_mock": (-1, 0, 0),
     "power_cover_v8": (-1, 0, 0),
@@ -85,9 +84,9 @@ HIP_R = [n[:-1] + "R" for n in HIP]
 HOUSING = ["yaw_bearing_housing"]
 TORSO = ["pelvis_v8", "torso_v8"]
 TORSO_DONE = TORSO + HOUSING                                            # once the hips are built
-STACK = ["pi4_mock", "gd_mock", "front_cover_v8", "power_board_mock", "power_standoffs_mock",
+STACK = ["pi4_mock", "gd_mock", "front_cover_v8", "power_board_mock",
          "balance_park_v8", "balance_male_mock", "balance_lead_mock"]
-POWER_BAY = ["power_bracket_v8", "bms_mock", "power_cover_v8", "switch_pod_v8", "switches_mock"]
+POWER_BAY = ["bms_mock", "bms_frame_v8", "power_cover_v8", "switch_pod_v8", "switches_mock"]
 BOARDS = STACK + POWER_BAY
 PACK = ["pack_mock", "battery_door_v8"]
 NECK = ["shoulder_girdle_v6", "neck_floor", "servo_neck"]
@@ -128,11 +127,10 @@ STEPS = [
      TORSO_DONE + HIP + HIP_R + LEG_R, LEG, 45, (145, -8), ["servo_hip_roll_L", "yaw_carrier_L", "hip_yoke_L"]),
     ("11_boards", "9. The Pi with the General Driver on it in from the front; the power board and the balance park from aft",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R, STACK, 45, (150, -20), ["torso_v8"]),
-    ("11b_power_bay", "9c. The BMS bracket onto its standoffs, then the BMS into its hooks",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER_BAY[:2], 35, (-25, -15),
-     ["power_board_mock", "power_bracket_v8", "bms_mock"]),
-    ("11c_power_cap", "9c. The cap, its switch pod on it, over them: three screws in through the skins",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK + POWER_BAY[:2], POWER_BAY[2:], 40, (-40, -20), ["torso_v8"]),
+    ("11b_power_bay", "9c (bench). The BMS onto the cap's inner face, then its frame over it: four screws",
+     ["power_cover_v8"], POWER_BAY[:2], 35, (25, -15), ["power_cover_v8", "bms_frame_v8", "bms_mock"]),
+    ("11c_power_cap", "9c. The cap, the BMS and its switch pod on it: four screws in through the skins",
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER_BAY, 40, (-40, -20), ["torso_v8"]),
     ("12_pack", "10. The pack in sideways through the battery door's opening, then the door: one screw",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS, PACK, 45, (-60, -20), ["torso_v8"]),
     ("13_neck_floor", "11 (bench). Neck floor up into the girdle's tube, four screws into the bosses",
