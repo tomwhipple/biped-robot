@@ -147,3 +147,11 @@ def test_stream_demux_is_the_firmwares():
                  if link_twin._decodes(f[:P.CMD_LEN]))
     d = link_twin.StreamDemux()
     assert d.feed(split[:P.CMD_LEN]) == [("frame", split[:P.CMD_LEN])]
+
+
+def test_pty_cli_stand_in():
+    """--pty's CLI is a stand-in (pi/bipedd's CLI relay tests): `tether` answers with the commander
+    and the frames seen, every other line as an unknown one."""
+    assert link_twin._cli_reply(b"tether", False, 0) == b"tether: commander no, frames 0\r\n"
+    assert link_twin._cli_reply(b"tether", True, 12) == b"tether: commander yes, frames 12\r\n"
+    assert link_twin._cli_reply(b"stat", True, 12) == link_twin.CLI_REPLY

@@ -45,6 +45,8 @@ TYPES = {
     "cmd/intent": pb.Intent,
     "cmd/stop": pb.Stop,
     "cmd/home": pb.Home,
+    "cli/in": pb.CliLine,
+    "cli/out": pb.CliOutput,
 }
 
 
@@ -146,8 +148,24 @@ class Twin:
                 r = json.loads(line)
             except json.JSONDecodeError:
                 continue           # a line being written
+            if "cli" in r:
+                continue           # a CLI line (cli_lines)
             if since <= r["t"] < until and (silent or not r.get("silent")):
                 out.append(r)
+        return out
+
+    def cli_lines(self, since: float = 0.0) -> list[str]:
+        """Every CLI line the board's demux took off the wire (--pty) since `since`, oldest first."""
+        if not self.record.exists():
+            return []
+        out = []
+        for line in self.record.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "cli" in r and r["t"] >= since:
+                out.append(r["cli"])
         return out
 
     def states(self, since: float = 0.0, until: float = float("inf")) -> list[dict]:
@@ -273,6 +291,9 @@ class Bus:
 
     def home(self, cid: str) -> None:
         self.put("cmd/home", pb.Home(header=self._header("cmd/home"), controller_id=cid))
+
+    def cli(self, cid: str, text: str, seq: int) -> None:
+        self.put("cli/in", pb.CliLine(header=self._header("cli/in"), controller_id=cid, line_seq=seq, text=text))
 
     def take_and_wait(self, cid: str, role: int = pb.ROLE_HUMAN, label: str = "") -> float:
         t = time.monotonic()

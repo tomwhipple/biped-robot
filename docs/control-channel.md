@@ -502,7 +502,10 @@ but it can fall between two pieces of a CLI reply. A reader finds beacons by
 the magic `BT`, the version and a length whose CRC checks, never by lines.
 `bipedd` (`pi/bipedd/src/beacon_stream.hpp`) takes the longest valid length
 once 75 bytes have arrived from the magic, or once the line has been quiet for
-20 ms, and logs every other line as the board's text.
+20 ms, and logs every other line as the board's text. It also puts that text
+on the lab's bus, and writes CLI lines from the person holding control onto
+UART0 between frames: the CLI as robo-control's `cli` topic
+([pi/bipedd/README.md](../pi/bipedd/README.md#the-boards-command-line-on-the-bus)).
 
 The radio and the tether keep a commander each. Both feed the one command
 mailbox and the one arm latch, so the rule that a board has one commander

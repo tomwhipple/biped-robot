@@ -138,6 +138,73 @@ Tested over a pseudo-terminal against `link/link_twin.py --pty`, which plays
 the firmware's UART0 (`tests/test_serial.py`); no test opens a real serial
 port.
 
+## The board's command line on the bus
+
+With the board on the header UART and its Wi-Fi off, the tether's CLI
+(`stat`, `cal ...`, `track ...`, `tether`, `run`, `bench`, ...) shares UART0
+with bipedd, so bipedd is the way to type on it. It carries the CLI as
+robo-control's `cli` topic (its `docs/interfaces.md` section 12;
+`python -m robo.cli_relay` there is a terminal for it):
+
+- **In** (`cli/in`, `CliLine`): a line is relayed only from the controller
+  holding control, only when that holder is a person (`ROLE_HUMAN`; an agent
+  may not, as it may not arm), and not while a stop is latched. That rule is
+  robo-control's lease (`ControlLease::accept_cli`); from the holder a line is
+  a heartbeat. bipedd also refuses:
+  - with no board configured (`NO_LINK`), or no beacon for 500 ms;
+  - a board on UDP: there the board's CLI is the authenticated Wi-Fi CLI
+    (UDP 4213, `firmware/main/wifi_cli.h`, `tools/wcli.py`), which bipedd does
+    not relay;
+  - a line that is empty, longer than the firmware's 192 characters
+    (`linkproto::kMaxCliLine`; `Info.limits` `cli_max_line`), holds anything
+    but printable ASCII, or starts `BM` (the board's demux would take it for a
+    command frame);
+  - more than 10 lines in a second (text on the UART crowds out the frames).
+
+  Every refusal is the event `CLI_DENIED`, naming the sender, the line's seq
+  and why; nothing is written. `Info.limits` `cli` is `uart` when lines are
+  relayed, else `none (...)` and why.
+- **On the wire** (`cli_rules.hpp`): 24 line ends, the line, a line end, in
+  one write finished before anything else goes out (at most 200 ms waiting
+  for the device), so a line never lands inside a frame and a frame never
+  inside a line. The leading line ends finish whatever the board's demux still
+  holds, even a frame cut short, and are blank lines to it otherwise.
+- **Out** (`cli/out`, `CliOutput`): the relayed line itself (`input`), then
+  every text line the board prints (the ones logged as `board: ...`, which
+  are still logged, at most 20 per 10 s), whoever holds control and whether
+  anyone does. Each carries the sender and seq of the latest line relayed:
+  the CLI does not say which line a reply answers, and its asynchronous lines
+  (verdicts, link edges, the boot log) come between. The relayed line is
+  logged too (`cli from <id> line <seq>: <text>`).
+
+**A relayed line is a tether line.** The CLI cannot tell it from one typed on
+the USB port: `run` arms the robot and `bench` benches it as on the tether,
+through the firmware's mode request, not through bipedd's arm level `L`:
+
+- **`run` typed through the relay** arms the robot behind bipedd's back.
+  `L` stays 0, so `State.flags` has no `ARMED` (the mode, `STAND` or
+  `LIVE`, shows the robot running). The holder's intents go out with `ARM`
+  low and `ENABLE` off: the robot stands at zero command, each frame feeding
+  its watchdog. When they stop (release, expiry) it stands, then relaxes
+  5 s later, as after any commander's last frame. The holder's next 0→1 on
+  `arm` is a `run` request to a running robot; its 1→0 then benches it. A
+  Stop still benches it.
+- **`bench` typed** while bipedd holds `L==1` benches the robot. bipedd sees
+  `BENCH` and drops `L` ("The robot benches itself" under
+  [Bus → link](#bus--link)), with `BENCHED`, so the next 0→1 is a fresh edge.
+- **`track play`, `cal set`, `pose`, ...** move or change the robot exactly
+  as on the tether. The robot's bench-only checks are the firmware's; bipedd
+  adds none.
+- So arm and bench with the console's ARM / DISARM where possible, and treat
+  the relay as the tether: a person at the keyboard, the robot in view.
+
+The tether's own rules hold too (see "The tether's CLI" above): with bipedd
+the board's commander, a `run` from either the relay or the USB port is a
+run under bipedd's frames.
+
+Tested against `link/link_twin.py --pty`, whose CLI is a stand-in (it
+answers `tether`, and every other line as unknown): `tests/test_cli.py`.
+
 ## Structure
 
 | file | what |
@@ -146,11 +213,13 @@ port.
 | `src/bipedd.{hpp,cpp}` | the adapter, roverd's pattern. A poll loop on a self-pipe and the transport. Zenoh callbacks only push into a mutex-guarded inbox; all logic runs on the main thread |
 | `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive / describe, and pendingMs for a stream) and its UDP and serial implementations |
 | `src/beacon_stream.{hpp,cpp}` | pure: the board's beacons out of a serial byte stream that also carries text |
+| `src/cli_rules.{hpp,cpp}` | pure: which lines go to the board's CLI, their bytes on UART0, the rate |
 | `src/conf.{hpp,cpp}` | the conf file, `--board` and `--board-uart` parsing |
 | `src/instance_lock.{hpp,cpp}` | the one-commander lock |
 | `tests/test_units.cpp` | the pure logic (`bipedd_units`) |
 | `tests/test_bipedd.py` | the real binary against `link/link_twin.py` |
 | `tests/test_serial.py` | the real binary over a pseudo-terminal against `link/link_twin.py --pty` |
+| `tests/test_cli.py` | the board's command line on the bus, against the same |
 | `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
 
 `link/client.{h,cpp}` is not linked. It pulls in the observation layer's
@@ -316,8 +385,8 @@ firmware:
 
 ## Link → bus
 
-Keys: `<ns>/robot/<id>/{info,state,event,control/state}` are published and
-`{control/request,cmd/intent,cmd/stop,cmd/home}` are subscribed.
+Keys: `<ns>/robot/<id>/{info,state,event,control/state,cli/out}` are published and
+`{control/request,cmd/intent,cmd/stop,cmd/home,cli/in}` are subscribed.
 
 **Info** goes out every 2 s and carries:
 
@@ -333,7 +402,8 @@ Its `limits` hold:
 - `vx_fwd_min`, `vx_back_min`, `vy_abs_min` (the envelope's holes);
 - `envelope_run`, `stale_ms`, `relax_ms`, `home_timeout_ms`, `arm_silent_ms`, `link_version`;
 - `board` (`host:port`, the serial device's path, or `none`);
-- `pi_halt` (`on`/`off`) and `halt_hold_ms`.
+- `pi_halt` (`on`/`off`) and `halt_hold_ms`;
+- `cli` (`uart`, or `none (...)`) and `cli_max_line` ([The board's command line on the bus](#the-boards-command-line-on-the-bus)).
 
 **State** goes out once per decoded beacon (10 Hz). After 500 ms without a
 beacon it goes out every 500 ms with mode `NO_LINK`. The header stamp is the
@@ -372,6 +442,7 @@ Pi's wall clock at receipt: the robot's `t_us` is 0 until its SNTP syncs.
 | `PI_HALT` (warning) | the battery guard has stood at LANDING or SAFE for 5 s: the Pi's halt is requested (once per process; see below) |
 | `SERVO_ERR` | a change of the servo error mask, naming the joints |
 | `BOARD_RESTART` | a beacon in `BENCH` with no verdict after the board had been seen running, or after a verdict |
+| `CLI_DENIED` (warning) | a CLI line refused, with the sender, its seq and why ([The board's command line on the bus](#the-boards-command-line-on-the-bus)) |
 
 A verdict counts for a Home only when it is new. It must differ from the
 verdict shown at the request, come after `HOME_PENDING`, or arrive once
@@ -415,4 +486,5 @@ Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
 - frames sent by kind (intent, stand, register, stop, home) and send errors;
 - beacons received;
 - bad datagrams by reason (length, magic, version, CRC, state, wrong sender);
-- intents relayed, dropped, dropped while homing, and unknown channels.
+- intents relayed, dropped, dropped while homing, and unknown channels;
+- CLI lines relayed and denied, and `cli/out` lines published.
