@@ -5434,3 +5434,105 @@ night's LG or C job except `--out` / `--seed`, followed by three stock distils (
 
 Order LG, C per seed, counted seeds first. At ~53 min a block the six counted blocks end around 03:20 and the ten blocks around 06:50;
 the fit rule will leave the last one or two queued.
+
+### Night of 2026-12-09 (evaluated 2026-12-10)
+
+**LG (`--loop-gain-range 1.0,1.45`) is not adopted. On the three new counted seeds it passes as many students as the control (2 of 9
+each, 0 of 3 teachers each), so over its six counted seeds it has 8 of 18 students and 1 of 6 teachers against a bar of 13 and 3. The
+recipe stays X2. LG keeps its margin under gain (mean G 1.5 3.0 on seeds 79–81, C 39.3), but it loses on the compass, as X2 does. LG's
+extra seed 82 passes on all three students with mean G 1.5 8.0, so by the 12-08 rule its teacher becomes the candidate. Tonight tests
+the pre-committed next lever for the compass: the compass misses are under-turning, and `--w-heading 0.5` targets exactly that.**
+Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 05879d9 → 042c260 (origin verified before every job; one fetch at 04:57 failed on DNS
+and the retry passed). LG `_s7` (seed 82) was capped to 274M of 300M by the fit rule. The X2 extra `_s68` (seed 82) did not fit (104M
+< 50 %) and stayed queued; this morning it went to `queue/held/` (WHY note there), because the LG test is decided on its counted seeds.
+**No fixer ran.** **Nothing merged or branched:** main since eddafc0 gained bipedd, flight-export and link-twin work for the robot's
+return (robo-control #12, #132, #134); no grader, plant or training file changed. Open PRs #383, #360, #355, #325 are firmware and host
+work. Config check: LG `loop_gain_range` [1.0, 1.45], C [1.0, 1.3]. Students: val_mse 0.00042–0.00052 (stock range).
+
+**Grading.** grade.py on main 042c260, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs, `cand.py`,
+`wz.py`, `mkq.py` and `plan.json` are in `/tmp/plan1210/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| LG 79 (`prec112_…_lg145_mir_s4`) | 0 / 3 | 6 / 3 / 3 | all: compass 12 / 12 / 11 and back falls at G 1.25 (8, 5, 6); d0 walk dx 0.23 / 0.30 (just under 0.30) |
+| LG 80 (`_s5`) | 1 / 3 | 4 / 0 / 5 | d0: walk dx 0.28 / 0.28; d2: compass 12 |
+| LG 81 (`_s6`) | 1 / 3 | 2 / 3 / 1 | d1: one back fall at G 1.25; d2: compass 13, walk dx 0.26 / 0.30 (just under 0.30) |
+| C 79 (X2 `_s65`) | 1 / 3 | 43 / 37 / 24 | d1: compass 13, back falls 2 at G 1.25; d2: one back fall at G 1.25 |
+| C 80 (X2 `_s66`) | 0 / 3 | 48 / 49 / 45 | all: compass 13 and dir falls at G 1.25 (back 8, 2, 3; d2 also side R 1) |
+| C 81 (X2 `_s67`) | 1 / 3 | 35 / 42 / 31 | d0: one back fall at G 1.25; d2: x1.5 5 / 8 on D / C |
+| *extra* LG 78 (`_s3`) | 0 / 3 | 9 / 9 / 7 | all: compass 11 / 12 / 10 |
+| *extra* C 78 (X2 `_s64`) | 2 / 3 | 30 / 40 / 30 | d0: compass 13, back falls 5 at G 1.25 |
+| ***extra* LG 82 (`_s7`, 274M)** | **3 / 3** | **9 / 12 / 3** (mean 8.0) | — |
+
+| arm, counted seeds | students | all-pass teachers | compass misses | WALK misses | x1.5 misses | G 1.25 dir misses |
+|---|---|---|---|---|---|---|
+| LG 75–77 | 6 / 9 | 1 / 3 | 2 | 0 | 0 | 1 |
+| LG 79–81 | 2 / 9 | 0 / 3 | 5 | 3 | 0 | 4 |
+| **LG six seeds** | **8 / 18** | **1 / 6** | 7 | 3 | 0 | 5 |
+| C 75–77 | 2 / 9 | 0 / 3 | 5 | 1 | 2 | 2 |
+| C 79–81 | 2 / 9 | 0 / 3 | 4 | 0 | 1 | 6 |
+| **C six seeds** | **4 / 18** | **0 / 6** | 9 | 1 | 3 | 8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). None lost a direction at G 1.0. The new G 1.25 miss is `dir back -0.25`:
+  every G 1.25 dir fall tonight is on back (one side R), on both arms.
+- **LG's margin replicates; its pass rate does not.** Mean G 1.5 over the six counted seeds: LG 6.0, C 36.9. G 1.5 is not a criterion
+  of the 11-29 rule, so the margin does not show in the pass count. What fails LG is the compass (7 of 18) and WALK (3), and LG turns
+  less at G 1.0 (dir turn L +57 to +76° on seeds 79–81, C +80 to +91°).
+- **The control is low again:** X2 at seeds 75–81 passes 4 of 18 students, against the X2 pool's 38 of 72 (53 %) from 12-04 to 12-07.
+  Nothing in the code changed. Two nights at 22 % against four at 53 % reads as seed spread across the pool, not a regression, but it
+  means the pool's 53 % overstates what a fresh X2 seed gives.
+
+**What the compass misses are.** Over the 54 students of 12-08 and 12-09, the probes most missed are F turn, FL turn, FR turn and R
+turn (the turning probes while walking), then FL. On the forward + turn segments the policy turns too slowly: the achieved yaw rate is a
+median 0.44 (X2) and 0.45 (LG) of the commanded 0.4 rad/s (`wz.py`), and the probe needs 0.5–1.5. Direction and speed mostly hold
+(speed ratio median 0.85–0.95). The training reward's yaw-rate kernel is `exp(-((wz − c)/0.5)²)`: at c = 0.4 a half-rate turn still
+earns 85 % of it, so nothing pushes the policy to turn fully while walking. The integrated-heading kernel (`--w-heading`, off in
+every prec recipe since prec30) makes the facing error accumulate until it is paid back.
+History: prec23 (11-07, `--w-heading 1.0` on prec16) overshot turns and lost x1.5; prec30 (`0.3`) kept x1.5 but moved yaw drift only
++38 → +28°. Both were single seeds on a recipe without the gain DR, the volume reference or the mirror loss.
+
+**Verdict (pre-committed 12-09).** LG adopted if ≥ 13 of 18 students and ≥ 3 of 6 teachers over seeds 75–77 + 79–81 pass, more than C.
+**LG: 8 and 1. Not adopted.** By the same commitment, LG teachers stay in the candidate pool and the recipe stays X2; tonight tests the
+next lever for the compass, not more seeds.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes LG seed 82's d2 student** (`robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2`): its teacher
+  passes on all three students with mean G 1.5 8.0, below LG 75's 10.7 (the 12-08 rule). Of its three students, d2 has the fewest
+  falls at G 1.5 (3 of 56), compass 14, x1.5 0/0, six directions at G 1.0 and 1.25, `stride1 0.24 refit` 0/0 on D and C, and one fall
+  of 8 on `stride1 0.6 refit` on D (d1: 0/1, G 1.5 12). Caveats: the teacher trained 274M, not 300M, and compass 14 is at the bar.
+  **Runner-up: LG 75's d1**, then `fb1206s2`'s seed-0 student. Robot tests stay Tom's call; nothing is flashed.
+- **Lines (rule 4).** The teacher-recipe line (W, LG) has run two nights with no hardware-confirmed gain; it stops here with LG as a
+  pool recipe, not the recipe. The compass line starts tonight (night 1).
+- **Tonight: `--w-heading 0.5`** on X2 (H) and on LG (HL), against X2 (C) at the same seeds. 0.5 sits between prec30's 0.3, which did
+  little, and prec23's 1.0, which overshot. HL is LG + one variable: if the heading kernel brings LG's compass back, LG's margin comes
+  with it. C is the control at the same seeds.
+- The X2 extra at seed 82 is held (see the runner). `fallback.job` moves to H at seed 87 (`prec113_…_h05_s4`); the old one (LG seed 83)
+  is saved as `fallback.job.lg145s8-20261210`.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-10; queued, BRANCH=main; 40 jobs; pre-flight passed 40/40).** Each teacher is 300M, byte-identical to last night's
+LG (HL) or C job (H, C) except `--out` / `--seed` and the variable, followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 83 / 84 / 85; 86 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1210002201–240 | H | `prec113_walk_sagdr_vol_i86_vref_lg13_mir_h05` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--w-heading 0.5` | forward + turn segments turn ≥ 0.65 of the command; compass misses ≤ 2 of 9 |
+| | HL | `prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05` (+ `_s1`, `_s2`) | LG, same seed | `--w-heading 0.5` | as H, with LG's G 1.5 margin kept |
+| | C | X2 `_s69`, `_s70`, `_s71` | X2 | none (seed) | the control at the same seeds |
+
+Order H, HL, C per seed, counted seeds first, then H seed 86. At ~53 min a block the nine counted blocks end around 06:00; the extra
+may be capped or stay queued.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule):
+- **An arm holds** if, on its three counted seeds, (a) the forward + turn compass segments reach a median yaw-rate ratio ≥ 0.65
+  (X2 0.44, LG 0.45); (b) at most 2 of its 9 students miss the compass; (c) at least as many students pass as C at the same seeds;
+  and (d) no more x1.5 or G 1.25 misses than C, and dir turn L / R at G 1.0 no larger than 150° (the overshoot guard, prec23).
+- **If H holds**, `--w-heading 0.5` joins the X2 recipe and `fallback.job`, and the next night replicates it at three new seeds
+  against C. **If HL holds**, LG + heading becomes the recipe candidate and is replicated the same way. **If both hold**, the next
+  night replicates HL against H.
+- **If neither holds**, read (a): if the ratio rose but the students fall or lose other checks, the dose is wrong (one more night at
+  another dose, rule 4); if the ratio did not rise, the turn is limited by the reference, not the reward (the volume reference's turn
+  differential is 0.028·wz, about 0.011 rad of hip pitch at 0.4 rad/s), and the next lever is the reference.
+- **Any teacher** in any arm displaces LG 82 as the candidate when all three of its students pass and their mean G 1.5 is below 8.0.
