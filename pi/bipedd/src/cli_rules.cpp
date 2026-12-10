@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "linkproto/protocol.h"
+#include "wcli/wcli.h"
 
 namespace bipedd {
 
@@ -27,7 +28,10 @@ std::string cliLineProblem(const std::string& text) {
     return "";
 }
 
-std::string cliSecret(const std::string& text) {
+namespace {
+
+// The line's words, split at spaces and tabs as the firmware's CLI and wcli's policy split them.
+std::vector<std::string> words(const std::string& text) {
     std::vector<std::string> t;
     std::string word;
     for (const char c : text + " ") {
@@ -38,6 +42,26 @@ std::string cliSecret(const std::string& text) {
             word += c;
         }
     }
+    return t;
+}
+
+}  // namespace
+
+std::string cliModeProblem(const std::string& text, bool running) {
+    const std::vector<std::string> t = words(text);
+    if (!t.empty() && t[0] == "run") {
+        return "`run` is not relayed: it would arm the robot behind bipedd's arm level; arm with the `arm` "
+               "channel (the console's ARM) instead";
+    }
+    if (running && wcli::classify(text.c_str(), true).verdict != wcli::Verdict::kAllow) {
+        return "the robot is armed: only status reads (stat, help, ntp, batt, cal show, rec status, ...) until it "
+               "is benched (the console's DISARM)";
+    }
+    return "";
+}
+
+std::string cliSecret(const std::string& text) {
+    const std::vector<std::string> t = words(text);
     if (t.size() >= 3 && t[0] == "wcli" && t[1] == "key" && t[2] != "clear") return "wcli key <redacted>";
     if (t.size() >= 3 && t[0] == "wifi") return "wifi " + t[1] + " <redacted>";
     return "";

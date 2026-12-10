@@ -46,8 +46,9 @@ def test_cli_line_reaches_the_board_and_its_reply_comes_back(make_rig):
 
 
 def test_cli_lines_between_frames(make_rig):
-    """Lines typed while the robot is armed and driven at 20 Hz in 24 B frames: every frame still decodes whole
-    on the board's demux and every line arrives whole, never inside a frame."""
+    """Lines typed while the robot is armed and driven at 20 Hz in 24 B frames (status reads, the lines an armed
+    robot takes): every frame still decodes whole on the board's demux and every line arrives whole, never inside
+    a frame."""
     rig = make_rig(pty=True)
     twin, bus = rig.twin, rig.bus
     t = arm(rig)
@@ -56,7 +57,7 @@ def test_cli_lines_between_frames(make_rig):
     for i in range(40):
         bus.intent("alice", arm=1, vx=0.2, vy=0.1)
         if i % 4 == 0:
-            line = f"track status {i} " + "x" * 120
+            line = f"stat {i} " + "x" * 120
             bus.cli("alice", line, 100 + i)
             sent.append(line)
         time.sleep(0.05)
@@ -117,6 +118,53 @@ def test_cli_refusals(make_rig):
     assert twin.cli_lines() == [f"stat {i}" for i in range(10)]
     assert len(bus.events("CLI_DENIED", since=t2)) == 2
     assert len([m for m in bus.msgs("cli/out", since=t2) if m.input]) == 10
+
+
+def test_cli_mode_rule_over_the_uart(make_rig):
+    """A line on the UART is a tether line, so bipedd applies the Wi-Fi CLI's mode rule to it: `run` never goes
+    (arming is the arm channel's), and while the robot runs (bipedd's L == 1, or a beacon in any mode but BENCH,
+    as after a `run` typed on the USB tether) only the status reads go. Benched, the bench lines go as before."""
+    rig = make_rig(pty=True)
+    twin, bus = rig.twin, rig.bus
+    wait_beacons(rig)
+    t = bus.take_and_wait("alice")
+    bus.cli("alice", "run", 1)                                  # benched: `run` refused, any form
+    assert "arm with the `arm` channel" in _denied(bus, t, "alice line 1").text
+    bus.cli("alice", "  run\t3", 2)
+    _denied(bus, t, "alice line 2")
+    for i, line in enumerate(("tether", "torque off", "bench", "runs"), 3):   # benched: the rest goes
+        bus.cli("alice", line, i)
+    wait_for(lambda: twin.cli_lines() == ["tether", "torque off", "bench", "runs"], 5, "the bench lines")
+    _out(bus, lambda m: not m.input and m.text.startswith("tether:"), since=t)
+    assert len(bus.events("CLI_DENIED", since=t)) == 2
+
+    # Running with L == 0: the twin armed by its tethered `run`, bipedd's arm level low.
+    t1 = mark()
+    twin.control("run")
+    s = wait_beacons(rig, lambda s: s.mode not in ("BENCH", "NO_LINK"), since=t1)
+    assert "ARMED" not in s.flags
+    bus.cli("alice", "torque off", 10)
+    ev = _denied(bus, t1, "alice line 10")
+    assert "the robot is armed: only status reads" in ev.text and "L=0" in ev.text
+    bus.cli("alice", "stat", 11)
+    bus.cli("alice", "run", 12)
+    _denied(bus, t1, "alice line 12")
+    wait_for(lambda: twin.cli_lines(since=t1) == ["stat"], 5, "the status read on the board")
+
+    # Running with L == 1: the arm channel's 0 -> 1 raises bipedd's level (a `run` request to a running robot).
+    t2 = mark()
+    bus.intent("alice", arm=0)                                  # recorded: never an edge
+    bus.intent("alice", arm=1)
+    bus.wait_event("ARMED", since=t2)
+    wait_beacons(rig, lambda s: "ARMED" in s.flags and s.mode not in ("BENCH", "NO_LINK"), since=t2)
+    t3 = mark()
+    for i, line in enumerate(("pose stand", "bench", "tether", "cal set 3 0.25"), 20):
+        bus.cli("alice", line, i)
+        assert "L=1" in _denied(bus, t3, f"alice line {i}").text
+    bus.cli("alice", "cal show", 30)
+    bus.cli("alice", "help", 31)
+    wait_for(lambda: twin.cli_lines(since=t3) == ["cal show", "help"], 5, "the status reads on the board")
+    assert len(bus.events("CLI_DENIED", since=t3)) == 4
 
 
 def test_cli_with_no_board_is_refused(make_rig):

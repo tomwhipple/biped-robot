@@ -42,7 +42,8 @@ does without it:
                        (a one-way link for S seconds: frames arrive and act,
                        no beacon goes out; `mute 0` ends it), `restart`
                        (a reboot: benched, no verdict, and it forgets its
-                       commander until the next frame)
+                       commander until the next frame), `run` (the tethered
+                       CLI's `run`: arms with no ARM edge)
     --state-log PATH   one JSON line per change of the link state or of the
                        torque: its time (time.monotonic()), the state's name
                        and torque on/off -- what the robot did while it sent
@@ -163,6 +164,7 @@ class Faults:
         self.restart = False         # one-shot: reboot
         self.arm_allowed = None      # None = unchanged; else the new calibration state
         self.say = []                # --pty: lines to write on the wire
+        self.run = False             # one-shot: the tethered `run`
 
     def apply(self, line):
         """One control line; returns False for one the twin does not know."""
@@ -175,6 +177,8 @@ class Faults:
                 self.fall = True
             elif cmd == "restart" and not args:
                 self.restart = True
+            elif cmd == "run" and not args:
+                self.run = True
             elif cmd == "batt" and len(args) == 1 and 0 <= int(args[0]) <= 255:
                 self.batt = int(args[0])
             elif cmd == "pack" and len(args) == 1 and 0 <= int(args[0]) <= 65535:
@@ -325,6 +329,9 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         if faults.fall:
             faults.fall = False
             sup.fell()
+        if faults.run:
+            faults.run = False
+            sup.tether_run()
         if faults.restart:
             # A reboot: the loop boots benched with no verdict, and the WiFi
             # task has no commander until a frame arrives (wifi_link.cpp).

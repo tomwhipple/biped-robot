@@ -32,6 +32,18 @@ std::string cliLineProblem(const std::string& text);
 // the USB tether.
 std::string cliSecret(const std::string& text);
 
+// Why `text` may not go to the board over the header UART in the robot's present mode, or "" when it may. On the
+// UART a relayed line is a tether line (the CLI cannot tell them apart), so bipedd applies here what the board's
+// Wi-Fi CLI applies to its own lines (firmware/components/wcli/policy.cpp; a line to the Wi-Fi CLI needs no such
+// check here, the board makes it):
+// - `run` (the first word, any arguments; words split at spaces and tabs, as the firmware's CLI does) never goes:
+//   on the tether it arms the robot behind bipedd's arm level L. Arming is the `arm` channel's 0 -> 1 edge.
+// - while `running` (bipedd holds L == 1, or the latest beacon's state is anything but BENCH: the firmware's own
+//   "armed" for its Wi-Fi CLI, firmware/main/wifi_cli.cpp), only what wcli::classify(text, true) allows goes:
+//   the status reads. Everything else is the commander's business, or the tether's.
+// Benched, every other line goes, as on the tether (`bench` included).
+std::string cliModeProblem(const std::string& text, bool running);
+
 // The bytes that put `text` on UART0 as one CLI line: kCmdLenExt line ends first, then the line, then a line end.
 // The leading ends complete anything the board's demux still holds (even a command frame cut short by a failed
 // write takes at most kCmdLenExt bytes to finish) and are otherwise blank lines, which the demux ignores; so the

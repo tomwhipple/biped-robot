@@ -164,6 +164,8 @@ its lines through its Wi-Fi CLI instead ([Over UDP](#over-udp-the-wi-fi-cli)).
     (`linkproto::kMaxCliLine`; `Info.limits` `cli_max_line`), holds anything
     but printable ASCII, or starts `BM` (the board's demux would take it for a
     command frame);
+  - over the header UART, `run`, and while the robot runs anything but a
+    status read ([A relayed line is a tether line](#a-relayed-line-is-a-tether-line));
   - more than 10 lines in a second (text on the UART crowds out the frames).
 
   Every refusal is the event `CLI_DENIED`, naming the sender, the line's seq
@@ -182,30 +184,44 @@ its lines through its Wi-Fi CLI instead ([Over UDP](#over-udp-the-wi-fi-cli)).
   (verdicts, link edges, the boot log) come between. The relayed line is
   logged too (`cli from <id> line <seq>: <text>`).
 
-**A relayed line is a tether line.** The CLI cannot tell it from one typed on
-the USB port: `run` arms the robot and `bench` benches it as on the tether,
-through the firmware's mode request, not through bipedd's arm level `L`:
+### A relayed line is a tether line
 
-- **`run` typed through the relay** arms the robot behind bipedd's back.
-  `L` stays 0, so `State.flags` has no `ARMED` (the mode, `STAND` or
-  `LIVE`, shows the robot running). The holder's intents go out with `ARM`
-  low and `ENABLE` off: the robot stands at zero command, each frame feeding
-  its watchdog. When they stop (release, expiry) it stands, then relaxes
-  5 s later, as after any commander's last frame. The holder's next 0→1 on
-  `arm` is a `run` request to a running robot; its 1→0 then benches it. A
-  Stop still benches it.
-- **`bench` typed** while bipedd holds `L==1` benches the robot. bipedd sees
-  `BENCH` and drops `L` ("The robot benches itself" under
-  [Bus → link](#bus--link)), with `BENCHED`, so the next 0→1 is a fresh edge.
-- **`track play`, `cal set`, `pose`, ...** move or change the robot exactly
-  as on the tether. The robot's bench-only checks are the firmware's; bipedd
-  adds none.
-- So arm and bench with the console's ARM / DISARM where possible, and treat
-  the relay as the tether: a person at the keyboard, the robot in view.
+Over the header UART the CLI cannot tell a relayed line from one typed on the
+USB port: `run` would arm the robot through the firmware's mode request, not
+through bipedd's arm level `L`, and an armed robot's CLI takes any line. So
+bipedd applies the Wi-Fi CLI's mode rule to what it relays there
+(`cliModeProblem` in `src/cli_rules.cpp`; the board applies the same rule
+itself to a line over Wi-Fi):
 
+- **`run` is never relayed** (the first word, any arguments; words split at
+  spaces and tabs, as the CLI splits them): `CLI_DENIED` "`run` is not
+  relayed: ... arm with the `arm` channel (the console's ARM) instead".
+  Arming is the holder's 0→1 on `arm`, so `L`, `State.flags` `ARMED` and the
+  robot agree.
+- **While the robot runs**, only the status reads go, the lines the board's
+  Wi-Fi CLI takes armed (`wcli::classify(line, armed=true)`,
+  `firmware/components/wcli/policy.cpp`): `help`, `stat`, `ntp`, and the bare
+  `wifi`, `batt`, `rec` (or `rec status`), `cal` (or `cal show`), `balance`,
+  `wcli`. Anything else (`torque off`, `move`, `pose`, `track play`, `bench`,
+  `tether`, ...) is `CLI_DENIED` "the robot is armed: only status reads ...",
+  with `L` and the beacon's mode. The robot runs when bipedd holds `L==1` or
+  the latest beacon's mode is anything but `BENCH`, the firmware's own
+  "armed" for its Wi-Fi CLI (a `run` typed on the USB tether arms it with
+  `L` 0). Bench it with the console's DISARM or a Stop.
+- **Benched**, every other line goes as on the tether: `track play`,
+  `cal set`, `pose`, `tether`, `bench` ... move or change the robot exactly
+  as typed there. The robot's bench-only checks are the firmware's; bipedd
+  adds none. Treat the relay as the tether: a person at the keyboard, the
+  robot in view.
+
+A `bench` typed on the USB tether while bipedd holds `L==1` still benches the
+robot: bipedd sees `BENCH` and drops `L` ("The robot benches itself" under
+[Bus → link](#bus--link)), with `BENCHED`, so the next 0→1 is a fresh edge.
 The tether's own rules hold too (see "The tether's CLI" above): with bipedd
-the board's commander, a `run` from either the relay or the USB port is a
-run under bipedd's frames.
+the board's commander, a `run` typed on the USB port is a run under bipedd's
+frames; the holder's intents then go out with `ARM` low and `ENABLE` off
+until a 0→1 on `arm` (a `run` request to a running robot), and its 1→0 then
+benches it.
 
 ### Over UDP: the Wi-Fi CLI
 
@@ -242,13 +258,15 @@ session protocol of `link/wcliproto.py`, with the firmware's own codec
   `cli/out`. `CLI_LOST`: the session ended or the board stopped answering
   while a line was in flight; it may have run.
 
-Of the hazards below, Wi-Fi rules out the arm-latch ones: its CLI never
-takes `run`, and while the robot is armed it takes only status reads (so no
-`bench` either). Benched, `track play`, `pose`, `move` and the like move the
-robot as on the tether.
+Over Wi-Fi the board applies the mode rule of
+[A relayed line is a tether line](#a-relayed-line-is-a-tether-line) itself:
+its CLI never takes `run`, and while the robot is armed only status reads (so
+no `bench` either). Benched, `track play`, `pose`, `move` and the like move
+the robot as on the tether.
 
 Tested against `link/link_twin.py --pty`, whose CLI is a stand-in (it
-answers `tether`, and every other line as unknown), and over UDP against
+answers `tether`, and every other line as unknown; its `run` control plays
+a `run` typed on the USB tether), and over UDP against
 `wcli_twin` (`firmware/host/wcli_twin.cpp`: the firmware's session code and
 policy, a stand-in CLI that answers `ping`), built beside bipedd:
 `tests/test_cli.py`.
@@ -261,7 +279,7 @@ policy, a stand-in CLI that answers `ping`), built beside bipedd:
 | `src/bipedd.{hpp,cpp}` | the adapter, roverd's pattern. A poll loop on a self-pipe and the transport. Zenoh callbacks only push into a mutex-guarded inbox; all logic runs on the main thread |
 | `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive / describe, and pendingMs for a stream) and its UDP and serial implementations |
 | `src/beacon_stream.{hpp,cpp}` | pure: the board's beacons out of a serial byte stream that also carries text |
-| `src/cli_rules.{hpp,cpp}` | pure: which lines go to the board's CLI, their bytes on UART0, the rate |
+| `src/cli_rules.{hpp,cpp}` | pure: which lines go to the board's CLI (and over the UART, in which mode), their bytes on UART0, the rate |
 | `src/wcli_client.{hpp,cpp}` | the board's Wi-Fi CLI session, a state machine with no I/O (link/wcliproto.py's client rules) |
 | `src/conf.{hpp,cpp}` | the conf file, `--board` and `--board-uart` parsing |
 | `src/instance_lock.{hpp,cpp}` | the one-commander lock |

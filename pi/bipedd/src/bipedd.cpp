@@ -765,7 +765,8 @@ private:
 
     // A line for the board's command line (robo-control docs/interfaces.md section 12): only from the human
     // holding control (the lease's rule), with no stop latched, over the header UART, to a board that beacons,
-    // within the line rules and the rate. Every refusal is a CLI_DENIED and sends nothing.
+    // within the line rules, the UART's mode rule (cliModeProblem) and the rate. Every refusal is a CLI_DENIED and
+    // sends nothing.
     void onCli(const std::string& bytes, int64_t now) {
         pb::CliLine in;
         if (!in.ParseFromString(bytes)) return;
@@ -799,6 +800,17 @@ private:
             const std::string secret = cliSecret(in.text());
             if (!secret.empty()) {
                 why = "a secret (" + secret + "): type it on the USB tether; a line on the bus is recorded";
+            }
+        }
+        if (why.empty() && opts_.board.serial()) {
+            // A line on the UART is a tether line: no `run`, and while the robot runs only status reads (the
+            // board's Wi-Fi CLI applies the same to its own lines). The beacon is fresh: checked above.
+            const bool running = armed_ || last_t_.state != LinkState::kBench;
+            const std::string problem = cliModeProblem(in.text(), running);
+            if (!problem.empty()) {
+                why = problem + (running ? std::string(" (L=") + (armed_ ? "1" : "0") + ", mode " +
+                                               stateName(last_t_.state) + ")"
+                                         : std::string());
             }
         }
         if (why.empty() && !cli_rate_.allow(now)) {

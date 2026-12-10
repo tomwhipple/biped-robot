@@ -123,6 +123,13 @@ ctrl still holding the bus) only status reads are allowed -- `help`, `stat`,
 "the control loop is armed and the Wi-Fi CLI is bench-only". Arming and
 disarming stay with the commander (the ARM edge) and the tether.
 
+bipedd applies these two rules, through this same `wcli::classify`, to the
+lines it relays to the tether's CLI over the header UART, which the CLI
+cannot tell from tether lines: never `run`, and while the robot runs only
+these status reads (`pi/bipedd/src/cli_rules.cpp`,
+[pi/bipedd/README.md](../pi/bipedd/README.md#the-boards-command-line-on-the-bus)).
+Benched, the UART relay takes the tether's other lines, all but the secrets.
+
 Benched, the allowlist is **default-deny**: a command word not on it is
 refused, so a CLI command added later is tether-only until someone adds it on
 purpose (`firmware/components/wcli/policy.cpp`).
