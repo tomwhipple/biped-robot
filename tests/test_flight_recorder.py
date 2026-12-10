@@ -136,6 +136,23 @@ def test_collector_session_file_and_summary(tmp_path):
     assert on_disk["packets"] == 12
 
 
+def test_collector_metadata_host(tmp_path):
+    """The metadata's host is this one unless the caller names the receiving host (tools/flight_export.py: the Pi's,
+    for a session bipedd received); nothing else in the file changes."""
+    files = []
+    for name, host in (("here", None), ("pi", "biped-pi")):
+        col = C.Collector(str(tmp_path / name), log=lambda m: None, host=host)
+        col.handle(hello(0), T0)
+        col.handle(tick(1, 1), T0 + 20_000)
+        summ = col.rotate("test")
+        with open(os.path.join(str(tmp_path / name), summ["file"]), "rb") as f:
+            files.append(f.read())
+    metas = [json.loads(b.split(b"\n")[1]) for b in files]
+    assert metas[0]["host"] == socket.gethostname() and metas[1]["host"] == "biped-pi"
+    assert {k: v for k, v in metas[0].items() if k != "host"} == {k: v for k, v in metas[1].items() if k != "host"}
+    assert files[0].split(b"\n", 2)[2] == files[1].split(b"\n", 2)[2]
+
+
 def test_collector_splits_on_reboot_and_silence(tmp_path):
     col = C.Collector(str(tmp_path), split_gap_s=5.0, log=lambda m: None)
     col.handle(tick(0, 0), T0)
