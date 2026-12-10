@@ -55,7 +55,7 @@ $(BIPEDD_BUILD)/CMakeCache.txt: $(BIPEDD_BUILD)/.vars pi/bipedd/CMakeLists.txt $
 # Always handed to cmake, whose own check is quick: the binary carries the build's `git describe`,
 # which changes with no source file changing.
 $(BIPEDD_BIN): $(BIPEDD_BUILD)/CMakeCache.txt _bipedd_force
-	cmake --build $(BIPEDD_BUILD) --parallel 8 --target bipedd bipedd_units
+	cmake --build $(BIPEDD_BUILD) --parallel 8 --target bipedd bipedd_units wcli_twin
 
 bipedd: $(BIPEDD_BIN) ## build pi/bipedd and its unit tests into build/bipedd (ROBO_CONTROL_BUILD=dir: dir/bipedd; BIPEDD_SANITIZE=1: bipedd-asan)
 

@@ -31,6 +31,9 @@ import robo_v1_pb2 as pb
 REPO = Path(__file__).resolve().parents[3]
 BIPEDD_BIN = Path(os.environ.get("BIPEDD_BIN", REPO / "build/bipedd/bipedd"))
 TWIN = REPO / "link" / "link_twin.py"
+# The board's Wi-Fi CLI: firmware/host/wcli_twin.cpp (the firmware's own session logic, a fake CLI), built
+# beside bipedd (mk/bipedd.mk).
+WCLI_TWIN = BIPEDD_BIN.parent / "wcli_twin"
 
 # The link's flag bits (link/protocol.py, linkproto/protocol.h).
 ENABLE, ESTOP, ARM, POSE, HOME, ATT, STOP, PWR = (1 << b for b in range(8))
@@ -196,6 +199,34 @@ class Twin:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
+        self._log_fh.close()
+
+
+class WcliTwin:
+    """The board's Wi-Fi CLI on 127.0.0.1 (wcli_twin: the real wcli::Server, a fake CLI that answers
+    `ping <tag>` with `pong <tag> #<n>`). `key_file` is a key file for bipedd (mode 600) holding the
+    twin's key, or with `other_key` a different one."""
+
+    def __init__(self, tmp: Path, *args: str, name: str = "wcli", other_key: bool = False) -> None:
+        key = os.urandom(32)
+        self.key_file = tmp / f"{name}.key"
+        self.key_file.write_text((os.urandom(32) if other_key else key).hex() + "\n")
+        self.key_file.chmod(0o600)
+        self.log = tmp / f"{name}.log"
+        self._log_fh = open(self.log, "ab")
+        self.proc = subprocess.Popen([str(WCLI_TWIN), "--key-hex", key.hex(), "--port", "0", *args],
+                                     stdout=subprocess.PIPE, stderr=self._log_fh)
+        assert self.proc.stdout is not None
+        line = self.proc.stdout.readline().decode()
+        assert line.startswith("listening "), line
+        self.port = int(line.split()[1])
+
+    def close(self) -> None:
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        if self.proc.stdout is not None:
+            self.proc.stdout.close()
         self._log_fh.close()
 
 
@@ -408,7 +439,7 @@ class Rig:
 
 @pytest.fixture
 def make_rig(tmp_path):
-    twins: list[Twin] = []
+    twins: list[Twin | WcliTwin] = []
     daemons: list[Daemon] = []
 
     def twin(*args: str, name: str = "twin", pty: bool = False, uart: Path | None = None) -> Twin:
@@ -422,12 +453,21 @@ def make_rig(tmp_path):
         return d
 
     def make(*twin_args: str, board: bool = True, args: list[str] | None = None, conf: str = "",
-             env_set: dict | None = None, pty: bool = False) -> Rig:
+             env_set: dict | None = None, pty: bool = False, wcli: WcliTwin | None = None) -> Rig:
         t = twin(*twin_args, pty=pty) if board else None
+        if wcli is not None:
+            conf += f"wcli_key_file = {wcli.key_file}\n"
+            args = [*(args or []), "--wcli-port", str(wcli.port)]
         return Rig(t, daemon(t, args=args, conf=conf, env_set=env_set))
+
+    def wcli_twin(*args: str, other_key: bool = False) -> WcliTwin:
+        w = WcliTwin(tmp_path, *args, other_key=other_key)
+        twins.append(w)
+        return w
 
     make.twin = twin
     make.daemon = daemon
+    make.wcli = wcli_twin
     yield make
     failures = []
     for d in daemons:

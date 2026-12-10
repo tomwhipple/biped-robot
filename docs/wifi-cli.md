@@ -14,6 +14,7 @@ persist (calibration, IDs, credentials, the key itself).
 | one command / interactive / pipe | `tools/wcli.py` |
 | the drop-in replacement for the tether FIFO bridge | `tools/wcli_bridge.py` |
 | the robot half on a localhost socket (no robot needed) | `firmware/host/wcli_twin.cpp` |
+| the bus's `cli` topic for a board on UDP (bipedd on the Pi) | `pi/bipedd/src/wcli_client.cpp`, [pi/bipedd/README.md](../pi/bipedd/README.md#over-udp-the-wi-fi-cli) |
 | tests | `firmware/host/test_wcli.cpp`, `tests/test_wcli.py` |
 
 ## Provisioning (once, over the tether)

@@ -21,6 +21,9 @@ struct Options {
     int64_t arm_silent_ms = kArmSilentMs;
     bool pi_halt = true;                 // the conf file's pi_halt: raise the low-battery halt request
     int64_t halt_hold_ms = kHaltHoldMs;
+    // The board's Wi-Fi CLI, where CLI lines for a board on UDP go (README "The board's command line on the bus").
+    uint16_t wcli_port = 4213;           // wcli::kPort
+    std::string wcli_key_file;           // the conf file's wcli_key_file; empty = no key, no relay over UDP
 };
 
 // Opens the bus from the ROBO_* environment and runs until SIGINT/SIGTERM. Returns the exit code:

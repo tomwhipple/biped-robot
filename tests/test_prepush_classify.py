@@ -92,6 +92,7 @@ def bipedd_line(out):
 
 @pytest.mark.parametrize("path", ["pi/bipedd/src/" + "conf.cpp", "link/" + "protocol.py",
                                   "firmware/components/linkproto/" + "watchdog.cpp",
+                                  "firmware/components/wcli/" + "policy.cpp", "firmware/host/" + "wcli_twin.cpp",
                                   "robo/robot" + ".json", "mk/" + "bipedd.mk",
                                   "pi/cross/" + "cross.sh", "pi/cross/" + "image.pin", "mk/" + "cross.mk"])
 def test_what_bipedd_reads_turns_its_gate_on(clone, path):

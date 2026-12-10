@@ -6,10 +6,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <string>
 #include <vector>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "beacon_stream.hpp"
@@ -18,6 +20,7 @@
 #include "instance_lock.hpp"
 #include "link_rules.hpp"
 #include "linkproto/framing.h"
+#include "wcli_client.hpp"
 
 using namespace bipedd;
 using linkproto::kFlagArm;
@@ -622,6 +625,50 @@ void testConf() {
     CHECK(!validUartPath("") && !validUartPath("dev/x"));
     c = {};
     CHECK(parseConf("# board_uart = /dev/serial0\n", "f", c, err) && !c.board.configured());
+
+    // wcli_key_file: an absolute path, may be empty (robo-control#132)
+    c = {};
+    CHECK(parseConf("wcli_key_file = /etc/biped-wcli.key\n", "f", c, err) && c.wcli_key_file == "/etc/biped-wcli.key");
+    CHECK(!c.board.configured());
+    c = {};
+    CHECK(parseConf("wcli_key_file =\n", "f", c, err) && c.wcli_key_file.empty());
+    for (const char* bad : {"wcli_key_file = key\n", "wcli_key_file = /etc/a b\n", "wcli_key_file = /../x\n"}) {
+        c = {};
+        CHECK(!parseConf(bad, "f", c, err) && c.wcli_key_file.empty());
+    }
+}
+
+void testKeyFile() {
+    char dir[] = "/tmp/bipedd-units-XXXXXX";
+    CHECK(::mkdtemp(dir) != nullptr);
+    const std::string path = std::string(dir) + "/wcli.key";
+    const auto write = [&](const std::string& text, unsigned mode) {
+        ::unlink(path.c_str());   // a file left read-only by the last case
+        FILE* f = std::fopen(path.c_str(), "w");
+        CHECK(f != nullptr);
+        if (f == nullptr) return;
+        std::fputs(text.c_str(), f);
+        std::fclose(f);
+        CHECK(::chmod(path.c_str(), mode) == 0);
+    };
+    uint8_t key[kWcliKeyLen] = {};
+    std::string err;
+    CHECK(!readKeyFile(path, key, err) && err.find("No such file") != std::string::npos);
+    std::string hex;
+    for (int i = 0; i < 32; ++i) hex += i % 2 ? "aB" : "01";
+    write(hex + "\n", 0600);
+    CHECK(readKeyFile(path, key, err) && key[0] == 0x01 && key[1] == 0xab && key[31] == 0xab);
+    write("  " + hex.substr(0, 32) + "\n" + hex.substr(32) + "  \n", 0400);   // whitespace is ignored
+    CHECK(readKeyFile(path, key, err) && key[0] == 0x01);
+    write(hex + "\n", 0640);
+    CHECK(!readKeyFile(path, key, err) && err == path + " is open to others (mode 640): chmod 600 " + path);
+    for (const std::string& bad : {hex.substr(2), hex + "00", hex.substr(2) + "zz", std::string()}) {
+        write(bad, 0600);
+        err.clear();
+        CHECK(!readKeyFile(path, key, err) && err == path + ": a Wi-Fi CLI key is 64 hex digits");
+    }
+    ::unlink(path.c_str());
+    ::rmdir(dir);
 }
 
 void testLock() {
@@ -823,6 +870,174 @@ void testCliRules() {
     CHECK(rate.allow(3100));
 }
 
+// The Wi-Fi CLI client against the firmware's own session logic (wcli::Server), in process: datagrams pass by
+// hand, every Nth one dropped when asked, the executor a fake CLI that answers "pong <word>" (or refuses "nope").
+struct WcliRig {
+    struct Tx final : wcli::Tx {
+        std::vector<std::vector<uint8_t>> out;
+        std::deque<std::pair<uint32_t, std::string>> queued;
+        void send(const wcli::Peer&, const uint8_t* b, size_t n) override { out.emplace_back(b, b + n); }
+        bool submit(uint32_t seq, const char* line) override {
+            if (!queued.empty()) return false;
+            queued.emplace_back(seq, line);
+            return true;
+        }
+    };
+    uint8_t key[wcli::kKeyLen] = {};
+    wcli::Server srv;
+    Tx tx;
+    WcliClient cli;
+    WcliClient::Io io;   // everything the client produced, accumulated
+    std::vector<std::string> lines;
+    std::vector<uint64_t> tags;   // the line_seq each output line is attributed to
+    std::vector<WcliClient::Note> notes;
+    std::map<std::string, int> runs;   // executions per line
+    int64_t now = 1000;
+    uint64_t nonce = 0x1234;
+    int drop_every = 0;
+    bool refuse = false;
+
+    static const uint8_t* keyBytes(uint8_t* k, uint8_t fill) {
+        for (size_t i = 0; i < wcli::kKeyLen; ++i) k[i] = static_cast<uint8_t>(fill + i);
+        return k;
+    }
+    explicit WcliRig(uint8_t client_fill = 7, uint8_t server_fill = 7) : cli(keyBytes(key, client_fill)) {
+        uint8_t k[wcli::kKeyLen];
+        srv.setKey(keyBytes(k, server_fill));
+    }
+    uint64_t rng = 0x2545F4914F6CDD1Dull;
+    // About one datagram in `drop_every` lost, at random (a fixed seed): a strict period can fall in step with the
+    // session's own rhythm and lose the same datagram every time.
+    bool drop() {
+        if (drop_every <= 0) return false;
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        return rng % static_cast<uint64_t>(drop_every) == 0;
+    }
+    void collect() {
+        for (auto& d : io.send) {
+            if (!drop()) srv.onDatagram(d.data(), d.size(), wcli::Peer{0x7f000001u, 5555}, static_cast<uint32_t>(now),
+                                        ++nonce * 0x9E3779B97F4A7C15ull, tx);
+        }
+        io.send.clear();
+        for (auto& l : io.lines) {
+            lines.push_back(l.text);
+            tags.push_back(l.line.line_seq);
+        }
+        io.lines.clear();
+        for (auto& n : io.notes) notes.push_back(n);
+        io.notes.clear();
+    }
+    void step() {
+        now += 10;
+        cli.tick(now, ++nonce, io);
+        collect();
+        while (!tx.queued.empty()) {
+            const auto [seq, text] = tx.queued.front();
+            tx.queued.pop_front();
+            if (!srv.beginCommand(seq)) continue;
+            ++runs[text];
+            const std::string out = refuse ? "nope: refused\r\n" : "pong " + text.substr(text.find(' ') + 1) + "\r\n";
+            srv.output(out.data(), out.size(), static_cast<uint32_t>(now));
+            srv.endCommand(seq, refuse ? wcli::kOutRefused : uint16_t{0});
+        }
+        srv.flush();
+        srv.pump(tx, 8);
+        for (auto& d : tx.out) {
+            if (!drop()) cli.onDatagram(d.data(), d.size(), now, io);
+        }
+        tx.out.clear();
+        collect();
+    }
+    void run(int64_t ms) {
+        for (const int64_t end = now + ms; now < end;) step();
+    }
+    void line(const std::string& text, uint64_t seq) {
+        CHECK(cli.submit({text, "alice", seq}, now, ++nonce, io));
+        collect();
+    }
+};
+
+void testWcliClient() {
+    {
+        WcliRig r;
+        CHECK(!r.cli.active() && !r.cli.paired());
+        r.line("ping a", 1);
+        CHECK(r.cli.active() && !r.cli.paired());
+        r.run(1000);
+        CHECK(r.cli.paired() && r.cli.badDatagrams() == 0 && r.cli.lostChunks() == 0);
+        CHECK(r.lines == std::vector<std::string>{"pong a"});
+        CHECK(r.runs["ping a"] == 1);
+        CHECK(r.notes.empty());
+        r.line("ping b", 2);
+        r.line("ping c", 3);
+        r.run(1000);
+        CHECK((r.lines == std::vector<std::string>{"pong a", "pong b", "pong c"}));
+        CHECK((r.tags == std::vector<uint64_t>{1, 2, 3}));   // queued together, each reply names its line
+        CHECK(r.srv.counters().sessions == 1);   // one session for all three
+        r.run(WcliClient::kListenMs + 1000);    // let go after the listening time
+        CHECK(!r.cli.active());
+        r.line("ping d", 4);                      // a fresh session
+        r.run(1000);
+        CHECK(r.lines.back() == "pong d" && r.srv.counters().sessions == 2);
+    }
+    {
+        // About a third of the datagrams lost, both ways: each line runs exactly once, its output arrives whole.
+        WcliRig r;
+        r.drop_every = 3;
+        for (int i = 0; i < 6; ++i) r.line("ping " + std::to_string(i), 10u + static_cast<uint64_t>(i));
+        r.run(8000);
+        CHECK(r.lines.size() == 6);
+        for (int i = 0; i < 6; ++i) {
+            CHECK(r.runs["ping " + std::to_string(i)] == 1);
+            const auto it = std::find(r.lines.begin(), r.lines.end(), "pong " + std::to_string(i));
+            CHECK(it != r.lines.end());
+            if (it != r.lines.end()) CHECK(r.tags[static_cast<size_t>(it - r.lines.begin())] == 10u + static_cast<uint64_t>(i));
+        }
+        CHECK(r.notes.empty());
+    }
+    {
+        // A different key: no session, the line is not sent, and says so.
+        WcliRig r(7, 9);
+        r.line("ping a", 1);
+        r.run(WcliClient::kSessionMs + 500);
+        CHECK(r.notes.size() == 1 && r.notes[0].code == "CLI_DENIED" && r.notes[0].line.line_seq == 1);
+        CHECK(r.notes[0].text.find("no Wi-Fi CLI session") != std::string::npos);
+        CHECK(r.runs.empty() && !r.cli.active());
+        CHECK(r.srv.counters().rx_bad > 0);
+    }
+    {
+        // The board refuses the line over Wi-Fi: its reason comes back as output, and a CLI_DENIED.
+        WcliRig r;
+        r.refuse = true;
+        r.line("run", 1);
+        r.run(1000);
+        CHECK(r.lines == std::vector<std::string>{"nope: refused"});
+        CHECK(r.notes.size() == 1 && r.notes[0].code == "CLI_DENIED");
+    }
+    {
+        // The board's session ends while a line is out (another client paired, a reboot): CLI_LOST, never re-sent;
+        // the line waiting behind it goes into a fresh session.
+        WcliRig r;
+        r.line("ping a", 1);
+        r.run(500);
+        r.tx.queued.clear();
+        r.srv.dropSession();
+        r.line("ping b", 2);   // goes out while the board has no session: STALE
+        r.line("ping c", 3);
+        r.run(3000);
+        CHECK(!r.notes.empty() && r.notes[0].code == "CLI_LOST" && r.notes[0].line.line_seq == 2);
+        CHECK(r.runs["ping b"] == 0 && r.runs["ping c"] == 1);
+        CHECK(r.lines.back() == "pong c");
+    }
+    {
+        WcliRig r;
+        for (uint64_t i = 0; i <= WcliClient::kMaxQueue; ++i) CHECK(r.cli.submit({"ping x", "a", i}, r.now, 1, r.io));
+        CHECK(!r.cli.submit({"ping y", "a", 99}, r.now, 1, r.io));
+    }
+}
+
 int main() {
     testChannelTable();
     testResolveDefaultsAndClamps();
@@ -841,11 +1056,13 @@ int main() {
     testHomeWatch();
     testBeaconTracker();
     testConf();
+    testKeyFile();
     testLock();
     testHaltWatch();
     testHaltLine();
     testWriteFileAtomic();
     testCliRules();
+    testWcliClient();
     std::printf("bipedd_units: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

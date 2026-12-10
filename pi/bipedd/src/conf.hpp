@@ -2,6 +2,7 @@
 // Pure: parsing takes text and returns an error string, so tests/test_units.cpp drives it.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -22,11 +23,20 @@ struct BoardAddress {
 struct Conf {
     BoardAddress board;
     bool pi_halt = true;   // the Pi's low-battery halt request (README "The Pi's low-battery halt")
+    std::string wcli_key_file;   // the board's Wi-Fi CLI key, for CLI lines to a board on UDP; empty = none
 };
+
+// The Wi-Fi CLI's shared key (firmware/components/wcli: wcli::kKeyLen).
+constexpr size_t kWcliKeyLen = 32;
+
+// The key from `path`: 64 hex digits (white space ignored), in a file only its owner can read or write (ssh's
+// rule, link/wcliproto.py load_key). False, with the reason in `err` (never the key), otherwise.
+bool readKeyFile(const std::string& path, uint8_t key[kWcliKeyLen], std::string& err);
 
 // The conf file: lines of "key = value", '#' starts a comment. Keys: board_host (a host name or
 // an IPv4 address; empty = none), board_port (1..65535), board_uart (a serial device's absolute
-// path; empty = none), pi_halt (on or off). An unknown key or a bad value is an error (`err` =
+// path; empty = none), pi_halt (on or off), wcli_key_file (an absolute path; empty = none). An unknown key or a
+// bad value is an error (`err` =
 // "<path>:<line>: bad setting: <line>"), and so are board_host and board_uart both set (`err` =
 // "<path>: board_host and board_uart are both set: one link only"); `out` is then left as it was:
 // a typo must not pass for a setting.

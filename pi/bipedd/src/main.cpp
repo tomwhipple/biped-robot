@@ -9,7 +9,8 @@ namespace {
 
 void usage(FILE* out) {
     std::fprintf(out,
-                 "usage: bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--robot-id ID]\n"
+                 "usage: bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--wcli-port N]\n"
+                 "              [--robot-id ID]\n"
                  "              [--simulated] [--description-commit HASH]\n"
                  "       bipedd --version\n"
                  "The control board is a host on the network (--board, else board_host and board_port in\n"
@@ -20,7 +21,9 @@ void usage(FILE* out) {
                  "The battery guard at LANDING or SAFE for 5 s raises the Pi's halt request\n"
                  "($RUNTIME_DIRECTORY/halt-request, Event PI_HALT); pi_halt = off in the file turns it off.\n"
                  "--tlm-port is the local UDP port the board's beacons arrive on (default 4211, the\n"
-                 "firmware's). Bus settings come from ROBO_NS, ROBO_ZENOH_MODE, ROBO_ZENOH_LISTEN,\n"
+                 "firmware's). --wcli-port is the board's Wi-Fi CLI port (default 4213), where CLI lines\n"
+                 "from the bus go for a board on UDP, with the key wcli_key_file in the file names.\n"
+                 "Bus settings come from ROBO_NS, ROBO_ZENOH_MODE, ROBO_ZENOH_LISTEN,\n"
                  "ROBO_ZENOH_CONNECT and ROBO_ZENOH_SCOUTING. Without ROBO_ZENOH_LISTEN it listens on\n"
                  "tcp/[::]:7447 (a free port if that one is taken).\n");
 }
@@ -48,7 +51,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (a == "--simulated") {
             opts.simulated = true;
-        } else if (a == "--board" || a == "--board-uart" || a == "--tlm-port" || a == "--robot-id" || a == "--description-commit" ||
+        } else if (a == "--board" || a == "--board-uart" || a == "--tlm-port" || a == "--wcli-port" || a == "--robot-id" ||
+                   a == "--description-commit" ||
                    a == "--home-timeout-ms" || a == "--arm-silent-ms" || a == "--halt-hold-ms") {
             const char* v = value(a.c_str());
             if (v == nullptr) return 2;
@@ -69,6 +73,11 @@ int main(int argc, char** argv) {
             } else if (a == "--tlm-port") {
                 if (!bipedd::parsePort(s, opts.tlm_port)) {
                     std::fprintf(stderr, "bipedd: --tlm-port wants 1..65535, got '%s'\n", v);
+                    return 2;
+                }
+            } else if (a == "--wcli-port") {
+                if (!bipedd::parsePort(s, opts.wcli_port)) {
+                    std::fprintf(stderr, "bipedd: --wcli-port wants 1..65535, got '%s'\n", v);
                     return 2;
                 }
             } else if (a == "--robot-id") {
@@ -113,5 +122,6 @@ int main(int argc, char** argv) {
     }
     if (!board_given && !uart_given) opts.board = conf.board;
     opts.pi_halt = conf.pi_halt;
+    opts.wcli_key_file = conf.wcli_key_file;
     return bipedd::run(opts);
 }

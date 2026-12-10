@@ -43,8 +43,8 @@ The suite keeps every test off the lab's bus and off the LAN:
 ## Command line
 
 ```
-bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--robot-id ID]
-       [--simulated] [--description-commit HASH]
+bipedd [--board HOST[:PORT] | --board-uart DEVICE] [--tlm-port N] [--wcli-port N]
+       [--robot-id ID] [--simulated] [--description-commit HASH]
 bipedd --version
 ```
 
@@ -53,6 +53,7 @@ bipedd --version
 | `--board HOST[:PORT]` | the control board on the network (UDP); port default 4210. Overrides the conf file's board |
 | `--board-uart DEVICE` | the control board on a serial device wired to its UART0 (the Pi's `/dev/serial0`; [Over the header UART](#over-the-header-uart)). Overrides the conf file's board; not with `--board` |
 | `--tlm-port N` | the local UDP port the beacons arrive on (default 4211, where the firmware sends them) |
+| `--wcli-port N` | the board's Wi-Fi CLI port (default 4213; [The board's command line on the bus](#the-boards-command-line-on-the-bus)) |
 | `--robot-id ID` | the bus id (default `biped`) |
 | `--simulated` | `Info.simulated`: the board is a twin |
 | `--description-commit HASH` | `Info.description_commit`: the commit of `robo/robot.json` |
@@ -61,8 +62,10 @@ bipedd --version
 The conf file is `/etc/biped.conf`, or the file `$BIPED_CONF` names (which
 must then exist). It holds `key = value` lines; `#` starts a comment. The
 keys are `board_host` (may be empty), `board_port` (1..65535), `board_uart`
-(a device's absolute path, may be empty) and `pi_halt` (`on`, the default, or
-`off`: see [The Pi's low-battery halt](#the-pis-low-battery-halt)). The board
+(a device's absolute path, may be empty), `wcli_key_file` (the absolute path
+of the board's Wi-Fi CLI key, may be empty: see [The board's command line on
+the bus](#the-boards-command-line-on-the-bus)) and `pi_halt` (`on`, the
+default, or `off`: see [The Pi's low-battery halt](#the-pis-low-battery-halt)). The board
 is `board_host` or `board_uart`, never both: both set exits 1. An unknown key
 or a bad value exits 1, naming the file and line, even when `--board` or
 `--board-uart` is given. Bad arguments exit 2.
@@ -144,7 +147,8 @@ With the board on the header UART and its Wi-Fi off, the tether's CLI
 (`stat`, `cal ...`, `track ...`, `tether`, `run`, `bench`, ...) shares UART0
 with bipedd, so bipedd is the way to type on it. It carries the CLI as
 robo-control's `cli` topic (its `docs/interfaces.md` section 12;
-`python -m robo.cli_relay` there is a terminal for it):
+`python -m robo.cli_relay` there is a terminal for it). A board on UDP gets
+its lines through its Wi-Fi CLI instead ([Over UDP](#over-udp-the-wi-fi-cli)).
 
 - **In** (`cli/in`, `CliLine`): a line is relayed only from the controller
   holding control, only when that holder is a person (`ROLE_HUMAN`; an agent
@@ -152,9 +156,10 @@ robo-control's `cli` topic (its `docs/interfaces.md` section 12;
   robo-control's lease (`ControlLease::accept_cli`); from the holder a line is
   a heartbeat. bipedd also refuses:
   - with no board configured (`NO_LINK`), or no beacon for 500 ms;
-  - a board on UDP: there the board's CLI is the authenticated Wi-Fi CLI
-    (UDP 4213, `firmware/main/wifi_cli.h`, `tools/wcli.py`), which bipedd does
-    not relay;
+  - a board on UDP with no Wi-Fi CLI key (below);
+  - a secret: `wcli key <hex>` and `wifi <ssid> <psk>`. The bus is recorded,
+    so these are typed on the USB tether; the event names the line with the
+    secret redacted;
   - a line that is empty, longer than the firmware's 192 characters
     (`linkproto::kMaxCliLine`; `Info.limits` `cli_max_line`), holds anything
     but printable ASCII, or starts `BM` (the board's demux would take it for a
@@ -162,8 +167,8 @@ robo-control's `cli` topic (its `docs/interfaces.md` section 12;
   - more than 10 lines in a second (text on the UART crowds out the frames).
 
   Every refusal is the event `CLI_DENIED`, naming the sender, the line's seq
-  and why; nothing is written. `Info.limits` `cli` is `uart` when lines are
-  relayed, else `none (...)` and why.
+  and why; nothing is written. `Info.limits` `cli` is `uart` or `wifi` when
+  lines are relayed, else `none (...)` and why.
 - **On the wire** (`cli_rules.hpp`): 24 line ends, the line, a line end, in
   one write finished before anything else goes out (at most 200 ms waiting
   for the device), so a line never lands inside a frame and a frame never
@@ -202,8 +207,51 @@ The tether's own rules hold too (see "The tether's CLI" above): with bipedd
 the board's commander, a `run` from either the relay or the USB port is a
 run under bipedd's frames.
 
+### Over UDP: the Wi-Fi CLI
+
+With `board_host`, a line goes to the board's authenticated Wi-Fi CLI (UDP
+4213, `--wcli-port`; [docs/wifi-cli.md](../../docs/wifi-cli.md)) over the
+session protocol of `link/wcliproto.py`, with the firmware's own codec
+(`firmware/components/wcli`) in `src/wcli_client.cpp`:
+
+- **The key.** `wcli_key_file` in the conf file names a file holding the key
+  the board was provisioned with, 64 hex digits (`tools/wcli.py --keygen`
+  makes one), readable by the service's user and by nobody else (mode 600 or
+  stricter; a file open to group or others is refused). With no key, or one
+  that cannot be read, bipedd still runs, logs `CLI lines to the board are
+  refused: ...` and refuses every line; `Info.limits` `cli` says why.
+- **One client.** The board pairs one client at a time, the latest HELLO
+  wins: a line through bipedd takes the session from a `tools/wcli.py` or
+  `tools/wcli_bridge.py` open elsewhere, and theirs takes it back (a line of
+  bipedd's in flight then ends `CLI_LOST`).
+- **Each line runs at most once.** The session is opened for the first line
+  (HELLO, CHALLENGE, a fresh session each time), a line is sent with the next
+  seq and re-sent until the board has it, cancelled if it is not taken within
+  3 s. One line runs at a time; up to 8 more wait behind it, a ninth is
+  refused. The session stays open 30 s after the last line, so the board's
+  asynchronous lines still come back; then it is let go.
+- **Out.** The board's output comes back on `cli/out` in its order and is
+  logged as `board (wifi): ...` (at most 20 lines per 10 s). Here the board
+  says which command a chunk answers, so each line carries the sender and seq
+  of the line it answers (asynchronous output: the line sent last).
+- **What did not run.** `CLI_DENIED`: no session within 3 s (the board off
+  the network, a different key, its Wi-Fi CLI off), not taken in time, or the
+  board refused the line. The board's own refusals are the firmware's
+  (`firmware/components/wcli/policy.cpp`): bench-only commands, the tether-only
+  ones, and anything but status reads while armed; its reason comes back on
+  `cli/out`. `CLI_LOST`: the session ended or the board stopped answering
+  while a line was in flight; it may have run.
+
+Of the hazards below, Wi-Fi rules out the arm-latch ones: its CLI never
+takes `run`, and while the robot is armed it takes only status reads (so no
+`bench` either). Benched, `track play`, `pose`, `move` and the like move the
+robot as on the tether.
+
 Tested against `link/link_twin.py --pty`, whose CLI is a stand-in (it
-answers `tether`, and every other line as unknown): `tests/test_cli.py`.
+answers `tether`, and every other line as unknown), and over UDP against
+`wcli_twin` (`firmware/host/wcli_twin.cpp`: the firmware's session code and
+policy, a stand-in CLI that answers `ping`), built beside bipedd:
+`tests/test_cli.py`.
 
 ## Structure
 
@@ -214,6 +262,7 @@ answers `tether`, and every other line as unknown): `tests/test_cli.py`.
 | `src/transport.{hpp,cpp}` | `Transport` (fd / send / receive / describe, and pendingMs for a stream) and its UDP and serial implementations |
 | `src/beacon_stream.{hpp,cpp}` | pure: the board's beacons out of a serial byte stream that also carries text |
 | `src/cli_rules.{hpp,cpp}` | pure: which lines go to the board's CLI, their bytes on UART0, the rate |
+| `src/wcli_client.{hpp,cpp}` | the board's Wi-Fi CLI session, a state machine with no I/O (link/wcliproto.py's client rules) |
 | `src/conf.{hpp,cpp}` | the conf file, `--board` and `--board-uart` parsing |
 | `src/instance_lock.{hpp,cpp}` | the one-commander lock |
 | `tests/test_units.cpp` | the pure logic (`bipedd_units`) |
@@ -487,4 +536,6 @@ Every 10 s, and at exit, bipedd logs one line to stderr (the journal):
 - beacons received;
 - bad datagrams by reason (length, magic, version, CRC, state, wrong sender);
 - intents relayed, dropped, dropped while homing, and unknown channels;
-- CLI lines relayed and denied, and `cli/out` lines published.
+- CLI lines relayed and denied, and `cli/out` lines published;
+- with a Wi-Fi CLI key, that session's datagrams dropped for a bad tag and
+  output chunks the board no longer held.
