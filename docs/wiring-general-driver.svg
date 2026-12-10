@@ -8,14 +8,14 @@
 <text x="44" y="129" font-size="9" fill="#4b5563">XT60 discharge lead (to J1)</text>
 <text x="44" y="142" font-size="9" fill="#4b5563">JST-XH 4-pin balance lead (to J2)</text>
 <rect x="30" y="230" width="320" height="190" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
-<text x="44" y="250" font-size="11" fill="#14532d" font-weight="bold">ShillehTek CF-3SJH25A-C · 3S BMS</text>
+<text x="44" y="250" font-size="11" fill="#14532d" font-weight="bold">BatterySpace PCB-LI3S10A · 3S BMS</text>
 <text x="44" y="268" font-size="9" fill="#4b5563">on wires; switches the negative lead,</text>
 <text x="44" y="281" font-size="9" fill="#4b5563">so the system GND is its P−.</text>
-<text x="44" y="294" font-size="9" fill="#4b5563">Its thresholds are undocumented:</text>
-<text x="44" y="307" font-size="9" fill="#4b5563">bench-check it before it goes in the</text>
-<text x="44" y="320" font-size="9" fill="#4b5563">robot (README, "Before it goes in").</text>
+<text x="44" y="294" font-size="9" fill="#4b5563">Cuts off at 2.5 V a cell; it is off at every</text>
+<text x="44" y="307" font-size="9" fill="#4b5563">power-up: an activation button (470 Ω)</text>
+<text x="44" y="320" font-size="9" fill="#4b5563">across B− and P− turns it on.</text>
 <text x="44" y="333" font-size="9" fill="#4b5563">The balance lead goes only to J2,</text>
-<text x="44" y="346" font-size="9" fill="#4b5563">which feeds the BMS cell taps.</text>
+<text x="44" y="346" font-size="9" fill="#4b5563">which feeds the BMS cell taps (B2–B4).</text>
 <rect x="30" y="450" width="320" height="110" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
 <text x="44" y="470" font-size="11" fill="#92400e" font-weight="bold">Main switch · 20 A panel toggle</text>
 <text x="44" y="486" font-size="9" fill="#4b5563">on W6 (pack B+) and W7 (switched, VIN), in the</text>
@@ -45,19 +45,19 @@
 <text x="405" y="366" font-size="10" fill="#1e3a8a" font-weight="bold">W5</text>
 <text x="494" y="246" font-size="8" fill="#6b7280">W1 B−</text>
 <text x="494" y="276" font-size="8" fill="#6b7280">W2 P− (GND)</text>
-<text x="494" y="306" font-size="8" fill="#6b7280">W3 B3</text>
-<text x="494" y="336" font-size="8" fill="#6b7280">W4 B2</text>
-<text x="494" y="366" font-size="8" fill="#6b7280">W5 B1+</text>
+<text x="494" y="306" font-size="8" fill="#6b7280">W3 B2</text>
+<text x="494" y="336" font-size="8" fill="#6b7280">W4 B3</text>
+<text x="494" y="366" font-size="8" fill="#6b7280">W5 B4</text>
 <path d="M350 263 L375 263 L375 243 L400 243" fill="none" stroke="#111827" stroke-width="1.8"/>
 <text x="346" y="259" font-size="8" fill="#6b7280" text-anchor="end">B−</text>
 <path d="M350 293 L375 293 L375 273 L400 273" fill="none" stroke="#111827" stroke-width="1.8"/>
 <text x="346" y="289" font-size="8" fill="#6b7280" text-anchor="end">P−</text>
 <path d="M350 323 L375 323 L375 303 L400 303" fill="none" stroke="#c0392b" stroke-width="1.8"/>
-<text x="346" y="319" font-size="8" fill="#6b7280" text-anchor="end">B3</text>
+<text x="346" y="319" font-size="8" fill="#6b7280" text-anchor="end">B2</text>
 <path d="M350 353 L375 353 L375 333 L400 333" fill="none" stroke="#c0392b" stroke-width="1.8"/>
-<text x="346" y="349" font-size="8" fill="#6b7280" text-anchor="end">B2</text>
+<text x="346" y="349" font-size="8" fill="#6b7280" text-anchor="end">B3</text>
 <path d="M350 383 L375 383 L375 363 L400 363" fill="none" stroke="#c0392b" stroke-width="1.8"/>
-<text x="346" y="379" font-size="8" fill="#6b7280" text-anchor="end">B1+</text>
+<text x="346" y="379" font-size="8" fill="#6b7280" text-anchor="end">B4</text>
 <rect x="400" y="460" width="90" height="22" rx="4" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
 <text x="405" y="474" font-size="10" fill="#1e3a8a" font-weight="bold">W6 · pack B+</text>
 <rect x="400" y="492" width="90" height="22" rx="4" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
@@ -283,7 +283,7 @@
 <text x="1252" y="420" font-size="9" fill="#78350f">Not drawn or not verified: the physical fan-out of J12 to the General</text>
 <text x="1252" y="432" font-size="9" fill="#78350f">Driver's headers (harness.md lists it; J12's pins 2, 3,</text>
 <text x="1252" y="444" font-size="9" fill="#78350f">5 and 6 carry the signals, but the header families (the</text>
-<text x="1252" y="456" font-size="9" fill="#78350f">connector-family check) were not verified); the BMS thresholds (to be measured); the relay's</text>
+<text x="1252" y="456" font-size="9" fill="#78350f">connector-family check) were not verified); the BMS's 12 A (to be measured); the relay's</text>
 <text x="1252" y="468" font-size="9" fill="#78350f">inrush, set by the pack, BMS and wiring, which bring-up step 3 checks; the</text>
 <text x="1252" y="480" font-size="9" fill="#78350f">bench current figure with a watt meter.</text>
 <text x="1252" y="500" font-size="9" fill="#78350f">One caveat: the General Driver's INA219 sees only</text>

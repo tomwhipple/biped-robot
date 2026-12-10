@@ -79,9 +79,9 @@ few days, storage-charge it to 3.8 V/cell.
 
 ### Protection board
 
-- 3S, ≥ 15 A continuous on the pack lead, over-discharge cut-off about 3.0 V/cell, on the balance leads.
+- 3S, ≥ 15 A continuous on the pack lead, an over-discharge cut-off on each cell, on the balance leads.
 - It is the backstop that does not depend on the firmware, below battguard's 3.3 V/cell landing line ([Battery protection](#battery-protection)).
-- **The board fitted to power lite (ShillehTek) has no under-voltage cut-off** ([bench record, 2026-11-19](design-v6/2026-11-19-power-lite-bms-bench.md)). Until it is replaced (#207), battguard is the pack's only under-voltage protection.
+- **The board fitted to power lite is a BatterySpace PCB-LI3S10A** (#371). It cuts off at about 2.5 V a cell (7.5 V on the pack), each cell watched on its own, and stays off after a cut-off. It comes up off at every power-up, and a link of about a second from B− to P− turns it on: the robot's activation push-button, with 470 Ω in series, does that ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)). Whether it carries the get-up's 12 A is not yet checked.
 - A UART "smart" BMS (JBD/Daly 3S class) in its place would report per-cell voltages. Whether that is wanted is **open**.
 - The torso has no pocket for a separate protection board and buck. It holds power lite in the bay right behind the pelvis, beside the pack, on four standoffs off the aft inner wall (`cad/v6/torso_v8.py`).
 
@@ -388,7 +388,7 @@ from `dimensions_v6.py` and `docs/design-v6/arms.md` §5.
 
 The pack is protected against over-discharge by:
 
-1. **The protection board**, which should cut off at about 3.0 V/cell, in hardware. **Power lite's BMS has no under-voltage cut-off** ([bench record, 2026-11-19](design-v6/2026-11-19-power-lite-bms-bench.md)); a replacement is open (#207). Until then the two layers below are all there is.
+1. **The protection board**, which cuts off at about 2.5 V/cell (7.5 V on the pack), in hardware, each cell on its own ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)). It stays off after a cut-off until the activation button is pressed.
 2. **battguard** (`firmware/components/battguard/`) is the firmware supervisor. It is pure, and its behaviour is asserted on the host in `firmware/host/test_battguard.cpp`.
 3. **The operator** lands the robot by 10.5 V. Pack voltage arrives in the 10 Hz telemetry (the power block's `pack_mv` from the INA219, and `vbat` from the servos) and from `volt` on the CLI; the power block also carries battguard's level.
 

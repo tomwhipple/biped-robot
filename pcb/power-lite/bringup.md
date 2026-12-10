@@ -4,9 +4,9 @@
 [Before it goes in the robot](README.md#before-it-goes-in-the-robot). Each measurement is
 checked against the simulation in the README's [Checks](README.md#checks). Parts 1–4 match
 README steps 1–3 and the assembly guide's
-[order of work](assembly.md#order-of-work). The BMS facts come from its datasheet,
-[DS-NA405](../../docs/datasheets/power-lite/shillehtek-na405.pdf) (ShillehTek, rev 1.0,
-preliminary).*
+[order of work](assembly.md#order-of-work). The BMS (a BatterySpace PCB-LI3S10A) has no
+datasheet: its figures are its product page's and what [the 2026-12-01 bench
+record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md) measured.*
 
 The board is assembled, cleaned, inspected and metered before this guide starts (the assembly
 guide's steps 1–12 and [Clean, inspect and check](assembly.md#clean-inspect-and-check)). The
@@ -17,7 +17,7 @@ as you go, and stop at the first reading that is outside its range (see
 | part | what it proves | needs |
 |---|---|---|
 | [0. Set up](#part-0-set-up) | the bench, the camera and the BMS's real size | — |
-| [1. The BMS alone](#part-1-the-bms-alone) | where it cuts off, how it comes back, that it carries 12 A | lab supply, resistors |
+| [1. The BMS alone](#part-1-the-bms-alone) | where it cuts off, how it is activated, that it carries 12 A | lab supply, resistors |
 | [2. The board on the lab supply](#part-2-the-board-on-the-lab-supply) | the E-stop, the relay and the ESP32 signals, with no pack | lab supply, resistors |
 | [3. The BMS and the pack on the board](#part-3-the-bms-and-the-pack-on-the-board) | the whole power path, on the real pack | the pack |
 | [4. The relay closing onto the servos](#part-4-the-relay-closing-onto-the-servos) | first P4, a stock lead puts H5's data on pin 1 of J4–J8; then the inrush does not trip the BMS, and the E-stop always opens the rail | a stock servo lead and the General Driver (P4); the robot's servos |
@@ -35,7 +35,7 @@ supply is enough: the board's own supply stands in for the ESP32's 3.3 V, on the
 - **`ESTOP_N`** is pulled up to the + rail through **47 kΩ**, in place of IO4's pull-up. So
   its high reads the + rail's voltage (12.0 V on the lab supply, the pack voltage in Parts 3
   and 4), not 3.3 V. Q2 is rated 40 V.
-- **The BMS's wake-up** (1.2) uses the same supply as the "charger", rewired.
+- **The BMS's activation** (1.2) is a link from B− to P− through 470 Ω, made by hand.
 
 ## Safety
 
@@ -43,8 +43,8 @@ supply is enough: the board's own supply stands in for the ESP32's 3.3 V, on the
   cell, or overcharge can start a fire. For Parts 3 and 4, work on a non-flammable surface and
   keep a LiPo bag and sand or an extinguisher within reach. Never leave the pack connected
   and unattended.
-- **The BMS's corner pads are live at pack voltage** once it is wired: B−, B3 (3.7 V), B2
-  (7.4 V) and B1+ (11.1 V). Keep tools, probes and loose wire off them, and don't touch two
+- **The BMS's pads are live at pack voltage** once it is wired: B−, B2 (3.7 V), B3
+  (7.4 V) and B4 (11.1 V). Keep tools, probes and loose wire off them, and don't touch two
   at once.
 - **Use the supply's current limit** for every step. Set it before turning the output on. If
   the supply goes into current limit (its CC light) when you didn't expect it, turn the output
@@ -71,7 +71,7 @@ supply is enough: the board's own supply stands in for the ESP32's 3.3 V, on the
 | multimeter | V, Ω, diode, mA; µA if it has it | |
 | 4 × 1 kΩ, ¼ W | three as the "cell" divider, one as a light load | |
 | 1 × 47 kΩ, ¼ W | `ESTOP_N`'s pull-up | |
-| 4 × 470 Ω, ¼ W | three in series as `SERVO_EN`'s drive; one to wake the BMS (1.2) | spares of R1's 470R |
+| 4 × 470 Ω, ¼ W | three in series as `SERVO_EN`'s drive; one in the BMS's activation link (1.2) | spares of R1's 470R |
 | a short 22 AWG solid wire | the + rail from the J3 lead in Parts 3 and 4 | |
 | 1 Ω, 150 W or more | the 12 A load | or 2 × 2 Ω 100 W in parallel, or an electronic load at 12 A |
 | 14 AWG wire, clip leads, a small breadboard | rig wiring; 14 AWG for anything carrying 12 A | |
@@ -82,158 +82,132 @@ supply is enough: the board's own supply stands in for the ESP32's 3.3 V, on the
 
 ## Part 0: Set up
 
-1. **Measure the BMS** before anything is soldered to it, because the bracket in the power bay
-   is drawn from its figures (`BMS_*` in `cad/v6/dimensions_v6.py`). Its PCB outline,
-   56.8 × 44.8 mm, and its height, 4.0 mm over its thickest part with the PCB, are measured
-   (2026-11-19). Photograph both faces with a ruler, then measure what is not:
-   - the PCB's thickness (the silkscreen says 1.2 mm);
-   - **the part-free strip along each edge of the component side.** The CAD assumes 2 mm. The
-     bracket's hooks and snaps grip 0.8 mm of the PCB's component face: over the P+/P− edge
-     between P+ and B2, along the B1+–B3 edge, and on the B3–B− edge. Note anything taller
-     than the PCB within 2 mm of those edges.
-   - Check the silkscreen: `CF-3SJH25A-C`, with B1+ 11.1V and B2 7.4V on one edge, B3 3.7V and
-     B− on the other, and P+ and P− on the edge between B2 and B−. **The taps number
-     downward:** B1+ is the top of the pack (11.1 V), B3 the bottom cell (3.7 V). Many 3S
-     boards number the other way; wiring to the digits rather than the printed voltages
-     destroys the board and a cell (DS-NA405 §3).
+1. **Check the BMS's size** before anything is soldered to it, because the power bay's CAD
+   is drawn from its figures. Its PCB outline,
+   60 × 34 mm, and its height, about 2.5 mm over its tallest part with the PCB, are measured
+   (2026-12-01). Photograph both faces with a ruler, then measure what is not:
+   - the PCB's thickness (the CAD takes 1.5 mm);
+   - **the part-free strip along each edge of the component side.** Note anything taller than
+     the PCB near its edges.
+   - Check the silkscreen: `PCM-L04S20-G72`, `L60*W34MM`, the pads B− and P−, and the four-hole
+     tap row J1 labelled B1 to B4. **B1 is not used.** B2 is one cell above B− (3.7 V), B3 two
+     cells (7.4 V), B4 three cells (11.1 V). The board has no P+ pad.
 2. **Start the camera** (`tools/cam_record.sh`), with the bench and the meter in view.
 3. **Write the date, the board's number** (if you have more than one, mark them) **and the
    BMS's number** at the top of the result tables.
 
 ## Part 1: The BMS alone
 
-*README step 1. The BMS's thresholds and current rating are "not specified" in its datasheet,
-so this part measures them. The lab supply plays the pack; a divider of three equal resistors
-gives the two middle taps a third and two thirds of it, so every "cell" is equal.*
+*README step 1. The listing gives no datasheet, so this part measures the BMS's behaviour; the
+[2026-12-01 record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md) has the readings
+from its first run. The lab supply plays the pack; a divider of three equal resistors gives
+the two middle taps a third and two thirds of it, so every "cell" is equal.*
 
 ### 1.1 Wire the rig (supply off)
 
 ```
-supply + ──┬───────────────────────── B1+   (11.1 V pad)
+supply + ──┬───────────────────────── B4    (11.1 V pad)
          1 kΩ
-           ├───────────────────────── B2    (7.4 V pad)
+           ├───────────────────────── B3    (7.4 V pad)
          1 kΩ
-           ├───────────────────────── B3    (3.7 V pad)
+           ├───────────────────────── B2    (3.7 V pad)
          1 kΩ
 supply − ──┴───────────────────────── B−    (0 V pad)
 
-P+ ──── 1 kΩ load ──── P−      meter across P+ and P−: the BMS's output
+supply + ──── 1 kΩ load ──── P−      meter across the load: the BMS's output
 ```
 
-- Solder short leads to the BMS's pads. Connect **B− first**, then B3, B2 and B1+ (DS-NA405
-  §6.2): the order that never puts the full voltage across one monitoring input.
-- Set the supply to **11.1 V (3.7 V a cell), current limit 0.1 A**, and turn it on.
+- Solder short leads to the BMS's pads (14 AWG on B− and P− if 1.7 follows). Connect **B−
+  first**, then B2, B3 and B4. B1, T1 and T2 stay open.
+- Set the supply to **11.1 V (3.7 V a cell), current limit 0.1 A**, and turn it on. **Keep it
+  on through 1.2 to 1.5**: every time the BMS loses power it comes up off.
 
-### 1.2 First reading and wake-up
+### 1.2 First reading and activation
 
-1. Meter each tap against B−: B3 about 3.70 V, B2 about 7.40 V, B1+ 11.10 V.
-2. Meter the output, P+ to P−. It should read about 11.1 V.
-3. **If it reads 0 V, the BMS is asleep.** Boards of this family often ship asleep and wake
-   when a charger is put across P+ and P− (DS-NA405 §4). The BMS switches only P−, not P+
-   (DS-NA405 §3), so a 12.6 V charger on an 11.1 V pack holds P− about 1.5 V below B−. The
-   one supply does the same when its − moves to P− and a 470 Ω between B− and P− sets the
-   cells:
+1. Meter each tap against B−: B2 about 3.70 V, B3 about 7.40 V, B4 about 11.10 V.
+2. Meter the output across the 1 kΩ load. **Trust only a reading with the load connected:**
+   the board holds P− towards B− through about 200 kΩ, so a meter from the supply's + to P−
+   reads about 11 V with no load, whether the BMS is on or off.
+3. **It reads about 0.05 V: the BMS is off.** It comes up off at every power-up.
+4. **Activate it.** Clip a 470 Ω resistor from B− to P− for about 1 s, then unclip it. The
+   output reads about 11.1 V and stays there. This is what the robot's activation button does.
 
-   ```
-   supply + ──── B1+ (and P+), the divider as in 1.1
-   supply − ──── P−
-   B− ──── 470 Ω ──── P−        meter: + on B−, − on P−
-   ```
+Record whether it came up off and whether the link turned it on.
 
-   1. Take the 1 kΩ load off P+/P−. Raise the supply to **12.6 V** (4.2 V a cell, a full
-      pack), limit still 0.1 A.
-   2. Clip the 470 Ω between B− and P−, and a second lead from the supply's − to P−. Nothing
-      changes yet: B−, P− and the supply's − are joined.
-   3. **Unclip the supply's − from B−.** The divider's 3.6 mA now returns through the 470 Ω:
-      B− sits **1.7 V above P−** and the cells at 10.9 V (3.63 V each), the voltages a
-      12.6 V charger puts on a 10.9 V pack. Hold 3 s, watching the meter.
-   4. **Awake:** B− to P− falls to about 0 V, because the BMS's MOSFETs short the 470 Ω.
-      **Asleep:** it stays at 1.7 V.
-   5. **Clip the supply's − back onto B− first,** then remove the P− lead and the 470 Ω, so
-      the BMS never loses power. Supply back to 11.1 V, the load back on, and measure the
-      output again.
-
-   Record whether it needed waking, and whether this woke it.
-
-### 1.3 Standing drain
+### 1.3 Standing current
 
 This is what drains a pack left plugged into the robot with the main switch off: the BMS is
 on the pack's side of the switch.
 
-1. Take the 1 kΩ load off P+/P−.
-2. Move the supply's − lead off B− and put the meter (mA or µA range) between them, so the
-   BMS's own current flows through it. Leave the divider's bottom end on the supply's −, so
-   the divider's 3.7 mA does not flow through the meter.
-3. Read the current, then put the lead back.
+1. Take the 1 kΩ load off the BMS.
+2. Put a resistor of 100 Ω or less in the supply's − lead, between the supply and B−, with the
+   divider's bottom end on the supply's −. Read the drop across it, off and then on (after
+   the link). A 1 kΩ gives a reading that cannot be used: with volts across it, the BMS's
+   negative sits above the supply's.
+3. Divide the drop by the resistor.
 
-Expected: microamps to a few hundred microamps. Not specified by the maker. At 100 µA a full
-4.2 Ah pack would take years to drain; at 1 mA, about 6 months.
+Expected: off, nothing readable. On, the listing says at most 150 µA a cell; the record
+expects milliamps. At 2 mA a 4.2 Ah pack left plugged in would take about two months to reach
+the BMS's own cut-off.
 
 ### 1.4 Under-voltage cut-off
 
-1. Load back across P+/P−. Supply at 11.1 V.
+1. Load back across the BMS, the BMS on. Supply at 11.1 V.
 2. Lower the supply to 10.5 V, then in **0.1 V steps, holding each step 5 s** (the cut-off has
    a delay, not published). Watch the output.
 3. **The trip** is the step where the output falls to about 0 V. Record the supply voltage
    and divide by 3 for the voltage per cell.
-4. Stop at 7.5 V (2.5 V a cell, the representative cell's discharge cut-off in DS-NA405 §2.2)
-   if it has not tripped: that is a fail.
+4. Stop at 7.0 V if it has not tripped: that is a fail.
+5. Each cell is watched on its own: with the supply at 10.0 V and a fourth 1 kΩ across one
+   divider resistor in turn, that cell sits at about 2.0 V and the BMS cuts off. Do it for
+   each of the three.
 
-**Pass:** it trips at or below **9.6 V (3.2 V a cell)** and at or above 7.5 V.
-**Why 9.6 V:** the firmware warns at 10.5 V and starts landing the robot at **9.9 V
-(3.3 V a cell)** (`firmware/components/battguard`). If the BMS cut off above that, the robot
-would lose all power mid-step instead of crouching. The 0.3 V below the landing line is a
+**Pass:** it trips at 7.2–7.8 V (the listing's 2.50 ± 0.1 V a cell), and with one cell low.
+**Why it must trip below 9.6 V:** the firmware warns at 10.5 V and starts landing the robot at
+**9.9 V (3.3 V a cell)** (`firmware/components/battguard`). If the BMS cut off above that, the
+robot would lose all power mid-step instead of crouching. The 0.3 V below the landing line is a
 margin for the landing itself, chosen here, not measured.
 
 ### 1.5 Recovery after a cut-off
 
 This decides what happens in the robot after a low-battery cut-off.
 
-1. Straight after the trip, raise the supply in 0.1 V steps up to 11.1 V, holding each 5 s.
+1. Straight after the trip, raise the supply in 0.1 V steps up to 12.5 V, holding each 5 s.
    Record the voltage where the output comes back, if it does.
-2. If it has not come back at 11.1 V: turn the supply off for 10 s and back on. Record whether
-   that brings it back.
-3. If not: wake it as in 1.2, steps 3.1–3.5 (the supply as the charger). Record whether that
-   brings it back.
+2. At 11.1 V, lift the load and put it back. Record whether the output is back.
+3. Make the activation link (1.2, step 4). Record whether the output comes back.
 
-*Chosen to replace the ShillehTek (#371): the BatterySpace PCB-LI3S10A, which switches P− too.
-On the bench it cuts off at 2.5 V a cell (about 7.5 V on the supply), so sweep down to 7.0 V
-for it, not 7.5 V. It comes up off at every power-up and stays off after a cut-off, whatever
-the voltage; a one-second link from B− to P− with the supply on turns it on. Keep the supply
-on between steps, and trust only a reading taken with the load connected. It has no P+ pad:
-the load and the meter go from the supply's + to P−. Its balance pads are B2, B3, B4 (3.7,
-7.4, 11.1 V), so W3 → B2, W4 → B3, W5 → B4, and B1 stays open; see
-[its bench record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md).*
+**Expected:** it stays off until the link is made.
 
 ### 1.6 A power cycle: the pack swap
 
-Every battery swap unplugs the pack (J1 and J2), so the BMS loses all power. It must come
-back on its own when the pack is plugged in again.
+Every battery swap unplugs the pack (J1 and J2), so the BMS loses all power.
 
 1. With the output on at 11.1 V, turn the supply off. Wait 10 s. Turn it on.
-2. Record whether the output came back by itself. Do this three times.
+2. Record whether the output is on, then make the activation link and record again. Do this
+   three times.
 
-**If it needs the wake (1.2) every time,** the robot cannot use it as wired: every swap would
-need a charger on P+/P−. Stop here and decide what to do.
+**Expected:** off after every power-up, on after the link. The robot has to be activated after
+every pack swap and after every cut-off, so the activation button must always be reachable.
 
 ### 1.7 12 A for 2 s
 
-The get-up draws 12 A for about 2 s. The BMS must carry it without cutting off.
+The get-up draws 12 A for about 2 s. The BMS must carry it without cutting off. This is not
+yet checked (#371); the first bench run had no load resistor.
 
-1. Supply output off. Change the load: the **1 Ω power resistor across P+ and P−, in 14 AWG**,
-   on a heat-proof surface. The divider stays as it is.
-2. Supply at **12.0 V, current limit 15 A**.
+1. Supply output off. Change the load: the **1 Ω power resistor from the supply's + to P−, in
+   14 AWG**, on a heat-proof surface. The divider stays as it is.
+2. Supply at **12.0 V, current limit 15 A**. Activate the BMS first (1.2).
 3. Meter across **B− and P−**: the voltage drop across the BMS itself.
 4. Turn the output on for **2 s**, then off. Read the drop while it is on, and whether the
    output stayed on.
 5. Repeat twice more, 60 s apart. Then check the BMS's MOSFETs and the load for heat (by IR
    thermometer, or carefully by touch on the BMS only).
 
-**Expected:** no cut-off, and a drop of roughly 0.03–0.1 V. Eight 5 mΩ MOSFETs (5–7 mΩ each
-at 10 V gate drive, DS-NA405 §2.3), four in parallel twice in series, make about 2.5–3.5 mΩ;
-the two 4 mΩ shunts add to that (the simulation takes 2.5 mΩ for the whole BMS). At 0.1 V
-the BMS dissipates 1.2 W.
+**Expected:** no cut-off. The drop is not known: the simulation takes 2.5 mΩ for the whole
+BMS (0.03 V at 12 A), to be replaced by the measured value.
 **If it cuts off,** note after how long. The BMS cannot carry the get-up: stop, and decide.
+A trip may also need the activation button to undo.
 
 ### 1.8 Not tested here
 
@@ -248,13 +222,14 @@ Desolder the test leads, keeping the pads clean for the 14 AWG and 24 AWG wires 
 
 | step | reading | expected | measured | pass |
 |---|---|---|---|---|
-| 1.2 | output at 11.1 V | ≈ 11.1 V | | |
-| 1.2 | needed waking? | — | | — |
-| 1.3 | standing current | µA (not specified) | | — |
-| 1.4 | trip, supply V (÷ 3 = per cell) | 7.5–9.6 V | | |
-| 1.5 | recovers at, or how | — | | — |
-| 1.6 | back by itself after a 10 s power-off, 3 of 3 | yes | | |
-| 1.7 | drop B− to P− at 12 A | ≈ 0.05–0.1 V | | |
+| 1.2 | output at power-up, load connected | off (≈ 0.05 V) | | — |
+| 1.2 | output after the 1 s link | ≈ 11.1 V | | |
+| 1.3 | standing current, on | ≤ 150 µA a cell (listing) | | — |
+| 1.4 | trip, supply V (÷ 3 = per cell) | 7.2–7.8 V | | |
+| 1.4 | cuts off with one cell low, all three | yes | | |
+| 1.5 | back without the link, to 12.5 V | no | | |
+| 1.6 | off after a 10 s power-off, on after the link, 3 of 3 | yes | | |
+| 1.7 | drop B− to P− at 12 A | not known | | — |
 | 1.7 | cut off during 3 × 2 s at 12 A | no | | |
 
 ## Part 2: The board on the lab supply
@@ -398,15 +373,17 @@ first connection of the pack.*
 ### 3.1 Wire the BMS and the main switch (no pack)
 
 Follow [step 13](assembly.md#step-13-wire-the-bms-and-the-main-switch): W1 → B−, W2 → P−
-(14 AWG black); W3 → B3, W4 → B2, W5 → B1+ (24 AWG); W6, W7 → the main switch (14 AWG
-red). Match the BMS's printed voltages, not the digits: **W3 goes to the 3.7 V pad, W5 to the
-11.1 V pad.** The BMS's P+ pad stays empty: the board takes the pack's + straight from J1.
+(14 AWG black); W3 → B2, W4 → B3, W5 → B4 (24 AWG); W6, W7 → the main switch (14 AWG
+red); the activation button with its 470 Ω across B− and P−. Match the BMS's printed
+voltages: **W3 goes to the 3.7 V pad (B2), W5 to the 11.1 V pad (B4).** B1 stays empty. The BMS
+has no P+ pad: the board takes the pack's + straight from J1.
 
 Then meter, with no pack:
 
 | between | reads |
 |---|---|
-| W3 and the BMS's 3.7 V pad; W4 and the 7.4 V pad; W5 and the 11.1 V pad; W1 and B−; W2 and P− | 0 Ω |
+| W3 and B2; W4 and B3; W5 and B4; W1 and B−; W2 and P− | 0 Ω |
+| B− and P−, the button not pressed; pressed | open; 470 Ω |
 
 ### 3.2 Check the pack
 
@@ -432,11 +409,11 @@ Set up as in Part 2: J4–J8 empty, the J12 test lead with its pull-up and drive
 |---|---|---|
 | W6 to W1 (pack + to −) | the pack voltage | pack or J1 |
 | W3 to W1, W4 to W1 | one cell, two cells | the balance wiring |
-| W6 to W2 (pack + to the BMS's output) | the pack voltage | 0 V: the BMS is asleep or tripped |
+| W6 to W2 (pack + to the BMS's output), after the activation button | the pack voltage | 0 V: the BMS is off, or the button's wiring |
 | LED1 | off | the switch is off |
 
-**If W6 to W2 reads 0:** wake the BMS the way 1.2 found. With the pack in, the lab supply is
-free to be the charger: 12.6 V, limit 0.2 A, + to W6 and − to W2 for 3 s. Measure again.
+The BMS is off when the pack goes in. Before the press, W6 to W2 reads 0 V. **Press the
+activation button for about a second,** let go, and measure again.
 
 ### 3.4 Switch on
 
@@ -456,18 +433,19 @@ Main switch on.
 
 1. **In this order:** `SERVO_EN` free, E-stop at STOP, **then** the main switch off. The switch
    then breaks only the logic's few milliamps.
-2. Unplug J1, then J2. Wait 10 s. Plug J2, then J1, switch on. Record whether the BMS came
-   back by itself (W6 to W2 reads the pack voltage, LED1 on). Part 1.6 says what to expect.
+2. Unplug J1, then J2. Wait 10 s. Plug J2, then J1, switch on. Record that the BMS is off (W6 to W2 reads 0 V), then
+   press the activation button and switch on again (W6 to W2 reads the pack voltage, LED1 on).
+   Part 1.6 says what to expect.
 
 ### Part 3 results
 
 | step | reading | expected | measured | pass |
 |---|---|---|---|---|
 | 3.2 | pack voltage; cells | ≈ 11.1–12.6 V; within 0.05 V | | |
-| 3.3 | W6 to W2, switch off | pack voltage | | |
+| 3.3 | W6 to W2 before the button; after it | 0 V; pack voltage | | |
 | 3.4 | `RAIL_V` | pack ÷ 5.7 | | |
 | 3.4 | E-stop STOP drops K1 | yes | | |
-| 3.5 | BMS back by itself after the swap | yes | | |
+| 3.5 | BMS off after the swap; on after the button | yes | | |
 
 ## Part 4: The relay closing onto the servos
 
@@ -553,7 +531,7 @@ Afterwards: `SERVO_EN` free, E-stop at STOP, main switch off, unplug J1, then J2
 
 ### If the BMS cuts off on closing
 
-Recover it the way Part 1.5 found. Then the choices, from the README, are:
+Recover it with the activation button (Part 1.5). Then the choices, from the README, are:
 - a smaller C1;
 - a pre-charge resistor in series with C1.
 
@@ -579,7 +557,7 @@ Both can be simulated first with `sim/lite_sim.py`. Use the measured BMS values 
 
 1. **Write the record** as `docs/design-v6/<date>-power-lite-bringup.md`: the four result
    tables filled in, the BMS's measured size (Part 0), and the paths to the video and photos.
-2. **Put the measured BMS size into `BMS_*`** in `cad/v6/dimensions_v6.py` and re-run
+2. **Put the measured PCB thickness into `BMS_PCB_T`** in `cad/v6/dimensions_v6.py` and re-run
    `make check-cad` if it changed. Put its cut-off, its drop and its standing current into
    `sim/lite_sim.py`'s BMS model.
 3. **Update #207** with the results. Then the firmware's bench check (#218, PR #229) can

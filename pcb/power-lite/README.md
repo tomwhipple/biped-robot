@@ -28,20 +28,23 @@ pack balance lead (J2) ─ BMS cell taps                                      �
                                                                              └─ F1 15 A ─ K1 contact ─ SERVO+ ─ J4-J7
 ```
 
-- **The BMS** is a ShillehTek CF-3SJH25A-C ($6.99, ships from the US).
-  - It sits on wires: its B−, B3, B2 and B1+ pads go to W1, W3, W4 and W5, and its P− pad to
-    W2.
+- **The BMS** is a BatterySpace PCB-LI3S10A (#3511, silkscreen PCM-L04S20-G72; 60 × 34 mm,
+  about 2.5 mm thick with its parts, $20.64).
+  - It sits on wires: its B−, B2, B3 and B4 pads go to W1, W3, W4 and W5 (B1 stays empty), and
+    its P− pad to W2. It has pads only and no P+ pad. Its leads are soldered to it, and the B−
+    and P− leads join power lite's leads in two WAGO 221 lever-nuts, so the BMS unplugs.
   - It switches the negative lead, so the system ground is its P−. The pack's balance lead
-    goes only to the BMS, through J2.
-  - Its thresholds are not documented. **On the bench it has no under-voltage cut-off**: its
-    output stayed on down to 2.13 V a cell
-    ([2026-11-19 record](../../docs/design-v6/2026-11-19-power-lite-bms-bench.md)). So it does
-    not protect the pack if the robot is left on.
-  - **Its replacement is the BatterySpace PCB-LI3S10A, bench-checked and not yet fitted
-    (#371).** It cuts off at 2.5 V a cell, each cell watched on its own, and stays off. It
-    comes up off at every power-up, and a one-second link from B− to P− turns it on, so it
-    needs a push-button across W1 and W2
+    goes to power lite's J2, and W3–W5 carry the taps to the BMS through a JST PH 5-pin tap
+    header and a PHR-5 lead.
+  - It cuts off at about 2.5 V a cell (7.5 V on the pack), each cell watched on its own.
+  - **It must be activated.** It comes up off at every power-up (every pack plug-in) and stays
+    off after a cut-off, whatever the pack voltage. A link of about a second from B− to P−
+    turns it on. The activation push-button (RadioShack 275-1549) with 470 Ω in series sits
+    across W1 and W2, in the switch pod on the power bay's cap. With the main switch off,
+    press the button, then switch on
     ([2026-12-01 record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md)).
+  - Whether it carries the get-up's 12 A is not yet checked (#371), and its standing current
+    with it on is not measured.
 - **The main switch** is a 20 A panel toggle on W6 and W7, in the power bay's switch pod
   (#213). It is marked 20 A 125 VAC, with no DC rating: carrying 15 A is within it, but
   breaking DC under load is not rated. So turn it off only after the E-stop has dropped the
@@ -72,7 +75,7 @@ pack balance lead (J2) ─ BMS cell taps                                      �
 | J8 | servo data from the General Driver's H5 | Molex 22-03-5035 | 1 data, 2 unconnected, 3 GND; data at the bevelled corner |
 | J11 | the E-stop's NC contact | JST B2B-PH-K-S | 1 LOGIC, 2 to K1's coil; any latching switch (0.13 A) |
 | J12 | control to the ESP32 | JST B8B-PH-K-S | 2 `SERVO_EN` (IO16), 3 GND, 5 `RAIL_V` (GPIO34), 6 `ESTOP_N` (IO4, with its internal pull-up on); 1, 4, 7, 8 unconnected |
-| W1–W5 | the BMS | wire pads | W1 B−, W2 P− (system GND), W3 B3, W4 B2, W5 B1+ |
+| W1–W5 | the BMS | wire pads | W1 B−, W2 P− (system GND), W3 one cell, W4 two, W5 three (the BMS's B2, B3, B4) |
 | W6/W7 | the main switch | wire pads | W6 pack B+, W7 switched (VIN) |
 
 - **J1's plug faces out of the left edge.** The XT60's mating face overhangs the edge by 0.25 mm,
@@ -295,14 +298,17 @@ Then, with the real servos, as part of step 3 below:
 The step-by-step procedure, with the expected readings and a results table for each part, is
 [bringup.md](bringup.md). In outline:
 
-1. **Check the BMS on the bench** (the exception to the datasheet rule, Tom 2026-11-02). Use
-   the lab supply as the pack: its + to B1+, its − to B−. Feed B3 and B2 from a divider of
+1. **Check the BMS on the bench** (the exception to the datasheet rule, Tom 2026-11-02;
+   [bringup.md Part 1](bringup.md#part-1-the-bms-alone), with the readings in
+   [the 2026-12-01 record](../../docs/design-v6/2026-12-01-power-lite-pcm-bench.md)). Use
+   the lab supply as the pack: its + to B4, its − to B−. Feed B3 and B2 from a divider of
    three 1 kΩ resistors across the supply, so each "cell" is a third of the supply voltage.
-   Load P+ to P− with about 1 kΩ, and record each value:
+   Load the supply's + to P− with about 1 kΩ (the BMS has no P+ pad), and record each value:
+   - **Activation:** it is off at power-up. A link from B− to P− of about a second turns it on.
    - **Under-voltage trip:** lower the supply until P− lets go. The trip per cell is the supply
-     voltage ÷ 3. Raise it again and record where it recovers.
+     voltage ÷ 3. Raise it again: it stays off until it is activated again.
    - **No trip at 12 A for 2 s:** supply at 12.0 V with a 15 A limit, and a 1 Ω load of 150 W or
-     more switched across P+ and P− for 2 s.
+     more switched across the supply's + and P− for 2 s.
    - **The short-circuit trip** needs a stiff source, a pack, and is not done on the bench. F1
      and F2 protect against shorts downstream.
 2. **Bring up the board without the BMS or the pack.** Put the lab supply at 12.0 V, limited
@@ -359,7 +365,7 @@ The step-by-step procedure, with the expected readings and a results table for e
 - **The inrush is the open question.** It is set by the pack, BMS and wiring resistance and by
   the servos' own input capacitance, not by this board.
   - The pulse is shorter than a typical 3-cell protection IC's short-circuit delay (ABLIC
-    S-8254A: 320 µs). But the ShillehTek board's IC is not known.
+    S-8254A: 320 µs). But the BMS's chip is not identified, and its delay is not published.
   - The peak is above the 200 A capacitive make that TE lists for the 24 V-coil part.
   - A welded contact would defeat the E-stop. The firmware's stuck-rail check (see "The
     firmware") reports it, and bring-up step 3 tests it with the real servos.
@@ -371,7 +377,7 @@ The quantities include spares. Prices are Digi-Key's, as listed on 2026-11-02.
   prices for 5 boards: about $32 from JLCPCB with the duty prepaid, about $51 from PCBWay, or
   $48.49 for 3 from OSH Park (made in the US, no duty). The quotes are in
   [the 2026-11-03 record](../../docs/design-v6/2026-11-03-power-lite-quotes.md).
-- **BMS:** ShillehTek CF-3SJH25A-C, $6.99 each.
+- **BMS:** BatterySpace PCB-LI3S10A (#3511), $20.64 each, with the activation button (RadioShack 275-1549) and a 470 Ω resistor.
 - **Already on hand:** the XT60PW-M connectors, the Keystone 3568 fuse holders, MINI blade
   fuses, the main-switch toggles, hook-up wire, and a JST PH kit (housings, contacts, 2–7 pin
   headers: J11's header and the PHR-2 housing come from it).
@@ -438,11 +444,10 @@ The other parts use KiCad's stock models; LED1 uses the green one.
 
 ## Open
 
-- **The pack's under-voltage protection:** the ShillehTek BMS has none (above). The
-  BatterySpace PCB-LI3S10A replaces it once it has an activation button, a bracket that fits
-  its 60 × 34 mm, and a check that it carries the get-up's 12 A (#371).
-- **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses, the
-  BMS on a bracket over its +y end, and the switches on the cap.
+- **The BMS:** a check that it carries the get-up's 12 A, and its standing current with it on
+  (#371).
+- **The torso mounting:** the power bay (#213) holds the board on the torso's aft bosses and
+  the switches on the cap; where the BMS mounts is being redesigned with the bay (#371).
 - **Rev A's wire pads:** W1–W7 are single plated holes, so no wire is soldered into them: they
   take drop-in connectors, Keystone 8737 binding posts in W1, W2, W6, W7 and a JST
   B5B-PH-K-S with two pins pulled across W3–W5 (assembly.md, [DESIGN.md §14](../../DESIGN.md#14-design-principles)).

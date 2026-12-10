@@ -125,7 +125,7 @@ for i, (net, p, ang, just) in enumerate(labels):
                   ["uuid", uid("l", i, net)]])
 for p in ncs:
     items.append(["no_connect", ["at", p[0], p[1]], ["uuid", uid("nc", p)]])
-NOTE = ("Power lite: 3S pack -> ShillehTek BMS (switches the negative lead; W1-W5) -> main switch (W6/W7) -> "
+NOTE = ("Power lite: 3S pack -> BMS, BatterySpace PCB-LI3S10A (switches the negative lead; W1-W5) -> main switch (W6/W7) -> "
         "F1 15 A servo rail through K1, F2 3 A logic feed.\nK1 drops when the E-stop (J11, NC) opens or the ESP32 "
         "releases SERVO_EN. Design: docs/design-v6/2026-11-02-power-lite-options.md")
 items.append(["text", Q(NOTE), ["exclude_from_sim", "no"], ["at", 30.48, 200.66, 0],
