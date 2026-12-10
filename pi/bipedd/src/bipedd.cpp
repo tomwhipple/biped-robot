@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -30,6 +31,7 @@
 #include "robo/control_lease.hpp"
 #include "robo_v1.pb.h"
 #include "transport.hpp"
+#include "wcli_client.hpp"
 
 namespace bipedd {
 
@@ -81,9 +83,14 @@ constexpr const char* kFrameKindNames[kFrameKinds] = {"intent", "stand", "regist
 
 class Adapter {
 public:
-    Adapter(const Options& opts, std::unique_ptr<Transport> transport, robo::bus::AdapterSession bus)
+    // `wcli_port` and `wcli_key`: the board's Wi-Fi CLI, for CLI lines to a board on UDP; without them
+    // `wcli_unavailable` says why there is none.
+    Adapter(const Options& opts, std::unique_ptr<Transport> transport, robo::bus::AdapterSession bus,
+            std::unique_ptr<Transport> wcli_port, const uint8_t* wcli_key, std::string wcli_unavailable)
         : opts_(opts),
           transport_(std::move(transport)),
+          wcli_port_(std::move(wcli_port)),
+          wcli_unavailable_(std::move(wcli_unavailable)),
           session_(std::move(bus.session)),
           listen_(std::move(bus.listen)),
           hostname_(robo::bus::host_name()) {
@@ -107,6 +114,7 @@ public:
         // watchdog drops a frame whose seq is within 1000 below the last one it applied, so a
         // bipedd restarted at 0 under a running robot would be ignored until it caught up.
         seq_ = static_cast<uint32_t>((wallNs() / 1000000) & 0x3FFFFFFF);
+        if (wcli_port_ && wcli_key != nullptr) wcli_.emplace(wcli_key);
     }
 
     Adapter(const Adapter&) = delete;
@@ -144,8 +152,10 @@ public:
         std::array<uint8_t, 256> buf{};
         while (g_quit == 0) {
             int64_t now = monoMs();
-            pollfd fds[2] = {{wake_[0], POLLIN, 0}, {transport_ ? transport_->fd() : -1, POLLIN, 0}};
-            const nfds_t nfds = transport_ ? 2 : 1;
+            pollfd fds[3] = {{wake_[0], POLLIN, 0},
+                             {transport_ ? transport_->fd() : -1, POLLIN, 0},
+                             {wcli_ ? wcli_port_->fd() : -1, POLLIN, 0}};
+            const nfds_t nfds = 3;   // a negative fd is ignored
             int64_t wait = nextDeadline(now) - now;
             // A serial transport's frame waiting for its stream to settle, or its device to reopen.
             const int64_t pending = transport_ ? transport_->pendingMs() : -1;
@@ -170,8 +180,24 @@ public:
                 }
                 for (const std::string& line : transport_->takeText()) publishCliOut(line, false);
             }
+            if (wcli_ && pr > 0 && fds[2].revents != 0) {
+                std::array<uint8_t, 2048> wbuf{};
+                WcliClient::Io io;
+                for (int i = 0; i < 64; ++i) {
+                    bool from_board = false;
+                    const ssize_t n = wcli_port_->receive(wbuf.data(), wbuf.size(), from_board);
+                    if (n < 0) break;
+                    if (from_board) wcli_->onDatagram(wbuf.data(), static_cast<size_t>(n), monoMs(), io);
+                }
+                flushWcli(io);
+            }
             now = monoMs();
             processInbox(now);
+            if (wcli_ && wcli_->active()) {
+                WcliClient::Io io;
+                wcli_->tick(now, nonce(), io);
+                flushWcli(io);
+            }
             if (lease_.tick(now)) onExpired(now);
             sequence(now);
             periodic(now);
@@ -299,20 +325,70 @@ private:
         next_control_ms_ = monoMs() + kControlPeriodMs;
     }
 
-    // How a CLI line reaches the board: "uart", or "none" and why not.
+    // How a CLI line reaches the board: "uart", "wifi", or "none" and why not.
     std::string cliPath() const {
         if (!transport_) return "none (no board)";
-        return opts_.board.serial() ? "uart" : "none (udp: the board's Wi-Fi CLI is not relayed)";
+        if (opts_.board.serial()) return "uart";
+        return wcli_ ? "wifi" : "none (udp: " + wcli_unavailable_ + ")";
+    }
+
+    uint64_t nonce() { return (static_cast<uint64_t>(rng_()) << 32) | rng_(); }
+
+    // What the Wi-Fi CLI session produced: its datagrams to the board, the board's lines to the bus, and a
+    // CLI_DENIED or CLI_LOST for a line that did not run or may have.
+    void flushWcli(WcliClient::Io& io) {
+        for (const auto& d : io.send) {
+            std::string err;
+            if (!wcli_port_->send(d.data(), d.size(), err)) {
+                if (err != last_wcli_error_) log("wifi cli: " + err);
+                last_wcli_error_ = err;
+            } else {
+                last_wcli_error_.clear();
+            }
+        }
+        for (const auto& out : io.lines) {
+            publishCliOut(out.text, false, out.line.controller_id, out.line.line_seq);
+            logWifiText(out.text);
+        }
+        for (const auto& n : io.notes) {
+            if (n.code == "CLI_DENIED") ++cli_denied_;
+            event(pb::SEVERITY_WARNING, n.code,
+                  (n.line.controller_id.empty() ? std::string("anonymous") : n.line.controller_id) + " line " +
+                      std::to_string(n.line.line_seq) + ": " + n.text);
+        }
+    }
+
+    // A line the board's Wi-Fi CLI printed, to the log as a serial board's text is: at most kSerialTextLogMax lines in
+    // any 10 s window.
+    void logWifiText(const std::string& line) {
+        const int64_t now = monoMs();
+        if (now - wifi_log_window_ms_ >= 10000) {
+            if (wifi_log_dropped_ > 0) {
+                log(std::to_string(wifi_log_dropped_) + " more lines from the board's Wi-Fi CLI were not logged");
+            }
+            wifi_log_window_ms_ = now;
+            wifi_logged_ = 0;
+            wifi_log_dropped_ = 0;
+        }
+        if (wifi_logged_ < kSerialTextLogMax) {
+            ++wifi_logged_;
+            log("board (wifi): " + line);
+        } else {
+            ++wifi_log_dropped_;
+        }
     }
 
     // One line of the board's command line on the bus: one it printed, or (input) one just relayed to it.
     void publishCliOut(const std::string& text, bool input) {
+        publishCliOut(text, input, cli_last_controller_, cli_last_seq_);
+    }
+    void publishCliOut(const std::string& text, bool input, const std::string& controller_id, uint64_t line_seq) {
         pb::CliOutput m;
         stamp(m.mutable_header(), seq_cli_out_, wallNs());
         m.set_text(text);
         m.set_input(input);
-        m.set_controller_id(cli_last_controller_);
-        m.set_line_seq(cli_last_seq_);
+        m.set_controller_id(controller_id);
+        m.set_line_seq(line_seq);
         put(need(pub_cli_out_), m);
         ++cli_out_;
     }
@@ -709,9 +785,8 @@ private:
         }
         if (why.empty() && !transport_) {
             why = "no board address is configured (NO_LINK): nothing is sent to the robot";
-        } else if (why.empty() && !opts_.board.serial()) {
-            why = "the board is on UDP: its command line is the authenticated Wi-Fi CLI (tools/wcli.py), which "
-                  "bipedd does not relay; with board_uart it relays the board's UART CLI";
+        } else if (why.empty() && !opts_.board.serial() && !wcli_) {
+            why = "the board is on UDP and its Wi-Fi CLI is not available: " + wcli_unavailable_;
         } else if (why.empty() && (!have_t_ || now - last_beacon_ms_ >= kNoLinkMs)) {
             why = have_t_ ? "no beacon from the board for " + std::to_string(now - last_beacon_ms_) + " ms (NO_LINK)"
                           : std::string("no beacon from the board yet (NO_LINK)");
@@ -720,12 +795,24 @@ private:
             const std::string problem = cliLineProblem(in.text());
             if (!problem.empty()) why = "not a line for the board's CLI: " + problem;
         }
+        if (why.empty()) {
+            const std::string secret = cliSecret(in.text());
+            if (!secret.empty()) {
+                why = "a secret (" + secret + "): type it on the USB tether; a line on the bus is recorded";
+            }
+        }
         if (why.empty() && !cli_rate_.allow(now)) {
             why = "more than " + std::to_string(kCliLinesPerWindow) + " lines in " + std::to_string(kCliWindowMs) +
                   " ms";
         }
         std::string err;
-        if (why.empty() && !transport_->sendCliLine(in.text(), err)) why = "not sent: " + err;
+        WcliClient::Io io;
+        if (why.empty() && opts_.board.serial() && !transport_->sendCliLine(in.text(), err)) {
+            why = "not sent: " + err;
+        } else if (why.empty() && !opts_.board.serial() && wcli_ &&
+                   !wcli_->submit({in.text(), in.controller_id(), in.line_seq()}, now, nonce(), io)) {
+            why = std::to_string(wcli_->waiting()) + " lines are already waiting for the board's Wi-Fi CLI";
+        }
         if (!why.empty()) {
             ++cli_denied_;
             event(pb::SEVERITY_WARNING, "CLI_DENIED", who + ": " + why);
@@ -736,6 +823,7 @@ private:
         cli_last_seq_ = in.line_seq();
         log("cli from " + who + ": " + in.text());
         publishCliOut(in.text(), true);
+        if (wcli_) flushWcli(io);
     }
 
     // ---- timers ----
@@ -755,6 +843,7 @@ private:
             if (!home_.sawVerdict()) d = std::min(d, home_.startMs() + kHomeAnswerMs);
         }
         if (!ready_sent_) d = std::min(d, now + kReadyPollMs);
+        if (wcli_ && wcli_->active()) d = std::min(d, now + WcliClient::kTickMs);
         return std::max(d, now);
     }
 
@@ -834,11 +923,20 @@ private:
              ", dropped while homing " + std::to_string(dropped_homing_) + ", unknown channels " +
              std::to_string(unknown_channels_) + "; cli lines relayed " + std::to_string(cli_relayed_) +
              ", denied " + std::to_string(cli_denied_) + ", out " + std::to_string(cli_out_);
+        if (wcli_) {
+            s += "; wifi cli bad datagrams " + std::to_string(wcli_->badDatagrams()) + ", lost chunks " +
+                 std::to_string(wcli_->lostChunks());
+        }
         log(s);
     }
 
     Options opts_;
     std::unique_ptr<Transport> transport_;
+    std::unique_ptr<Transport> wcli_port_;
+    std::string wcli_unavailable_;
+    std::optional<WcliClient> wcli_;
+    std::string last_wcli_error_;
+    std::random_device rng_;
     zenoh::Session session_;
     std::string listen_;
     std::string hostname_;
@@ -885,6 +983,9 @@ private:
     uint64_t bad_sender_ = 0, beacons_ = 0, send_errors_ = 0;
     uint64_t relayed_ = 0, dropped_homing_ = 0, unknown_channels_ = 0;
     uint64_t cli_relayed_ = 0, cli_denied_ = 0, cli_out_ = 0;
+    int64_t wifi_log_window_ms_ = -10000;
+    int wifi_logged_ = 0;
+    uint64_t wifi_log_dropped_ = 0;
 
     // the board's command line
     CliRate cli_rate_;
@@ -921,7 +1022,27 @@ int run(const Options& opts) {
                 return 1;
             }
         }
-        Adapter adapter(opts, std::move(transport), robo::bus::open_adapter_session());
+        // CLI lines for a board on UDP go to its Wi-Fi CLI, with the key from the conf file. Without one, or
+        // when the key or the port cannot be had, bipedd runs and refuses those lines, saying why.
+        std::unique_ptr<Transport> wcli_port;
+        std::string wcli_unavailable;
+        uint8_t key[kWcliKeyLen] = {};
+        if (opts.board.configured() && !opts.board.serial()) {
+            std::string err;
+            if (opts.wcli_key_file.empty()) {
+                wcli_unavailable = "no Wi-Fi CLI key (wcli_key_file in /etc/biped.conf)";
+            } else if (!readKeyFile(opts.wcli_key_file, key, err)) {
+                wcli_unavailable = err;
+            } else {
+                wcli_port = openUdp(opts.board.host, opts.wcli_port, 0, err);
+                if (!wcli_port) wcli_unavailable = "no socket for the Wi-Fi CLI: " + err;
+            }
+            if (!wcli_unavailable.empty()) log("CLI lines to the board are refused: " + wcli_unavailable);
+        }
+        const uint8_t* wcli_key = wcli_port ? key : nullptr;
+        Adapter adapter(opts, std::move(transport), robo::bus::open_adapter_session(), std::move(wcli_port), wcli_key,
+                        wcli_unavailable);
+        std::fill(std::begin(key), std::end(key), uint8_t{0});
         return adapter.run();
     } catch (const std::exception& e) {
         log(std::string("fatal: ") + e.what());

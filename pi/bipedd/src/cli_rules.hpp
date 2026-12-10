@@ -26,6 +26,12 @@ constexpr int64_t kCliWindowMs = 1000;
 // (linkproto::Demux), so it would never reach the CLI.
 std::string cliLineProblem(const std::string& text);
 
+// The redacted form of a line that carries a secret, or "" when it carries none: `wcli key <hex>` (the Wi-Fi CLI's
+// key; `wcli key clear` is none) and `wifi <ssid> <psk>`. The same tokens and words as link/wcliproto.py secret_line
+// and the firmware's wcli::redactForLog. A line on the bus is recorded, so bipedd never relays one: it is typed on
+// the USB tether.
+std::string cliSecret(const std::string& text);
+
 // The bytes that put `text` on UART0 as one CLI line: kCmdLenExt line ends first, then the line, then a line end.
 // The leading ends complete anything the board's demux still holds (even a command frame cut short by a failed
 // write takes at most kCmdLenExt bytes to finish) and are otherwise blank lines, which the demux ignores; so the

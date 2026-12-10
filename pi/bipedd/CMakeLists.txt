@@ -30,11 +30,14 @@ set(_warn -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion)
 
 # The link: the firmware's own codec, byte for byte, and bipedd's pure half. No bus.
 set(_linkproto "${_biped_root}/firmware/components/linkproto")
+# The Wi-Fi CLI's codec and session logic, the firmware's own (CLI lines for a board on UDP).
+set(_wcli "${_biped_root}/firmware/components/wcli")
 add_library(bipedd_link STATIC
   "${_linkproto}/protocol.cpp" "${_linkproto}/watchdog.cpp" "${_linkproto}/framing.cpp"
   src/link_rules.cpp src/conf.cpp src/instance_lock.cpp src/transport.cpp src/beacon_stream.cpp
-  src/cli_rules.cpp)
-target_include_directories(bipedd_link PUBLIC src "${_linkproto}/include" "${BIPEDD_ENVELOPE_DIR}")
+  src/cli_rules.cpp src/wcli_client.cpp
+  "${_wcli}/wcli.cpp" "${_wcli}/sha256.cpp" "${_wcli}/policy.cpp")
+target_include_directories(bipedd_link PUBLIC src "${_linkproto}/include" "${_wcli}/include" "${BIPEDD_ENVELOPE_DIR}")
 target_compile_options(bipedd_link PRIVATE ${_warn})
 
 enable_testing()
@@ -42,6 +45,14 @@ add_executable(bipedd_units tests/test_units.cpp)
 target_compile_options(bipedd_units PRIVATE ${_warn})
 target_link_libraries(bipedd_units PRIVATE bipedd_link)
 add_test(NAME bipedd_units COMMAND bipedd_units)
+
+# The Wi-Fi CLI's robot half on a loopback UDP socket, the real session logic with a fake CLI
+# (firmware/host/wcli_twin.cpp): the board's Wi-Fi CLI for tests/test_cli.py. Firmware code, its own flags.
+find_package(Threads REQUIRED)
+add_executable(wcli_twin "${_biped_root}/firmware/host/wcli_twin.cpp"
+  "${_wcli}/wcli.cpp" "${_wcli}/sha256.cpp" "${_wcli}/policy.cpp")
+target_include_directories(wcli_twin PRIVATE "${_wcli}/include")
+target_link_libraries(wcli_twin PRIVATE Threads::Threads)
 
 if(BIPEDD_UNITS_ONLY)
   return()

@@ -16,8 +16,8 @@ def _out(bus, pred, since=0.0, timeout=5.0):
     return bus.wait("cli/out", pred, since=since, timeout=timeout)
 
 
-def _denied(bus, since, text):
-    return bus.wait("event", lambda e: e.code == "CLI_DENIED" and text in e.text, since=since)
+def _denied(bus, since, text, timeout=5.0):
+    return bus.wait("event", lambda e: e.code == "CLI_DENIED" and text in e.text, since=since, timeout=timeout)
 
 
 def test_cli_line_reaches_the_board_and_its_reply_comes_back(make_rig):
@@ -132,20 +132,76 @@ def test_cli_with_no_board_is_refused(make_rig):
     assert not bus.msgs("cli/out")
 
 
-def test_cli_over_udp_is_refused(make_rig):
-    """A board on UDP: its command line is the authenticated Wi-Fi CLI, which bipedd does not relay; a line is
-    refused with the reason and nothing is sent to the board."""
+def test_cli_over_udp_without_a_key_is_refused(make_rig):
+    """A board on UDP and no Wi-Fi CLI key in the conf file: a line is refused with the reason, nothing is sent."""
     rig = make_rig()
     twin, bus = rig.twin, rig.bus
     wait_beacons(rig)
-    assert "udp" in bus.wait("info").limits["cli"]
+    assert "no Wi-Fi CLI key" in bus.wait("info").limits["cli"]
     t = bus.take_and_wait("alice")
-    n = len(twin.frames())
     bus.cli("alice", "tether", 1)
-    assert "Wi-Fi CLI" in _denied(bus, t, "alice line 1").text
+    assert "no Wi-Fi CLI key" in _denied(bus, t, "alice line 1").text
     time.sleep(0.3)
-    assert all("cli" not in f for f in twin.frames()) and not bus.msgs("cli/out")
-    assert len(twin.frames()) >= n
+    assert not bus.msgs("cli/out")
+    assert "CLI lines to the board are refused" in rig.d.log_text()
+
+
+def test_cli_over_udp_goes_to_the_wifi_cli(make_rig):
+    """A board on UDP: a line from the human holder goes to the board's Wi-Fi CLI (the firmware's own session
+    logic, wcli_twin), at most once, and its output comes back on cli/out; refusals as over the UART."""
+    w = make_rig.wcli()
+    rig = make_rig(wcli=w)
+    bus = rig.bus
+    wait_beacons(rig)
+    assert bus.wait("info").limits["cli"] == "wifi"
+    t = bus.take_and_wait("alice")
+    bus.cli("alice", "ping a", 1)
+    echo = _out(bus, lambda m: m.input, since=t)
+    assert (echo.text, echo.line_seq) == ("ping a", 1)
+    reply = _out(bus, lambda m: not m.input and m.text.startswith("pong"), since=t)
+    assert (reply.text, reply.controller_id, reply.line_seq) == ("pong a #1", "alice", 1)
+    for i in range(2, 5):
+        bus.cli("alice", f"ping b{i}", i)
+    for i in range(2, 5):      # queued behind each other; each reply names its own line
+        r = _out(bus, lambda m, i=i: m.text == f"pong b{i} #1", since=t)
+        assert (r.controller_id, r.line_seq) == ("alice", i)
+    bus.cli("alice", "ping a", 5)
+    _out(bus, lambda m: m.text == "pong a #2", since=t)      # the second run of `ping a`: each line ran once
+    wait_for(lambda: "board (wifi): pong a #1" in rig.d.log_text(), 5, "the board's reply in the journal")
+    bus.cli("alice", "wcli key " + "ab" * 32, 6)              # a secret never goes on the air
+    ev = _denied(bus, t, "alice line 6")
+    assert "a secret (wcli key <redacted>)" in ev.text and "abab" not in ev.text
+    bus.cli("bob", "ping x", 7)
+    _denied(bus, t, "bob line 7")
+    time.sleep(0.5)
+    assert not [m for m in bus.msgs("cli/out", since=t) if "pong x" in m.text]
+    assert not bus.events("CLI_LOST")
+
+
+def test_cli_over_udp_refused_by_the_board_or_unpaired(make_rig):
+    """The board's Wi-Fi CLI is bench-only: armed, it refuses a line, and that comes back as its words and a
+    CLI_DENIED. With a key the board does not have, no session is made and the line is refused, not sent."""
+    w = make_rig.wcli("--armed")
+    rig = make_rig(wcli=w)
+    bus = rig.bus
+    wait_beacons(rig)
+    t = bus.take_and_wait("alice")
+    bus.cli("alice", "ping a", 1)
+    assert "refused it over Wi-Fi" in _denied(bus, t, "alice line 1").text
+    assert [m for m in bus.msgs("cli/out", since=t) if not m.input]   # the board's own reason
+    assert not [m for m in bus.msgs("cli/out", since=t) if m.text.startswith("pong")]
+
+    w2 = make_rig.wcli(other_key=True)
+    rig2 = make_rig(wcli=w2)
+    bus2 = rig2.bus
+    wait_beacons(rig2)
+    t2 = bus2.take_and_wait("alice")
+    for i in range(4):          # held past the session timeout by the lines themselves (each is a heartbeat)
+        bus2.cli("alice", f"ping {i}", 10 + i)
+        time.sleep(0.8)
+    ev = _denied(bus2, t2, "alice line 10", timeout=8.0)
+    assert "no Wi-Fi CLI session" in ev.text
+    assert not [m for m in bus2.msgs("cli/out", since=t2) if not m.input]
 
 
 def test_board_text_is_published_while_nobody_holds_control(make_rig):

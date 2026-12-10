@@ -1,6 +1,7 @@
 #include "cli_rules.hpp"
 
 #include <cstdio>
+#include <vector>
 
 #include "linkproto/protocol.h"
 
@@ -23,6 +24,22 @@ std::string cliLineProblem(const std::string& text) {
         static_cast<uint8_t>(text[1]) == linkproto::kMagicCmd[1]) {
         return "it starts \"BM\", which the board takes for a command frame";
     }
+    return "";
+}
+
+std::string cliSecret(const std::string& text) {
+    std::vector<std::string> t;
+    std::string word;
+    for (const char c : text + " ") {
+        if (c == ' ' || c == '\t') {
+            if (!word.empty()) t.push_back(word);
+            word.clear();
+        } else {
+            word += c;
+        }
+    }
+    if (t.size() >= 3 && t[0] == "wcli" && t[1] == "key" && t[2] != "clear") return "wcli key <redacted>";
+    if (t.size() >= 3 && t[0] == "wifi") return "wifi " + t[1] + " <redacted>";
     return "";
 }
 

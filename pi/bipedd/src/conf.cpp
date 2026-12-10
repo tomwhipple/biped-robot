@@ -1,10 +1,14 @@
 #include "conf.hpp"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
+
+#include <sys/stat.h>
 
 namespace bipedd {
 
@@ -79,6 +83,9 @@ bool parseConf(const std::string& text, const std::string& path, Conf& out, std:
         } else if (ok && key == "board_uart") {
             ok = val.empty() || validUartPath(val);
             if (ok) b.uart = val;
+        } else if (ok && key == "wcli_key_file") {
+            ok = val.empty() || validUartPath(val);
+            if (ok) c.wcli_key_file = val;
         } else if (ok && key == "pi_halt") {
             ok = val == "on" || val == "off";
             if (ok) c.pi_halt = val == "on";
@@ -96,6 +103,46 @@ bool parseConf(const std::string& text, const std::string& path, Conf& out, std:
     }
     out = c;
     return true;
+}
+
+bool readKeyFile(const std::string& path, uint8_t key[kWcliKeyLen], std::string& err) {
+    struct stat st {};
+    if (::stat(path.c_str(), &st) != 0) {
+        err = path + ": " + std::strerror(errno);
+        return false;
+    }
+    if ((st.st_mode & 077) != 0) {
+        char mode[8];
+        std::snprintf(mode, sizeof mode, "%o", static_cast<unsigned>(st.st_mode & 0777));
+        err = path + " is open to others (mode " + mode + "): chmod 600 " + path;
+        return false;
+    }
+    std::ifstream in(path);
+    if (!in) {
+        err = path + ": " + std::strerror(errno);
+        return false;
+    }
+    std::string hex;
+    char ch = 0;
+    while (in.get(ch) && hex.size() <= 2 * kWcliKeyLen) {
+        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') hex += ch;
+    }
+    const auto nibble = [](char h) -> int {
+        if (h >= '0' && h <= '9') return h - '0';
+        if (h >= 'a' && h <= 'f') return h - 'a' + 10;
+        if (h >= 'A' && h <= 'F') return h - 'A' + 10;
+        return -1;
+    };
+    bool ok = hex.size() == 2 * kWcliKeyLen;
+    for (size_t i = 0; ok && i < kWcliKeyLen; ++i) {
+        const int hi = nibble(hex[2 * i]);
+        const int lo = nibble(hex[2 * i + 1]);
+        ok = hi >= 0 && lo >= 0;
+        if (ok) key[i] = static_cast<uint8_t>(hi * 16 + lo);
+    }
+    std::fill(hex.begin(), hex.end(), '\0');
+    if (!ok) err = path + ": a Wi-Fi CLI key is " + std::to_string(2 * kWcliKeyLen) + " hex digits";
+    return ok;
 }
 
 bool readConf(Conf& out, std::string& err) {
