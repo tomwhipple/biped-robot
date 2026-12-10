@@ -347,9 +347,17 @@ unchanged. `tests/test_flight.py` puts the same datagrams through the collector'
 writer and through bipedd, the bus, robo-control's logger and the export, and
 compares the files byte for byte.
 
-The link twin sends no flight records: the tests' sender is `frec_sender`
-(`tests/frec_sender.cpp`, built beside bipedd), real packets from the firmware's
-own encoder (`firmware/components/flightrec`).
+The link twin sends flight records with `--flight HOST:PORT` (or `rec <ip>` on
+its `--pty` stand-in CLI): a ctrl record every control tick while armed, an idle
+one at 10 Hz benched, a hello every second, in the firmware's wire format
+(`tools/flightrec.py`, which the firmware's encoder is tested against byte for
+byte), carrying the twin's own state. The biped's sim launch (`robo/robot.json`
+`launch.sim`) points it at this bipedd on loopback, on a port of the run's own
+(`--flight-port {port:flight} --flight-bind 127.0.0.1`), so a console session
+against the twin records flight data end to end. The tests' other sender is
+`frec_sender` (`tests/frec_sender.cpp`, built beside bipedd), real packets from
+the firmware's own encoder (`firmware/components/flightrec`), sending exactly
+what a test names.
 
 ## Structure
 
@@ -368,7 +376,7 @@ own encoder (`firmware/components/flightrec`).
 | `tests/test_bipedd.py` | the real binary against `link/link_twin.py` |
 | `tests/test_serial.py` | the real binary over a pseudo-terminal against `link/link_twin.py --pty` |
 | `tests/test_cli.py` | the board's command line on the bus, against the same |
-| `tests/test_flight.py` | the board's flight records on the bus, from `frec_sender`, and a recorded session's export against the collector's files |
+| `tests/test_flight.py` | the board's flight records on the bus, from `frec_sender` and from the link twin (`--flight`), and a recorded session's export against the collector's files |
 | `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
 
 `link/client.{h,cpp}` is not linked. It pulls in the observation layer's

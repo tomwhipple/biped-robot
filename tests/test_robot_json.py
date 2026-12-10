@@ -115,3 +115,9 @@ def test_the_sim_recipe_keeps_the_twin_on_loopback():
     assert twin["cmd"][twin["cmd"].index("--bind") + 1] == "127.0.0.1"
     assert adapter["cmd"][adapter["cmd"].index("--board") + 1].startswith("127.0.0.1:")
     assert adapter["bus"] == "listen" and desc["launch"]["real"] == []
+    # The twin's flight records go to bipedd on loopback, on a port of the run's own: never the default 4220,
+    # which a collector (mira's flight_collector.py) or the lab's bipedd may hold.
+    flight = twin["cmd"][twin["cmd"].index("--flight") + 1]
+    assert flight == "127.0.0.1:{port:flight}"
+    assert adapter["cmd"][adapter["cmd"].index("--flight-port") + 1] == "{port:flight}"
+    assert adapter["cmd"][adapter["cmd"].index("--flight-bind") + 1] == "127.0.0.1"

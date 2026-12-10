@@ -2,8 +2,9 @@
 bipedd takes each datagram the board's flight recorder sends (UDP, by default 4220) from the board's address only
 (the board on UDP) or from anyone, naming each new sender (the board on the UART), and publishes it unparsed on
 robot/<id>/flight; a session the lab's logger recorded exports to the .frec the standalone collector would have
-written. The link twin sends no flight records, so the sender is frec_sender (tests/frec_sender.cpp: real packets
-from the firmware's own encoder). Everything is on loopback: 127.0.0.2 stands for another host on the network.
+written. The sender is frec_sender (tests/frec_sender.cpp: real packets from the firmware's own encoder), which
+sends what a test names, and in one test the link twin with --flight, end to end as the sim launches it.
+Everything is on loopback: 127.0.0.2 stands for another host on the network.
 """
 from __future__ import annotations
 
@@ -144,6 +145,39 @@ def test_flight_from_pins_the_sender(make_rig, tmp_path):
     got = wait_flight(bus, len(b), since=t0)
     assert [m.data for m in got] == b
     bus.wait_event("FLIGHT_REFUSED", since=t0)
+
+
+def test_the_link_twins_records_through_bipedd(make_rig, tmp_path):
+    """The link twin with --flight (as the biped's launch.sim runs it) is the board: its records, benched (idle
+    at 10 Hz, hellos) and then armed (a ctrl record every 50 Hz tick), come from the board's address and reach the
+    bus as the twin sent them, byte for byte and none lost."""
+    sys.path.insert(0, str(TOOLS))
+    import flightrec as F
+
+    port = free_port()
+    log = tmp_path / "twin.flight.hex"
+    rig = make_rig("--flight", f"127.0.0.1:{port}", "--flight-log", str(log),
+                   args=["--flight-port", str(port), "--flight-bind", "127.0.0.1"])
+    bus = rig.bus
+    assert limits(bus)["flight"] == f"udp 127.0.0.1:{port} from 127.0.0.1 (the board)"
+    t0 = time.monotonic()
+    wait_flight(bus, 12, since=t0)                     # benched: idle records and a hello
+    rig.twin.control("run")                            # the tethered `run`: armed, ctrl records
+    wait_for(lambda: sum(F.decode(m.data).get("source") == F.SRC_CTRL for m in flight(bus, t0)) >= 50, 10,
+             "50 ctrl records on the bus")
+    got = flight(bus, t0)
+    sent = [bytes.fromhex(line) for line in log.read_text().split()]
+    # The twin sent from its start; bipedd took them from when it was listening: one unbroken run of them.
+    i = sent.index(got[0].data)
+    assert [m.data for m in got] == sent[i:i + len(got)]
+    assert {m.sender.split(":")[0] for m in got} == {"127.0.0.1"}
+    pk = [F.decode(m.data) for m in got]
+    assert len({p["boot_id"] for p in pk}) == 1
+    assert [p["seq"] for p in pk] == list(range(pk[0]["seq"], pk[0]["seq"] + len(pk)))
+    kinds = {(p["type"], p.get("source")) for p in pk}
+    assert {(F.T_HELLO, None), (F.T_TICK, F.SRC_BENCH_IDLE), (F.T_TICK, F.SRC_CTRL)} <= kinds
+    assert any(p["type"] == F.T_EVENT and p["code"] == F.EV_LINK_STATE for p in pk)
+    assert bus.events("FLIGHT_REFUSED", since=t0) == []
 
 
 def test_off(make_rig, tmp_path):
