@@ -70,6 +70,9 @@ def flight_records(session: str | Path, robot: str):
     for r in reader.iter_messages(session):
         if r.key.endswith(suffix_flight) and r.schema.endswith(".FlightRecord"):
             m = r.message
+            if isinstance(m, (bytes, bytearray)):
+                raise SystemExit("flight_export: robo-control's generated messages (robo_v1_pb2) predate FlightRecord: "
+                                 f"run `make proto` in {robo_control_dir()}")
             out.append((bytes(m.data), m.header.source_time_ns // 1000, m.sender))
         elif r.key.endswith(suffix_info) and not isinstance(r.message, (bytes, bytearray)) and (info is None or not out):
             info = r.message
