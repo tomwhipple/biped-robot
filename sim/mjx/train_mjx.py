@@ -578,6 +578,11 @@ def make_parser():
                    # help string" on 3.14 (found while adding --quantize)
                    help="sustained-turn command emphasis (loco_v5t): 85%% of "
                         "forward walks turn, |wz| floored at 0.25 rad/s")
+    p.add_argument("--track-w-sigma", type=float, default=None, metavar="RAD_S",
+                   help="width of the yaw-rate tracking kernel exp(-((wz - cmd_w)/sigma)^2), "
+                        "rad/s (default 0.5). At 0.5 a half-rate turn at 0.4 rad/s still earns "
+                        "85%% of the kernel, so nothing pushes a walking turn to the full rate "
+                        "(12-09 compass analysis); 0.25 pays it 53%%")
     p.add_argument("--w-heading", type=float, default=None,
                    help="integrated-heading kernel weight (turn-to-face "
                         "authority; loco family experiment 2026-07-23)")
@@ -1343,6 +1348,8 @@ def build_env_kw(args):
         env_kw["w_power"] = args.w_power
     if args.w_heading is not None:
         env_kw["w_heading"] = args.w_heading
+    if args.track_w_sigma is not None:
+        env_kw["track_w_sigma"] = args.track_w_sigma
     if args.turn_emph:
         env_kw["turn_emph"] = True
     if args.w_foot_under is not None:

@@ -1394,6 +1394,7 @@ class BimoWalkerEnv(gym.Env):
                                        # kernel (mirrors sim/mjx -- knee-
                                        # flexion lifts keep the CG planted)
         com_sigma: float = 0.04,       # CoM-offset kernel width (m)
+        track_w_sigma: float = 0.5,    # yaw-rate tracking kernel width, rad/s (mirrors sim/mjx; 0.5 = bit-exact)
         w_heading: float = 0.0,        # integrated-heading kernel weight
                                        # (mirrors sim/mjx heading integrator)
         lift_clear: float = 0.03,      # lifted-foot min clearance (m); the
@@ -1723,6 +1724,7 @@ class BimoWalkerEnv(gym.Env):
         self.w_foot_under = w_foot_under
         self.w_up_vel = w_up_vel
         self.com_sigma = com_sigma
+        self.track_w_sigma = float(track_w_sigma)
         self.w_heading = w_heading
         self._last_air = np.zeros(2)
         self.lift_clear = lift_clear
@@ -3659,7 +3661,7 @@ class BimoWalkerEnv(gym.Env):
                 else:
                     v_term = v_kernel
                 w_term = self.w_track_w * float(np.exp(
-                    -((wz_rate - self._cmd[2]) / 0.5) ** 2))
+                    -((wz_rate - self._cmd[2]) / self.track_w_sigma) ** 2))
                 # integrated-heading kernel (mirrors sim/mjx): facing error
                 # vs the integrated commanded heading, inside the gated
                 # primary like the rate kernel
@@ -3766,12 +3768,12 @@ class BimoWalkerEnv(gym.Env):
                 # any forward progress pays immediately, capped at the command
                 v_term = self.w_track_v * min(vx_body, self._cmd[0]) / self._cmd[0]
                 primary = v_term + self.w_track_w * float(
-                    np.exp(-((wz_rate - self._cmd[1]) / 0.5) ** 2))
+                    np.exp(-((wz_rate - self._cmd[1]) / self.track_w_sigma) ** 2))
             else:
                 v_term = self.w_track_v * float(np.exp(
                     -((vx_body - self._cmd[0]) / 0.5) ** 2))
                 primary = v_term + self.w_track_w * float(
-                    np.exp(-((wz_rate - self._cmd[1]) / 0.5) ** 2))
+                    np.exp(-((wz_rate - self._cmd[1]) / self.track_w_sigma) ** 2))
             reward_time_stop = 0.0
         elif braking:
             planar = float(np.hypot(d.qvel[0], d.qvel[1]))

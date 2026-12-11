@@ -1063,6 +1063,7 @@ class BimoMJXEnv:
         # shifts the CG forward). Pays for planted balance; the knee-lift
         # is the cheapest compliant posture.
         com_sigma: float = 0.04,    # CoM-offset kernel width (m)
+        track_w_sigma: float = 0.5,  # yaw-rate tracking kernel width, rad/s: exp(-((wz - cmd_w)/sigma)^2) (0.5 = bit-exact; 12-11: a half-rate turn at 0.4 rad/s earns 85 % of the kernel at 0.5)
         w_heading: float = 0.0,     # integrated-heading kernel: cmd yaw rate
         # integrates into a target FACING; under-turning accumulates error
         # (rate kernels forgave chronic half-authority turns -- the
@@ -1819,6 +1820,7 @@ class BimoMJXEnv:
         self.w_foot_under = w_foot_under
         self.w_up_vel = w_up_vel
         self.com_sigma = com_sigma
+        self.track_w_sigma = float(track_w_sigma)
         self.w_heading = w_heading
         self.recover_mix = recover_mix
         if ext_cmd:
@@ -3733,7 +3735,7 @@ class BimoMJXEnv:
                 v_term = jp.where(sp_cmd > 0.05, v_dense, v_kernel)
             else:
                 v_term = v_kernel
-            w_term = self.w_track_w * jp.exp(-((wz - cmd_w) / 0.5) ** 2)
+            w_term = self.w_track_w * jp.exp(-((wz - cmd_w) / self.track_w_sigma) ** 2)
             # integrated-heading kernel: the rate kernel forgives chronic
             # under-turning (each step's shortfall is graded fresh); the
             # integrator makes facing error accumulate until paid back.
@@ -3791,7 +3793,7 @@ class BimoMJXEnv:
             else:
                 v_term = v_kernel
             primary = v_term + self.w_track_w * jp.exp(
-                -((wz - cmd_w) / 0.5) ** 2)
+                -((wz - cmd_w) / self.track_w_sigma) ** 2)
 
         # posture reference: the commanded crouch height in ext mode
         h_ref = (self._crouch_h_target(state.cmd[3], self._cmd_is_moving(state.cmd)) if self.ext_cmd
