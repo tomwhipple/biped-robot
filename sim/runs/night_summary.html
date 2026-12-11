@@ -104,6 +104,31 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·11 · night 51: the heading reward does not fix turning; a new candidate</span></p>
+    <p><b>The reward on accumulated heading error did not make the students turn more while walking.</b> With it, the standard recipe
+    turned at 0.35 of the commanded rate and the wide-gain recipe at 0.49; the control turned at 0.57 (the bar was 0.65). Pass counts:
+    4, 5 and 4 of 9 students. How well a policy turns is decided by its teacher: the three students of one teacher agree, and teachers of
+    the same recipe range from 0.1 to 1.0. One wide-gain teacher (seed 84) passes with all three students, turns 0.7–0.8 of the command and
+    has the best margin so far (5 falls of 56 at 1.5x on average); one of its students is the new candidate.</p>
+    <p><b>Tonight</b> narrows the yaw-rate reward instead (<code>--track-w-sigma 0.25</code>, new flag): a half-speed turn now earns about
+    half the reward instead of 85 %. It runs on the standard and the wide-gain recipe, against the standard recipe at the same three seeds.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1_turn_180.jpg" src="_clips/robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1_turn_180.mp4"></video>
+      <figcaption><b>robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1</b> · loop gain 1.0-1.45 + heading reward, seed 84, student d1: the new candidate (3 falls of 56 at 1.5x, turns 0.71 of the command while walking)<br>turn_180 1/8
+        · seed 1/8 takes, verdict burned in · 8s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24_turn_180.jpg" src="_clips/robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24_turn_180.mp4"></video>
+      <figcaption><b>robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24</b> · the control (X2), seed 83, stock student: turns 0.38 of the command while walking, misses the compass<br>turn_180 0/8
+        · seed 1/8 takes, verdict burned in · 8s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·10 · night 50: the wider gain range is not adopted; next, turning while walking</span></p>
     <p><b>The repeat at three new seeds did not confirm the wider loop-gain range (LG).</b> Over six seeds it passed 8 of 18 students
     and 1 of 6 teachers, against a bar of 13 and 3; the control passed 4 and 0. LG's students still fall far less when the servo loop
