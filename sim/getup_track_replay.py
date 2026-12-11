@@ -7,8 +7,8 @@ bimo_biped_v6ar.xml, the deploy servo model, the 216-condition robustness grid),
 the reference itself, and counts the conditions that stand:
 
   ref         the reference's recorded targets, all 17 joints (the ledger's 216/216)
-  track+arms  the legs as the firmware's track played them, the arms (and neck) from the reference:
-              the program once the track can carry the arms
+  track+arms  the legs as the firmware's track played them, the arms (and neck) from the reference;
+              for an arm program (`tools/getup_track.py --arms`, #84 step 2) the arms as played too
   track       the legs as played, the arms HELD at the robot's home fold (firmware/main/home_pose.h:
               shoulder -15, elbow -100): what the legs-only track does on a robot whose arms hold
               home -- the seat push without its push

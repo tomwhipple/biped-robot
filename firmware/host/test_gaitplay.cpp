@@ -203,6 +203,111 @@ void testGateAheadAndAbortToRest() {
     CHECK_EQ(gaitplay::liftStance(NAN), 0);
 }
 
+// The arm channel (#84 step 2): 54-digit frames carry the 4 arm goals after the legs; a track is all one kind.
+Frame armFrame(uint32_t t, int16_t base, int16_t arm, uint8_t flags = 0) {
+    Frame f = frame(t, base, 0.0f, flags);
+    for (int j = 0; j < gaitplay::kArmJoints; ++j) f.q[gaitplay::kJoints + j] = static_cast<int16_t>(arm + 10 * j);
+    f.arms = true;
+    return f;
+}
+
+void testArmFrameRoundTrip() {
+    CHECK_EQ(strcmp(gaitplay::kArmJointNames[0], "R_shoulder"), 0);
+    CHECK_EQ(strcmp(gaitplay::kArmJointNames[3], "L_elbow"), 0);
+    Frame f = armFrame(1100, 2000, 3000, gaitplay::kStepEnd);
+    char hex[55];
+    gaitplay::formatFrame(f, 1000, hex);
+    CHECK_EQ(strlen(hex), 54);
+    Frame g;
+    CHECK(gaitplay::parseFrame(hex, 1000, &g));
+    CHECK(g.arms);
+    CHECK_EQ(g.t_ms, 1100);
+    for (int j = 0; j < gaitplay::kMaxJoints; ++j) CHECK_EQ(g.q[j], f.q[j]);
+    // its first 42 digits are the leg frame of the same goals, byte for byte
+    Frame legs = f;
+    legs.arms = false;
+    char hl[55];
+    gaitplay::formatFrame(legs, 1000, hl);
+    CHECK_EQ(strlen(hl), 42);
+    CHECK_EQ(strncmp(hl, hex, 42), 0);
+    Frame h;
+    CHECK(gaitplay::parseFrame(hl, 1000, &h));
+    CHECK(!h.arms);
+    for (int j = 0; j < gaitplay::kJoints; ++j) CHECK_EQ(h.q[j], f.q[j]);
+    // any other length is malformed
+    hex[53] = 0;
+    CHECK(!gaitplay::parseFrame(hex, 0, &g));
+    char longer[57];
+    gaitplay::formatFrame(f, 1000, longer);
+    longer[54] = '0';
+    longer[55] = 0;
+    CHECK(!gaitplay::parseFrame(longer, 0, &g));
+}
+
+void testArmTrackRefusesAMixAndInterpolatesTheArms() {
+    Track tr;
+    CHECK(!tr.arms());
+    CHECK_EQ(tr.joints(), gaitplay::kJoints);
+    CHECK(tr.add(armFrame(0, 1000, 3000)));
+    CHECK(tr.arms());
+    CHECK_EQ(tr.joints(), gaitplay::kMaxJoints);
+    CHECK(tr.mixes(frame(100, 1100, 0.0f)));
+    CHECK(!tr.add(frame(100, 1100, 0.0f)));             // a leg frame on an arm track: refused
+    CHECK_EQ(tr.queued(), 1);
+    CHECK(tr.add(armFrame(100, 1100, 3100)));
+    CHECK(tr.add(armFrame(200, 1200, 3200, gaitplay::kStepEnd)));
+    CHECK(tr.start());
+    Sample s;
+    tr.sample(0, &s);
+    CHECK_EQ(s.q[0], 1000);
+    CHECK_EQ(s.q[gaitplay::kJoints], 3000);
+    CHECK_EQ(s.q[gaitplay::kJoints + 3], 3030);
+    tr.sample(150, &s);
+    // arms interpolate exactly like the legs: the same offset from the same Catmull-Rom
+    CHECK_EQ(s.q[gaitplay::kJoints] - 3000, s.q[0] - 1000);
+    CHECK(s.q[gaitplay::kJoints] > 3100 && s.q[gaitplay::kJoints] < 3200);
+    // the last frame is a step end with no rest pose: done, holding it, arms included
+    CHECK(tr.sample(250, &s) == State::kDone);
+    CHECK_EQ(s.q[gaitplay::kJoints + 1], 3210);
+    tr.sample(400, &s);
+    CHECK_EQ(s.q[gaitplay::kJoints + 2], 3220);
+    // a leg track refuses an arm frame; clear() forgets the kind
+    Track t2;
+    CHECK(t2.add(frame(0, 1000, 0.0f)));
+    CHECK(!t2.add(armFrame(100, 1100, 3000)));
+    t2.clear();
+    CHECK(t2.add(armFrame(0, 1000, 3000)));
+    // rest frames decide the kind too, and rest with the arms
+    Track t3;
+    CHECK(t3.add(armFrame(0, 1000, 3000)));
+    CHECK(t3.add(armFrame(100, 1100, 3100, gaitplay::kStepEnd)));
+    CHECK(!t3.add(frame(100, 1050, 0.0f, gaitplay::kRest)));
+    Frame r = armFrame(100, 1050, 2500, gaitplay::kRest);
+    CHECK(t3.add(r));
+    CHECK(t3.start());
+    CHECK(t3.sample(100, &s) == State::kResting);
+    t3.sample(100 + t3.restMs(), &s);
+    CHECK_EQ(s.q[0], 1050);
+    CHECK_EQ(s.q[gaitplay::kJoints], 2500);
+}
+
+void testLegTrackUnchangedByTheArmChannel() {
+    // the same leg frames through a track that has never seen an arm frame sample as they always did: the
+    // arm slots are not touched
+    Track tr;
+    CHECK(tr.add(frame(0, 1000, 0.0f)));
+    CHECK(tr.add(frame(100, 1100, 0.3f)));
+    CHECK(tr.add(frame(200, 1300, 0.6f, gaitplay::kStepEnd)));
+    CHECK(tr.start());
+    Sample s;
+    for (int j = gaitplay::kJoints; j < gaitplay::kMaxJoints; ++j) s.q[j] = -7;
+    for (uint32_t t = 0; t <= 300; t += 20) {
+        tr.sample(t, &s);
+        for (int j = gaitplay::kJoints; j < gaitplay::kMaxJoints; ++j) CHECK_EQ(s.q[j], -7);
+    }
+    CHECK_EQ(s.q[0], 1300);
+}
+
 }  // namespace
 
 int main() {
@@ -212,5 +317,8 @@ int main() {
     testDryAtStepEndRestsAndDryMidStepHolds();
     testSupportFromPhase();
     testGateAheadAndAbortToRest();
+    testArmFrameRoundTrip();
+    testArmTrackRefusesAMixAndInterpolatesTheArms();
+    testLegTrackUnchangedByTheArmChannel();
     return testutil::report("gaitplay");
 }

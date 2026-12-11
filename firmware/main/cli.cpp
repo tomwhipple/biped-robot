@@ -577,7 +577,7 @@ static gaitplay::Track* s_trk = nullptr;    // heap, at the first `track` comman
 static bool s_track_on = false;             // the pose stream belongs to the track (lead-in included)
 static bool s_track_trim = true;            // `track play notrim`: open loop
 static long s_track_lead_ms = 0;
-static int s_track_bus[gaitplay::kJoints];  // bus index of each frame joint (gaitplay::kLegJoints order)
+static int s_track_bus[gaitplay::kMaxJoints];   // bus index of each frame joint (kLegJoints, then kArmJointNames)
 static int32_t s_track_want[obs::kNumBusJoints];    // this tick's track targets (envelope-clamped)
 static uint32_t s_track_prev_t = 0;         // `track add`: the previous timeline frame's time
 static uint32_t s_track_t = 0;              // the last sampled track time, ms
@@ -871,7 +871,7 @@ static void trackTick(TickType_t now, long el_ms, Sink out) {
     s_track_t = t;
     gaitplay::Sample smp;
     const gaitplay::State st = s_trk->sample(t, &smp);
-    for (int j = 0; j < gaitplay::kJoints; ++j) {
+    for (int j = 0; j < s_trk->joints(); ++j) {        // the 12 legs; an arm track's arms too, clamped alike
         const int b = s_track_bus[j];
         bool hit = false;
         s_track_want[b] = clampTicks(obs::kBusServoId[b], smp.q[j], &hit);
@@ -3633,6 +3633,11 @@ void railTick(Sink out) { railTickImpl(out); }
 // gaitplay::kLegJoints order), up to 4 per `track add` line; replies are one short line so the host can
 // stream them. `track play [lead_ms] [notrim]` needs >= 2 frames, all 12 leg servos fitted and torque on,
 // and (with the trim) a fresh attitude.
+// The arm channel (#84 step 2, opt-in): a 54-digit frame adds the 4 arm goals (gaitplay::kArmJointNames),
+// 3 per line (the 192-character line). `track add` refuses one while an arm is NOT FITTED, and a track that
+// mixes the two kinds. `track play` of an arm track also needs the 4 arms fitted and torqued, clamps them to
+// the envelope like the legs and leads them in alike (min-jerk), but refuses while an arm is more than 20 deg
+// from its first goal unless `armlead` is given (the joint-space lead-in: see kTrackArmLeadTicks).
 // The Track lives on the heap, allocated once at the first `track` command: an image that never plays a
 // track pays nothing for it. false (and says so) when the heap cannot hold it.
 static bool trackAlloc(Sink out) {
@@ -3647,6 +3652,23 @@ static bool trackAlloc(Sink out) {
     s_trk = new (m) gaitplay::Track();
     return true;
 }
+
+// The arm channel (#84 step 2): an arm frame (54 hex digits) is refused while any arm joint is NOT FITTED in
+// `cal` (#368: the arms are calibrated in the plant's frame first). The first arm not fitted, or nullptr.
+static const char* trackArmUnfitted() {
+    const obs::Calibration& cal = robot::calibration();
+    for (int a = 0; a < gaitplay::kArmJoints; ++a) {
+        const int b = obs::busIndexOfName(gaitplay::kArmJointNames[a]);
+        if (b < 0 || !cal.fitted[b]) return gaitplay::kArmJointNames[a];
+    }
+    return nullptr;
+}
+
+// `track play` of an arm track: the lead-in moves each arm from where it is to the first frame in joint
+// space. Supine, a shoulder swung that way from the fold (-15) to the get-up's overhead start (+180) goes
+// backwards through +90, into the floor (docs/design-v6/2026-11-30-getup-track-playback.md). So an arm
+// further than this from its first goal refuses the play, unless the operator says `armlead`.
+constexpr int32_t kTrackArmLeadTicks = 228;     // 20 deg
 
 // `liftgate [set <lvl_deg> <rate_deg_s> <dwell_ms> <timeout_ms> | on | off]` -- the lift gate (see s_gate above).
 // The thresholds and on / off live in RAM until reboot, like `trim`; they apply to the next gate frame.
@@ -3695,7 +3717,7 @@ void cmdTrack(Sink out, int argc, char** argv) {
     const char* sub = argc >= 2 ? argv[1] : "";
     if (!trackAlloc(out)) return;
     if (!strcmp(sub, "add")) {
-        if (argc < 3 || argc > 6) { out("usage: track add <frame> [<frame> ... up to 4] (42 hex digits each)\r\n"); return; }
+        if (argc < 3 || argc > 6) { out("usage: track add <frame> [<frame> ... up to 4] (42 hex digits each; 54 with the arms)\r\n"); return; }
         if (s_trk->state() == gaitplay::State::kDone || s_trk->state() == gaitplay::State::kResting) {
             out("track add: the track has ended -- `track clear` first\r\n");
             return;
@@ -3704,7 +3726,18 @@ void cmdTrack(Sink out, int argc, char** argv) {
         for (int k = 2; k < argc; ++k) {
             gaitplay::Frame f;
             if (!gaitplay::parseFrame(argv[k], s_track_prev_t, &f)) {
-                say(out, "track add: frame %d malformed (42 hex digits) -- %d queued before it\r\n", k - 1, added);
+                say(out, "track add: frame %d malformed (42 hex digits, 54 with the arms) -- %d queued before it\r\n", k - 1, added);
+                return;
+            }
+            const char* unfit = f.arms ? trackArmUnfitted() : nullptr;
+            if (unfit != nullptr) {
+                say(out, "track add: frame %d refused: an arm frame, but %s is NOT FITTED in `cal` (#368) -- %d queued\r\n",
+                    k - 1, unfit, added);
+                return;
+            }
+            if (s_trk->mixes(f)) {
+                say(out, "track add: frame %d refused: %s frame on %s track -- %d queued before it\r\n", k - 1,
+                    f.arms ? "an arm" : "a leg-only", f.arms ? "a leg-only" : "an arm", added);
                 return;
             }
             if (!s_trk->add(f)) {
@@ -3794,8 +3827,10 @@ void cmdTrack(Sink out, int argc, char** argv) {
         if (s_trk->queued() < 2) { say(out, "track play: %d frame(s) queued, need >= 2\r\n", s_trk->queued()); return; }
         long lead = 1500;
         bool trim = true;
+        bool armlead = false;           // an arm track: allow the arms' joint-space lead-in from afar
         for (int k = 2; k < argc; ++k) {
             if (!strcmp(argv[k], "notrim")) trim = false;
+            else if (!strcmp(argv[k], "armlead")) armlead = true;
             else if (isNumber(argv[k])) lead = num(argv[k], 1500);
             else { say(out, "track play: unknown token '%s'\r\n", argv[k]); return; }
         }
@@ -3814,8 +3849,37 @@ void cmdTrack(Sink out, int argc, char** argv) {
             on[b] = true;
             tgt[b] = clampToJointRange(obs::kBusServoId[b], f0->q[j], out);
         }
+        for (int a = 0; a < gaitplay::kArmJoints && s_trk->arms(); ++a) {     // an arm track: the 4 arms too
+            const int j = gaitplay::kJoints + a;
+            const int b = obs::busIndexOfName(gaitplay::kArmJointNames[a]);
+            if (b < 0 || !cal.fitted[b]) {
+                say(out, "track play: %s is NOT FITTED in `cal` (#368) -- an arm track needs all 4 arms\r\n",
+                    gaitplay::kArmJointNames[a]);
+                return;
+            }
+            s_track_bus[j] = b;
+            on[b] = true;
+            tgt[b] = clampToJointRange(obs::kBusServoId[b], f0->q[j], out);
+        }
         for (int b = 0; b < obs::kNumBusJoints; ++b) {
             if (on[b] && !torqueGate(bus, out, obs::kBusServoId[b])) return;
+        }
+        for (int a = 0; a < gaitplay::kArmJoints && s_trk->arms() && !armlead; ++a) {
+            const int b = s_track_bus[gaitplay::kJoints + a];
+            int32_t cur = 0;
+            if (bus->readPosition(obs::kBusServoId[b], cur) != scsbus::Status::kOk) {
+                say(out, "track play: %s did not answer -- not moving\r\n", gaitplay::kArmJointNames[a]);
+                return;
+            }
+            const int32_t d = cur > tgt[b] ? cur - tgt[b] : tgt[b] - cur;
+            if (d > kTrackArmLeadTicks) {
+                say(out, "track play: %s is %ld deg from its first goal (at %ld, goal %ld ticks) -- not moving\r\n",
+                    gaitplay::kArmJointNames[a], static_cast<long>(d * 360 / 4096), static_cast<long>(cur),
+                    static_cast<long>(tgt[b]));
+                out("  the lead-in swings it there in joint space (supine: shoulders back into the floor). Place the arms "
+                    "at the first frame, or `armlead` to allow it\r\n");
+                return;
+            }
         }
         if (trim) {
             const char* bad = balance::validateTrim(s_trim_cfg);
@@ -3847,9 +3911,10 @@ void cmdTrack(Sink out, int argc, char** argv) {
             lead, s_trk->queued(), static_cast<double>(s_trk->lastTime() - s_trk->startTime()) / 1000.0,
             trim ? "ON" : "OFF (open loop)", static_cast<double>(s_trim.learned('L') * 57.29578f),
             static_cast<double>(s_trim.learned('R') * 57.29578f));
+        if (s_trk->arms()) out("track: an arm track -- the shoulders and elbows play with the legs\r\n");
         return;
     }
-    if (sub[0] != 0) { out("usage: track [add <frames>|play [lead_ms] [notrim]|stop|halt|clear|rest <ms>|steps]\r\n"); return; }
+    if (sub[0] != 0) { out("usage: track [add <frames>|play [lead_ms] [notrim] [armlead]|stop|halt|clear|rest <ms>|steps]\r\n"); return; }
     static const char* const kStates[] = {"idle", "playing", "stopping", "resting", "done"};
     const int si = static_cast<int>(s_trk->state());
     say(out, "track %s%s: queued %d/%d to t %lu ms, play t %lu ms, %lu step ends, %lu single supports reported\r\n",
