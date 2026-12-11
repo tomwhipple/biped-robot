@@ -434,6 +434,17 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-11 card: night 51 -- the heading kernel (--w-heading 0.5) does not fix the compass (fwd+turn ratio H 0.35, HL 0.49, C 0.57);
+# the turn is a teacher property (0.1-1.0 within an arm); HL seed 84 passes on all three students (mean G 1.5 5.3), its d1 is the
+# candidate; tonight --track-w-sigma 0.25 (a narrower yaw-rate kernel) on X2 and LG vs X2.
+fig_1211 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1', ['turn_180'],
+                 'robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1_turn_180',
+                 'loop gain 1.0-1.45 + heading reward, seed 84, student d1: the new candidate (3 falls of 56 at 1.5x, turns 0.71 of the command while walking)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24', ['turn_180'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24_turn_180',
+                 'the control (X2), seed 83, stock student: turns 0.38 of the command while walking, misses the compass'),
+] if f)
 # 2026-12-10 card: night 50 -- LG (loop gain 1.0-1.45) not adopted: 8/18 students over six seeds (bar 13), control 4/18; LG seed 82 passes on all
 # three students (mean G 1.5 8.0) and its d2 student is the candidate; the compass misses are under-turning; tonight --w-heading 0.5.
 fig_1210 = "\n    ".join(f for f in [
@@ -1433,6 +1444,20 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·11 · night 51: the heading reward does not fix turning; a new candidate</span></p>
+    <p><b>The reward on accumulated heading error did not make the students turn more while walking.</b> With it, the standard recipe
+    turned at 0.35 of the commanded rate and the wide-gain recipe at 0.49; the control turned at 0.57 (the bar was 0.65). Pass counts:
+    4, 5 and 4 of 9 students. How well a policy turns is decided by its teacher: the three students of one teacher agree, and teachers of
+    the same recipe range from 0.1 to 1.0. One wide-gain teacher (seed 84) passes with all three students, turns 0.7–0.8 of the command and
+    has the best margin so far (5 falls of 56 at 1.5x on average); one of its students is the new candidate.</p>
+    <p><b>Tonight</b> narrows the yaw-rate reward instead (<code>--track-w-sigma 0.25</code>, new flag): a half-speed turn now earns about
+    half the reward instead of 85 %. It runs on the standard and the wide-gain recipe, against the standard recipe at the same three seeds.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1211}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·10 · night 50: the wider gain range is not adopted; next, turning while walking</span></p>
     <p><b>The repeat at three new seeds did not confirm the wider loop-gain range (LG).</b> Over six seeds it passed 8 of 18 students

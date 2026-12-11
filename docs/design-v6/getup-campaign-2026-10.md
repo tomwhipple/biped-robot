@@ -5536,3 +5536,102 @@ may be capped or stay queued.
   another dose, rule 4); if the ratio did not rise, the turn is limited by the reference, not the reward (the volume reference's turn
   differential is 0.028·wz, about 0.011 rad of hip pitch at 0.4 rad/s), and the next lever is the reference.
 - **Any teacher** in any arm displaces LG 82 as the candidate when all three of its students pass and their mean G 1.5 is below 8.0.
+
+### Night of 2026-12-10 (evaluated 2026-12-11)
+
+**The heading kernel (`--w-heading 0.5`) does not fix the compass. Neither arm holds. The forward + turn yaw-rate ratio falls on H
+(0.35) and stays below the control on HL (0.49; C 0.57); H passes 4 of 9 students, HL 5 of 9, C 4 of 9. The 12-09 fallback ("the
+next lever is the reference") points at a lever already closed on 11-23 (`--mimic-turn-ref`), and tonight's data argue against it:
+on the same reference C seed 71 turns 0.74–1.00 and HL seed 84 turns 0.71–0.80. HL seed 84 passes on all three students with mean
+G 1.5 5.3, below LG 82's 8.0, so its d1 student is the new candidate. LG's margin under gain replicates for the third night (HL mean
+G 1.5 5.4, H 35.9, C 34.8). Tonight narrows the yaw-rate kernel itself (`--track-w-sigma 0.25`, new opt-in flag, on main).**
+Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main f98c941 (origin verified before every job). All nine teachers trained the full 300M
+(~42 min each); each was followed by three stock distils (~3 min). H's seed-86 extra (`prec113_…_h05_s3`) fitted 144M of 300M (< 50 %)
+and stayed queued; this morning it went to `queue/held/` (WHY note there), because H is closed. **No fixer ran.** **Merged:** my
+`--track-w-sigma` flag (below). Nothing else: main since 042c260 gained only link-twin and power-board docs (#371); no grader, plant or
+training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on stride. Config check: H
+`w_heading` 0.5 with loop gain [1.0, 1.3]; HL 0.5 with [1.0, 1.45]; C no heading, [1.0, 1.3]. Students: val_mse 0.00042–0.00052
+(stock range).
+
+**Grading.** grade.py on main f98c941, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs, `cand.py`,
+`wz.py`, `wzrun.py` (per student) and `mkq.py` are in `/tmp/plan1211/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd+turn yaw ratio d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|
+| H 83 (`prec113_…_lg13_mir_h05`) | 1 / 3 | 19 / 29 / 37 | 0.48 / 0.27 / 0.50 | d0, d1: compass 13 |
+| H 84 (`_h05_s1`) | 0 / 3 | 44 / 37 / 35 | 0.43 / 0.12 / 0.52 | d0: one dir fall at G 1.25; d1: G 1.25 6 falls, compass 12; d2: x1.5 0 / 7 on D / C |
+| H 85 (`_h05_s2`) | 3 / 3 | 43 / 34 / 45 | 0.27 / 0.24 / 0.00 | — |
+| HL 83 (`prec114_…_lg145_mir_h05`) | 2 / 3 | 6 / 3 / 4 | 0.24 / 0.23 / 0.42 | d0: compass 13 |
+| **HL 84 (`_h05_s1`)** | **3 / 3** | **7 / 3 / 6** (mean 5.3) | **0.80 / 0.71 / 0.71** | — |
+| HL 85 (`_h05_s2`) | 0 / 3 | 9 / 6 / 5 | 0.48 / 0.47 / 0.40 | all: dir falls at G 1.25 (2, 7, 6); d1 compass 13 |
+| C 83 (X2 `_s69`) | 0 / 3 | 39 / 19 / 36 | 0.38 / 0.36 / 0.27 | all: compass 12 / 11 / 13; d1 loses side L at G 1.0 (dy −0.12) |
+| C 84 (X2 `_s70`) | 2 / 3 | 50 / 47 / 48 | 0.37 / 0.32 / 0.47 | d0: one dir fall at G 1.25 |
+| C 85 (X2 `_s71`) | 2 / 3 | 22 / 27 / 25 | 0.79 / 0.74 / 1.00 | d2: x1.5 0 / 8 on D / C |
+
+| arm | students | all-pass teachers | fwd+turn ratio (median) | compass misses | WALK misses | x1.5 misses | G 1.25 misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|
+| H | 4 / 9 | 1 / 3 | 0.35 | 3 | 0 | 1 | 2 | 35.9 |
+| HL | 5 / 9 | 1 / 3 | 0.49 | 2 | 0 | 0 | 3 | 5.4 |
+| C | 4 / 9 | 0 / 3 | 0.57 | 3 | 0 | 1 | 1 | 34.8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). Dir turn L / R at G 1.0 stay under the 150° overshoot guard (largest:
+  H, −119°). HL turns less on the 4 s dir probe at G 1.0 (+63 to +84°; C +75 to +88°).
+- **The yaw-rate ratio is a property of the teacher, not of the arm.** The three students of a teacher agree to within ~0.2, and the
+  teachers of one arm spread from 0.1 to 1.0. The arm medians (0.35–0.57) are inside that spread; C alone moved 0.44 → 0.57 between
+  nights with nothing changed.
+- **Why the heading kernel did not help (my reading, untested):** the kernel is `exp(-(head_err/0.25)²)`. A policy that under-turns
+  by 0.2 rad/s builds 0.5 rad of heading error in 2.5 s, where the kernel pays ~2 % and has almost no gradient. It saturates exactly
+  in the chronic case it was meant for. The rate kernel never saturates, but at width 0.5 rad/s a half-rate turn still earns 85 %.
+
+**Verdict (pre-committed 12-10).** An arm holds if (a) its forward + turn ratio ≥ 0.65, (b) ≤ 2 of 9 compass misses, (c) passes ≥ C,
+(d) no more x1.5 or G 1.25 misses than C and dir turns ≤ 150°. **H: (a) 0.35 no, (b) 3 no — not held. HL: (a) 0.49 no, (d) 3 G 1.25
+misses against C's 1 — not held.** The ratio did not rise, so by the 12-10 text the next lever would be "the reference".
+
+**Decision (rule 0 and rule 4, mine).**
+- **I do not follow the 12-10 fallback to the reference.** The turn reference (`--mimic-turn-ref`) was tested on 11-23 (T arm, seeds
+  14–18) and closed: it widened the seed spread. The 12-10 entry did not cite that. And two teachers tonight turn fully on the current
+  reference, so the reference does not cap the turn.
+- **Tonight is the compass line's night 2: the rate kernel's width.** `--track-w-sigma 0.25` (default 0.5) pays a half-rate turn 53 %
+  instead of 85 %, with a gradient at every step. This is the cause the 12-09 analysis named. The flag is new: opt-in, default
+  bit-exact, MJX env and CPU twin, `tests/test_track_w_sigma.py`, pushed to main this morning. Arms: K = X2 + sigma, KL = LG + sigma
+  (LG's margin now replicates three nights: mean G 1.5 9.0, 3.0, 5.4 against 34–39), and C = X2, at seeds 86–88.
+- **H is closed** (the heading kernel at 0.5). HL is not adopted either. Its teachers stay in the candidate pool.
+- **The candidate becomes HL seed 84's d1 student** (`robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1`): its
+  teacher passes on all three students with mean G 1.5 5.3, below LG 82's 8.0 (the 12-08 rule). d1 has G 1.5 3 of 56, compass 16, yaw
+  ratio 0.71, x1.5 0/0, `stride1 0.24` and `0.6 refit` 0/0 on D and C, six directions at G 1.0 and 1.25. **Runner-up: LG 82's d2**, then
+  LG 75's d1. Robot tests stay Tom's call; nothing is flashed.
+- `fallback.job` moves to K at seed 90 (`prec115_…_tw25_s4`); the old one (H seed 87) is saved as `fallback.job.h05s4-20261211`.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-11; queued, BRANCH=main; 48 jobs).** Each teacher is 300M, byte-identical to last night's C job (X2) except
+`--out` / `--seed`, the loop-gain range (KL: 1.0,1.45) and the variable, followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 86 / 87 / 88; 89 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1211002201–236 | K | `prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--track-w-sigma 0.25` | forward + turn segments turn ≥ 0.65 of the command; compass misses ≤ 2 of 9 |
+| | KL | `prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25` (+ `_s1`, `_s2`; `_s3`) | LG, same seed | `--track-w-sigma 0.25` | as K, with LG's G 1.5 margin kept |
+| | C | X2 `_s72`, `_s73`, `_s74` (`_s75`) | X2 | none (seed) | the control at the same seeds |
+| 1211002237–248 | extras | K, KL, C at seed 89 | as above | as above | reported, not counted |
+
+Order K, KL, C per seed, counted seeds first. At ~53 min a block the nine counted blocks end around 06:00; the extras will mostly stay
+queued (the fit rule), and run first tomorrow night if no plan replaces them.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule; "G 1.25 misses" = students that fail the G 1.25
+fall count or lose a direction at G 1.25):
+- **An arm holds** if, on its three counted seeds, (a) the forward + turn compass segments reach a median yaw-rate ratio ≥ 0.65 over its
+  9 students, **and** at least 2 of its 3 teachers have a student median ≥ 0.65 (the ratio is a teacher property, so the median alone
+  can be carried by one seed); (b) at most 2 of its 9 students miss the compass; (c) at least as many students pass as C at the same
+  seeds; (d) no more x1.5 misses and no more WALK misses than C, at most one more G 1.25 miss than C, and dir turn L / R at G 1.0 no
+  larger than 150° (the overshoot guard). (d) is looser on G 1.25 than on 12-10 by one, because 0–3 misses per arm is within seed
+  spread; I set it before the result.
+- **If K holds**, `--track-w-sigma 0.25` joins the X2 recipe and `fallback.job`, and the next night replicates it at three new seeds
+  against C. **If KL holds**, LG + sigma becomes the recipe candidate and is replicated the same way. **If both hold**, the next night
+  replicates KL against K.
+- **If neither holds:** if (a) rose (arm median ≥ 0.65) but other checks fail, the dose is wrong, and one more night runs at 0.35
+  (the line's night 3, rule 4). If (a) did not rise, reward shaping does not move the turn: the compass line parks after two nights, and
+  the night after goes to selection (more seeds of the pool recipe that has the margin, LG, graded for the turn) instead of a new
+  reward variable.
+- **Any teacher** in any arm displaces HL 84 as the candidate when all three of its students pass and their mean G 1.5 is below 5.3.
