@@ -53,7 +53,7 @@ make test                                  # the firmware's pure modules under A
                                            # pytest tests/ (~4 min) and the SIL suite
 ```
 
-On mira torch is CPU-only (`torch==2.15.0+cpu` from `https://download.pytorch.org/whl/cpu`):
+On mira torch must be CPU-only (`torch==2.15.0+cpu` from `https://download.pytorch.org/whl/cpu`):
 `jax[cuda12]` owns the `nvidia/cudnn`, nccl and nvshmem directories, and a CUDA torch's `nvidia-*-cu13`
 wheels overwrite them (biped-robot#409). `make venv-check` verifies the installed files against
 their wheel RECORDs and reports two distributions that own the same path.
