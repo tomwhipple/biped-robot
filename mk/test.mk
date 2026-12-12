@@ -41,6 +41,7 @@ generated: plant-data $(POLICY_DATA) $(HOST_VECTORS) ## everything the gates bui
 
 prepush: ## every gate the pre-push hook can run, in its order
 	$(MAKE) common-rules
+	$(MAKE) venv-check
 	$(MAKE) test
 	$(MAKE) lint
 	$(MAKE) firmware

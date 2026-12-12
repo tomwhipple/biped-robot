@@ -20,7 +20,7 @@ clean: ## delete everything generated that git does not track
 distclean: clean ## clean, plus the fetched C++ dependencies and the venv
 	rm -rf third_party .venv
 
-# Not in the pre-push gate (biped-robot#409). Exit 1 on a file that differs from its
-# wheel RECORD or that two distributions both own.
+# In `make prepush` and, when the Python gates run, the pre-push hook (biped-robot#409).
+# Exit 1 on a file that differs from its wheel RECORD or that two distributions both own.
 venv-check: ## the GPU stack's installed files against their wheel RECORDs, and overlaps between distributions (read-only)
 	$(PY) tools/venv_check.py --only '^nvidia-|^torch$$|^jax|^flax$$|^triton$$|^cuda-'

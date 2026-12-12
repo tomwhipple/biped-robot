@@ -78,7 +78,9 @@
 #
 # Before any of that, on every push (docs only included), the hook checks that
 # AGENTS.md's common rules are the ones the three robot repos share
-# (tools/check_common_rules.sh, `make common-rules`; robo-control#33).
+# (tools/check_common_rules.sh, `make common-rules`; robo-control#33). Then,
+# when the Python gates are on, that the venv's GPU stack matches its wheel
+# RECORDs (`make venv-check`, about 2 s; biped-robot#409).
 #
 # Enable once per clone: `make hooks` (git config core.hooksPath .githooks).
 
@@ -253,6 +255,16 @@ fi
 if ! sh "$ROOT/tools/check_common_rules.sh"; then
   echo "Pre-push gate FAILED: AGENTS.md's common rules (make common-rules). Push blocked." >&2
   exit 1
+fi
+
+# Python gates only: the GPU stack in the venv matches its wheel RECORDs (about
+# 2 s, read-only; biped-robot#409). It checks the environment those gates run
+# in, so a docs-only push skips it; PREPUSH_ALL=1 turns the Python gates on.
+if [ -n "$py" ]; then
+  if ! make -C "$ROOT" PY="$PY" venv-check; then
+    echo "Pre-push gate FAILED: the venv's GPU stack differs from its wheel RECORDs (make venv-check; see biped-robot#409). Push blocked." >&2
+    exit 1
+  fi
 fi
 
 echo "== pre-push: making sure everything compiles, links and passes =="
