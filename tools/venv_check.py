@@ -41,6 +41,10 @@ def _digest(path: Path, algo: str) -> str:
     return base64.urlsafe_b64encode(h.digest()).rstrip(b"=").decode()
 
 
+def _vkey(v):
+    return [(0, int(x)) if x.isdigit() else (1, x) for x in re.split(r"[.+-]", v)]
+
+
 def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -91,7 +95,7 @@ def check(search_paths=None, only=None, jobs=None):
     pat = re.compile(only) if only else None
     jobs = jobs or min(8, os.cpu_count() or 1)
     kw = {"path": [str(p) for p in search_paths]} if search_paths is not None else {}
-    seen, work, owners, dists = set(), [], {}, []
+    seen, work, owners, dists, groups = set(), [], {}, [], {}
     for dist in metadata.distributions(**kw):
         name = dist.metadata["Name"] or ""
         if not name or (name, dist.version) in seen:
@@ -104,8 +108,10 @@ def check(search_paths=None, only=None, jobs=None):
         for p in paths:
             if not p.endswith(".pyc") and not p.endswith("/RECORD"):
                 owners.setdefault(os.path.normpath(str(root / p)), []).append(name)
-        entry = {"name": name, "version": dist.version, "total": len(hashed), "bad": []}
+        entry = {"name": name, "version": dist.version, "total": len(hashed), "bad": [],
+                 "root": str(root)}
         dists.append(entry)
+        groups.setdefault((str(root), _norm(name)), []).append(entry)
         for rel, algo, want, size in hashed:
             work.append((entry, (root, rel, algo, want, size)))
 
@@ -114,32 +120,54 @@ def check(search_paths=None, only=None, jobs=None):
             if res:
                 entry["bad"].append(res)
     overlaps = {p: sorted(set(n)) for p, n in owners.items() if len(set(n)) > 1}
-    return {"dists": dists, "overlaps": dict(sorted(overlaps.items()))}
+    stale = []
+    for (_, norm), es in groups.items():
+        if len(es) > 1:
+            vers = sorted((e["version"] for e in es), key=_vkey)
+            stale.append({"name": norm, "versions": vers})
+            for e in es:
+                e["stale"] = True
+    return {"dists": dists, "overlaps": dict(sorted(overlaps.items())), "stale": stale}
+
+
+def _rel(path, roots):
+    for r in sorted(roots, key=len, reverse=True):
+        if path.startswith(r.rstrip("/") + "/"):
+            return path[len(r.rstrip("/")) + 1:]
+    return path
 
 
 def format_text(result):
     lines, nbad = [], 0
+    roots = {d["root"] for d in result["dists"]}
+    for st in result["stale"]:
+        v = st["versions"]
+        lines.append(f"stale: {st['name']} has dist-info for {', '.join(v[:-1])} and {v[-1]} "
+                     "(one is left over from an upgrade; a pip uninstall would delete the other "
+                     "version's files)")
     for d in result["dists"]:
         if not d["bad"]:
             continue
         nbad += 1
         shown = ", ".join(f"{p} ({why})" for p, why in d["bad"][:SHOW_PATHS])
         more = len(d["bad"]) - SHOW_PATHS
-        lines.append(f"{d['name']} {d['version']}: {len(d['bad'])} of {d['total']} files differ: "
+        tag = " (stale)" if d.get("stale") else ""
+        lines.append(f"{d['name']} {d['version']}{tag}: {len(d['bad'])} of {d['total']} files differ: "
                      f"{shown}" + (f", +{more} more" if more > 0 else ""))
     groups = {}
     for p, names in result["overlaps"].items():
-        groups.setdefault(tuple(names), []).append(p)
+        groups.setdefault(tuple(names), []).append(_rel(p, roots))
     for names, paths in groups.items():
         lines.append(f"overlap: {' + '.join(names)} both own {len(paths)} path(s), e.g. "
                      + ", ".join(paths[:SHOW_PATHS]))
     lines.append(f"checked {len(result['dists'])} distributions: {nbad} with differing files, "
-                 f"{len(result['overlaps'])} overlapping paths")
+                 f"{len(result['overlaps'])} overlapping paths, {len(result['stale'])} stale")
     return "\n".join(lines)
 
 
 def is_clean(result):
-    return not result["overlaps"] and not any(d["bad"] for d in result["dists"])
+    return (not result["overlaps"] and not result["stale"]
+            and not any(d["bad"] for d in result["dists"]))
 
 
 def main(argv=None):
