@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-12 card: night 52 -- the narrow yaw-rate kernel (--track-w-sigma 0.25) does not raise the turn either (fwd+turn ratio K 0.49,
+# KL 0.30, C 0.49); on LG it costs the turn (8/9 compass misses); the compass reward line parks; tonight selection: nine more LG seeds.
+fig_1212 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25_s1_s128r24', ['turn_180'],
+                 'robot_legs_prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25_s1_s128r24_turn_180',
+                 'narrow yaw-rate reward, seed 87, stock student: the one teacher of nine that turns (0.85 of the command while walking)'),
+    video_figure('robot_legs_prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25_s128r24d1', ['turn_180'],
+                 'robot_legs_prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25_s128r24d1_turn_180',
+                 'wide gain + narrow yaw-rate reward, seed 86, student d1: turns 0.08 of the command while walking, misses the compass'),
+] if f)
 # 2026-12-11 card: night 51 -- the heading kernel (--w-heading 0.5) does not fix the compass (fwd+turn ratio H 0.35, HL 0.49, C 0.57);
 # the turn is a teacher property (0.1-1.0 within an arm); HL seed 84 passes on all three students (mean G 1.5 5.3), its d1 is the
 # candidate; tonight --track-w-sigma 0.25 (a narrower yaw-rate kernel) on X2 and LG vs X2.
@@ -1444,6 +1454,20 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·12 · night 52: a narrower turn reward does not help either; selection next</span></p>
+    <p><b>Making the yaw-rate reward stricter did not make the students turn more while walking.</b> The standard recipe with it turned
+    at 0.49 of the commanded rate, the control at 0.49, and the wide-gain recipe with it at only 0.30 (the bar was 0.65). Just one of
+    the six new teachers turns well (seed 87, 0.6–0.85); the others turn 0.1–0.4. With the wide gain the stricter reward cost the turn
+    outright: 8 of 9 students miss the compass test. Two nights of reward changes have not moved turning, so that line is parked. The
+    candidate is unchanged (wide gain + heading reward, seed 84, student d1).</p>
+    <p><b>Tonight</b> trains nine more teachers of the wide-gain recipe (the one with the best margin, four nights running) at new seeds,
+    three students each, and picks any that both turn and keep the margin. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1212}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·11 · night 51: the heading reward does not fix turning; a new candidate</span></p>
     <p><b>The reward on accumulated heading error did not make the students turn more while walking.</b> With it, the standard recipe
