@@ -12,18 +12,18 @@ def _h(data: bytes) -> str:
     return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
 
 
-def _dist(site, name, files):
+def _dist(site, name, files, version="1.0"):
     """files: {relpath: bytes}; RECORD describes them as written."""
-    info = site / f"{name}-1.0.dist-info"
+    info = site / f"{name}-{version}.dist-info"
     info.mkdir()
-    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n")
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
     rows = []
     for rel, data in files.items():
         p = site / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
         rows.append(f"{rel},{_h(data)},{len(data)}")
-    rows.append(f"{name}-1.0.dist-info/RECORD,,")
+    rows.append(f"{name}-{version}.dist-info/RECORD,,")
     rows.append(f"{name}/__pycache__/x.cpython-312.pyc,,")
     (info / "RECORD").write_text("\n".join(rows) + "\n")
 
@@ -78,3 +78,21 @@ def test_only_filter_and_exit_code(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(sys, "path", [str(tmp_path)])
     assert venv_check.main(["--only", "^beta$", "--json"]) == 1
     assert '"beta"' in capsys.readouterr().out
+
+
+def test_stale_dist_info(tmp_path):
+    _dist(tmp_path, "jax", {"jax/__init__.py": b"new\n"}, version="0.11.2")
+    _dist(tmp_path, "jax", {"jax/__init__.py": b"old!\n"}, version="0.10.2")  # overwrote; old record stale
+    r = _run(tmp_path)
+    assert r["stale"] == [{"name": "jax", "versions": ["0.10.2", "0.11.2"]}]
+    assert not venv_check.is_clean(r)
+    text = venv_check.format_text(r)
+    assert "stale: jax has dist-info for 0.10.2 and 0.11.2 (one is left over" in text
+    assert "jax 0.11.2 (stale): 1 of 1 files differ" in text
+
+
+def test_overlap_paths_relative(tmp_path):
+    _dist(tmp_path, "a", {"nv/x.so": b"1"})
+    _dist(tmp_path, "b", {"nv/x.so": b"2"})
+    text = venv_check.format_text(_run(tmp_path))
+    assert "e.g. nv/x.so" in text and str(tmp_path) not in text
