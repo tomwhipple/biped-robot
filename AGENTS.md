@@ -123,7 +123,9 @@ clone (`git config core.hooksPath .githooks`).
 
 The hook runs each gate as its make target, so the target runs it the same
 way by hand; `make prepush` runs every gate the hook can. Every push, docs only
-included, first checks the common rules (`make common-rules`).
+included, first checks the common rules (`make common-rules`); a push that runs the
+Python gates then checks the venv's GPU stack against its wheel RECORDs
+(`make venv-check`, #409).
 
 The hook first builds what every gate reads, alone (`make generated`: the
 plant, the policy sets, the test vectors), then runs the gates that share
