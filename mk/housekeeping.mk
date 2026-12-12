@@ -1,5 +1,5 @@
 ##@ Housekeeping
-.PHONY: help all clean distclean
+.PHONY: help all clean distclean venv-check
 
 help: ## list the targets and variables
 	@awk 'BEGIN {FS = ":.*## "} \
@@ -19,3 +19,8 @@ clean: ## delete everything generated that git does not track
 
 distclean: clean ## clean, plus the fetched C++ dependencies and the venv
 	rm -rf third_party .venv
+
+# Not in the pre-push gate (biped-robot#409). Exit 1 on a file that differs from its
+# wheel RECORD or that two distributions both own.
+venv-check: ## the GPU stack's installed files against their wheel RECORDs, and overlaps between distributions (read-only)
+	$(PY) tools/venv_check.py --only '^nvidia-|^torch$$|^jax|^triton$$|^cuda-'
