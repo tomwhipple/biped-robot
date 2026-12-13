@@ -328,11 +328,6 @@ const char* diagReason(uint8_t diag);
 // servos into the floor (Tom 2026-11-01).
 constexpr float kFallUpZ = 0.4f;
 constexpr float kFallDebounceMs = 200.0f;   // the sim-side debounce; fallguard's policy debounce matches it
-// The firmware latch no longer auto-clears (a fall DISARMS the robot,
-// ctrl_task.cpp); these two remain for the python twin's Watchdog and any
-// host-side "is it righted yet" display.
-constexpr float kUprightUpZ = 0.7f;     // hysteresis: righted is > this ...
-constexpr float kUprightMs = 2000.0f;   // ... held this long, + ENABLE off
 
 struct Command {
     uint32_t seq = 0;
