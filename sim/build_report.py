@@ -434,6 +434,17 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-13 card: night 53 -- selection on LG finds no teacher that turns (0 of 9 >= 0.65), but the measure was biased: the compass
+# turn probes turn LEFT only and every teacher yaws RIGHT walking straight forward; the right turns reach 0.51-1.12. Tonight: is the
+# asymmetric sag DR the cause (on HL), HL replicated, LG control.
+fig_1213 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s9_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s9_s128r24_line_1m',
+                 'wide gain, seed 90, stock student: passes every check, but yaws right at 0.23 rad/s walking straight'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s8_s128r24d1', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s8_s128r24d1_line_1m',
+                 'wide gain, seed 89, student d1: the smallest yaw bias of the night (0.05 rad/s), turns left and right alike'),
+] if f)
 # 2026-12-12 card: night 52 -- the narrow yaw-rate kernel (--track-w-sigma 0.25) does not raise the turn either (fwd+turn ratio K 0.49,
 # KL 0.30, C 0.49); on LG it costs the turn (8/9 compass misses); the compass reward line parks; tonight selection: nine more LG seeds.
 fig_1212 = "\n    ".join(f for f in [
@@ -1454,6 +1465,22 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·13 · night 53: the turn problem is mostly a yaw bias</span></p>
+    <p><b>None of the nine new teachers turned well while walking. But the turning test was lopsided.</b> It only asks for left turns,
+    and every policy since mid-November drifts to the right when it walks straight ahead (up to 0.4 rad/s). Asked to turn right, the
+    same students reach 0.5–1.1 of the commanded rate. With left and right averaged, the teachers sit at 0.5–0.8, and the spread
+    between teachers is mostly the size of the drift. Re-scored this way, the heading-reward recipe from 12-10 has the best turning
+    (all three of its teachers at 0.65 or above), and the candidate (that recipe, seed 84, student d1) stays. Seed 92 passes every
+    check on all three students with the best margin yet (0 to 1 falls of 56 at 1.5x loop gain), but turns weakly.</p>
+    <p><b>Tonight</b> tests the likely cause of the drift: the training plant sags more on the left foot than the right (the robot's
+    measured asymmetry). One arm makes that symmetric, on the heading-reward recipe. A second arm repeats the heading-reward recipe at
+    new seeds, and the wide-gain recipe is the control. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1213}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·12 · night 52: a narrower turn reward does not help either; selection next</span></p>
     <p><b>Making the yaw-rate reward stricter did not make the students turn more while walking.</b> The standard recipe with it turned

@@ -5715,3 +5715,126 @@ graded nothing; it was rerun at 06:11 with the comma list. Only the rerun is use
 - **Report** the LG distribution over all 17 seeds (75–82, 89–97): teachers ≥ 0.65, all-pass teachers, and both together. If
   fewer than 2 of the 9 new teachers turn ≥ 0.65, selection on LG is too slow to be the method, and the next night tests a cause of the
   per-teacher turn (stated in that morning's entry) instead of more seeds.
+
+### Night of 2026-12-12 (evaluated 2026-12-13)
+
+**Selection on LG did not find a teacher that turns: 0 of 9 new teachers reach a forward + turn ratio of 0.65 (best 0.64). But the
+ratio itself was the wrong measure.** The compass "turn" probes command only LEFT turns (`COMPASS_W` +0.4), and **every teacher since
+prec86 yaws RIGHT when walking straight forward** (−0.05 to −0.41 rad/s; and left, +0.04 to +0.17, walking backward). Commanded to
+turn RIGHT while walking forward (`COMPASS_W=-0.4`), the same students reach 0.51–1.12 of the command. Seed 90's students, for
+example, turn left at 0.01–0.23 and right at 0.92–1.02. Over tonight's 27 students the straight-forward yaw rate predicts the left
+ratio (r = 0.68). With the left and right ratios averaged, the teachers span 0.51–0.77 (left only: 0.16–0.64). **What two nights of
+compass work called "the per-teacher turn" is mostly a per-teacher forward yaw bias, always to the right.** Under it the turn itself
+is ~0.6 of the command and fairly even across teachers. Re-graded with right turns, the parked reward arms read differently: HL (LG +
+`--w-heading 0.5`) has the best symmetric turn of any arm (0.67, 3 of 3 teachers ≥ 0.65), and no arm reduces the bias. The candidate
+does not change. Tonight tests whether the asymmetric sag DR causes the bias (on HL) and replicates HL. LG's margin under gain holds for
+the fifth night (mean G 1.5 7.0). Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 82bd900 (origin verified before every job). The last teacher (`_s16`, seed 97) was capped
+by the fit rule to 207M of 300M; its students are graded like the others, with that noted. **No fixer ran** (last entry 12-07).
+**Merged / branched:** nothing. Main since 322e4dd gained only `tools/venv_check` in the pre-push gate (#409), a dead-code removal
+and doc links; no grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on
+stride.
+
+**Grading.** grade.py on main 82bd900, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, G 1.25 / G 1.5 on D (walk + dir), and **new this morning: `COMPASS=only COMPASS_W=-0.4`
+on D** (forward headings turning right) for tonight's 27 students and for the 54 students of 12-10 / 12-11 (H, HL, K, KL, C). Outputs and
+scripts (`cand.py`, `pool.py`, `armsym.py`, `bias.py`, `mkq.py`) are in `/tmp/plan1213/`. "fwd wz" = median yaw rate (rad/s) over the
+straight-forward compass segments; "L" / "R" = median achieved / commanded yaw rate on the forward compass segments turning left / right;
+"sym" = (L + R) / 2.
+
+| LG seed (run `prec112_…_lg145_mir_…`) | students passing | G 1.5 d0 / d1 / d2 | fwd wz d0 / d1 / d2 | L d0 / d1 / d2 | R d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|---|
+| 89 (`_s8`) | 2 / 3 | 1 / 1 / 1 | −0.08 / −0.05 / −0.02 | 0.51 / 0.60 / 0.91 | 0.61 / 0.58 / 0.55 | d0: compass 13 |
+| 90 (`_s9`) | **3 / 3** | 26 / 7 / 4 (mean 12.3) | −0.23 / −0.24 / −0.23 | 0.23 / 0.01 / 0.20 | 1.01 / 1.02 / 0.92 | — |
+| 91 (`_s10`) | 1 / 3 | 2 / 7 / 19 | −0.13 / −0.22 / −0.16 | 0.41 / 0.34 / 0.50 | 0.75 / 0.82 / 0.76 | d1: compass 12; d2: one dir fall at G 1.25 |
+| 92 (`_s11`) | **3 / 3** | **0 / 1 / 0** (mean 0.3) | −0.06 / −0.09 / −0.10 | 0.62 / 0.43 / 0.43 | 0.51 / 0.62 / 0.61 | — |
+| 93 (`_s12`) | 2 / 3 | 6 / 5 / 14 | −0.24 / −0.10 / −0.11 | 0.46 / 0.49 / 0.54 | 0.66 / 0.82 / 0.54 | d1: compass 12 |
+| 94 (`_s13`) | 0 / 3 | 7 / 2 / 13 | −0.12 / −0.20 / −0.10 | 0.57 / 0.49 / 0.56 | 0.98 / 0.72 / 0.81 | all compass (9 / 11 / 11); d1, d2 G 1.25 3 / 4 falls |
+| 95 (`_s14`) | 0 / 3 | 21 / 22 / 7 | −0.14 / −0.18 / −0.11 | 0.16 / 0.15 / 0.44 | 0.95 / 1.12 / 1.03 | all compass 12; d0 one dir fall at G 1.25 |
+| 96 (`_s15`) | 1 / 3 | 3 / 1 / 0 | −0.15 / −0.21 / −0.10 | 0.58 / 0.64 / 0.78 | 0.83 / 0.90 / 0.86 | d0, d2: compass 13 |
+| 97 (`_s16`, 207M) | 0 / 3 | 8 / 8 / 3 | −0.23 / −0.25 / −0.21 | 0.35 / 0.22 / 0.28 | 0.65 / 0.80 / 0.79 | all compass 11 |
+
+- 12 of 27 students pass (11-29 rule); 2 of 9 teachers pass on all three (seeds 90, 92). 14 of the 15 misses include the compass (the
+  left-turn probes). All 27 are 0/0 on `stride1 0.24 refit` (D and C), x1.5 0/0 on D and C, and none misses WALK. Mean G 1.5 7.0 of 56.
+- **Seed 92 (`_s11`) has the best margin under gain measured on this line:** G 1.5 0 / 1 / 0 with all three students passing. Its
+  turn is weak both ways (L 0.43–0.62, R 0.51–0.62, sym 0.53) and its forward bias is small (−0.06 to −0.10).
+- **Seed 89 (`_s8`) has the smallest bias** (−0.02 to −0.08). Its left and right ratios are equal (0.60 / 0.58): with no bias, a
+  forward turn here reaches ~0.6 of the command.
+
+**The bias, checked on six students (seeds 75, 76, 78, 79, 81 and HL 84 d1; compass F / F turn, 8 seeds):**
+- It is in the policy, not the grading plant. The straight-forward yaw rate is the same on the nominal plant (no sag terms): seed 79
+  −0.37 on both, seed 75 −0.12 / −0.09. It is also unchanged with the L ankle-roll zero error removed (`zoff_La=0`): seed 79 −0.34. The
+  mirrored sag (`sag_L=2.9,sag_R=6.4`) roughly halves it (seed 79 −0.20, others −0.01 to −0.07).
+- It is long-standing. Every family since prec86 drifts right walking forward (family medians −0.03 to −0.20; prec86 itself −0.09).
+  The mirror loss (prec107 on) did not remove it (−0.14 with, −0.03 to −0.19 without).
+- It is not inherited from the init. The W arm (12-08: X2 warm-started from X2 41, whose students sit at −0.05 to −0.14) gave teachers
+  at −0.20, −0.12 and −0.14.
+
+**The parked reward arms, re-graded with right turns (forward segments, plant D; teacher values in brackets):**
+
+| arm (night) | fwd wz | L | R | sym (teachers) |
+|---|---|---|---|---|
+| H, X2 + `--w-heading 0.5` (12-10) | −0.25 | 0.27 | 0.98 | 0.62 (0.73, 0.72, 0.45) |
+| **HL, LG + `--w-heading 0.5` (12-10)** | −0.23 | 0.47 | 0.84 | **0.67 (0.65, 0.77, 0.66)** |
+| C, X2 (12-10) | −0.19 | 0.38 | 0.81 | 0.63 (0.63, 0.52, 0.80) |
+| K, X2 + `--track-w-sigma 0.25` (12-11) | −0.18 | 0.22 | 0.68 | 0.49 |
+| KL, LG + `--track-w-sigma 0.25` (12-11) | −0.20 | 0.23 | 0.82 | 0.51 |
+| C, X2 (12-11) | −0.13 | 0.45 | 0.71 | 0.60 |
+| LG (12-12, nine seeds) | −0.14 | 0.46 | 0.80 | 0.58 (0.51–0.77; 2 of 9 ≥ 0.65) |
+
+- The narrow rate kernel lowers the symmetric turn as well (K / KL 0.49 / 0.51 against C 0.60). Its closure stands.
+- The heading kernel does not reduce the bias (H −0.25, HL −0.23 against C −0.19). On LG it gives the best symmetric turn so far:
+  all three HL teachers are at ≥ 0.65, against 2 of 9 LG teachers tonight. That is one night of three seeds, read after the fact. It
+  needs a replicate before it counts.
+
+**Verdict (pre-committed 12-12).** No teacher displaces HL 84 d1: none has a left ratio ≥ 0.65. The two all-pass teachers turn 0.20
+(seed 90) and 0.43 (seed 92). On the symmetric measure they are at 0.56 and 0.53, so neither would displace it there either. **The
+candidate stays HL seed 84's d1** (`robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1`: sym 0.77 on its teacher,
+fwd wz −0.12 on its own student, G 1.5 3 of 56). LG over all 17 seeds (75–82, 89–97), on the left ratio: 1 teacher ≥ 0.65 (seed 75), 4 all-pass
+teachers (75, 82, 90, 92), 1 both. **0 of the 9 new teachers turned ≥ 0.65, below the pre-committed 2, so selection on LG stops and
+tonight tests a cause.**
+
+**Decision (rule 0 and rule 4, mine).**
+- **The stated cause: a forward yaw bias, always to the right, set per teacher.** The left-turn probes read it as a turn deficit.
+  Tonight's test asks whether the asymmetric foot-off sag DR (`--footoff-sag L=3.2:9.6,R=1.45:4.35`, the robot's 11-16 asymmetry)
+  trains it. That is the only systematic left/right asymmetry in the training recipe; every other DR term is symmetric. The mirrored
+  grading plant halving the bias points the same way. A symmetric sag DR is not the robot's measured plant, so this arm is a cause
+  test and not a recipe candidate unless it also passes on D.
+- **The test is built on HL, not LG.** The symmetric re-grade makes HL the strongest recipe on turning (0.67, 3 of 3 teachers), and it
+  is the candidate's recipe. So the arms are SH = HL + symmetric sag, HL replicated at new seeds (SH's parent, and the replicate the HL
+  result needs), and LG as the control.
+- **The compass grading changes from this morning on:** every student is graded with right turns too (`COMPASS_W=-0.4`, forward
+  headings), and "fwd wz" is reported. The 11-29 pass rule is unchanged tonight so the counts stay comparable. Its compass criterion
+  counts left-turn probes and so carries the bias; I note that in the table, and changing the rule is a later decision.
+- The compass reward line stays parked for new reward variables. HL is replicated, not extended. `--track-w-sigma` stays closed.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked. `fallback.job` moves to HL at seed 102
+  (`prec114_…_h05_s8`); the old one (LG seed 98) is saved as `fallback.job.lg145s17-20261213`.
+
+**Tonight (2026-12-13; queued, BRANCH=main; 48 jobs, preflight PASSED 0 bad of 48).** Each teacher is 300M and byte-identical to LG's
+12-12 job except `--out` / `--seed` and the arm's variable; each is followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 98 / 99 / 100; 101 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1213002201–236 | SH | `prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05` (+ `_s1`, `_s2`; `_s3`) | HL, same seed | `--footoff-sag L=2.3:7.0,R=2.3:7.0` (symmetric, same mean sag) | the straight-forward yaw bias goes to ~0 |
+| | HL | `prec114_…_lg145_mir_h05_s4`, `_s5`, `_s6` (`_s7`) | HL | none (seed) | the symmetric turn replicates (≥ 0.65 on 2 of 3 teachers) |
+| | C | LG `prec112_…_lg145_mir_s17`, `_s18`, `_s19` (`_s20`) | LG | none (seed) | the control at the same seeds |
+| 1213002237–248 | extras | SH, HL, C at seed 101 | as above | as above | reported, not counted |
+
+Order SH, HL, C per seed, counted seeds first. At ~52 min a block the nine counted blocks end around 06:00. The extras will mostly not
+fit, and run first tomorrow night if no plan replaces them.
+
+**Pre-committed** (plants and checks as on 12-12 plus the right-turn compass; a student passes by the 11-29 rule):
+- **(a) The sag DR is the cause** if SH's 9-student median fwd wz is within ±0.05 rad/s **and** at least 2 of 3 SH teachers (median of
+  their students) are within ±0.08, while HL at the same seeds has a median ≤ −0.10. If HL itself is within ±0.05, the test is void
+  (no bias to remove), and it is re-run at three new seeds.
+- **(b) HL replicates** if at least 2 of its 3 new teachers have sym ≥ 0.65 **and** its 9-student median sym is above C's at the same
+  seeds, with no more x1.5 or WALK misses than C and at most one more G 1.25 miss.
+- **If (a) holds:** the asymmetric sag DR trains the bias. The next night weighs how to keep the robot's measured asymmetry without
+  the yaw cost, and SH is graded as a recipe candidate (it must also pass on D). **If (a) fails:** the sag DR is not the cause, and the
+  next candidate is the imitation reference. On a CPU day first, I replay `--mimic-volume-ref` open-loop on the plant and measure its
+  forward yaw before any night is spent on it.
+- **If (b) holds**, HL replaces LG as the recipe (it is already `fallback.job`). If not, LG stays the recipe and HL teachers stay in
+  the pool.
+- **A teacher displaces HL 84 d1** if all three of its students pass, their median sym is ≥ 0.65, their median |fwd wz| is ≤ 0.10, and
+  their mean G 1.5 is ≤ 5.3. If several do, the lowest mean G 1.5 wins.
