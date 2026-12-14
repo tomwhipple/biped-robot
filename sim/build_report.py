@@ -434,6 +434,17 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-14 card: night 54 -- a symmetric sag DR leaves the forward yaw bias (SH -0.17, HL -0.16, C -0.15); HL does not replicate.
+# The bias follows the init: prec16 (root) +0.00, prec86 seeds -0.21 / +0.11 / +0.16 / -0.06, every teacher since inits from seed 0.
+# Tonight: LG warm-started from the left-biased prec86 seed 2 and the least-biased seed 3, vs LG.
+fig_1214 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05_s128r24', ['line_1m'],
+                 'robot_legs_prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05_s128r24_line_1m',
+                 'symmetric foot-off sag, seed 98, stock student: still yaws right at 0.27 rad/s walking straight'),
+    video_figure('robot_legs_prec86_walk_sagdr_s2_s128r24', ['line_1m'],
+                 'robot_legs_prec86_walk_sagdr_s2_s128r24_line_1m',
+                 'prec86 seed 2 (11-17), the same recipe as the init every teacher uses, another seed: it drifts LEFT (+0.16 rad/s)'),
+] if f)
 # 2026-12-13 card: night 53 -- selection on LG finds no teacher that turns (0 of 9 >= 0.65), but the measure was biased: the compass
 # turn probes turn LEFT only and every teacher yaws RIGHT walking straight forward; the right turns reach 0.51-1.12. Tonight: is the
 # asymmetric sag DR the cause (on HL), HL replicated, LG control.
@@ -1465,6 +1476,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·14 · night 54: the drift comes with the starting checkpoint</span></p>
+    <p><b>Making the foot-off sag symmetric did not stop the rightward drift</b> (0.17 rad/s, the same as with the robot's lopsided
+    sag). The heading-reward recipe did not repeat its good turning either (1 of 3 new teachers, against 3 of 3 on 12-10). Overnight
+    the reference gait was checked open-loop: it is exactly mirror-symmetric and does not drift. A plant with the legs' masses
+    mirrored made no difference. What does line up is the starting checkpoint. The original policy (prec16) walks straight. The four
+    policies trained from it with today's recipe in November drift both ways (−0.21, +0.11, +0.16, −0.06 rad/s). Every teacher since
+    then starts from the first of them, the one that drifts right. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> starts the standard recipe from the left-drifting November checkpoint and from the one that drifts least, at three
+    seeds each, against the usual start. If the drift flips with the start, it was inherited. Simulation only. The robot is waiting on
+    the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1214}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·13 · night 53: the turn problem is mostly a yaw bias</span></p>
     <p><b>None of the nine new teachers turned well while walking. But the turning test was lopsided.</b> It only asks for left turns,
