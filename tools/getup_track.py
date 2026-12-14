@@ -6,11 +6,19 @@ min-jerk moves between hand-placed keys. The robot already plays host-uploaded k
 clock: the gait track (`track add` / `track play`, firmware/components/gaitplay/track.h, #297 B2),
 Catmull-Rom between keyframes at the 50 Hz pose tick. This turns the reference into that program:
 
-  joints     the track's 12 leg joints (gaitplay::kLegJoints). The track has NO arm or neck channel,
-             so the arms' part of the seat push (shoulder 180 -> 60 -> 0 -> 60, elbow -60 -> 0) is
-             not played: `--arms` is refused, with the reason (the arms are NOT FITTED until #368's
-             calibration, and the track cannot carry them anyway). The legs alone are what the
-             bench hip-tuck check (step 2) needs.
+  joints     the track's 12 leg joints (gaitplay::kLegJoints): the default, what the bench hip-tuck check
+             (step 2) needs. `--arms` (#84 step 2) adds the track's opt-in arm channel: 54-digit frames
+             with the 4 arm goals after the legs (gaitplay::kArmJointNames: R/L shoulder, elbow; the
+             neck is not in a track), 3 frames a line. Refused while the calibration lists an arm NOT
+             FITTED (#368), and while the reference's arm angles run off an arm's encoder under that
+             calibration (the shoulder's +180 fold-up needs the re-centred shoulders, servo-map.md 3.2).
+  arm start  the reference starts with the arms overhead (shoulder +180, elbow 0). `track play` leads in
+             from where the joints are, in joint space: from the folded home (-15 / -100) that swings
+             each shoulder 195 deg BACKWARDS through +90, into the floor of a robot lying supine. No
+             preamble can go the other way (forward through -90 to -180 and on as +180 needs the
+             encoder to hold both -180 and +180: 360 deg, more than one turn). So the firmware refuses
+             an arm track while an arm is > 20 deg from its first goal (unless `armlead`), and the
+             operator places the arms at the first frame before the go; the header says where.
   keyframes  the motions' end samples and four frames per hold (hold_knots: holds play flat), then
              greedily the sample where the firmware's own Catmull-Rom (replayed here exactly, in
              integer ticks) is furthest from the reference, until every joint is within --tol-deg at
@@ -68,8 +76,15 @@ STEP_END = 2                   # gaitplay::kStepEnd
 CAP = 128                      # gaitplay::kCap: the queue
 MAX_DT_MS = 4000               # a frame's ddd is 12 bits (<= 4095 ms)
 PER_LINE = 4                   # frames per `track add` (the CLI's limit)
+PER_LINE_ARMS = 3              # arm frames (54 digits) per line: the 192-character line
+ARM_LEAD_MAX_DEG = 20.0        # cli.cpp kTrackArmLeadTicks (228 ticks): `track play` refuses an arm further than
+                               # this from its first goal, unless `armlead`
 TICK_MS = 20                   # the pose tick
 TOL_DEG = 0.5
+# an arm program (--arms): 16 goals a frame need more frames; at the legs' 0.5 deg it is 131-160 frames, past the
+# queue. Legs 0.6 deg (holds still flat) and arms 2 deg: 124 frames, the whole get-up still preloaded
+TOL_DEG_ARMS_LEGS = 0.6
+ARM_TOL_DEG = 2.0
 LEAD_MS = 2000                 # `track play` lead-in: min-jerk from where the joints are to the first frame
 # The dry-run calibration: the robot's leg rows of 2026-11-11 (experiments/roll-balance/sil_gait.py CAL,
 # which test_getup_track.py keeps equal); the neck and the arms NOT FITTED at the default, as #368 leaves them.
@@ -203,6 +218,10 @@ def select_knots(t_ms, ticks, tol_ticks, fixed, max_dt_ms=MAX_DT_MS, cap=CAP):
     consecutive frames further apart than max_dt_ms. Returns (indices, max error ticks)."""
     n = len(t_ms)
     ks = set(int(k) for k in fixed) | {0, n - 1}
+    # a per-joint tolerance (an array: the arm channel's own) is fitted in units of each joint's tolerance;
+    # a scalar one exactly as it always was (integer ticks)
+    per_joint = np.ndim(tol_ticks) > 0
+    lim = 1.0 if per_joint else tol_ticks
 
     def gaps(ks):
         s = sorted(ks)
@@ -214,13 +233,14 @@ def select_knots(t_ms, ticks, tol_ticks, fixed, max_dt_ms=MAX_DT_MS, cap=CAP):
         return add
     ks |= set(gaps(ks))
     def worst(s):
-        err = np.abs(catmull_play(t_ms[s], ticks[s], t_ms) - ticks).max(axis=1)
+        d = np.abs(catmull_play(t_ms[s], ticks[s], t_ms) - ticks)
+        err = (d / np.asarray(tol_ticks, float)).max(axis=1) if per_joint else d.max(axis=1)
         w = int(np.argmax(err))
-        return w, int(err[w])
+        return w, (float(err[w]) if per_joint else int(err[w]))
     while True:
         s = sorted(ks)
         w, e = worst(s)
-        if e <= tol_ticks or len(s) >= 4 * cap:
+        if e <= lim or len(s) >= 4 * cap:
             break
         ks.add(w)
     # then drop every greedy frame the fit does not need (earliest first), keeping the gaps
@@ -230,7 +250,7 @@ def select_knots(t_ms, ticks, tol_ticks, fixed, max_dt_ms=MAX_DT_MS, cap=CAP):
         i = trial.index(next(x for x in trial if x > k))
         if t_ms[trial[i]] - t_ms[trial[i - 1]] > max_dt_ms:
             continue
-        if worst(trial)[1] <= max(tol_ticks, e):
+        if worst(trial)[1] <= max(lim, e):
             ks.discard(k)
     s = sorted(ks)
     return s, worst(s)[1]
@@ -257,16 +277,19 @@ def hold_knots(ticks, min_len=4):
     return out
 
 
-def build(ref, cal, env=None, motion=None, tol_deg=TOL_DEG, arms=False):
+def build(ref, cal, env=None, motion=None, tol_deg=None, arms=False, arm_tol_deg=ARM_TOL_DEG):
     """the track program for the reference (or one motion range of it):
-    dict(frames=[(t_ms, flags, [12 ticks])], knots, clamps, ...). Refused: --arms; any leg not fitted."""
+    dict(frames=[(t_ms, flags, [12 ticks, or 16 with arms])], knots, clamps, ...). Refused: any leg not fitted;
+    with arms, any arm not fitted or an arm angle off its encoder."""
     env = env or read_envelope()
+    if tol_deg is None:
+        tol_deg = TOL_DEG_ARMS_LEGS if arms else TOL_DEG
     if arms:
         unfitted = [a for a in ARMS if not cal.by_name(a).fitted]
-        why = (f"{', '.join(unfitted)} NOT FITTED in the calibration (#368: `cal set` the arms' plant-frame rows "
-               "first); and " if unfitted else "")
-        raise Refused(why + "the firmware's track carries the 12 leg joints only (gaitplay::kJoints) -- "
-                      "the seat push's arm motion needs an arm channel in the track first")
+        if unfitted:
+            raise Refused(f"{', '.join(unfitted)} NOT FITTED in the calibration (#368: `cal set` the arms' "
+                          "plant-frame rows first) -- the firmware refuses arm frames while an arm is not fitted")
+    joints = LEGS + ARMS if arms else LEGS
     for n in LEGS:
         if not cal.by_name(n).fitted:
             raise Refused(f"{n} is NOT FITTED in the calibration -- `track play` needs all 12 leg joints")
@@ -274,7 +297,7 @@ def build(ref, cal, env=None, motion=None, tol_deg=TOL_DEG, arms=False):
     t_ms = ref["t_ms"][i0:i1 + 1] - ref["t_ms"][i0]
     clamps = []
     cols, raw_cols = [], []
-    for n in LEGS:
+    for n in joints:
         lo, hi = env[n]
         deg = np.degrees(ref["q"][n][i0:i1 + 1])
         clipped = np.clip(deg, lo, hi)
@@ -283,8 +306,10 @@ def build(ref, cal, env=None, motion=None, tol_deg=TOL_DEG, arms=False):
         raw_cols.append(to_ticks(np.radians(deg), j))
         reach = encoder_reach(j)
         if clipped.min() < reach[0] - 0.05 or clipped.max() > reach[1] + 0.05:
+            why = (" -- the shoulder's +180 fold-up needs the re-centred shoulder (docs/servo-map.md 3.2), then "
+                   "`cal set` its row again" if n.endswith("shoulder") else "")
             raise Refused(f"{n}: the reference's {clipped.min():.1f} .. {clipped.max():.1f} deg runs off the encoder "
-                          f"(0..4095 reaches {reach[0]:.1f} .. {reach[1]:.1f} deg under this calibration)")
+                          f"(0..4095 reaches {reach[0]:.1f} .. {reach[1]:.1f} deg under this calibration){why}")
         over = np.abs(clipped - deg)
         if over.max() > 0:
             k = int(np.argmax(over))
@@ -295,15 +320,37 @@ def build(ref, cal, env=None, motion=None, tol_deg=TOL_DEG, arms=False):
     raw = np.stack(raw_cols, axis=1)
     # each motion's end sample is a frame, flagged kStepEnd
     ends = [m[2] - i0 for m in ref["motions"] if m[0] in labels]
-    knots, err = select_knots(t_ms, ticks, tol_deg * 4096.0 / 360.0, ends + hold_knots(ticks))
+    # the legs' holds play flat, as before (a leg hold the arms move through is still a leg hold); the arms'
+    # holds get no frames of their own: 4 frames each took the whole get-up past the queue (132)
+    holds = hold_knots(ticks[:, :len(LEGS)])
+    tol = tol_deg * 4096.0 / 360.0
+    if arms:            # per joint: the legs at tol_deg, the arms at arm_tol_deg
+        tol = np.array([tol_deg] * len(LEGS) + [arm_tol_deg] * len(ARMS)) * 4096.0 / 360.0
+    knots, err = select_knots(t_ms, ticks, tol, ends + holds)
+    arm_err = None
+    if arms:            # the fit per group, in ticks
+        d = np.abs(catmull_play(t_ms[knots], ticks[knots], t_ms) - ticks)
+        err, arm_err = int(d[:, :len(LEGS)].max()), int(d[:, len(LEGS):].max())
     if len(knots) > CAP:
         raise Refused(f"{len(knots)} frames at --tol-deg {tol_deg}: more than the queue's {CAP} -- loosen the "
                       "tolerance or play it one motion at a time (--motion)")
     frames = [(int(t_ms[k]), STEP_END if k in ends else 0, [int(x) for x in ticks[k]]) for k in knots]
     # the envelope in ticks, as the firmware clamps each tick: frames must already be inside
-    tb = [envelope_ticks(cal.by_name(n), env) for n in LEGS]
-    fw_clamped = [(f[0], LEGS[j]) for f in frames for j, x in enumerate(f[2]) if not tb[j][0] <= x <= tb[j][1]]
-    return dict(frames=frames, knots=knots, t_ms=t_ms, ticks=ticks, raw_ticks=raw, labels=labels,
+    tb = [envelope_ticks(cal.by_name(n), env) for n in joints]
+    fw_clamped = [(f[0], joints[j]) for f in frames for j, x in enumerate(f[2]) if not tb[j][0] <= x <= tb[j][1]]
+    arm_start = None
+    if arms:
+        # the lead-in from the folded home to the first frame, per arm (the hazard: see the module doc)
+        arm_start = {a: dict(first_deg=round(float(np.degrees(ref["q"][a][i0])), 1), home_deg=BC.HOME_DEG[a],
+                             swing_deg=round(abs(float(np.degrees(ref["q"][a][i0])) - BC.HOME_DEG[a]), 1))
+                     for a in ARMS}
+        for a, d in arm_start.items():
+            lo_, hi_ = sorted((d["home_deg"], d["first_deg"]))
+            d["through_plus90"] = bool(a.endswith("shoulder") and lo_ < 90.0 < hi_)
+            d["refused_from_home"] = d["swing_deg"] > ARM_LEAD_MAX_DEG
+    return dict(frames=frames, knots=knots, t_ms=t_ms, ticks=ticks, raw_ticks=raw, labels=labels, joints=joints,
+                arms=arms, arm_start=arm_start, arm_fit_err_ticks=arm_err, tol_deg=tol_deg,
+                arm_tol_deg=arm_tol_deg if arms else None,
                 ends=ends, fit_err_ticks=err, clamps=clamps, fw_clamped=fw_clamped, tick_bounds=tb,
                 arms_ref={a: (round(float(np.degrees(ref["q"][a][i0:i1 + 1]).min()), 1),
                               round(float(np.degrees(ref["q"][a][i0:i1 + 1]).max()), 1)) for a in ARMS},
@@ -312,7 +359,9 @@ def build(ref, cal, env=None, motion=None, tol_deg=TOL_DEG, arms=False):
 
 
 def hex_frame(dt_ms, flags, q12, phi_byte=0):
-    """gaitplay::formatFrame: ddd pp f + 12 x qqq (42 hex digits)"""
+    """gaitplay::formatFrame: ddd pp f + 12 x qqq (42 hex digits); 16 goals (the arms after the legs): 54"""
+    if len(q12) not in (len(LEGS), len(LEGS) + len(ARMS)):
+        raise ValueError(f"{len(q12)} goals: a frame has 12 (legs) or 16 (legs, then arms)")
     if not 0 <= dt_ms <= 0xFFF:
         raise ValueError(f"frame gap {dt_ms} ms does not fit 12 bits")
     return f"{dt_ms:03x}{phi_byte & 0xFF:02x}{flags & 0xF:01x}" + "".join(f"{max(0, min(4095, q)):03x}" for q in q12)
@@ -329,8 +378,9 @@ def frame_hexes(prog):
 def session(prog, lead_ms=LEAD_MS):
     """the CLI lines, in order. Upload all of it, then play: the get-up never waits on the link."""
     hx = frame_hexes(prog)
+    per = PER_LINE_ARMS if prog.get("arms") else PER_LINE
     lines = ["track clear"]
-    lines += ["track add " + " ".join(hx[i:i + PER_LINE]) for i in range(0, len(hx), PER_LINE)]
+    lines += ["track add " + " ".join(hx[i:i + per]) for i in range(0, len(hx), per)]
     lines += [f"track play {int(lead_ms)} notrim"]
     return lines
 
@@ -343,6 +393,8 @@ def sil_lib(path=SIL_LIB):
     for f in ("sil_gait_free", "sil_gait_start", "sil_gait_stop", "sil_gait_queued"):
         getattr(L, f).argtypes = [ctypes.c_void_p]
     L.sil_gait_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    L.sil_gait_arms.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32)]
+    L.sil_gait_is_arms.argtypes = [ctypes.c_void_p]
     L.sil_gait_tick.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_float, ctypes.c_float, ctypes.c_float,
                                 ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
                                 ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_int),
@@ -353,8 +405,8 @@ def sil_lib(path=SIL_LIB):
 
 def play_firmware(prog, lib=None, stop_at_ms=None, extra_ms=1000):
     """the program through the firmware's own gaitplay::Track (libctrl_sil's sil_gait_*, the `track add`
-    parser included), sampled every 20 ms from its start: (t_ms, ticks[n, 12], states). stop_at_ms: a
-    `track stop` at that track time."""
+    parser included), sampled every 20 ms from its start: (t_ms, ticks[n, 12 or 16 with the arms], states).
+    stop_at_ms: a `track stop` at that track time."""
     L = lib or sil_lib()
     g = L.sil_gait_new(0.25, 1.0, 15.0, 14.0, 0.6, 15.0)    # sil_gait.py's trim; phase 0, no kLift: it never engages
     if not g:
@@ -366,7 +418,9 @@ def play_firmware(prog, lib=None, stop_at_ms=None, extra_ms=1000):
                 raise RuntimeError(f"the firmware refused frame {i} ({rc})")
         if L.sil_gait_start(g) != 0:
             raise RuntimeError("the firmware's track did not start")
+        arms = L.sil_gait_is_arms(g) == 1
         q12 = (ctypes.c_int32 * 12)()
+        q4 = (ctypes.c_int32 * 4)()
         phi, hipj = ctypes.c_float(), (ctypes.c_float * 2)()
         stance, tstate = ctypes.c_int(), ctypes.c_int()
         rep, gate4 = (ctypes.c_float * 8)(), (ctypes.c_float * 4)()
@@ -378,7 +432,12 @@ def play_firmware(prog, lib=None, stop_at_ms=None, extra_ms=1000):
             r = L.sil_gait_tick(g, t, float("nan"), 0.0, 0.02, q12, ctypes.byref(phi), hipj, ctypes.byref(stance),
                                 ctypes.byref(tstate), rep, gate4)
             ts.append(t)
-            qs.append(list(q12))
+            if arms:
+                if L.sil_gait_arms(g, q4) != 0:
+                    raise RuntimeError("the firmware's arm track lost its arms")
+                qs.append(list(q12) + list(q4))
+            else:
+                qs.append(list(q12))
             done.append(bool(r & 1))
         return np.array(ts), np.array(qs, np.int64), np.array(done)
     finally:
@@ -394,7 +453,7 @@ def compare(prog, t_fw, q_fw, cal):
     err = np.abs(q - prog["ticks"]) * dpt
     err_raw = np.abs(q - prog["raw_ticks"]) * dpt
     per = {}
-    for j, nm in enumerate(LEGS):
+    for j, nm in enumerate(prog.get("joints", LEGS)):
         if np.ptp(prog["ticks"][:, j]) == 0 and err[:, j].max() == 0:
             continue
         k = int(np.argmax(err[:, j]))
@@ -416,10 +475,10 @@ def compare(prog, t_fw, q_fw, cal):
 
 
 def played_angles(prog, q_fw, cal):
-    """{leg joint: rad array} of the played ticks on the reference's samples"""
+    """{joint: rad array} of the played ticks on the reference's samples (the legs; the arms too on an arm track)"""
     n = len(prog["t_ms"])
     out = {}
-    for j, nm in enumerate(LEGS):
+    for j, nm in enumerate(prog.get("joints", LEGS)):
         jt = cal.by_name(nm)
         out[nm] = (q_fw[:n, j] - jt.zero_steps) * jt.direction * (2 * math.pi / 4096.0)
     return out
@@ -430,9 +489,13 @@ def main(argv=None):
     ap.add_argument("--ref", default=REF)
     ap.add_argument("--cal-show", help="a saved `cal show` reply (default: the dry-run leg rows)")
     ap.add_argument("--motion", help="one motion, or a range a..b (default: the whole get-up)")
-    ap.add_argument("--tol-deg", type=float, default=TOL_DEG)
+    ap.add_argument("--tol-deg", type=float, default=None,
+                    help=f"the legs' fit (default {TOL_DEG}; {TOL_DEG_ARMS_LEGS} with --arms, to fit the queue)")
+    ap.add_argument("--arm-tol-deg", type=float, default=ARM_TOL_DEG, help="the arms' fit, with --arms")
     ap.add_argument("--lead", type=int, default=LEAD_MS, help="`track play` lead-in, ms (300-10000)")
-    ap.add_argument("--arms", action="store_true", help="include the arms (refused: see the module doc)")
+    ap.add_argument("--arms", action="store_true",
+                    help="the track's arm channel: 54-digit frames (refused while an arm is NOT FITTED or the "
+                         "reference runs off an arm's encoder; see the module doc)")
     ap.add_argument("--out", help="write the session's CLI lines here (default: stdout)")
     ap.add_argument("--validate", action="store_true", help="play it through the firmware's Track (libctrl_sil)")
     ap.add_argument("--plant", type=int, default=0,
@@ -445,14 +508,14 @@ def main(argv=None):
     cal = BC.parse_cal_show(open(a.cal_show).read()) if a.cal_show else dry_cal()
     ref = load_ref(a.ref)
     try:
-        prog = build(ref, cal, motion=a.motion, tol_deg=a.tol_deg, arms=a.arms)
+        prog = build(ref, cal, motion=a.motion, tol_deg=a.tol_deg, arms=a.arms, arm_tol_deg=a.arm_tol_deg)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2
     lines = session(prog, a.lead)
     rep = dict(ref=os.path.relpath(a.ref, ROOT), cal=prog["cal_source"], motions=prog["labels"],
                duration_s=prog["frames"][-1][0] / 1000.0, frames=len(prog["frames"]), lines=len(lines),
-               tol_deg=a.tol_deg, fit_err_deg=round(prog["fit_err_ticks"] * 360.0 / 4096.0, 3),
+               tol_deg=prog["tol_deg"], fit_err_deg=round(prog["fit_err_ticks"] * 360.0 / 4096.0, 3),
                envelope_clamps=prog["clamps"], firmware_clamps=len(prog["fw_clamped"]),
                arms_not_played=prog["arms_ref"], arms_encoder_reach=prog["arms_reach"])
     print(f"# {rep['ref']}: {', '.join(prog['labels'])}", file=sys.stderr)
@@ -461,8 +524,24 @@ def main(argv=None):
     for c in prog["clamps"]:
         print(f"# envelope clamp {c['joint']}: {c['samples']} samples, worst {c['worst_deg']} deg "
               f"(ref {c['ref_deg']} vs limit {c['limit_deg']}) at {c['t_ms']} ms", file=sys.stderr)
-    print("# NOT played (no arm channel in the track; arms NOT FITTED, #368): "
-          + ", ".join(f"{k} {lo}..{hi}" for k, (lo, hi) in prog["arms_ref"].items()), file=sys.stderr)
+    if prog["arms"]:
+        rep["arm_start"] = prog["arm_start"]
+        rep["arm_tol_deg"] = prog["arm_tol_deg"]
+        rep["arm_fit_err_deg"] = round(prog["arm_fit_err_ticks"] * 360.0 / 4096.0, 3)
+        print(f"# arms fit within {rep['arm_fit_err_deg']} deg (--arm-tol-deg {prog['arm_tol_deg']})", file=sys.stderr)
+        print("# arms PLAYED (54-digit frames): " + ", ".join(f"{k} {lo}..{hi}" for k, (lo, hi) in prog["arms_ref"].items()),
+              file=sys.stderr)
+        print("# ARM START: place the arms at the first frame before `track play` ("
+              + ", ".join(f"{k} {d['first_deg']:+.0f}" for k, d in prog["arm_start"].items())
+              + f" deg): it refuses an arm more than {ARM_LEAD_MAX_DEG:.0f} deg away.", file=sys.stderr)
+        sh = [k for k, d in prog["arm_start"].items() if d["through_plus90"]]
+        if sh:
+            print(f"#   from the folded home the lead-in would swing {', '.join(sh)} "
+                  f"{prog['arm_start'][sh[0]]['swing_deg']:.0f} deg BACK through +90: supine, into the floor. "
+                  "Never `armlead` it lying down.", file=sys.stderr)
+    else:
+        print("# NOT played (legs only; `--arms` for the arm channel): "
+              + ", ".join(f"{k} {lo}..{hi}" for k, (lo, hi) in prog["arms_ref"].items()), file=sys.stderr)
     for k, (lo, hi) in prog["arms_ref"].items():
         r = prog["arms_reach"][k]
         if lo < r[0] or hi > r[1]:
