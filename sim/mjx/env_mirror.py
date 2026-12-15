@@ -149,8 +149,14 @@ def symmetrize_plant(env):
     inertial (mass, CoM, inertia) and the centreline bodies' own, and every
     COLLIDING geom pair's pose (the visual meshes do not act). The --sym-plant
     control of the step test: with it, any mismatch left is the env CODE's."""
+    symmetrize_model(env.mj_model)
+    env.model = env._put_model(env.mj_model)
+    env.sym_plant = True
+
+
+def symmetrize_model(m):
+    """symmetrize_plant on a bare MjModel, in place."""
     import mujoco
-    m = env.mj_model
     bid = {m.body(i).name: i for i in range(m.nbody)}
     for i in range(1, m.nbody):
         n = m.body(i).name
@@ -180,8 +186,42 @@ def symmetrize_plant(env):
             m.geom_quat[h] = _quat_mirror(m.geom_quat[g])
     d = mujoco.MjData(m)
     mujoco.mj_setConst(m, d)
-    env.model = env._put_model(m)
-    env.sym_plant = True
+
+
+def write_sym_xml(src, dst):
+    """src plant XML -> dst with the same symmetrization (symmetrize_model), for
+    the CPU grader (GRADE_XML=<dst basename>, dst beside src under build/v6/sim)."""
+    import mujoco
+    spec = mujoco.MjSpec.from_file(src)
+    m = spec.compile()
+    m0 = spec.compile()
+    symmetrize_model(m)
+    for i in range(1, m.nbody):
+        b = spec.body(m.body(i).name)
+        b.ipos = m.body_ipos[i].copy()
+        b.iquat = m.body_iquat[i].copy()
+        b.inertia = m.body_inertia[i].copy()
+        b.mass = float(m.body_mass[i])
+        b.fullinertia = np.full(6, np.nan)
+        b.explicitinertial = True
+    geoms = spec.geoms
+    assert len(geoms) == m.ngeom
+    for g, sg in enumerate(geoms):
+        # only the geoms symmetrize_model moved (never a mesh geom: its compiled pos
+        # carries the mesh's own centring)
+        if not (np.allclose(m.geom_pos[g], m0.geom_pos[g]) and np.allclose(m.geom_quat[g], m0.geom_quat[g])):
+            assert m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH
+            sg.fromto = np.full(6, np.nan)       # pos/quat/size replace a fromto
+            sg.pos = m.geom_pos[g].copy()
+            sg.quat = m.geom_quat[g].copy()
+            sg.size = m.geom_size[g].copy()
+    with open(dst, "w") as f:
+        f.write(spec.to_xml())
+    # the written plant must compile to the symmetrized model
+    m2 = mujoco.MjModel.from_xml_path(dst)
+    for f_ in ("body_ipos", "body_mass", "body_inertia", "geom_pos"):
+        assert np.allclose(getattr(m2, f_), getattr(m, f_), atol=1e-7), f_
+    return dst
 
 
 # =====================================================================
@@ -1081,6 +1121,8 @@ def main(argv=None):
     ap.add_argument("--sym-plant", action="store_true",
                     help="symmetrize the plant first (isolates the env code)")
     ap.add_argument("--json", help="write the full result here")
+    ap.add_argument("--write-sym-xml", metavar="SRC:DST",
+                    help="write plant SRC symmetrized as DST (both under build/v6/sim), and exit")
     ap.add_argument("--write-mirror", metavar="DIR",
                     help="write --run's mirror-image policy (mirror_params) as a run dir, and exit")
     ap.add_argument("--selftest", action="store_true",
@@ -1090,6 +1132,12 @@ def main(argv=None):
     import jax
     if args.x64 or args.selftest:
         jax.config.update("jax_enable_x64", True)
+    if args.write_sym_xml:
+        import paths
+        src = paths.v6_plant(args.write_sym_xml.split(":")[0])
+        dst = paths.v6_plant(args.write_sym_xml.split(":")[1])
+        print(f"wrote {write_sym_xml(src, dst)}")
+        return dst
     if args.write_mirror:
         run_dir = os.path.join(args.runs_dir, args.run)
         env = build_env(run_config(run_dir))
