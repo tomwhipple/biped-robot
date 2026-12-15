@@ -104,6 +104,31 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·15 · night 55: the drift is trained, not inherited</span></p>
+    <p><b>Starting from the checkpoint that drifts left did not make the new policies drift left.</b> After training, all three of
+    those teachers drift right (0.07–0.14 rad/s), as do the ones started from the straightest checkpoint (0.12–0.27) and the usual
+    start (0.09–0.25). So the training recipe itself pushes every policy to the right. Before another night goes into this, a CPU
+    test today checks whether the simulated walker is exactly left/right symmetric (issue #413). The left-start arm did pass the
+    most students on the full test set (6 of 9, against 3 of 9 for the usual start), and the straightest-start arm kept the most
+    margin when the control loop gain is raised 1.5x. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> repeats the same three arms at new seeds, with nothing changed, to see whether those two leads are real.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24_line_1m.jpg" src="_clips/robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24</b> · started from the left-drifting checkpoint, seed 103, stock student: it drifts RIGHT after training (-0.14 rad/s)<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 6s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24_line_1m.jpg" src="_clips/robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24</b> · the control (usual start), same seed: it drifts right too (-0.23 rad/s)<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·14 · night 54: the drift comes with the starting checkpoint</span></p>
     <p><b>Making the foot-off sag symmetric did not stop the rightward drift</b> (0.17 rad/s, the same as with the robot's lopsided
     sag). The heading-reward recipe did not repeat its good turning either (1 of 3 new teachers, against 3 of 3 on 12-10). Overnight
