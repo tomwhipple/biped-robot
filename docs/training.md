@@ -530,6 +530,16 @@ the firmware does.
 `|π(mirror(obs)) − mirror(π(obs))|`, with the signed left/right permutations
 derived from the plant in `sim/mjx/mirror.py`: symmetry pressure on the policy
 itself, on every sample, where the touchdown penalty only acts at touchdowns.
+The loss only helps if the env itself is a mirror image of itself.
+`sim/mjx/env_mirror.py` checks that: it steps a state and its mirror with
+mirrored actions and compares every state leaf, the obs, each reward term and
+the imitation reference. It also lists the plant's L/R differences and splits a
+closed-loop yaw into the env's share and the policy's (π against its mirror image
+`M π(M o)`). `--write-mirror` writes that mirror-image policy as a run, so
+`grade.py` can grade it beside the original. `tests/test_env_mirror.py` holds the
+env code to float noise on a symmetrized plant. The plant itself is not a mirror
+image: the legs are the same printed parts on both sides, so their CoMs sit 1–5 mm
+to the left in both legs.
 
 Rules the arithmetic encodes:
 

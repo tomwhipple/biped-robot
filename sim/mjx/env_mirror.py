@@ -531,6 +531,56 @@ def load_policy(run_dir, obs_size, act_size):
     return jax.jit(pol)
 
 
+def mirror_params(params, S):
+    """A checkpoint's (normalizer, policy[, value]) rewritten as its mirror image:
+    pi_M(o) = M_a pi(M_o o), exactly (the obs map folds into the normalizer and
+    the first layer, the action map into the last layer's loc half; tanh is odd).
+    With (M_o o)_i = s_i o_p(i): mean'_p(i) = s_i mean_i, std'_p(i) = std_i,
+    W0'[p(i)] = s_i W0[i]; loc'_j = s_j loc_q(j) (q, s the action map)."""
+    import copy
+    norm, pol = params[0], copy.deepcopy(params[1])
+    op, os_ = np.asarray(S.op), np.asarray(S.os_)
+    ap, as_ = np.asarray(S.ap), np.asarray(S.as_)
+
+    def obs_fold(x, signed):
+        x = np.asarray(x)
+        y = np.empty_like(x)
+        y[op] = x * (os_ if signed else 1.0)
+        return y
+    rep = dict(mean=obs_fold(norm.mean, True), std=obs_fold(norm.std, False),
+               summed_variance=obs_fold(norm.summed_variance, False))
+    norm2 = norm.replace(**rep) if hasattr(norm, "replace") else norm._replace(**rep)
+    layers = pol["params"]
+    ks = sorted(layers, key=lambda k: int(k.split("_")[1]))
+    W0 = np.asarray(layers[ks[0]]["kernel"])
+    W0n = np.empty_like(W0)
+    W0n[op] = W0 * os_[:, None]
+    layers[ks[0]]["kernel"] = W0n
+    Wl, bl = np.asarray(layers[ks[-1]]["kernel"]), np.asarray(layers[ks[-1]]["bias"])
+    na = Wl.shape[1] // 2
+    col = np.concatenate([ap, na + ap])
+    sg = np.concatenate([as_, np.ones(na)])
+    layers[ks[-1]]["kernel"] = (Wl[:, col] * sg).astype(Wl.dtype)
+    layers[ks[-1]]["bias"] = (bl[col] * sg).astype(bl.dtype)
+    out = (norm2, pol) + tuple(params[2:])
+    return out
+
+
+def write_mirrored_run(src, dst, S):
+    """dst/ = src/ (config.json, params.pkl) with the policy mirrored: grade it
+    beside src to split a yaw between the policy and the grading env."""
+    import pickle
+    import shutil
+    os.makedirs(dst, exist_ok=True)
+    for f in os.listdir(src):
+        if f.endswith(".json"):
+            shutil.copy(os.path.join(src, f), dst)
+    with open(os.path.join(src, "params.pkl"), "rb") as f:
+        params = pickle.load(f)
+    with open(os.path.join(dst, "params.pkl"), "wb") as f:
+        pickle.dump(mirror_params(params, S), f)
+
+
 # =====================================================================
 #  plant L/R audit
 # =====================================================================
@@ -883,6 +933,59 @@ def yaw_rollouts(env, S, pol, seeds, steps, warm, sag=None):
     return res
 
 
+def onset_rollouts(env, S, pol, seeds, sag=None, vx=0.15, stand_steps=100, walk_steps=500,
+                   window=(50, 200)):
+    """The compass probe's shape in the MJX env: stand `stand_steps` (the gait
+    clock coasts to env.clock_stand_coast and holds), then walk vx straight
+    for walk_steps. Mean yaw rate over `window` (walk steps; the compass grades
+    1 s after the command change to 4 s) and over the rest (steady walking).
+
+    Four arms separate the clock's fixed start phase from a policy L/R bias:
+      pi  @ +c   the env as trained (coast to +c: left swings first)
+      pi  @ -c   the same policy started on the mirrored phase
+      piM @ +c   the policy's mirror image, as-trained start
+      piM @ -c   the exact mirror world of arm 1 (env mirror-exact => -arm 1
+                 in distribution)
+    """
+    import jax
+    import jax.numpy as jp
+    c0 = env.clock_stand_coast
+    stand = jp.asarray((0, 0, 0, 1, 0, 0, 0), jp.float32)
+    walk = jp.asarray((vx, 0, 0, 1, 0, 0, 0), jp.float32)
+
+    def pol_m(o):
+        return S.act(pol(S.obs(o)))
+
+    out = {}
+    for coast in (c0, -c0):
+        env.clock_stand_coast = coast
+        try:
+            step = jax.jit(env.step)        # a fresh trace: the coast target is a trace constant
+            for nm, p in (("pi", pol), ("piM", pol_m)):
+                def run(st, p=p, step=step):
+                    def body(s, _):
+                        nx = step(s, p(s.obs))
+                        return nx, (nx.data.qvel[5], nx.done, nx.gait_phase)
+                    st = st._replace(cmd=stand)
+                    st, (_, d1, ph) = jax.lax.scan(body, st, None, length=stand_steps)
+                    st = st._replace(cmd=walk)
+                    st, (wz, d2, _) = jax.lax.scan(body, st, None, length=walk_steps)
+                    return wz, jp.maximum(d1.max(), d2.max()), ph[-1]
+                starts = [start_state(env, sd, sag) for sd in seeds]
+                batch = jax.tree_util.tree_map(lambda *x: jp.stack(x), *starts)
+                WZ, F, PH = jax.jit(jax.vmap(run))(batch)
+                WZ, F = np.asarray(WZ), np.asarray(F)
+                ok = F < 0.5
+                a, b = window
+                out[f"{nm}@{coast:+.2f}"] = dict(
+                    onset=float(WZ[ok, a:b].mean()), steady=float(WZ[ok, b:].mean()),
+                    onset_per_seed=WZ[ok, a:b].mean(1).round(3).tolist(),
+                    falls=int((~ok).sum()), stand_phase=float(np.asarray(PH).mean()))
+        finally:
+            env.clock_stand_coast = c0
+    return out
+
+
 # =====================================================================
 #  the gate's check (tests/test_env_mirror.py)
 # =====================================================================
@@ -970,12 +1073,16 @@ def main(argv=None):
     ap.add_argument("--yaw-steps", type=int, default=500)
     ap.add_argument("--no-plant", action="store_true")
     ap.add_argument("--yaw-only", action="store_true", help="only the closed-loop yaw rollouts")
+    ap.add_argument("--onset-seeds", type=int, default=0,
+                    help="walk-from-stand rollouts (onset_rollouts), 4 arms x this many seeds")
     ap.add_argument("--sag-deg", default=None,
                     help="foot-off sag preload theta, deg: one value (both sides) or L,R "
                          "(default 2.3 both; the step test needs L = R)")
     ap.add_argument("--sym-plant", action="store_true",
                     help="symmetrize the plant first (isolates the env code)")
     ap.add_argument("--json", help="write the full result here")
+    ap.add_argument("--write-mirror", metavar="DIR",
+                    help="write --run's mirror-image policy (mirror_params) as a run dir, and exit")
     ap.add_argument("--selftest", action="store_true",
                     help="the gate's check (selftest()), printed as JSON; implies --x64")
     args = ap.parse_args(argv)
@@ -983,6 +1090,17 @@ def main(argv=None):
     import jax
     if args.x64 or args.selftest:
         jax.config.update("jax_enable_x64", True)
+    if args.write_mirror:
+        run_dir = os.path.join(args.runs_dir, args.run)
+        env = build_env(run_config(run_dir))
+        S = EnvMirror(env)
+        write_mirrored_run(run_dir, args.write_mirror, S)
+        pol = load_policy(run_dir, env.obs_size, env.action_size)
+        polm = load_policy(args.write_mirror, env.obs_size, env.action_size)
+        o = jax.numpy.asarray(np.random.default_rng(0).normal(size=env.obs_size), jax.numpy.float32)
+        err = float(np.abs(np.asarray(polm(o)) - np.asarray(S.act(pol(S.obs(o))))).max())
+        print(f"wrote {args.write_mirror}: |pi_M(o) - M pi(M o)| = {err:.2e}")
+        return err
     if args.selftest:
         r = selftest()
         print(json.dumps(r, default=lambda o: float(o) if np.isscalar(o) else str(o)))
@@ -1094,6 +1212,13 @@ def main(argv=None):
         print(f"[yaw] policy equivariance along pi's walks: rms {eqr:.3f}; signed mean per action "
               "channel (pi(Mo) - M pi(o)): "
               + ", ".join(f"{n} {v:+.3f}" for n, v in zip(env._act_names, eqm)))
+    if args.onset_seeds:
+        o = onset_rollouts(env, S, pol, list(range(200, 200 + args.onset_seeds)), sag=sag_deg,
+                           vx=args.vx)
+        res["onset"] = o
+        for k, v in o.items():
+            print(f"[onset] {k:10s}: wz onset window {v['onset']:+.4f}, steady {v['steady']:+.4f} rad/s "
+                  f"(falls {v['falls']}, stand phase {v['stand_phase']:+.3f})")
     if args.json:
         with open(args.json, "w") as f:
             json.dump(res, f, indent=1, default=lambda o: float(o) if np.isscalar(o) else str(o))
