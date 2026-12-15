@@ -5960,3 +5960,92 @@ Order IL, IZ, C per seed, counted seeds first. At ~52 min a block the nine count
   so after it the line stops by default (rule 4).
 - **A teacher displaces HL 84 d1** if all three of its students pass, their median sym is ≥ 0.65, their median |fwd| is ≤ 0.10, and
   their mean G 1.5 is ≤ 5.3. If several do, the lowest mean G 1.5 wins.
+
+### Night of 2026-12-14 (evaluated 2026-12-15)
+
+**The forward yaw bias is not inherited from the init. LG warm-started from the left-yawing prec86 seed 2 (IL) still yaws right
+(teachers −0.11 / −0.14 / −0.07 rad/s), as does LG from prec86 seed 3 (IZ, −0.12 / −0.17 / −0.27) and LG itself (C, −0.25 / −0.09
+/ −0.12). Both pre-committed tests fail: the recipe trains the bias, whatever the start. As pre-committed, the bias line spends no
+night until the MJX env step is mirror-tested on CPU (#413, `agent:daytime`). Tonight replicates the three arms at new seeds instead,
+with no new variable, because IL passed the most students (6 / 9 vs C 3 / 9).** HL 84 d1 stays the candidate. Simulation only; the
+robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 1541569 (origin verified before every job). The last counted teacher (C `_s23`) was capped
+by the fit rule at 260M of 300M. The seed-106 extras (12 jobs, 1214002237–248) did not fit (05:54, 91M of 300M) and stay queued: they
+run first tonight and now count (below). **No fixer ran** (last entry 12-07). **Merged / branched:** nothing; main has gained only the
+12-14 card and ledger since 8bd43e9, and no grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325
+(firmware / host) do not bear on stride. Config check: the three arms' job lines are identical except `--out`, `--seed` and
+`--init-from` (asserted by `/tmp/plan1215/mkq.py`).
+
+**Grading.** As on 12-14: grade.py on main 1541569, 8 seeds, SHAPE_HZ=8, plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5,
+`stride1 0.24 / 0.6 refit`, play + inset sole); `COMPASS=only` (left turns) and `COMPASS=only COMPASS_W=-0.4` (right turns) on D; G 1.25 /
+G 1.5 on D (walk + dir). All 27 students. Outputs and scripts in `/tmp/plan1215/`. fwd / L / R / sym as defined on 12-13.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| IL 103 (`prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2`) | **3 / 3** | 3 / 5 / 5 (mean 4.3) | −0.14 / −0.11 / −0.11 | 0.33 / 0.29 / 0.36 | — |
+| IL 104 (`_i86s2_s1`) | 1 / 3 | 8 / 4 / 0 | −0.02 / −0.14 / −0.19 | 0.54 / 0.62 / 0.61 | d0: G 1.25 8 falls + dir; d2: compass 13 |
+| IL 105 (`_i86s2_s2`) | 2 / 3 | 10 / 10 / 21 | +0.00 / −0.10 / −0.07 | 0.87 / 0.77 / 0.71 | d2: compass 10, side L short at G 1.0 (dy +0.18) |
+| IZ 103 (`prec119_…_lg145_mir_i86s3`) | 1 / 3 | 3 / 5 / 2 | −0.17 / −0.12 / −0.05 | 0.72 / 0.76 / 0.70 | d0: G 1.25 8 falls + dir; d1: G 1.25 3 falls + dir |
+| IZ 104 (`_i86s3_s1`) | 2 / 3 | 1 / 4 / 6 | −0.18 / −0.17 / −0.14 | 0.66 / 0.67 / 0.65 | d2: compass 13 |
+| IZ 105 (`_i86s3_s2`) | 1 / 3 | 0 / 0 / 0 | −0.27 / −0.27 / −0.23 | 0.56 / 0.60 / 0.47 | d1, d2: compass 12 / 13 |
+| C 103 (LG `_s21`) | 0 / 3 | 0 / 14 / 18 | −0.23 / −0.25 / −0.30 | 0.50 / 0.55 / 0.51 | compass 13 / 13 / 12 |
+| C 104 (LG `_s22`) | 2 / 3 | 15 / 12 / 3 | −0.20 / −0.04 / −0.09 | 0.54 / 0.40 / 0.35 | d0: G 1.25 6 falls + dir |
+| C 105 (LG `_s23`, 260M) | 1 / 3 | 3 / 6 / 8 | −0.18 / −0.06 / −0.12 | 0.64 / 0.66 / 0.63 | d0, d2: compass 13 |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | sym (median; teachers ≥ 0.65) | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|
+| IL | **6 / 9** | 1 / 3 | −0.11 (−0.11, −0.14, −0.07) | 0.61 (1 / 3) | 2 | 0 | 0 | 2 | 7.3 |
+| IZ | 4 / 9 | 0 / 3 | −0.17 (−0.12, −0.17, −0.27) | 0.66 (2 / 3) | 3 | 0 | 0 | 2 | **2.3** |
+| C | 3 / 9 | 0 / 3 | −0.18 (−0.25, −0.09, −0.12) | 0.54 (0 / 3) | 5 | 0 | 0 | 1 | 8.8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D and C. No WALK misses.
+- Backward walking yaws left again in every arm (median +0.08 to +0.11), except IL 105, whose three students yaw right backward
+  (−0.06 to −0.08) and are the straightest forward (−0.10 to +0.00) with the best turns (sym 0.71–0.87).
+- C this night is weaker than C on 12-13 (3 / 9 vs 7 / 9 passing, same recipe, other seeds): the spread between nights of the same arm
+  is as large as the spread between arms. IL's 6 / 9 is one night.
+
+**Verdict (pre-committed 12-13).**
+- **(i) The bias is inherited: not held.** IL's 9-student median is −0.11 (bar > +0.05), and 0 of its 3 teachers is > 0. C is −0.18
+  (≤ −0.10), so the test is valid. A +0.16 start ends at −0.11 after 300M: the recipe trains the bias. What the init did change is the
+  spread: IL is the least biased arm, and its seed 105 is nearly straight.
+- **(ii) IZ is a usable unbiased init: not held.** Its median |fwd| is 0.17 (bar 0.08) and 1 of 3 teachers is within ±0.10. It passes more
+  students than C (4 vs 3) and has the best margin under gain (mean G 1.5 2.3 vs 8.8), which is reported, not acted on.
+- **No teacher displaces HL 84 d1.** Only IL 103 passes on all three students, and its median sym is 0.33.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The bias line pauses, as pre-committed.** It has run two nights (12-13 sag DR, 12-14 init); both causes are closed. The 12-13 plan said
+  that if (i) failed, the MJX env step is mirror-tested on CPU before another night is spent. That is #413, labelled `agent:daytime` (the
+  08:15 run): the LG env with nominal DR and symmetric sag, a state and its mirror stepped with mirrored actions, every reward term and
+  the reference compared. Why that test: the command sampler is sign-symmetric (checked this morning: `_sample_cmd_ext`, `volume_cmd`),
+  and the mirror loss forces an equivariant policy, so an env asymmetry would push every seed the same way, which is what the
+  three arms show. If #413 finds an asymmetric term, its fix gets the line's third night. If the env is mirror-exact, the line stops
+  (rule 4) and the bias is handled by grading (the symmetric turn measure) rather than training.
+- **Tonight: a replicate, not a variable.** IL, IZ and C again, byte-identical to 12-14 except `--out` / `--seed`, at seeds 106 (already
+  queued from 12-14), 107 and 108 (counted), and 109 (extra). No new code, no new flag. It checks whether IL's pass count and IZ's
+  margin are real; a single night has not been enough to tell (C went 7 / 9 → 3 / 9 between two nights).
+- **The compass pass rule** stays the 11-29 one (left turns) so counts stay comparable; the symmetric measure is reported beside it.
+- Get-up stays parked under the 11-05 rule. `fallback.job` moves to IL at seed 110 (`prec118_…_i86s2_s7`); the old one (LG seed 107)
+  is saved as `fallback.job.lg145s25-20261215`.
+
+**Tonight (2026-12-15; BRANCH=main; 48 jobs = the 12 seed-106 jobs left from 12-14 + 36 new; preflight PASSED 0 bad of 48).** Each teacher
+is 300M with three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 106 / 107 / 108; 109 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1214002237–248 | IL, IZ, C | `…_i86s2_s3`, `…_i86s3_s3`, LG `_s24` (seed 106) | LG | as below | as below |
+| 1215002201–224 | IL | `prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4`, `_s5` (`_s6` extra) | LG | `--init-from robot_legs_prec86_walk_sagdr_s2` | IL passes more students than C |
+| | IZ | `prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s4`, `_s5` (`_s6` extra) | LG | `--init-from robot_legs_prec86_walk_sagdr_s3` | IZ has more margin under gain than C |
+| | C | LG `prec112_…_lg145_mir_s25`, `_s26` (`_s27` extra) | LG | none (seed) | the control at the same seeds |
+| 1215002225–236 | extras | IL, IZ, C at seed 109 | as above | as above | reported, not counted |
+
+At ~52 min a block, the nine counted blocks end around 06:00; the seed-109 extras will mostly wait for the next night.
+
+**Pre-committed** (plants and checks as on 12-14; a student passes by the 11-29 rule; counted seeds 106–108):
+- **(P) IL's lead holds** if IL passes at least 2 more of its 9 students than C does, and at least 2 of its 3 teachers have ≥ 2 passing
+  students. If it holds, IL's init (`--init-from robot_legs_prec86_walk_sagdr_s2`) becomes the recipe's. If not, LG stays.
+- **(Q) IZ's margin holds** if IZ's mean G 1.5 is at least 3 below C's, and at least 2 of its 3 teachers have a mean G 1.5 below C's
+  median teacher. If (Q) holds and (P) does not, IZ's init becomes the recipe's; if both hold, the arm with more passing students
+  over the two nights.
+- **The bias** (fwd per arm) is reported; it decides nothing tonight. The next bias-line step comes from #413.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).

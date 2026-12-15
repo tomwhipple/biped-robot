@@ -434,6 +434,17 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-15 card: night 55 -- the forward yaw bias is not inherited: LG from the left-yawing prec86 seed 2 still yaws right
+# (-0.11), LG from seed 3 -0.17, LG -0.18. The recipe trains it; the env mirror test (#413) comes before another bias night.
+# Tonight: the same three arms replicated at new seeds (IL passed 6/9 students, IZ 4/9, C 3/9).
+fig_1215 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24_line_1m',
+                 'started from the left-drifting checkpoint, seed 103, stock student: it drifts RIGHT after training (-0.14 rad/s)'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24_line_1m',
+                 'the control (usual start), same seed: it drifts right too (-0.23 rad/s)'),
+] if f)
 # 2026-12-14 card: night 54 -- a symmetric sag DR leaves the forward yaw bias (SH -0.17, HL -0.16, C -0.15); HL does not replicate.
 # The bias follows the init: prec16 (root) +0.00, prec86 seeds -0.21 / +0.11 / +0.16 / -0.06, every teacher since inits from seed 0.
 # Tonight: LG warm-started from the left-biased prec86 seed 2 and the least-biased seed 3, vs LG.
@@ -1476,6 +1487,20 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·15 · night 55: the drift is trained, not inherited</span></p>
+    <p><b>Starting from the checkpoint that drifts left did not make the new policies drift left.</b> After training, all three of
+    those teachers drift right (0.07–0.14 rad/s), as do the ones started from the straightest checkpoint (0.12–0.27) and the usual
+    start (0.09–0.25). So the training recipe itself pushes every policy to the right. Before another night goes into this, a CPU
+    test today checks whether the simulated walker is exactly left/right symmetric (issue #413). The left-start arm did pass the
+    most students on the full test set (6 of 9, against 3 of 9 for the usual start), and the straightest-start arm kept the most
+    margin when the control loop gain is raised 1.5x. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> repeats the same three arms at new seeds, with nothing changed, to see whether those two leads are real.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1215}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·14 · night 54: the drift comes with the starting checkpoint</span></p>
     <p><b>Making the foot-off sag symmetric did not stop the rightward drift</b> (0.17 rad/s, the same as with the robot's lopsided
