@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-16 card: night 56 -- IL's lead replicates (7/9 students vs the control's 2/9; 13/18 vs 5/18 over two nights): LG warm-started
+# from prec86 seed 2 becomes the recipe. #413: the env is mirror-exact. Tonight, the bias line's last night: mirror loss 10 / 3 vs 1.
+fig_1216 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4_s128r24_line_1m',
+                 'the new recipe (started from prec86 seed 2), seed 107, stock student: passes every test; still drifts right (-0.19 rad/s)'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s25_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s25_s128r24_line_1m',
+                 'the old recipe, same seed: drifts right (-0.21 rad/s) and misses the left turns'),
+] if f)
 # 2026-12-15 card: night 55 -- the forward yaw bias is not inherited: LG from the left-yawing prec86 seed 2 still yaws right
 # (-0.11), LG from seed 3 -0.17, LG -0.18. The recipe trains it; the env mirror test (#413) comes before another bias night.
 # Tonight: the same three arms replicated at new seeds (IL passed 6/9 students, IZ 4/9, C 3/9).
@@ -1487,6 +1497,22 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·16 · night 56: the new starting point holds up</span></p>
+    <p><b>Starting from the checkpoint that drifts left gives better walkers, and that held on a second night.</b> Seven of its nine
+    students passed every test, against two of nine for the usual start (13 of 18 against 5 of 18 over both nights), so it becomes the
+    recipe's starting point. It still drifts right, so that is not why it is better. The straightest-start arm's extra margin did not
+    repeat. The CPU symmetry test (#413) found the simulated walker exactly left/right symmetric. The drift comes from two places: the
+    policy is only nearly mirror-symmetric, and the test plant has the robot's left ankle-roll zero 2.1° off, just outside what training
+    varies. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> is the last night on the drift: two arms make the mirror-symmetry term 10x and 3x stronger, against the new
+    recipe. (Removing the 2.1° ankle offset from the test plant moved this morning's policies only a little, so that is left to the
+    robot's calibration.) Simulation only. The robot is waiting on the power board. Ledger:
+    docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1216}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·15 · night 55: the drift is trained, not inherited</span></p>
     <p><b>Starting from the checkpoint that drifts left did not make the new policies drift left.</b> After training, all three of
