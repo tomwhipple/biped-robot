@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-17 card: night 57 -- the mirror loss at 10 / 3 does not remove the forward yaw (neither arm holds); the bias line closes.
+# Tonight: the volume line's waiting lever, --mimic-volume-cal (#348), against IL.
+fig_1217 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c111_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c111_s128r24_line_1m',
+                 'the recipe (mirror weight 1), seed 111, stock student: passes every test, nearly straight (-0.06 rad/s)'),
+    video_figure('robot_legs_prec120_walk_sagdr_vol_i86s2_lg145_mir10_s2_s128r24', ['line_1m'],
+                 'robot_legs_prec120_walk_sagdr_vol_i86s2_lg145_mir10_s2_s128r24_line_1m',
+                 'mirror weight 10, seed 113, stock student: passes, but drifts right (-0.20 rad/s) and turns left at 0.09 of the command'),
+] if f)
 # 2026-12-16 card: night 56 -- IL's lead replicates (7/9 students vs the control's 2/9; 13/18 vs 5/18 over two nights): LG warm-started
 # from prec86 seed 2 becomes the recipe. #413: the env is mirror-exact. Tonight, the bias line's last night: mirror loss 10 / 3 vs 1.
 fig_1216 = "\n    ".join(f for f in [
@@ -1497,6 +1507,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·17 · night 57: the drift line closes</span></p>
+    <p><b>A stronger mirror-symmetry term does not straighten the walk.</b> At 10x the policies drifted right more than the control
+    and turned right well but left poorly; at 3x they were as straight as the control and passed the most students (8 of 9, the
+    control 6 of 9), but not by the margin set in advance. The control itself was the straightest so far this night, so the drift
+    moves with the training seed more than with any setting tried. After three nights the drift line stops; the symmetry weight stays
+    where it was, and the rest of the drift is left to the robot's ankle calibration. The new starting point keeps passing (19 of 27
+    students over three nights). The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> picks up the command-volume line: the walking reference's stride length is calibrated to the command (it asked
+    for 1.2x forward and 1.4x sideways), against the recipe. This morning's policies reach only about three quarters of a sideways
+    command. Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1217}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·16 · night 56: the new starting point holds up</span></p>
     <p><b>Starting from the checkpoint that drifts left gives better walkers, and that held on a second night.</b> Seven of its nine

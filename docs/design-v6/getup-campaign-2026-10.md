@@ -6158,3 +6158,97 @@ At ~52 min a block the nine counted blocks end around 06:00; the seed-114 extras
   forward yaw on D is then a matter of the robot's L ankle-roll calibration and the fixed left-first start phase, and it is judged on
   the symmetric measure. Both are items for the next hardware session, not questions now.
 - **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-16 (evaluated 2026-12-17)
+
+**A stronger mirror loss does not remove the forward yaw. Neither arm holds (M). At w = 10 (MW) the yaw is larger than the control's
+(z0 −0.09 vs −0.03), and the turns become lopsided (left 0.33, right 0.81 on D). At w = 3 (M3) the students are as straight as the
+control's (z0 −0.02 vs −0.03) and pass the most of any arm (8 / 9 vs 6 / 9), but by the pre-committed bar that is not a gain. The
+control (IL, seeds 111–113) is the straightest arm so far (D −0.06), so across three nights IL's forward yaw ran −0.11, −0.17 and
+−0.06: it is seed spread, not a trained constant. The bias line stops here (rule 4, third night). The mirror-loss weight stays 1.0.
+Tonight resumes the volume line with its one waiting lever, `--mimic-volume-cal` (#348), against IL.** HL 84 d1 stays the candidate.
+Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 294cd8b (origin verified before every job). The last counted teacher (C `_c113`) was capped
+by the fit rule at 259M of 300M. The seed-114 extras (12 jobs, 1216002237–248) did not fit (05:53, 96M of 300M). They are held this
+morning (`queue/held/WHY-1216-extras-seed114.txt`): (M) is decided on the counted seeds and the line has stopped. **No fixer ran** (last
+entry 12-07). **Merged / branched:** nothing. Main since af85083 gained only the 12-16 card and ledger; no grader, plant or training
+file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on stride.
+
+**Grading.** As on 12-16, on main 294cd8b: grade.py, 8 seeds, SHAPE_HZ=8, plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5,
+`stride1 0.24 / 0.6 refit`, play + inset sole); the compass with left turns (`COMPASS=only`) and right turns (`COMPASS_W=-0.4`) on D and
+on z0 (D with `zoff_La=0`); G 1.25 / G 1.5 on D (walk + dir). All 27 students. Outputs and scripts in `/tmp/plan1217/` (`speed.py` is
+new: the compass segments' median speed ratio, achieved / commanded, per arm). fwd / L / R / sym as defined on 12-13, on D unless
+marked z0.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| MW 111 (`prec120_walk_sagdr_vol_i86s2_lg145_mir10`) | 2 / 3 | 1 / 0 / 5 | −0.12 / −0.15 / −0.16 | 0.58 / 0.52 / 0.60 | d1: compass 13 |
+| MW 112 (`_mir10_s1`) | 0 / 3 | 0 / 0 / 5 | −0.16 / −0.12 / −0.09 | 0.57 / 0.53 / 0.48 | compass 13 / 13 / 13 |
+| MW 113 (`_mir10_s2`) | **3 / 3** | 0 / 2 / 0 (mean 0.7) | −0.20 / −0.16 / −0.13 | 0.50 / 0.61 / 0.58 | — |
+| M3 111 (`prec121_walk_sagdr_vol_i86s2_lg145_mir3`) | **3 / 3** | 1 / 9 / 5 (mean 5.0) | −0.11 / −0.07 / −0.09 | 0.41 / 0.48 / 0.45 | — |
+| M3 112 (`_mir3_s1`) | **3 / 3** | 1 / 3 / 2 (mean 2.0) | −0.06 / −0.01 / −0.07 | 0.63 / 0.53 / 0.54 | — |
+| M3 113 (`_mir3_s2`) | 2 / 3 | 7 / 2 / 4 | −0.29 / −0.33 / −0.23 | 0.65 / 0.60 / 0.41 | d0: compass 13 |
+| C 111 (IL `prec118_…_i86s2_c111`) | **3 / 3** | 1 / 2 / 0 (mean 1.0) | −0.06 / −0.04 / −0.12 | 0.59 / 0.52 / 0.52 | — |
+| C 112 (IL `_c112`) | 1 / 3 | 8 / 10 / 4 | −0.02 / −0.05 / −0.12 | 0.55 / 0.50 / 0.67 | d1, d2: side R short at G 1.0 (dy −0.24 / −0.23) |
+| C 113 (IL `_c113`, 259M) | 2 / 3 | 6 / 6 / 1 | −0.05 / −0.10 / −0.08 | 0.44 / 0.51 / 0.49 | d1: compass 13 |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | fwd z0 (median; teachers) | sym (median; teachers ≥ 0.65) | L / R on D | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| MW (w 10) | 5 / 9 | 1 / 3 | −0.15 (−0.15, −0.12, −0.16) | −0.09 (−0.09, −0.06, −0.12) | 0.57 (0 / 3) | 0.33 / 0.81 | 4 | 0 | 0 | 0 | **1.4** |
+| M3 (w 3) | **8 / 9** | 2 / 3 | −0.09 (−0.09, −0.06, −0.29) | −0.02 (+0.04, −0.02, −0.27) | 0.53 (0 / 3) | 0.40 / 0.55 | 1 | 0 | 0 | 0 | 3.8 |
+| C (IL) | 6 / 9 | 1 / 3 | −0.06 (−0.06, −0.05, −0.08) | −0.03 (−0.03, −0.06, −0.02) | 0.52 (0 / 3) | 0.58 / 0.50 | 1 | 0 | 0 | 2 | 4.2 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D and C. No WALK misses.
+- Compass speed ratio (achieved / commanded, median over segments, D): forward 0.93 / 1.00 / 0.96 (MW / M3 / C), backward 0.94 / 1.00 /
+  0.99, **sideways 0.77 / 0.78 / 0.72**, diagonal 0.81 / 0.83 / 0.81, turning 0.78 for all three. Within the training band the robot-like
+  grader under-travels sideways by about a quarter, while the volume reference over-travels sideways by 1.44x (2026-11-24 record).
+- **IL over three nights** (seeds 103–108, 111–113): 19 / 27 students. Its forward yaw on D: −0.11, −0.17, −0.06.
+
+**Verdict (pre-committed 12-16).**
+- **(M) MW: not held.** fwd z0 −0.09 against C's −0.03 is further from zero (bar: 0.05 closer); 0 of 3 teachers are closer than C's median
+  teacher; fwd on D −0.15 vs −0.06. It passes 5 students (bar ≥ 5). What w = 10 did: the margin under gain is the best of any arm so far
+  (mean G 1.5 1.4), and the turns went lopsided (right turns 0.81 of command, left 0.33), the opposite of the hypothesis.
+- **(M) M3: not held.** fwd z0 −0.02 against −0.03 (bar 0.05 closer); 1 of 3 teachers closer; fwd on D −0.09 vs −0.06. It passes 8 of 9,
+  the most of the three arms, but one night at three seeds; that is reported, not acted on.
+- **Neither holds**, so by the pre-commit the line stops and the weight stays 1.0. The test was weak this night because the control itself
+  was nearly straight: the forward yaw of a single IL night is as large as the spread between nights. The forward yaw on D is left to the
+  robot's L ankle-roll calibration and the fixed left-first start phase (items for the next hardware session, not questions now) and is
+  judged on the symmetric measure and z0.
+- **No teacher displaces HL 84 d1.** Teachers with all three students passing: MW 113 (sym 0.58, |fwd| 0.16), M3 111 (sym 0.45), M3 112
+  (sym 0.54, |fwd| 0.06, mean G 1.5 2.0), C 111 (sym 0.52, |fwd| 0.06, mean G 1.5 1.0). All miss the sym ≥ 0.65 bar.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The bias line is closed** after three nights (12-13 sag DR, 12-14 / 12-15 init, 12-16 mirror loss). What it showed: the env is
+  mirror-exact (#413); the yaw is a per-seed symmetry break plus the grader's L ankle-roll zero, not a constant the recipe trains; IL's init
+  is a better start (19 / 27). What it has not shown: any training change that makes the yaw smaller than seed spread.
+- **Tonight resumes the volume line (#263) with its one waiting lever, `--mimic-volume-cal`** (#348, merged 11-24, parity R28, never trained).
+  The volume line paused on 11-24 after three nights; rule 4 allows a night to test a stated cause, and this is the cause that record
+  left: the reference's stride travel is fixed gains that over-travel the command (1.23x fore-aft, 1.44x lateral). This morning's speed
+  ratios put the grader's sideways travel at 0.72–0.78 of the command, so the lateral mismatch between the reference and the velocity
+  term is the largest. One variable, no new code. Why not M3, which passed the most students: the pre-commit says it does not join, and
+  a single night of passes has not repeated in this campaign (IZ 12-14, HL 12-12).
+- **Two arms**, VC (IL + `--mimic-volume-cal`) and C (IL), three counted seeds (116–118) and three extra (119–121). The extras are reported
+  and kept as a second check: if V holds on the counted seeds but reverses on the extras that finish, it is not adopted.
+- Get-up stays parked under the 11-05 rule. `fallback.job` moves to IL at seed 122 (`prec118_…_i86s2_fb1217`); the old one (IL seed 115)
+  is saved as `fallback.job.il-fb1216-20261217`.
+
+**Tonight (2026-12-17; BRANCH=main; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher is 300M with three stock distils (seeds 0,
+1, 2). Order VC, C per seed, counted seeds first.
+
+| jobs | arm | runs (seeds 116 / 117 / 118; 119 / 120 / 121 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1217002201–248 | VC | `prec122_walk_sagdr_vol_i86s2_lg145_vcal` (+ `_s1`, `_s2`; `_s3`–`_s5`) | IL | `--mimic-volume-cal` (added) | a reference whose travel matches the command stops the imitation and velocity terms disagreeing, so the sideways / diagonal speed ratio rises toward 1, with no loss of passes |
+| | C | IL `prec118_…_i86s2_c116`–`_c118` (`_c119`–`_c121`) | IL | none (seed) | the control at the same seeds |
+
+At ~51 min a block the six counted blocks end around 03:10; about three of the six extra blocks will fit before 07:00.
+
+**Pre-committed** (plants and checks as today; a student passes by the 11-29 rule; counted seeds 116–118):
+- **(V) The calibrated reference helps** if all of these hold:
+  - VC's 9-student median sideways compass speed ratio (D) is at least 0.05 above C's, and its diagonal ratio is no more than 0.02 below C's;
+  - at least 2 of its 3 teachers (median of their students) have a sideways ratio above C's median teacher;
+  - it passes at least as many students as C minus one, with no more x1.5, WALK or dir misses than C.
+- **If V holds** (and does not reverse on the extras that finish), `--mimic-volume-cal` joins the recipe and `fallback.job`. **If VC's
+  sideways ratio is at least 0.05 below C's**, the over-travel was helping and the lever is closed. **Otherwise** it is closed too, with
+  no change to the recipe. Either way the volume line adds no further variable without a new stated cause.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
