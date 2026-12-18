@@ -178,6 +178,22 @@ def sync(state, cpu, gpu_env):
     )
 
 
+TICK = 2 * np.pi / 4096
+
+
+def _tick_flips(env, d_obs):
+    """The joint channels (q, dq) on which CPU and MJX round a reading that sits on a
+    half-tick boundary to adjacent ticks. The engines agree on qpos/qvel only to the
+    AIR gates (1e-8 / 1e-6), so a reading within that of x.5 ticks can round either way:
+    exactly one tick apart in the obs, nothing wrong upstream. Anything else stays gated."""
+    if not getattr(env, "quantize_ticks", False):
+        return []
+    n = len(env._jqpos)
+    raw = np.concatenate([env.data.qpos[env._jqpos], env.data.qvel[env._jqvel]]) / TICK
+    return [int(i) for i in np.nonzero(d_obs[:2 * n] > 0)[0]
+            if abs(d_obs[i] - TICK) < 1e-6 and abs(raw[i] - np.floor(raw[i]) - 0.5) < 1e-4]
+
+
 def _mjx_ncon(state):
     cc = (state.data._impl.contact if hasattr(state.data, "_impl")
           else state.data.contact)
@@ -193,7 +209,7 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
     prep_cpu(cpu_e)
     state = gpu_e.reset(jax.random.PRNGKey(0))
     worst = dict(qpos=0.0, qvel=0.0, reward=0.0, obs=0.0)
-    used = skipped = 0
+    used = skipped = flips = 0
     for t in range(n_steps):
         a = act_fn(t)
         state = sync(state, cpu_e, gpu_e)
@@ -213,8 +229,12 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
         worst["qvel"] = max(worst["qvel"], float(np.max(np.abs(
             np.asarray(state.data.qvel)[jv] - cpu_e.data.qvel[jv]))))
         worst["reward"] = max(worst["reward"], abs(float(state.reward) - r_c))
-        worst["obs"] = max(worst["obs"], float(np.max(np.abs(
-            np.asarray(state.obs) - obs_c))))
+        d_obs = np.abs(np.asarray(state.obs) - obs_c)
+        fl = _tick_flips(cpu_e, d_obs)
+        if fl:
+            flips += len(fl)
+            d_obs[fl] = 0.0
+        worst["obs"] = max(worst["obs"], float(np.max(d_obs)))
         if trunc_c:
             obs_c, _ = cpu_e.reset(seed=1000 + t)
             prep_cpu(cpu_e)
@@ -225,6 +245,8 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
     for k in ("qpos", "qvel", "reward", "obs"):
         gate = f"  (gate {gates[k]:.0e})" if k in gates else ""
         print(f"   worst |d{k}| = {worst[k]:.2e}{gate}")
+    if flips:
+        print(f"   {flips} joint reading(s) on a half-tick boundary rounded one tick apart (not gated)")
     return ok
 
 
@@ -509,7 +531,8 @@ def terrain_block():
 # -- R10: tick quantization liveness + per-episode crouch draw -------------------
 # R1 gates quantizer AGREEMENT (np.rint and jp.round are both round-half-to-
 # even on bit-identical inputs; one flipped tick is a 1.5e-3 rad obs step,
-# 150x the gate). This block also asserts the quantizer is ENGAGED and gates
+# 150x the gate; run_block excuses one only on a reading within 1e-4 ticks of
+# x.5, _tick_flips). This block also asserts the quantizer is ENGAGED and gates
 # cmd_crouch_range: cmd_fixed pins channel 3 at exactly 1.0, the value the
 # per-episode draw substitutes, so the draw is live and sync() carries it.
 def quant_block():

@@ -98,7 +98,7 @@ ORIENT_SOURCES = {
     "torso_v8": ("torso_v8", "PRINT_ORIENT", "torso_v8"),
     "front_cover_v8": ("torso_v8", "PRINT_ORIENT", "front_cover_v8"),
     "power_cover_v8": ("torso_v8", "PRINT_ORIENT", "power_cover_v8"),
-    "power_bracket_v8": ("torso_v8", "PRINT_ORIENT", "power_bracket_v8"),
+    "bms_frame_v8": ("torso_v8", "PRINT_ORIENT", "bms_frame_v8"),
     "balance_park_v8": ("torso_v8", "PRINT_ORIENT", "balance_park_v8"),
     "switch_pod_v8": ("torso_v8", "PRINT_ORIENT", "switch_pod_v8"),
     "battery_door_v8": ("torso_v8", "PRINT_ORIENT", "battery_door_v8"),

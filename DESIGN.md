@@ -292,21 +292,21 @@ measured from the vendor's STEP model (`cad/vendor/ST3215.step`). Print list:
 
 ### 5.3 Torso
 
-Two prints, two covers, a door, the BMS bracket and the balance park
+Two prints, two covers, a door, the protection board's frame and the balance park
 (`cad/v6/torso_v8.py`):
 the **pelvis** holds the legs, and the **torso** around it holds the pack, the
 board stack (the Pi with the General Driver on it) and power lite with
-its BMS. The pack sits in the middle over the hips, the board stack in a bay
+its pack protection board, which rides on the aft cover. The pack sits in the middle over the hips, the board stack in a bay
 in front of the pelvis and power lite in a bay right behind it. The
 pelvis is glued into the torso for good; the pack comes out sideways through
 the **battery door**, one screw. The pelvis, the covers, the door, the
-bracket and the park print without supports; the torso
+frame and the park print without supports; the torso
 prints with slicer support in its wide windows and nowhere else. Frame: deck
 top at z = 0, +x forward, the legs at y = ±42 mm.
 
-![The pelvis, the torso, the two covers, the BMS bracket and the battery door as they lie on the bed](docs/img/torso_v8.png)
+![The pelvis, the torso, the two covers, the protection board's frame and the battery door as they lie on the bed](docs/img/torso_v8.png)
 
-![Exploded with the boards, the BMS on its bracket and the pack; assembled, from below; the door off with the pack half out; a section at y = +14 mm through the snap fingers](docs/img/torso_v8_assembly.png)
+![Exploded with the boards, the protection board on the cap and the pack; assembled, from below; the door off with the pack half out; a section at y = +14 mm through the snap fingers](docs/img/torso_v8_assembly.png)
 
 **`pelvis_v8`** (56 g, 114.5 × 56.0 × 36.0 mm), printed ceiling down, the cell
 walls rising; the bearing housing (§5.2) screws under it:
@@ -393,10 +393,9 @@ cover off:
 machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
 
 - It stands vertical in the aft bay, right behind the pelvis and so beside the
-  pack, parts facing aft, on four 6 mm standoff bosses off the aft inner wall,
-  each with an M2.5 heat-set insert: 2 × M2.5 × 6 button heads in its −y
-  holes, and in its +y holes the BMS bracket's two M2.5 × 15 male-female
-  standoffs.
+  pack, parts facing aft, on four 6 mm bosses off the aft inner wall, each
+  with an M2.5 heat-set insert, and four M2.5 × 6 button-head machine screws
+  through its holes into them.
   The 6 mm keeps its leads clear of the bearing housing's rear lugs.
 - Its tallest part is the relay K1, 26.7 mm off it; the cap stands 2.0 mm over
   it. The fuses F1/F2 (16.3 mm with the fuse in) pull straight out aft with
@@ -405,22 +404,50 @@ machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
   the aft wall's +y end window and loops into J1 (the XT60, mating sideways out
   of the board's +y edge) in the 17.4 mm beside that edge, behind the battery
   door; whether that room is enough for the plug and its 12 AWG lead is **not
-  checked**. The balance plug goes into J2, below the door's sill and under
-  the BMS.
+  checked**. The balance plug goes into J2, below the door's sill.
 - Its servo headers J4–J8 are on its −y edge and J3, J11 and J12 along its
   bottom edge, all reached with the cap off.
-- **The BMS** (a ShillehTek CF-3SJH25A-C: its PCB measured 56.8 × 44.8 mm,
-  its thickest part 4.0 mm with the PCB) is wired to the board's W pads, with no connectors. It rides
-  the **BMS bracket** (`power_bracket_v8`, 4 g, a 2.5 mm plate on the two
-  standoffs, an M2.5 × 6 button head and an M2.5 × 6 flat head), component side
-  aft on a foam pad, 18.5 mm off the board: over J1, J2 and the W pads, beside
-  the fuses (1.0 mm past their ends, 2.2 mm over their tops), 0.9 mm off the
-  +y skin. A ledge carries it, and four hooks hold it: a fixed one over its
-  top edge, snaps under its bottom edge and at its −y edge, each lip 0.8 mm
-  over its PCB. It stands on the ledge just over the torso's bottom, which
-  leaves 7.75 mm over its top edge for its two 14 AWG wires. The cap is
-  6.2 mm off its parts.
-- **The balance lead:** J2 is under the BMS and below the door's sill, so a
+- **The pack protection board** (BatterySpace PCB-LI3S10A, #371: 60 × 34 mm,
+  its PCB 1.13 mm thick (measured, Tom, 2026-12-10) and 2.5 mm overall with its
+  parts; its pads and bare edges are scaled from a photo and printed as drawn,
+  not calipered; `BMS_*` in `cad/v6/dimensions_v6.py`) is wired to power lite's
+  W pads: W1 B−, W2 P− (14 AWG), W3 B2, W4 B3, W5 B4 (24 AWG). It lies on the
+  **cap's inner face** (`power_cover_v8`), standing 60 mm tall (z) and 34 mm
+  across (y 4 … 38) beside the relay K1, its parts face forward toward power
+  lite and its bare face 1.0 mm off the cap on small pads under its bare edge
+  spans (`BMS_BARE`). The 1.0 mm lift keeps it clear of the two flush screw
+  heads of the switch pod under it; more lift would push the frame into the main
+  switch pair's run over the fuses.
+  Its **frame** (`bms_frame_v8`, 3.1 g, 64.5 × 48.0 × 2.5 mm) is one flat
+  plate 2.5 mm thick round the board, with lips 1.2 mm over its bare edge spans
+  and four M2.5 × 6 pan-head self-tapping screws, one at each corner, into four
+  bosses on the cap. The bosses stop 0.2 mm short of the frame, so tightening
+  the screws clamps the board between the lips and the pads. No tape.
+  Every lead (B−, P− in 14 AWG; the taps B2, B3, B4 in 24 AWG) leaves the
+  board's parts face, where it is resoldered, and goes forward: B− and P− to two
+  WAGO 221 lever-nuts, where they join the leads from W1 and W2, and the taps to
+  power lite's 5-pin tap header. B−'s lever-nut stands just past power lite's +y
+  edge, wires in from the top; P−'s lies flat over power lite's low parts
+  between J3 and J2, below D3, wires in from +y. The cap comes off with the
+  board on it once the lever-nuts and the tap plug are undone. The CAD keeps room
+  for each lead's first 10 mm off the board; the routes on to the lever-nuts and
+  the tap header are not yet drawn (#405). With the cap off, each fuse pulls
+  straight out aft. The reasons are in
+  [the decision record](docs/design-v6/2026-12-10-bms-on-the-cap.md).
+- **The activation button.** The protection board comes up off at every
+  power-up and after every cut-off; a press of a button that links its B− and
+  P− through 470 Ω turns it on (press it with the main switch off, then switch
+  on). The button, a RadioShack 275-1549 panel-mount push-button (no drawing;
+  its sizes estimated from a photo, printed as drawn; `BTN_*`), reaches about
+  21 mm behind its panel: too deep for the bay. It hangs in the **switch pod**
+  below the E-stop, through the pod's −y side wall (thinned to a 3 mm panel
+  by a 13 mm recess), its axis across the robot, in a **guard pocket** on that
+  side of the pod (its aft wall, a fin above and below, the cap in front, open
+  outboard) that keeps its cap 1.5 mm under the rim. 25 mm behind its panel
+  are kept clear of everything else in the pod. Its pair (COM and NO, the
+  470 Ω at its NO lug) runs with the E-stop's through the cap's notch to an
+  inline disconnect parked in the bay, then to the board's B− and P− pads.
+- **The balance lead:** J2 is below the door's sill, so a
   3S JST-XH balance extension lead stays plugged into it and parks its male
   end, pins up, in the **balance park** (`balance_park_v8`, a 0.6 g cup
   foam-taped to the aft inner wall's aft face beside the board's +y edge), its
@@ -429,7 +456,7 @@ machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
 - **The switches:** the main switch (W6/W7), a 20 A toggle whose body is
   27 mm deep with its terminals, too deep for the bay, and the E-stop (J11),
   a miniature toggle (E-Switch 100SP1T1B1M1QEH), hang side by side in the
-  **switch pod** (`switch_pod_v8`, 49 g), one block screwed onto the cap's
+  **switch pod** (`switch_pod_v8`, 51 g with the button's guard pocket), one block screwed onto the cap's
   outer face at its top, 26 mm proud of it, from the cap's inside into its
   side walls. Its top is flush with the deck's and is one pocket, walled
   all round, with both levers' tips 2 mm under its rim; it reaches 3 mm
@@ -439,7 +466,8 @@ machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
   pushed OUT to stop, toward the end wall, which leaves its tip only 3 mm,
   so nothing can push it back in. Both pairs go through a notch in the
   cap's bottom edge: the main pair to an inline disconnect parked behind the
-  cap, the E-stop's to J11, so the cap comes off whole. The checks keep 3 mm
+  cap, the E-stop's to J11 (it goes down the pod's aft wall, behind the
+  activation button), so the cap comes off whole. The checks keep 3 mm
   round every terminal and lug and 2 mm round every lead (one run:
   1.5 mm).
 
@@ -449,17 +477,14 @@ machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
   skins' ends, under the deck, with vent slots and a corner block in each
   corner. 4 × M2.5 × 8 flat-heads go in through the skins, countersunk in
   their outer faces, into the blocks.
-- `power_cover_v8`, the **cap** (29 g, 122.5 × 71.5 × 15.3 mm, every edge
+- `power_cover_v8`, the **cap** (29.8 g, 122.5 × 71.5 × 15.3 mm, every edge
   square): the torso's skins and deck carried 4.7 mm aft of its end to a plate
-  with vent slots, a
-  lip in under the deck and inside both skins, and three corner blocks that
-  reach forward to the torso's skin screws. It takes 3 × M2.5 × 8 flat-heads
-  (+y top, −y top, −y bottom). The fourth corner, +y bottom, has a tab: a
-  2.75 mm tongue 4.0 mm in along the +y skin, 2.9 mm short of the BMS's PCB
-  and 1.2 mm under its parts. A block
-  and screw there would stand where the BMS's corner is, so the torso has no
-  hole there. The torso's other skin holes, windows and deck pockets are where
-  they were for the flat cover.
+  with vent slots, a lip in under the deck and inside both skins, and four
+  corner posts that reach forward to the torso's skin screws, one per corner.
+  It takes 4 × M2.5 × 8 flat-heads, one in each corner; the torso has its
+  fourth skin hole in the +y bottom aft corner. Its inner face carries the
+  protection board's frame, on four bosses. The torso's other skin holes,
+  windows and deck pockets are where they were for the flat cover.
 
 **The battery door** (`battery_door_v8`, 11 g, 79.8 × 29.6 × 12.4 mm),
 printed outer face down, is the +y skin from power lite's J1 to the front
@@ -486,7 +511,7 @@ strain). They hold it while the glue cures: CA or epoxy on the web faces, the
 ledge and the skins. The joint is permanent, and nothing needs the pelvis out:
 
 - the board stack comes out of the front bay and power lite out of the
-  aft bay with their covers off (the BMS and its bracket first);
+  aft bay with their covers off (the cap, with the protection board on it, first);
 - the yaw stator screws are reached from above through the deck aperture, with
   the pack out. The four outboard ones (y ±52.25) need a driver shank of 5 mm
   or less: the aperture's edge (y ±54.66) is beside the girdle's rail pilot at
@@ -651,11 +676,11 @@ The robot as drawn, from the CAD-inertial plant
 
 | | |
 |---|---|
-| robot | ≈ 2.48 kg (the plant: 2.478 kg), without the cap's two toggles (not weighed) |
+| robot | ≈ 2.48 kg (the plant: 2.477 kg), without the cap's two toggles and the activation button (not weighed) |
 | servos | 15 × 55 g + 2 × 74.5 g = 974 g |
-| printed PETG + silicone soles | ≈ 0.95 + 0.05 kg: pelvis 56 g, torso 125 g, front cover 18 g, power cap 29 g, switch pod 49 g, BMS bracket 4 g, balance park 0.6 g, battery door 11 g, bearing housing 25 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
+| printed PETG + silicone soles | ≈ 0.95 + 0.05 kg: pelvis 56 g, torso 125 g, front cover 18 g, power cap 29.8 g, switch pod 51 g, protection board's frame 3.1 g, balance park 0.6 g, battery door 11 g, bearing housing 25 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
 | hip-yaw bearings | 100 g (2 × 6810-2RS) |
-| pack / boards, BMS + wiring | 205 g (weighed) / ≈ 195 g |
+| pack / boards, protection board + wiring | 205 g (weighed) / ≈ 188 g (the protection board's 7.5 g an estimate) |
 
 With STS3215s at the hip rolls too it is 39 g lighter, and with STS3250s at
 all six roll and knee joints 78 g heavier. The P × 4 table in §4 and the gates
