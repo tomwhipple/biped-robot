@@ -48,7 +48,7 @@
         "pelvis_v9",
         "tray_v9"
       ],
-      "note": "the pelvis and the battery tray, no supports; the frame prints alone (frame_v9), with a brim"
+      "note": "the pelvis and the battery tray, supports in their strap windows only; the frame prints alone (frame_v9), with a brim"
     },
     "torso_rear": {
       "parts": [
@@ -246,18 +246,62 @@
     },
     "pelvis_v9": {
       "orient": "RX180",
-      "supports": false,
-      "note": "ceiling down, the cells open upward: their walls rise from the bed; no supports"
+      "supports": true,
+      "note": "ceiling down, the cells open upward: their walls rise from the bed. Manual supports, snug, in the strap's window in the aft wall only (the enforcer box, torso_v9.support_enforcers); none in the cells",
+      "settings": {
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            -13.21,
+            -8.51,
+            -12.5,
+            12.5,
+            -65.5,
+            -62.5
+          ]
+        }
+      ]
     },
     "tray_v9": {
       "orient": "IDENT",
-      "supports": false,
-      "note": "floor down, walls rising; the strap's slots and the wire slot bridge; no supports"
+      "supports": true,
+      "note": "floor down, walls rising. Manual supports, snug, in the strap's two slots only (the enforcer boxes, torso_v9.support_enforcers)",
+      "settings": {
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            -15.81,
+            -12.81,
+            -11.5,
+            11.5,
+            -60.0,
+            -57.0
+          ]
+        },
+        {
+          "box": [
+            -15.81,
+            -12.81,
+            -11.5,
+            11.5,
+            -48.0,
+            -45.0
+          ]
+        }
+      ]
     },
     "frame_v9": {
       "orient": "IDENT",
       "supports": true,
-      "note": "as it stands, alone on its plate, 5 mm outer brim. Manual supports, snug, in the two side windows only (the enforcer boxes): they stand on the window sills and come out through the windows",
+      "note": "as it stands, alone on its plate, 5 mm outer brim. Manual supports, snug, under the top of every window through a wall (the enforcer boxes, torso_v9.support_enforcers): the two side windows and the bulkhead's wire openings",
       "settings": {
         "brim_type": "outer_only",
         "brim_width": "5",
@@ -274,8 +318,7 @@
             61.46,
             24.0,
             35.0
-          ],
-          "note": "the USB window's top: its flat 13.5 mm and the two cut corners, from the sill"
+          ]
         },
         {
           "box": [
@@ -285,8 +328,67 @@
             -58.46,
             13.0,
             16.0
-          ],
-          "note": "the microSD window's top, 13 mm, from the sill"
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -57,
+            -45,
+            22.0,
+            25.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            48,
+            57,
+            22.0,
+            25.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -31.0,
+            -10.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -6.0,
+            15.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            19.0,
+            40.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            49.6,
+            56.8,
+            -27.5,
+            -24.5
+          ]
         }
       ]
     },
