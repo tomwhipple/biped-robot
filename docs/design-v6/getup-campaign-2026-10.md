@@ -6252,3 +6252,112 @@ At ~51 min a block the six counted blocks end around 03:10; about three of the s
   sideways ratio is at least 0.05 below C's**, the over-travel was helping and the lever is closed. **Otherwise** it is closed too, with
   no change to the recipe. Either way the volume line adds no further variable without a new stated cause.
 - **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-17 (evaluated 2026-12-18)
+
+**Calibrating the volume reference's stride (`--mimic-volume-cal`) does not raise the sideways speed: 0.75 of the command on both arms
+(bar: +0.05). (V) is not held and the lever is closed. Both arms pass 4 of 9 students. Pooled over four nights, what the recipe
+loses on the compass is almost only walking + turning: the straight headings hold 88–100 % of their probes, the left-turning ones 17–94 %, and
+nearly every lost segment turns at less than half the commanded rate. Tonight tests a stated cause of that, the reference that holds
+the hip yaws at home: `--mimic-turn-ref` (#347) on the recipe, against the recipe.** HL 84 d1 stays the candidate. Simulation only; the
+robot is still waiting on the power board (#362, #371).
+
+**The runner.** 37 job starts, 36 jobs finished with exit 0, on main 1c6b68c and, from 05:08, 1745672 (origin verified before every job).
+The first launch of VC 116 crashed at 22:02 with a GPU out-of-memory error. **One fixer ran** (22:02–22:05): the camera-watcher-wichita
+describer had loaded qwen2.5vl (4.9 GB) onto the GPU just after the launch. It moved the partial run to `…_vcal_oom0` and re-queued the
+job, which then trained in full. `vision_pause.sh` pauses only the classifier, so this can happen again on any night. I did not change
+it: pausing a camera service is Tom's call. The extra VC 120 was capped at 222M of 300M. C seed 120 did not fit (05:59, 74M of 300M); the 12
+leftover jobs are held (`queue/held/WHY-1217-extras-seeds119-121.txt`).
+
+**Merged / branched.** Nothing by me. Main gained leg odometry (#88, PR #415: host code, a C++ twin not wired into the firmware, docs) and an
+ESP-IDF path fix. No grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear
+on stride.
+
+**Grading.** As on 12-17, on main 1745672: grade.py, 8 seeds, SHAPE_HZ=8, plants D and C, the compass with left and right turns on D and
+z0, and G 1.25 / 1.5 on D. All 27 students: VC 116–120, C 116–119. Outputs and scripts in `/tmp/plan1218/` (new: `ana.py` speed ratios and
+yaw per teacher, `hold.py` share of turn probes held, `where.py` where the compass is lost). "side" = sideways speed, achieved /
+commanded, on D.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | side d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|---|
+| VC 116 (`prec122_walk_sagdr_vol_i86s2_lg145_vcal`) | 1 / 3 | 12 / 1 / 0 | 0.69 / 0.72 / 0.66 | −0.03 / −0.11 / −0.13 | 0.54 / 0.45 / 0.46 | d1, d2: compass 12 / 13 |
+| VC 117 (`_vcal_s1`) | **3 / 3** | 1 / 11 / 6 (mean 6.0) | 0.82 / 0.83 / 0.84 | −0.04 / −0.05 / −0.01 | 0.59 / 0.56 / 0.58 | — |
+| VC 118 (`_vcal_s2`) | 0 / 3 | 10 / 1 / 0 | 0.77 / 0.75 / 0.73 | −0.10 / −0.12 / −0.12 | 0.60 / 0.57 / 0.56 | all: compass 13 |
+| *VC 119 (`_vcal_s3`), extra* | 0 / 3 | 0 / 0 / 1 | 0.58 / 0.55 / 0.59 | −0.14 / −0.06 / −0.18 | 0.54 / 0.64 / 0.60 | all: side L lost at G 1.0 (dy −0.07 / −0.19 / −0.16); d0, d2 compass 13 |
+| *VC 120 (`_vcal_s4`, 222M), extra* | **3 / 3** | 0 / 0 / 0 (mean 0.0) | 0.59 / 0.64 / 0.65 | −0.01 / −0.02 / −0.14 | 0.56 / 0.64 / 0.51 | — |
+| C 116 (IL `prec118_…_i86s2_c116`) | 2 / 3 | 3 / 25 / 0 | 0.75 / 0.78 / 0.82 | −0.07 / −0.13 / −0.10 | 0.71 / 0.57 / 0.70 | d1: compass 13 |
+| C 117 (IL `_c117`) | 1 / 3 | 4 / 1 / 5 | 0.75 / 0.73 / 0.77 | −0.22 / −0.19 / −0.27 | 0.62 / 0.60 / 0.65 | d0: compass 13 and one fall at G 1.25; d2: compass 12 |
+| C 118 (IL `_c118`) | 1 / 3 | 10 / 11 / 26 | 0.74 / 0.74 / 0.80 | −0.17 / −0.22 / −0.24 | 0.49 / 0.47 / 0.46 | d0, d1: compass 11 / 13 |
+| *C 119 (IL `_c119`), extra* | 1 / 3 | 4 / 4 / 0 | 0.68 / 0.69 / 0.71 | −0.14 / −0.14 / −0.16 | 0.61 / 0.68 / 0.67 | d0, d2: compass 13 / 12 |
+
+| arm (counted seeds 116–118) | students | side (9-student median; teachers) | diagonal | turn probes held, L + R | fwd D / z0 | sym | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| VC | 4 / 9 | 0.75 (0.69, 0.83, 0.75) | 0.85 | 0.51 (0.36, 0.66, 0.51) | −0.10 / −0.11 | 0.56 | 5 | 0 | 0 | 0 | 4.7 |
+| C (IL) | 4 / 9 | 0.75 (0.78, 0.75, 0.74) | 0.83 | 0.66 (0.67, 0.68, 0.62) | −0.19 / −0.12 | 0.60 | 5 | 0 | 0 | 1 | 9.4 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` and x1.5 on D and C, 0/8 on push 0.4 and `steps5 0.3 robot`. No WALK misses.
+- IL over four nights (seeds 103–108, 111–113, 116–118): 23 / 36 students. This was its weakest night (4 / 9).
+
+**Verdict (pre-committed 12-17).**
+- **(V) Not held.** VC's median sideways ratio is 0.746 against C's 0.754 (bar +0.05), and 1 of its 3 teachers is above C's median teacher
+  (bar 2). Its diagonal ratio (+0.02), its passes (4 vs 4) and its other misses meet their bars. The two extras point the other way
+  (0.58, 0.64, against 0.69 for C's extra), and seed 119 lost sidestep left. **`--mimic-volume-cal` is closed, no change to the recipe.**
+- What this shows: the reference's 1.44x lateral over-travel is not what limits the sideways speed. With the reference at 1.00x the
+  policies step sideways just as short. What it does not show is what does limit it.
+- **No teacher displaces HL 84 d1.** VC 117 and VC 120 pass on all three students, at sym 0.58 and 0.56 (bar 0.65).
+
+**Where the recipe loses the compass (read after the result; `where.py`).** All 39 IL students graded 12-15 to 12-18, compass with left
+turns on D, 312 episodes per probe:
+- turning left while walking L / FL / F / R / FR holds 17 / 27 / 39 / 46 / 56 %; BL / BR / B hold 87 / 94 / 94 %.
+- Straight: F, B, BL, BR, FR 100 %, L 98 %, R 95 %, FL 88 %. The heading changes hold 97 and 100 %.
+- The lost turn segments are nearly all "turns at less than half the commanded rate". Nobody falls.
+
+**The stated cause, and a check of it on stored students this morning.** The imitation reference holds both hip yaws at home (11-22 record,
+finding 5), so `--w-mimic 1.5` pays against the joint that turns the body. `--mimic-turn-ref` yaws the soles with the command. It was closed
+on 11-23 (T arm, on M1) because two of three counted seeds fell at x1.5 and the compass count spread widely. The recipe has since gained the
+loop-gain DR and the mirror loss, and x1.5 is 0/0 on all 27 students. I re-graded T and its parent M1 at the same seeds (14–18, one student
+each) on today's compass with left and right turns on D:
+
+| students | L / R turn, achieved / commanded (all headings) | turn probes held, L + R | straight probes held |
+|---|---|---|---|
+| M1 (5) | 0.90 / 0.65 | 466 / 640 (73 %) | 356 / 400 (89 %) |
+| T = M1 + `--mimic-turn-ref` (5) | 0.87 / 0.79 | 508 / 640 (79 %) | 358 / 400 (90 %) |
+| IL, tonight's C 116–119 (12) | 0.50 / 0.68 | 968 / 1536 (63 %) | 944 / 960 (98 %) |
+
+- The turn reference raised M1's turn rate modestly (the left / right mean is higher on 4 of 5 seeds: 0.83 vs 0.77 pooled) and cost no
+  straight walking. The share of turn probes held is mixed: lower on seeds 14–16 (0.62 / 0.71 / 0.85 vs 0.71 / 0.90 / 0.89), higher on 17 and
+  18 (0.80 / 0.98 vs 0.52 / 0.62).
+- The current recipe turns less than M1 did. Three things changed between them (loop-gain DR, mirror loss, init) and the seeds differ, so
+  this table does not say which one costs the turn. The 11-25 record points at the loop-gain DR (L1's smaller turn).
+- The effect on M1 is inside the teacher spread (0.52–0.90). The check makes the test worth one night; it does not predict that it holds.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The calibration lever is closed** and the volume line's waiting list is empty.
+- **Tonight re-opens `--mimic-turn-ref` for one night, on the recipe**, for the stated cause above. The flag was closed on another recipe for
+  a failure (x1.5) that this recipe does not have. It is one variable, merged and parity-tested (R27). If it does not hold, it is closed for
+  good and no further reward or reference variable goes at the turn without robot data.
+- **Two arms, four counted seeds each** instead of three. The turn share is a teacher property with a spread of 0.49–0.75 over 13 IL
+  teachers, so a fourth seed buys more than a third arm. Eight blocks end by about 05:10.
+- `fallback.job` stays IL at seed 122 (unused so far). Get-up stays parked under the 11-05 rule.
+
+**Tonight (2026-12-18; BRANCH=main; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher is 300M with three stock distils (seeds 0,
+1, 2). Order TR, C per seed, counted seeds first.
+
+| jobs | arm | runs (seeds 123 / 124 / 125 / 126; 127 / 128 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1218002201–248 | TR | `prec123_walk_sagdr_vol_i86s2_lg145_turn` (+ `_s1`–`_s3`; `_s4`, `_s5`) | IL | `--mimic-turn-ref` (added) | a reference that turns lets the policy use its hip yaws, so more of the walk + turn probes hold, with no loss of straight walking or margin |
+| | C | IL `prec118_…_i86s2_c123`–`_c126` (`_c127`, `_c128`) | IL | none (seed) | the control at the same seeds |
+
+**Pre-committed** (plants and checks as today; a student passes by the 11-29 rule; counted seeds 123–126; "turn share" = the share of the 16
+walk + turn compass probes held on D, eight headings turning left and eight turning right, 8 seeds each, from `hold.py`):
+- **(T) The turn reference helps** if all of these hold:
+  - TR's turn share, pooled over its 12 students, is at least 0.10 above C's;
+  - at least 3 of its 4 teachers are above 0.64 (the median of the 13 IL teachers so far);
+  - its straight share is no more than 0.03 below C's;
+  - it passes at least as many students as C minus one, with no more x1.5 or WALK misses than C, at most one more G 1.25 / dir miss, and a
+    mean G 1.5 no more than 5 above C's (T's failure on 11-23 was margin).
+- **If (T) holds** and does not reverse on the extras that finish, it is replicated the next night at new seeds before it joins the recipe.
+- **If (T) does not hold**, the flag is closed. If the turn share rose by 0.10 but a margin check failed, that is written down as the
+  price of the turn and the flag is still closed.
+- **If fewer than four counted seeds of either arm finish**, (T) is read on the seeds both arms have, with at least 3, and 2 of 3 teachers.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
