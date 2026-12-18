@@ -120,6 +120,8 @@ def test_worst_window():
     assert CB.worst_window(a, 100) == pytest.approx(a.mean())
 
 
+@pytest.mark.xfail(strict=True, reason="the recorded get-up does not stand on the design plant since torso v9 "
+                   "raised the shoulders 50.6 mm (docs/design-v6/2026-12-18-torso-v9.md, get-up); #405")
 def test_supine_reference_summed_per_branch():
     """getup_ref_overload.run(trace=True) on the supine reference: the traces
     reproduce that study's own per-servo peak current on every STS3215, and

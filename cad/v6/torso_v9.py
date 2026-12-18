@@ -26,7 +26,7 @@ None of them needs supports. The pelvis, the tray and the frame screw together.
 Frame: dimensions_v6's pelvis frame (forward +x, the robot's left +y, z = 0 the plane of
 v5-v8's deck top); this torso's deck top is at z = V.TORSO_TOP_Z.
 
-BOARD ORIENTATION (the figure: docs/img/torso_board_orientation.png)
+BOARD ORIENTATION (the figure: docs/img/torso_v9_boards.png)
   Pi 4B            stands on the bulkhead's forward face, parts FORWARD, 40-pin
                    header UP. USB/Ethernet end at +y (left), microSD at -y
                    (right), USB-C / HDMI / camera / audio edge DOWN.
@@ -42,7 +42,7 @@ BOARD ORIENTATION (the figure: docs/img/torso_board_orientation.png)
 
     .venv/bin/python cad/v6/torso_v9.py           # checks; the parts' table
     .venv/bin/python cad/v6/torso_v9.py --step    # + build/v6/step/torso_assembly_v9.step
-    .venv/bin/python cad/v6/torso_v9.py --figures # + docs/img/torso_board_orientation.png
+    .venv/bin/python cad/v6/torso_v9.py --figures # + docs/img/torso_v9_boards.png
 """
 from __future__ import annotations
 
