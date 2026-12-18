@@ -522,9 +522,9 @@ front cover off.
   mounting, and the firmware's `imu::Mount` has to be set for it as part of
   the 17-joint port (#81, Open).
 - **The front cover:** set it on the front bay and drive **2 M2.5 screws**,
-  one in the middle of each side edge. The two side windows take **snap-in
-  plugs**: the microSD plug on the robot's right (`sd_door_v9`), the USB and
-  Ethernet plug on the left (`usb_door_v9`). They go in after the cover and
+  one in the middle of each side edge. The two side windows take **doors, one screw
+  each**: the microSD door on the robot's right (`sd_door_v9`), the USB and
+  Ethernet door on the left (`usb_door_v9`). They go on after the cover and
   the deck (§9c).
 
 ![The Pi and the General Driver onto the bulkhead from the front, then the front cover](assembly/v6_11_boards.png)
@@ -598,7 +598,7 @@ Whether that board has been reworked is **(check on first fit, #207)**.
   [wiring.md](wiring.md#current-measured-budget-issue-77); the bench current
   figure, with a watt meter on the pack lead, is still owed (#77).
 
-### 9c. Switches, the switch panel, the deck and the side plugs
+### 9c. Switches, the switch panel, the deck and the side doors
 
 The **switch panel** (`switch_panel_v9`) is a flat plate at deck level, aft of
 the deck, with all three switches in one row facing up, along y:
@@ -625,10 +625,12 @@ the deck, with all three switches in one row facing up, along y:
    slot at the front for the camera ribbon. **4 M2.5 screws** down into the
    frame's inserts (x −6.5 and +33.0, y ±49 and ±55 mm). Lead the camera
    ribbon up its slot first.
-4. **The side plugs** press in from outside, with no screws: the microSD plug
-   in the robot's right side, the USB and Ethernet plug in the left.
+4. **The side doors**: the microSD door in the robot's right side, the USB and
+   Ethernet door in the left. Hook the lip at the door's aft end behind the
+   wall, swing the door flush, and drive **1 M2.5 × 8 self-tapping flat-head**
+   through its forward bottom corner into the frame's ear.
 
-![The switch panel and the deck onto the frame; the side plugs](assembly/v6_11c_deck.png)
+![The switch panel and the deck onto the frame; the side doors](assembly/v6_11c_deck.png)
 
 **Turning the board off:** E-stop to STOP first, so K1 drops the servo rail,
 **then** the main switch (§12c).
