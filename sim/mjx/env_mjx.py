@@ -236,6 +236,23 @@ _TICK_VEL_MAX = 32767                            # reg-58 sign-magnitude |v|
 # every joint (obs::Calibration's C++ default; a freshly "Set Middle
 # Position"-ed, correctly oriented robot). See walker_env._TICK_DIR.
 _TICK_DIR = 1.0
+# Per-role tick-window centre, deg: the joint angle at the servo's mid tick
+# 2048 (+-180 deg about it; the servo cannot cross its 0/4095 seam). EXACT
+# MIRROR of walker_env._TICK_CENTER_DEG -- read the comment there: the
+# shoulders' -20..270 range (issue #417) is centred on 125; 0 elsewhere, where
+# _quant_angle is the old arithmetic bit for bit.
+_TICK_CENTER_DEG = {"shoulder": 125.0}
+
+
+def tick_center_vector(names):
+    """Per-actuator tick-window centre, rad, rounded to whole ticks (0.0 where
+    _TICK_CENTER_DEG names no role). Mirror of walker_env.tick_center_vector;
+    a static numpy array (a jit constant)."""
+    out = np.zeros(len(names))
+    for i, nm in enumerate(names):
+        deg = _TICK_CENTER_DEG.get(nm, _TICK_CENTER_DEG.get(joint_role(nm), 0.0))
+        out[i] = np.rint(np.radians(float(deg)) / _TICK_RAD) * _TICK_RAD
+    return out
 
 
 class State(NamedTuple):
@@ -1363,6 +1380,13 @@ class BimoMJXEnv:
         # per servo for the goal ticks, per policy joint for the observation
         self._tick_dir = jp.full((self._n_servo,), _TICK_DIR)
         self._tick_dir_p = jp.full((self._nq_act,), _TICK_DIR)
+        # per-joint tick-window centre (see _TICK_CENTER_DEG), the same two
+        # levels; static arrays (jit constants), and a static flag so a plant
+        # with every centre 0 traces the old expression unchanged
+        _tc = tick_center_vector(self._servo_names)
+        self._tick_ctr_on = bool(np.any(_tc))
+        self._tick_ctr = jp.asarray(_tc)
+        self._tick_ctr_p = jp.asarray(_tc[self._pi])
         self.mimic_knee_w = mimic_knee_w
         _mw = np.ones(self._nq_act)
         _mw[np.asarray(self._i_knee)] = mimic_knee_w
@@ -2429,16 +2453,27 @@ class BimoMJXEnv:
         return jp.stack(out)
 
     # -- servo tick quantization (mirror of walker_env's, parity-gated) --------
-    def _quant_angle(self, rad, tick_dir=None):
+    def _quant_angle(self, rad, tick_dir=None, tick_ctr=None):
         """rad -> encoder tick (round-half-to-even, clipped 0..4095) -> rad.
         jp.round is round-half-to-even, the same rule as np.rint (and
         lrintf()'s default mode) -- that is what makes gate 2i bit-identical
-        rather than merely close. tick_dir: per-servo by default (goal
-        ticks); the observation passes the policy joints'."""
+        rather than merely close. tick_dir / tick_ctr: per-servo by default
+        (goal ticks); the observation passes the policy joints'. A joint with
+        a tick-window centre c != 0 (the shoulders, _TICK_CENTER_DEG)
+        quantizes c + quant(rad - c); with c == 0 the old expression bit for
+        bit (a plant with no centre traces it unchanged; otherwise jp.where
+        picks it per joint). Mirror of walker_env's."""
         dr = self._tick_dir if tick_dir is None else tick_dir
-        ticks = jp.clip(_TICK_ZERO + jp.round(rad / _TICK_RAD * dr),
+        if not self._tick_ctr_on:
+            ticks = jp.clip(_TICK_ZERO + jp.round(rad / _TICK_RAD * dr),
+                            0.0, float(_TICK_MAX))
+            return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        c = self._tick_ctr if tick_ctr is None else tick_ctr
+        c = c.astype(jp.result_type(rad))
+        ticks = jp.clip(_TICK_ZERO + jp.round((rad - c) / _TICK_RAD * dr),
                         0.0, float(_TICK_MAX))
-        return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        out = (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        return jp.where(c != 0.0, c + out, out)
 
     def _quant_vel(self, rad_s, tick_dir=None):
         """rad/s -> integer reg-58 steps/s -> rad/s (sign-magnitude wire word,
@@ -2521,7 +2556,7 @@ class BimoMJXEnv:
         if self.quantize_ticks:
             # servo-side view: what a SYNC READ can actually report (encoder
             # ticks + reg-58 steps/s). The physics state is untouched.
-            q_j = self._quant_angle(q_j, self._tick_dir_p)
+            q_j = self._quant_angle(q_j, self._tick_dir_p, self._tick_ctr_p)
             if self.dq_obs_quantum <= 0.0:
                 dq_j = self._quant_vel(dq_j, self._tick_dir_p)
         if self.dq_obs_quantum > 0.0:

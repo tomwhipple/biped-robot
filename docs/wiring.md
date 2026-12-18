@@ -373,7 +373,8 @@ What the CAD says about the two named geometry problems:
   lead.** The shoulder servo hangs in the girdle pod at the top of the torso;
   the elbow servo's case rides the upper arm, running up it from the elbow
   axis, so its connector sits 146 mm below the shoulder axis. The lead crosses
-  the **shoulder fold, −90°…+200° (290° of sweep)**: it leaves the
+  the **shoulder fold, −20°…+270° (290° of sweep; −90°…+200° until
+  2026-12-18, #417: the wind over the shifted span is not yet checked)**: it leaves the
   girdle's open notch upward (the notch is cut open to the pod top), runs aft
   through the elbow lead's slot in the aft tie beside the pod
   (`shoulder_girdle_v6.lead_slot`), round the pod's aft lug, and down the

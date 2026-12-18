@@ -89,7 +89,7 @@
    "index": 12,
    "name": "L_shoulder",
    "bus_id": 16,
-   "zero_steps": 1263,
+   "zero_steps": 467,
    "dir": 1
   },
   {
@@ -103,7 +103,7 @@
    "index": 14,
    "name": "R_shoulder",
    "bus_id": 14,
-   "zero_steps": 1251,
+   "zero_steps": 455,
    "dir": 1
   },
   {
@@ -145,9 +145,9 @@
   1916,
   2306,
   1994,
-  1263,
+  467,
   2277,
-  1251,
+  455,
   1984
  ],
  "dir": [

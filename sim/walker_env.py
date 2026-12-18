@@ -99,6 +99,26 @@ _TICK_VEL_MAX = 32767                            # reg-58 sign-magnitude |v|
 # "Set Middle Position"-ed robot has dir +1 on every joint. Kept as an explicit
 # per-joint vector so a measured (dir=-1) calibration is a one-line change.
 _TICK_DIR = 1.0
+# Per-role tick-window centre, deg: the joint angle at the servo's mid tick
+# 2048. An STS servo in position mode cannot cross its 0/4095 seam, so it
+# reaches +-180 deg about this angle. 0 (every leg joint, the neck, the elbows)
+# is the nominal calibration above and the arithmetic of _quant_angle is the
+# old one bit for bit. The shoulder's range is -20..270 (issue #417, the
+# forward get-up needs 255): its horn is indexed so 2048 sits at 125 deg, the
+# middle of the range -- cad/v6/dimensions_v6.py ARM_SERVO_CENTER, and what the
+# firmware's nominal calibration does with a range too wide for 2048 +-180 deg
+# (sim/sil/harness.py nominal_zero_steps: zero_steps 626). Rounded to a whole
+# number of ticks per servo at env construction. MIRRORED in env_mjx.
+_TICK_CENTER_DEG = {"shoulder": 125.0}
+
+
+def tick_center_vector(names):
+    """Per-actuator tick-window centre, rad, rounded to whole ticks (0.0 where
+    _TICK_CENTER_DEG names no role of the joint). Mirror of env_mjx's."""
+    roles = {joint_role(n) for n in names} | set(names)
+    spec = {k: v for k, v in _TICK_CENTER_DEG.items() if k in roles}
+    deg = role_vector(names, spec, 0.0, "tick_center")
+    return np.rint(np.radians(deg) / _TICK_RAD) * _TICK_RAD
 
 
 def policy_range(m, physical=False, within_stops=False):
@@ -1970,6 +1990,9 @@ class BimoWalkerEnv(gym.Env):
         # per servo for goal ticks, per policy joint for the observation
         self._tick_dir = np.full(self._n_servo, _TICK_DIR, dtype=np.float64)
         self._tick_dir_p = np.full(self._nq_act, _TICK_DIR, dtype=np.float64)
+        # per-joint tick-window centre (see _TICK_CENTER_DEG), the same two levels
+        self._tick_ctr = tick_center_vector(self._servo_names)
+        self._tick_ctr_p = self._p(self._tick_ctr).copy()
 
         # Realistic actuator model: torque is computed here (PD on the commanded
         # angle) and clamped to the DC-motor torque-speed envelope -- available
@@ -2315,7 +2338,7 @@ class BimoWalkerEnv(gym.Env):
         return np.clip(self._default + self._scale * action, self._lo, self._hi)
 
     # -- servo tick quantization (mirrored in sim/mjx/env_mjx.py) -----------
-    def _quant_angle(self, rad, tick_dir=None):
+    def _quant_angle(self, rad, tick_dir=None, tick_ctr=None):
         """rad -> encoder tick (round-half-to-even, clipped to 0..4095) -> rad.
 
         obs::angleToSteps followed by obs::stepsToAngle under the nominal
@@ -2325,12 +2348,26 @@ class BimoWalkerEnv(gym.Env):
         parity gate bit-identical). No joint-range clamp here: the harness
         clamps because the firmware does, but every angle this env feeds
         through is already inside [lo, hi] (the physics enforce it for
-        observations, _action_to_ctrl for targets)."""
+        observations, _action_to_ctrl for targets).
+
+        tick_dir / tick_ctr: per servo by default (goal ticks); the
+        observation passes the policy joints' (_tick_dir_p, _tick_ctr_p). A
+        joint whose tick-window centre c is not 0 (the shoulders,
+        _TICK_CENTER_DEG) quantizes c + quant(rad - c), clipped the same way
+        about c; every joint with c == 0 gets the old expression bit for bit
+        (np.where picks it, so not even a +0.0 touches its value)."""
         dr = self._tick_dir if tick_dir is None else tick_dir
-        ticks = np.clip(_TICK_ZERO + np.rint(np.asarray(rad, dtype=np.float64)
+        c = self._tick_ctr if tick_ctr is None else tick_ctr
+        if not np.any(c):
+            ticks = np.clip(_TICK_ZERO + np.rint(np.asarray(rad, dtype=np.float64)
+                                                 / _TICK_RAD * dr),
+                            0.0, float(_TICK_MAX))
+            return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        ticks = np.clip(_TICK_ZERO + np.rint((np.asarray(rad, dtype=np.float64) - c)
                                              / _TICK_RAD * dr),
                         0.0, float(_TICK_MAX))
-        return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        out = (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        return np.where(c != 0.0, c + out, out)
 
     def set_dq_obs(self, window=None, quantum=0.0):
         """(Re)configure the robot-like dq obs (takes effect at the next reset).
@@ -2576,7 +2613,7 @@ class BimoWalkerEnv(gym.Env):
         if self.quantize_ticks:
             # servo-side view: what a SYNC READ can actually report (encoder
             # ticks + reg-58 steps/s). The physics state is untouched.
-            q_j = self._quant_angle(q_j, self._tick_dir_p)
+            q_j = self._quant_angle(q_j, self._tick_dir_p, self._tick_ctr_p)
             if self.dq_obs_quantum <= 0.0:
                 dq_j = self._quant_vel(dq_j, self._tick_dir_p)
         if self.dq_obs_quantum > 0.0:

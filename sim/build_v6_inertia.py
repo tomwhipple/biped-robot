@@ -94,7 +94,7 @@ def asdrawn(p: DesignParams | None = None, rest: tuple = V.ARM_REST) -> DesignPa
         arm_len=V.ARM_UPPER / 1e3, arm_fore_len=V.ARM_FORE / 1e3,
         arm_shoulder_x=V.ARM_SHOULDER_X / 1e3, arm_z=V.ARM_SHOULDER_ABOVE_YAW / 1e3,
         arm_shoulder_y_extra=round(V.ARM_Y / 1e3 - y_default, 6),
-        arm_hold=rest[0], arm_elbow_hold=rest[1])
+        arm_hold=rest[0], arm_elbow_hold=rest[1], shoulder_phys=tuple(V.ARM_ROM["shoulder"]))
 
 
 def design_torso(p: DesignParams) -> bool:
