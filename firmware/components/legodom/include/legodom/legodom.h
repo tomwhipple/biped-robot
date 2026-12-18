@@ -105,7 +105,13 @@ class LegOdom {
 
     // One control tick. q: rad, load: share of the servo's full torque (+-1, the joint's sign), both in bus
     // order; quat: the IMU's fused attitude at that tick. The first tick after a reset only takes the stance.
+    // A joint, attitude or hip load that is not a number: the pose holds for this tick. The soles of the last
+    // good tick stay, so the next good one takes up the motion in between.
     const Pose& step(const float q[kNumJoints], const float quat[4], const float load[kNumJoints]) {
+        bool ok = isfinite(load[0]) && isfinite(load[4]);
+        for (int i = 0; i < kNumJoints; ++i) ok = ok && isfinite(q[i]);
+        for (int i = 0; i < 4; ++i) ok = ok && isfinite(quat[i]);
+        if (!ok) return pose_;
         const float imu_yaw = yawOf(quat);
         const Vec3 left = toHeading(quat, imu_yaw,
                                     legFk(q[9], q[4] + cfg_.flex * load[4], q[5], q[6], q[7], q[11], 1.0f));

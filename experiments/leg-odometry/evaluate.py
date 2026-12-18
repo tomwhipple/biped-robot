@@ -4,6 +4,7 @@
     python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --scan
     python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --split held
         [--table out.csv] [--rows] [--flex F] [--f PX]
+    python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --sensitivity
     python experiments/leg-odometry/evaluate.py ... --extract track_20261116T174820 experiments/leg-odometry/data/r4_varM_fwd20.json
 
 Each run: the odometry runs over the flight record's ticks from the first one on, the tracker's pose is taken
@@ -142,11 +143,16 @@ def load_all(runs_json, data, which="all", f_px=F_PX):
     return good
 
 
-def odometry(r, flex=L.HIP_ROLL_FLEX):
-    """(N, 4) x, y, yaw, share at every tick."""
-    o = L.LegOdom(flex=flex)
+def odometry(r, flex=L.HIP_ROLL_FLEX, lift=L.LIFT):
+    """(N, 4) x, y, yaw, share at every tick. flex: one value, or (left, right)."""
+    load = r["load"]
+    if isinstance(flex, tuple):
+        load, (left, right), flex = load.copy(), flex, 1.0
+        load[:, L._IL[1]] *= left
+        load[:, L._IR[1]] *= right
+    o = L.LegOdom(flex=flex, lift=lift)
     return np.array([(*o.step(a, b, c), o.share)
-                     for a, b, c in zip(r["q"].tolist(), r["quat"].tolist(), r["load"].tolist())])
+                     for a, b, c in zip(r["q"].tolist(), r["quat"].tolist(), load.tolist())])
 
 
 def leg_yaw(r, share):
@@ -251,6 +257,47 @@ def scan(R):
         print(f"{flex:8.2f} | {rms(np.linalg.norm(n, axis=1)):5.1f} ({rms(n[:, 0]):.1f}, {rms(n[:, 1]):.1f}) | {rms(p):.1f}")
 
 
+def net_errors(R, **kw):
+    """(N, 2) net error, mm, of every run; kw as odometry()."""
+    out = []
+    for r in R:
+        _, _, a, b = against(r, odometry(r, **kw))
+        out.append((a - b)[:2] * 1e3)
+    return np.array(out)
+
+
+def sensitivity(T, H):
+    """What the chosen numbers hang on: the two hips' flex apart, the lift heights, and how far the commanded strides
+    get with a calibration of their own. T, H: the tune and the held-out runs; every fit is on T."""
+    net = lambda R, **kw: rms(np.linalg.norm(net_errors(R, **kw), axis=1))
+    print("flex left, right | net RMS mm: tune, held")
+    for s in ((0.67, 0.67), (0.76, 0.72), (0.77, 0.57), (0.57, 0.77), (0.80, 0.50), (0.90, 0.45), (0.45, 0.90)):
+        print(f"      {s[0]:.2f}, {s[1]:.2f} | {net(T, flex=s):5.1f} {net(H, flex=s):5.1f}", flush=True)
+    # The net error is close to linear in the two values: one least-squares step from the chosen one.
+    f0, d = L.HIP_ROLL_FLEX, 0.1
+    e0 = net_errors(T, flex=(f0, f0)).ravel()
+    A = np.stack([(net_errors(T, flex=s).ravel() - e0) / d for s in ((f0 + d, f0), (f0, f0 + d))], 1)
+    two = f0 + np.linalg.lstsq(A, -e0, rcond=None)[0]
+    print(f"fitted on tune, per side: left {two[0]:.2f}, right {two[1]:.2f}: {net(T, flex=tuple(two)):.1f} {net(H, flex=tuple(two)):.1f}")
+    print("lift mm | net RMS mm: tune, held")
+    for lift in ((3, 6), (4, 8), (5, 10), (6, 12), (8, 14), (12, 24)):
+        m = tuple(1e-3 * v for v in lift)
+        print(f"{lift[0]:3d}-{lift[1]:<3d} | {net(T, lift=m):5.1f} {net(H, lift=m):5.1f}", flush=True)
+    # The commanded strides, per axis: a scale and a drift per step.
+    X, Y = [], []
+    for R in (T, H):
+        R = [r for r in R if r["cmd"]]
+        X.append(np.array([[*cmd_net(r["cmd"])[:2], r["steps"]] for r in R]))
+        Y.append(np.array([body_frame(r["end"][None], r["start"])[0][:2] * 1e3 for r in R]))
+    e = []
+    for ax, name in enumerate("xy"):
+        w = np.linalg.lstsq(X[0][:, [ax, 2]], Y[0][:, ax], rcond=None)[0]
+        e.append(X[1][:, [ax, 2]] @ w - Y[1][:, ax])
+        print(f"commanded strides fitted on tune, {name}: {w[0]:.3f} x commanded {w[1]:+.2f} mm per step; held RMS {rms(e[-1]):.1f} mm")
+    e = np.hypot(*e)
+    print(f"  held net error mm: RMS {rms(e):.1f}, median {np.median(e):.1f}, p90 {np.percentile(e, 90):.1f}, max {e.max():.1f}")
+
+
 def extract(r, path, every=4):
     """One run as numbers for tests/test_leg_odom.py: what the odometry reads (every 4th tick, 10 Hz) and the
     tracker's net motion between the rests."""
@@ -271,6 +318,8 @@ def main(argv=None):
     ap.add_argument("data")
     ap.add_argument("--split", default="held", choices=["all", "tune", "held"])
     ap.add_argument("--scan", action="store_true", help="score a range of flex values on the tune split")
+    ap.add_argument("--sensitivity", action="store_true",
+                    help="both splits: the two hips' flex apart, the lift heights, the commanded strides calibrated")
     ap.add_argument("--flex", type=float, default=L.HIP_ROLL_FLEX)
     ap.add_argument("--f", type=float, default=F_PX, help="the camera's focal length, px")
     ap.add_argument("--table", help="CSV, one row per run")
@@ -285,6 +334,9 @@ def main(argv=None):
         return 0
     if a.scan:
         scan(load_all(a.runs, a.data, "tune", a.f))
+        return 0
+    if a.sensitivity:
+        sensitivity(*(load_all(a.runs, a.data, s, a.f) for s in ("tune", "held")))
         return 0
     S = [score(r, a.flex) for r in load_all(a.runs, a.data, a.split, a.f)]
     if a.rows:

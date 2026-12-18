@@ -117,11 +117,52 @@ void testFlex() {
     CHECK_NEAR(r.step(in.q, level, in.load).y, 0.0, 1e-7);
 }
 
+// Soles under min_span apart, or crossed, do not say where the weight is: half each. (The same hip rolls as
+// tests/test_leg_odom.py; without the rule the first two would be all on the right and all on the left foot.)
+void testNarrowFeet() {
+    const float level[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    const float rolls[3][2] = {{-0.12f, 0.20f}, {-0.20f, 0.12f}, {-0.20f, 0.25f}};     // left, right: 10, 10, -34 mm
+    for (const auto& r : rolls) {
+        Input in{};
+        in.q[4] = r[0];
+        in.q[0] = r[1];
+        LegOdom o;
+        o.step(in.q, level, in.load);
+        CHECK(o.share() == 0.5f);
+    }
+}
+
+// One reading that is not a number: the pose holds for that tick, and the walk ends where it would have.
+void testNotANumber() {
+    const float bads[2] = {NAN, INFINITY};
+    for (int where = 0; where < legodom::kNumJoints + 4 + 2; ++where) {
+        LegOdom o, clean;
+        for (int k = 0; k < 12; ++k) {
+            Input in = goldenInput(k);
+            if (k != 6) clean.step(in.q, in.quat, in.load);     // the clean walk just lacks that tick
+            const Pose was = o.pose();
+            const float bad = bads[where % 2];
+            if (k == 6) {
+                if (where < legodom::kNumJoints) in.q[where] = bad;
+                else if (where < legodom::kNumJoints + 4) in.quat[where - legodom::kNumJoints] = bad;
+                else in.load[where == legodom::kNumJoints + 4 ? 0 : 4] = bad;
+            }
+            const Pose p = o.step(in.q, in.quat, in.load);
+            if (k == 6) CHECK(p.x == was.x && p.y == was.y && p.yaw == was.yaw);
+        }
+        const Pose a = o.pose(), b = clean.pose();
+        CHECK(a.x == b.x && a.y == b.y && a.yaw == b.yaw && o.share() == clean.share());
+        CHECK(fabsf(a.x) > 0.001f);
+    }
+}
+
 }  // namespace
 
 int main() {
     testGolden();
     testReset();
     testFlex();
+    testNarrowFeet();
+    testNotANumber();
     return testutil::report("legodom");
 }
