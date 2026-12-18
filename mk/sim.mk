@@ -12,7 +12,7 @@ V6_SPLIT_PLANT := build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml
 # the legs-only body with its torso welded above stand height: sil_twin --hang, the test stand
 V6_HANG_PLANT := build/v6/sim/bimo_biped_v6legs_hang.xml
 # add_cad_meshes.SERVOS' mock keys; --export-servos writes them all in one run
-SERVO_MESHES := $(foreach k,yaw_L yaw_R neck shoulder_L shoulder_R roll pitch foot_L foot_R elbow_L elbow_R,build/v6/sim/meshes/servo_$(k).stl)
+SERVO_MESHES := $(foreach k,yaw_L yaw_R yaw9_L yaw9_R neck shoulder_L shoulder_R roll pitch foot_L foot_R elbow_L elbow_R,build/v6/sim/meshes/servo_$(k).stl)
 TERRAIN := build/v6/sim/terrain_mosaic.npz
 GETUP_REFS := sim/getup_ref_v6ar.npz sim/getup_ref_v6ar_prone.npz sim/getup_ref_v6ar_roll.npz
 

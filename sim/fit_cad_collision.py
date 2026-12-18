@@ -70,8 +70,22 @@ def part_boxes(arms=True, head=True):
                 continue
             if k == "neck" and not head:
                 continue
+            if k.startswith("yaw") and (k.startswith("yaw9") != bool(head or arms)):
+                continue
             out.setdefault(body, {})[f"servo_{k}"] = _aabb(os.path.join(M.SERVO_DIR, f"servo_{k}.stl"), (0, 0, 0))
     return out
+
+
+def _torso_box(boxes):
+    """The torso's box: torso_v8's (the legs-only body as built), or the box round torso_v9's
+    printed parts (the robot as designed)."""
+    v8 = [k for k in boxes if k.startswith("torso_v8")]
+    if v8:
+        return boxes[v8[0]]
+    b = [v for k, v in boxes.items() if k.endswith("_v9") or k.startswith("roof_v9")]
+    lo = np.min([np.array(c) - np.array(h) for c, h in b], axis=0)
+    hi = np.max([np.array(c) + np.array(h) for c, h in b], axis=0)
+    return tuple((lo + hi) / 2), tuple((hi - lo) / 2)
 
 
 def _f(x):
@@ -133,7 +147,7 @@ def fit(src: str, arms=True, head=True, legcol_r=None) -> str:
                 k, v = min(sv, key=lambda kv: np.linalg.norm(np.array(kv[1][0]) - _centre(line)))
                 line = _set_box(line, *v)
             elif name == "torso_housing":
-                line = _set_box(line, *boxes["torso_v8" if arms else "torso_v8_armless"])
+                line = _set_box(line, *_torso_box(boxes))
             elif name == "torso_deck":
                 line = _set_box(line, *boxes["yaw_bearing_housing"])
             elif name == "girdle":

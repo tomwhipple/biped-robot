@@ -60,23 +60,25 @@ INSERT = [
     ("bearing_inner_",     (0, 0, 1), 8),    # races onto the hubs until they sit on the carriers' lips (on
     ("bearing_outer_",     (0, 0, 1), 8),    # the bench each carrier goes up through its bearing: same motion)
     ("servo_hip_yaw_",     (0, 0, -1), 9),   # yaw servo offered UP into its cell (arrives from below)
-    ("pelvis_v8",          (0, 0, 1), 10),   # pelvis lowered onto the yaw servos and the housing,
-    ("torso_v8",           (0, 0, 1), 10),   # with the torso it is glued into
+    ("pelvis_v9",          (0, 0, 1), 10),   # the pelvis, its frame and the battery tray lowered onto the
+    ("frame_v9",           (0, 0, 1), 10),   # yaw servos and the housing (torso_v9: screwed together on the bench)
+    ("tray_v9",            (0, 0, 1), 10),
     ("gd_mock",            (1, 0, 0), 11),   # the Pi + General Driver stack in from the front
+    ("stack_standoffs_mock", (1, 0, 0), 11),
     ("pi4_mock",           (1, 0, 0), 11),
-    ("front_cover_v8",     (1, 0, 0), 13),   # then the front cover
-    ("power_board_mock",   (-1, 0, 0), 11),  # power board onto its standoff bosses from aft
-    ("power_standoffs_mock", (-1, 0, 0), 11),  # with the BMS bracket's two standoffs in its +y holes,
-    ("balance_park_v8",    (-1, 0, 0), 11),  # the balance park onto the aft wall, the extension's male end in it,
-    ("balance_male_mock",  (-1, 0, 0), 11),  # its lead from J2 (plugged in with the board)
-    ("balance_lead_mock",  (-1, 0, 0), 11),
-    ("power_bracket_v8",   (-1, 0, 0), 12),  # the BMS bracket onto them from aft,
-    ("bms_mock",           (-1, 0, 0), 12),  # the BMS onto the bracket's tape (wired to the board)
-    ("power_cover_v8",     (-1, 0, 0), 13),  # then its cover, the switch pod and its toggles on it
-    ("switch_pod_v8",      (-1, 0, 0), 13),
-    ("switches_mock",      (-1, 0, 0), 13),
-    ("pack_mock",          (0, 1, 0), 13),   # pack in sideways through the battery door's opening,
-    ("battery_door_v8",    (0, 1, 0), 13),   # then the door over it (one screw)
+    ("front_cover_v9",     (1, 0, 0), 13),   # then the front cover
+    ("bms_carrier_v9",     (-1, 0, 0), 11),  # power lite on its carrier, the protection board on the
+    ("bms_holder_v9",      (-1, 0, 0), 11),  # carrier's forward face, in from the rear
+    ("bms_mock",           (-1, 0, 0), 11),
+    ("power_board_mock",   (-1, 0, 0), 11),
+    ("switch_panel_v9",    (0, 0, 1), 12),   # the switch panel and the deck down onto the frame
+    ("switches_mock",      (0, 0, 1), 12),
+    ("roof_v9",            (0, 0, 1), 12),
+    ("sd_door_v9",         (0, -1, 0), 12),  # the window plugs in from the sides
+    ("usb_door_v9",        (0, 1, 0), 12),
+    ("pack_mock",          (-1, 0, 0), 13),  # pack in from the rear,
+    ("rear_door_v9",       (-1, 0, 0), 13),  # then the rear door and its thumbscrew
+    ("door_screw_mock",    (-1, 0, 0), 13),
     # The neck is built into its tube ON THE BENCH (neck_floor.py): the floor
     # screwed up into the tube's bosses, the servo dropped in onto it and
     # screwed from below. Then the girdle (or, armless, the collar) goes onto
