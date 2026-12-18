@@ -33,6 +33,9 @@
 # student, not exportable), DISTILL_END=HH:MM, DISTILL_BUDGET_S=<s> (instead of the
 # deadline, e.g. a daytime CPU run), DISTILL_EVAL_RESERVE_S, DISTILL_GATE
 # (comma scenario list; "" skips step 3), DISTILL_NO_COLLECT=1 (skip step 4).
+# A get-up teacher's gate names its reference's scenarios: a seat-push reference
+# DISTILL_GATE=recover_supine_ph,recover_prone_fall; a forward one (torso v9,
+# getup_ref_v6ar_fwd_*.npz, issue #417) DISTILL_GATE=recover_supine_fwd,recover_prone_fwd.
 set -uo pipefail
 [[ $# -ge 1 ]] || { sed -n '2,12p' "$0"; exit 2; }
 TEACHER=$1; shift
