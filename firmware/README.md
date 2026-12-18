@@ -117,6 +117,7 @@ hardware-touching files are excluded by construction.
 | `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome |
 | `flailguard` | the armed loop's flail guard: pose / rate / tilt / chatter each trips on what it should and not on a short excursion, a walk command (pose), the takeover ramp (pose) or a smooth gait; and a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`): quiet for the clean first 3 s, trips by 3.5 s |
 | `cmdslew` | the operator command's slew limit, bit for bit against `sim/cmd_kernel.golden()` (a literal 120 x 3 table; `tests/test_cmdslew_golden.py` keeps it equal to the Python law), disabled and per-channel zero rate pass through, reset to the stand, a limp period restarts it at the stand (`tests/test_cmdslew_golden.py` pins the reset in `ctrl_task.cpp`'s limp branch) |
+| `legodom` | the leg odometry (not wired into the firmware yet), against `link/leg_odom.golden()` (a literal table; `tests/test_leg_odom.py` keeps it equal to the Python law); the reset, and the hip load's share |
 | `fusion` | the attitude filter, cross-checked against MuJoCo's `framezaxis` |
 | `obsdump` | the observation dump's double buffer and CSV writer; the mirror-mode pose buffer |
 | `sil` | `libctrl_sil`'s C ABI end to end: tick round trips, the bus permutation, the held bus slots, `.silw` and calibration parsing on adversarial input |
@@ -203,6 +204,8 @@ firmware/
     cmdslew/            the operator command's slew limit on (vx, vy, wz), the twin of
                         sim/cmd_kernel.py (pure, host-tested); envelope_rates.h picks the
                         deployed run's rates: none generated = off
+    legodom/            leg odometry, planar pose from joints + IMU + hip load, the twin
+                        of link/leg_odom.py (header only, host-tested, not wired in yet)
     scsbus/             Feetech SCS/STS protocol: codec, transactions, registers;
                         the guarded gain write and the gain check (gains.h)
     linkproto/          C++ port of link/protocol.py: frames, Watchdog, latches, UART demux;

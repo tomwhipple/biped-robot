@@ -163,7 +163,7 @@ def _lib(path=LIB):
 
 def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, seed=SEED, gains=(0.25, 1.0),
         lead_steps=2.0, first="L", amp=None, fade=0.6, drop_residual=False, trace=False, model="sway", gkw=None,
-        step_kw=None, lift_gate=False, gate_cfg=None, dist=None):
+        step_kw=None, lift_gate=False, gate_cfg=None, dist=None, probe=None):
     """One sway gait through the firmware's track + trim in the sim plant: metrics + the per-step reports.
     step_kw: gait() kwargs replacing the direction's preset (track_host's per-step commands: dx_steps / dy_steps /
     yaw_trim lists, step_meta), so a stride or a --seq plan can be run; direction is then only the label.
@@ -171,7 +171,8 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
     rate deg/s, dwell ms, timeout ms, enabled 0/1) overrides the defaults (sil_gait_gate_cfg).
     dist = (t0 s, t1 s, deg/s, period s): from t0 to t1 (seconds of the run's own clock, which a hold does not stop) the
     torso's roll rate gets a kick of deg/s every period, alternating in sign: a body rocking in double support, to
-    test the gate against a body the ungated run lifts a foot on."""
+    test the gate against a body the ungated run lifts a foot on.
+    probe(t s, env): called after every 20 ms tick (read-only; the leg odometry's test reads the encoders there)."""
     import gate_common as GC
     import rec
     import simh
@@ -278,6 +279,8 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
             d.qvel[3] += math.radians(dist[2]) * (1.0 if kick % 2 else -1.0)
         cur["t"] = np.clip(np.array([tgt[n] for n in pol]), env._lo, env._hi)
         env.step(a0)
+        if probe is not None:
+            probe(t_ms / 1e3, env)
         # the lift, as testbed/A2: the swing sole's lowest pad > 5 mm over the hold (raise end -> lower start)
         ts = sw.t_first + head_ms / 1e3
         for i, p in enumerate(sw.phases):

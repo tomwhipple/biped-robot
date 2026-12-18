@@ -77,6 +77,7 @@ CXXFLAGS  = -std=c++17 -O1 -g -ffp-contract=off \
             -I$(COMPONENTS)/flailguard/include \
             -I$(COMPONENTS)/railguard/include \
             -I$(COMPONENTS)/cmdslew/include \
+            -I$(COMPONENTS)/legodom/include \
             -I$(COMPONENTS)/flightrec/include \
             -I$(COMPONENTS)/wcli/include
 
@@ -120,7 +121,7 @@ SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
 
 SRC_FUSION= $(COMPONENTS)/imu/imu.cpp $(COMPONENTS)/imu/fusion.cpp
 
-TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew \
+TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew test_legodom \
         test_fusion test_obsdump test_sil test_sil_golden test_client test_flightrec \
         test_wcli
 BINS  = $(addprefix $(BUILD)/,$(TESTS))
@@ -336,6 +337,10 @@ $(BUILD)/test_railguard: test_railguard.cpp $(SRC_RAIL) test_util.h $(COMP_HDRS)
 
 # The operator command slew, pinned bit for bit to sim/cmd_kernel.golden() (#266)
 $(BUILD)/test_cmdslew: test_cmdslew.cpp $(SRC_SLEW) test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
+# The leg odometry (header only), pinned to link/leg_odom.golden() (#88)
+$(BUILD)/test_legodom: test_legodom.cpp test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 # The flail guard, replayed against the 2026-11-01 policy-stand failure
