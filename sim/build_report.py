@@ -434,6 +434,16 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-18 card: night 58 -- the calibrated volume reference (--mimic-volume-cal) does not raise the sideways speed; the lever closes.
+# The recipe loses the compass on walking + turning. Tonight: --mimic-turn-ref on the recipe, against IL.
+fig_1218 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c118_s128r24', ['circle_return'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c118_s128r24_circle_return',
+                 'the recipe, seed 118, stock student, walking a circle (the weak spot: on the compass test it turns left at 0.32 of the commanded rate while walking forward)'),
+    video_figure('robot_legs_prec122_walk_sagdr_vol_i86s2_lg145_vcal_s1_s128r24', ['sidestep_L'],
+                 'robot_legs_prec122_walk_sagdr_vol_i86s2_lg145_vcal_s1_s128r24_sidestep_L',
+                 'calibrated stride, seed 117, stock student, stepping left: 0.82 of the commanded sideways speed on the compass test, against 0.75 for the typical student'),
+] if f)
 # 2026-12-17 card: night 57 -- the mirror loss at 10 / 3 does not remove the forward yaw (neither arm holds); the bias line closes.
 # Tonight: the volume line's waiting lever, --mimic-volume-cal (#348), against IL.
 fig_1217 = "\n    ".join(f for f in [
@@ -1507,6 +1517,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·18 · night 58: stride calibration makes no difference</span></p>
+    <p><b>Matching the reference's stride to the command does not make the sideways steps longer.</b> With and without the calibration the
+    policies reach three quarters of a sideways command, and 4 of 9 students pass either way. The setting is closed and the recipe stays
+    as it was.</p>
+    <p><b>Where the recipe falls short is turning while walking.</b> Over four nights its students held 88 to 100 % of the straight
+    headings, but only 17 to 56 % of the left turns while walking forward or sideways. They do not fall; they turn at less than half the
+    commanded rate. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> tests one cause: the walking reference holds the hip yaw joints still, so the policy is paid against using them to
+    turn. The turning reference built in November goes on the recipe, four seeds against four. Simulation only. The robot is waiting on the
+    power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1218}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·17 · night 57: the drift line closes</span></p>
     <p><b>A stronger mirror-symmetry term does not straighten the walk.</b> At 10x the policies drifted right more than the control
