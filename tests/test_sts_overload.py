@@ -4,7 +4,8 @@ The documented protection (memory table V3.7 regs 34-36: load > 80 % of the
 servo's maximum held 2.0 s -> 20 % torque) on a stub env, the supply-current
 model against the datasheet's stall point, the walker_env per-servo envelope
 profile (the STS3250 hip rolls, the 2026-11-03 refit) in the load fraction,
-and the 2026-11-10 record's claim on the current supine reference.
+and the 2026-11-10 record's claim (no trip at full strength), now on the
+forward get-up references (prone_fwd, supine_fwd; 2026-12-18, #417).
 """
 import os
 import paths  # noqa: E402  (the repo root is on sys.path via tests/conftest.py)
@@ -141,17 +142,34 @@ def test_walker_env_profile_is_read():
         assert prot.stall0[i] == pytest.approx(want, rel=1e-6), n
 
 
-@pytest.mark.xfail(strict=True, reason="the recorded get-up does not stand on the design plant since torso v9 "
-                   "raised the shoulders 50.6 mm (docs/design-v6/2026-12-18-torso-v9.md, get-up); #405")
-def test_current_supine_reference_does_not_trip_at_full_strength():
-    """docs/design-v6/getup-overload-2026-11-10.md: the supine reference on
-    the robot's plant stands with the cutoff enforced on either reading, and
-    the shoulder never holds above 80 % of stall for the 2.0 s timer."""
+def _does_not_trip_at_full_strength(ref):
+    """the reference on the robot's plant stands with the cutoff enforced on
+    either reading (no overload trip, no over-current cut), and the shoulder
+    never holds above 80 % of stall for the 2.0 s timer, peaking below 90 %"""
     import getup_ref_overload as O
     for reading in ("torque", "duty"):
-        r = O.run("supine_ik", O.NOMINAL, "11.1V", enforce=reading)
+        r = O.run(ref, O.NOMINAL, "11.1V", enforce=reading)
         assert r["ok"], reading
         assert all(v["trip_t"] is None for v in r["prot"].values()), reading
+        assert all(v["oc_trip_t"] is None for v in r["prot"].values()), reading
         for j in ("L_shoulder", "R_shoulder"):
             assert r["prot"][j]["cont_max_torque"] < SM.PROTECT_TIME_S
             assert r["prot"][j]["peak_torque"] < 0.9
+
+
+def test_current_prone_reference_does_not_trip_at_full_strength():
+    """docs/design-v6/getup_overload_2026-12-18.txt: the forward get-up from
+    prone (prone_fwd, #417) never trips at full strength."""
+    _does_not_trip_at_full_strength("prone_fwd")
+
+
+@pytest.mark.xfail(strict=True, reason="supine_fwd's supine -> prone roll (sim/getup_ref_fwd_roll.json, keys "
+                   "'roll k0'..'roll k2', 2.0-5.3 s) holds the left shoulder at stall (torque load 0.97-1.00) for "
+                   "3.4 s with the arm pinned under the body: the 2.0 s overload timer and the 2 A over-current cut "
+                   "both fire at ~3.9 s and the get-up then fails (docs/design-v6/getup_overload_2026-12-18.txt); "
+                   "the roll needs re-searching with the servo load in its score; #417")
+def test_current_supine_reference_does_not_trip_at_full_strength():
+    """docs/design-v6/getup-overload-2026-11-10.md made this claim for the
+    seat push (supine_ik); since 2026-12-18 the supine reference is the
+    forward get-up's supine_fwd (#417), which does NOT meet it."""
+    _does_not_trip_at_full_strength("supine_fwd")
