@@ -94,14 +94,17 @@ ORIENT_SOURCES = {
     "neck_floor": ("neck_floor", "PRINT_ORIENT", "neck_floor"),
     "shoulder_girdle_v6": ("shoulder_girdle_v6", "PRINT_ORIENT", "shoulder_girdle_v6"),
     "shoulder_cheek_v6": ("shoulder_girdle_v6", "PRINT_ORIENT", "shoulder_cheek_v6"),
-    "pelvis_v8": ("torso_v8", "PRINT_ORIENT", "pelvis_v8"),
-    "torso_v8": ("torso_v8", "PRINT_ORIENT", "torso_v8"),
-    "front_cover_v8": ("torso_v8", "PRINT_ORIENT", "front_cover_v8"),
-    "power_cover_v8": ("torso_v8", "PRINT_ORIENT", "power_cover_v8"),
-    "power_bracket_v8": ("torso_v8", "PRINT_ORIENT", "power_bracket_v8"),
-    "balance_park_v8": ("torso_v8", "PRINT_ORIENT", "balance_park_v8"),
-    "switch_pod_v8": ("torso_v8", "PRINT_ORIENT", "switch_pod_v8"),
-    "battery_door_v8": ("torso_v8", "PRINT_ORIENT", "battery_door_v8"),
+    "pelvis_v9": ("torso_v9", "PRINT_ORIENT", "pelvis_v9"),
+    "tray_v9": ("torso_v9", "PRINT_ORIENT", "tray_v9"),
+    "frame_v9": ("torso_v9", "PRINT_ORIENT", "frame_v9"),
+    "roof_v9": ("torso_v9", "PRINT_ORIENT", "roof_v9"),
+    "switch_panel_v9": ("torso_v9", "PRINT_ORIENT", "switch_panel_v9"),
+    "rear_door_v9": ("torso_v9", "PRINT_ORIENT", "rear_door_v9"),
+    "front_cover_v9": ("torso_v9", "PRINT_ORIENT", "front_cover_v9"),
+    "bms_carrier_v9": ("torso_v9", "PRINT_ORIENT", "bms_carrier_v9"),
+    "bms_holder_v9": ("torso_v9", "PRINT_ORIENT", "bms_holder_v9"),
+    "sd_door_v9": ("torso_v9", "PRINT_ORIENT", "sd_door_v9"),
+    "usb_door_v9": ("torso_v9", "PRINT_ORIENT", "usb_door_v9"),
     "yaw_bearing_housing": ("yaw_bearing_housing", "PRINT_ORIENT", None),
     "head_shell": ("head", "PRINT_ORIENT", None),
     "head_face": ("head", "PRINT_ORIENT_FACE", None),
@@ -365,21 +368,13 @@ def test_yaw_carrier_window_enforcer_matches_the_cad():
     assert entry["supports"] and entry["settings"]["support_type"] == "normal(manual)"
 
 
-def test_torso_window_enforcers_match_the_cad():
-    """The torso's enforcer boxes are torso_v8's: one per window whose flat top
-    spans more than a bridge, and the battery door's opening, each inside its
-    window's faces. A window moved in the CAD without its box fails here."""
-    import torso_v8 as T
-    entry = SPEC["parts"]["torso_v8"]
-    assert entry["supports"] and entry["settings"]["support_type"] == "normal(manual)"
-    assert [e["box"] for e in entry["support_enforcers"]] == T.support_enforcers()
-    for cut, enf in T._windows():
-        bb = cut.bounding_box()
-        assert (enf is not None) == (max(bb.size.X, bb.size.Y) > T.BRIDGE_OK + 1e-9)
-        if enf is not None:
-            x0, x1, y0, y1, z0, z1 = enf
-            assert bb.min.X < x0 < x1 < bb.max.X and bb.min.Y < y0 < y1 < bb.max.Y
-            assert z0 == pytest.approx(bb.min.Z - T.ENF_INTO) and z1 == pytest.approx(bb.max.Z)
+def test_the_torso_prints_without_supports():
+    """Every torso part (torso_v9.PIECES) prints unsupported: no slicer support
+    reaches inside the yaw servos' cells, where it cannot be got out."""
+    import torso_v9 as T
+    for part in T.PIECES:
+        entry = SPEC["parts"][part]
+        assert entry["supports"] is False and "support_enforcers" not in entry, part
 
 
 def test_girdle_lead_opening_enforcers_match_the_cad():

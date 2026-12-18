@@ -231,14 +231,21 @@ def check_seat(verbose=True):
     return ok
 
 
+def _torso(solid):
+    """A torso_v9 solid in this part's frame: the deck top at z = 0."""
+    from build123d import Pos
+    return Pos(0, 0, -V.TORSO_TOP_Z) * solid
+
+
 def check_pack_clearance(verbose=True):
-    """Floor vs the pack mock and the rest of what is under the aperture."""
-    import torso_v8 as TV
+    """Floor vs what is under the aperture: power lite and its carrier stand under it, the pack lower."""
+    import torso_v9 as TV
     f = neck_floor()
     ok = True
-    for name, solid, need in (("pack", TV.mock_pack(), 4.0), ("power board", TV.mock_pwrb(), 4.0),
+    for name, solid, need in (("pack", TV.mock_pack(), 4.0), ("power board", TV.mock_pwrb(), 1.0),
+                              ("its carrier", TV.bms_carrier_v9(), 1.0),
                               ("Pi 4B", TV.mock_pi4(), 1.0), ("General Driver", TV.mock_gd(), 1.0)):
-        d = f.distance_to(solid)
+        d = f.distance_to(_torso(solid))
         good = d >= need
         ok &= good
         if verbose:
@@ -247,10 +254,10 @@ def check_pack_clearance(verbose=True):
 
 
 def check_torso_clearance(verbose=True):
-    """The plate drops into the aperture: it must not touch the torso."""
-    import torso_v8 as TV
+    """The plate drops into the aperture: it must not touch the deck or the bulkhead under it."""
+    import torso_v9 as TV
     f = neck_floor()
-    tor = TV.torso_v8(arm_mounts=True)
+    tor = _torso(TV.roof_v9(True) + TV.frame_v9())
     vol = (f & tor).volume
     d = f.distance_to(tor)
     good = vol < 0.01 and d >= 0.25

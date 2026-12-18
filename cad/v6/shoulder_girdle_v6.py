@@ -161,7 +161,7 @@ RAIL_Y0 = 53.8          # rail inboard edge. Set by the deck-pilot countersink:
                         # aperture's 54.66) left a sub-mm sliver the audit
                         # flagged THIN. It now overhangs the aperture edge by
                         # 0.86 mm, which costs nothing: the pack swaps through
-                        # the torso's side door (torso_v8), not the aperture.
+                        # the torso's rear door (torso_v9), not the aperture.
 assert RAIL_Y0 + 0.5 <= V.GIRDLE_RAIL_PILOT_Y - D.CASE_CS_D / 2, \
     "the rail pilots' countersinks would break out of the rail's inboard edge"
 RAIL_X = (-42.0, 16.0)  # aft of the pod (extra bolting land) to the clavicle
@@ -234,7 +234,7 @@ COLLAR_TOP = V.NECK_AXIS_Z + D.SV_TOPFACE + 1.0       # 33.10, 2.1 short of the 
 # deck pilots -- EVERY one of these is verified against the real torso solid
 # by check_deck_pilots() below. Under the girdle the deck is cut by the battery
 # aperture (x -36.51..+10.50, |y| < 54.66), so the rail pilots sit on the strip
-# between it and the deck edge (61.26), at y 57, where torso_v8 hangs a deck
+# between it and the deck edge (61.26), at y 57, where torso_v9's roof hangs a deck
 # edge rail under the deck so the pilot does not end over the battery layer.
 PILOT_D = V.ARM_PILOT_D           # 2.05
 PILOT_DEPTH = V.ARM_PILOT_DEPTH   # 4.5
@@ -242,7 +242,7 @@ PILOT_DEPTH = V.ARM_PILOT_DEPTH   # 4.5
 
 def pilot_xy():
     """Every deck pilot the girdle needs, pelvis frame, both sides. Lives in
-    dimensions_v6 so torso_v8 drills exactly what this part clears."""
+    dimensions_v6 so torso_v9 drills exactly what this part clears."""
     return list(V.GIRDLE_PILOT_XY)
 
 
@@ -591,13 +591,14 @@ def check_pilot_access(verbose=True):
 
 def check_deck_pilots(verbose=True):
     """Every deck pilot must be fully BURIED in the torso's deck: 4.5 mm into
-    a 5 mm plate leaves 0.5 mm of floor (torso_v8's deck edge rails add more).
+    the deck and the rail under it (torso_v9.roof_v9) leaves 0.9 mm of floor.
     Checked against the REAL torso solid, both sides -- not against a drawing
     of where the cuts are: the rail sits at y 57, between the battery aperture
     and the deck edge, and this is what proves the strip is there.
     """
-    import torso_v8 as TV
-    solid = TV.torso_v8()
+    import torso_v9 as TV
+    from build123d import Pos
+    solid = Pos(0, 0, -V.TORSO_TOP_Z) * TV.roof_v9(arm_mounts=False)
     ok = True
     for hx, hy in pilot_xy():
         pilot = parts.cyl_z(PILOT_D / 2, -PILOT_DEPTH, 0.0, hx, hy)
