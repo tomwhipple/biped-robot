@@ -1,6 +1,6 @@
 # Biped
 
-A ~46 cm (to the deck; 56 cm to the top of the head) 3D-printed **bipedal
+A ~52 cm (to the deck; 61 cm to the top of the head) 3D-printed **bipedal
 robot**: 17 serial-bus servos — six per leg, a neck, and two 2-DOF arms that
 push it back up after a fall — an ESP32 running the 50 Hz control loop, and a
 Raspberry Pi with a head camera. It is designed to walk by lifting a foot

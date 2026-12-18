@@ -35,7 +35,7 @@ Each requirement traces to a measurement on the earlier prototype
 | R5 | Contact realism made adversarial | every gate runs μ 0.3–1.0, full self-collision, free play on the rolls, and the deployed actuation chain |
 | R6 | An onboard computer and camera | Raspberry Pi 4B in the torso, Camera Module 3 Wide in a head on a neck servo |
 | R7 | Keep what is proven | hip yaw (decisive for turning in place), the "servo is the axle" leg link, the 50 Hz ESP32 control loop, the General Driver board, a 3S pack |
-| R8 | Size may grow to ~45 cm and a bigger pack | deck top 465 mm, head top 560 mm |
+| R8 | Size may grow to ~45 cm and a bigger pack | deck top 516 mm, head top 611 mm |
 
 ## 2. The robot at a glance
 
@@ -43,8 +43,8 @@ Each requirement traces to a measurement on the earlier prototype
 |---|---|
 | joints | **17**: per leg hip yaw, hip roll, hip pitch, knee, ankle pitch, ankle roll (12); neck yaw (1); per arm shoulder pitch, elbow (4) |
 | servos | 15 × Feetech STS3215 (12 V, ST-3215-C018) and 2 × STS3250 at the hip rolls, all at the factory position-loop gains (§4) |
-| height | deck top 465 mm, camera 534 mm, head top 560 mm |
-| mass | ≈ 2.48 kg as drawn (§7), the cap's two toggles not weighed |
+| height | deck top 516 mm, camera 585 mm, head top 611 mm |
+| mass | ≈ 2.49 kg as drawn (§7) |
 | controller | Waveshare General Driver for Robots (ESP32, onboard QMI8658C IMU), 1 Mbaud half-duplex servo bus |
 | compute | Raspberry Pi 4B (vision, navigation), talking to the ESP32. What runs on it runs as `robot`, the Pi's no-login service account, never as a login account (`tw`, `claw`) |
 | camera | Raspberry Pi Camera Module 3 Wide (102° HFOV) in the head, ±90° neck yaw |
@@ -60,7 +60,7 @@ pitch → knee → ankle pitch → ankle roll.
 
 | joint | axis | range as drawn | servo placement |
 |---|---|---|---|
-| hip yaw | Z | ±45° | in a cell of the pelvis, under the battery layer, horn down; the yaw carrier (the whole leg) bolts to the horn |
+| hip yaw | Z | ±45° | in a cell of the pelvis, case forward of the axis, horn down; the yaw carrier (the whole leg) bolts to the horn |
 | hip roll | X | ±55° swept (sim: 30° adduction, 45° abduction) | in the yaw carrier's bay, output forward |
 | hip pitch | Y | −120° … +90° | at the thigh top, 50 mm below the roll axis, gripped by the leg link |
 | knee | Y | 0 … 130° flexion | at the shin top; relief cuts on the leg link allow the deep flexion the get-up needs |
@@ -71,8 +71,8 @@ pitch → knee → ankle pitch → ankle roll.
 | elbow | Y | −100° … +10° | in the upper arm's grip channel, case running up the arm; the forearm forks round it on both discs |
 
 **Axis stack** above the sole: ankle roll 18.4 → ankle pitch 76.4 → knee 186.4 →
-hip pitch 296.4 → hip roll 346.4 → hip yaw 391.5 → deck top 465.3 → shoulder
-481.6 mm. Thigh and shin are 110 mm each (the same printed part); ankle pitch to
+hip pitch 296.4 → hip roll 346.4 → hip yaw 391.5 → deck top 515.9 → shoulder
+532.2 mm. Thigh and shin are 110 mm each (the same printed part); ankle pitch to
 roll 58 mm; hip roll to hip yaw 45.1 mm (the yaw carrier, §5.2).
 
 **Why these numbers** (Gate A/D sweeps, `docs/design-v6/gateA_geometry_sweep.txt`):
@@ -292,238 +292,135 @@ measured from the vendor's STEP model (`cad/vendor/ST3215.step`). Print list:
 
 ### 5.3 Torso
 
-Two prints, two covers, a door, the BMS bracket and the balance park
-(`cad/v6/torso_v8.py`):
-the **pelvis** holds the legs, and the **torso** around it holds the pack, the
-board stack (the Pi with the General Driver on it) and power lite with
-its BMS. The pack sits in the middle over the hips, the board stack in a bay
-in front of the pelvis and power lite in a bay right behind it. The
-pelvis is glued into the torso for good; the pack comes out sideways through
-the **battery door**, one screw. The pelvis, the covers, the door, the
-bracket and the park print without supports; the torso
-prints with slicer support in its wide windows and nowhere else. Frame: deck
-top at z = 0, +x forward, the legs at y = ±42 mm.
+Eleven prints, a three-piece body with its covers, plugs and a board carrier
+(`cad/v6/torso_v9.py`). The robot on the bench still has the earlier torso
+(`torso_v8.py`, kept as reference parts for the legs-only plants) until this one
+is reprinted. Nothing of this torso has been printed yet. Frame: +x forward, +y
+the robot's left, z = 0 the plane of the bearing housing's deck; the deck top is
+**+50.6 mm** (`TORSO_TOP_Z`), 515.9 mm above the ground (`GIRDLE_Z`). The torso is
+x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
 
-![The pelvis, the torso, the two covers, the BMS bracket and the battery door as they lie on the bed](docs/img/torso_v8.png)
+![The Pi, the General Driver, power lite, the protection board and the pack seen from forward and from aft, with every connector edge labelled](docs/img/torso_v9_boards.png)
 
-![Exploded with the boards, the BMS on its bracket and the pack; assembled, from below; the door off with the pack half out; a section at y = +14 mm through the snap fingers](docs/img/torso_v8_assembly.png)
+**Layout.** Two bays either side of one bulkhead, the pack low behind the hips:
 
-**`pelvis_v8`** (56 g, 114.5 × 56.0 × 36.0 mm), printed ceiling down, the cell
-walls rising; the bearing housing (§5.2) screws under it:
+- The hip-yaw servos are turned half round their axes: their cases are
+  forward of the axes (x −13 … +38) and their plugs come up through the
+  pelvis's ceiling into the front bay.
+- The **pack** (OVONIC 3S 4200, 96 × 44.5 × 25.5 mm) stands on edge right
+  behind the yaw cells, x −43.5 … −18, z −66 … −21.5, on ribs in the tray, held
+  by a 20 mm hook-and-loop strap through two slots in the tray's front wall.
+- **Power lite** stands above the pack in the back bay, parts facing aft,
+  J3's edge up, the servo branches and data (J4 … J8) on its +y edge and the
+  pack's XT60 (J1) on its −y edge, so the pack's plug pulls off sideways. It is
+  1.5 mm over the pack and 6.1 mm under the deck top.
+- The **bulkhead**, part of the frame, separates the bays and has wire passes
+  beside and over power lite's carrier.
+- The **front bay** holds the Pi 4B on four M2.5 inserts in the bulkhead, 9 mm
+  off it, and the General Driver on it as a HAT on 17 mm standoffs
+  (`HAT_GAP`).
 
-- two yaw cells at y = ±42 mm under one 2.6 mm ceiling, which also spans the
-  centre channel between them. Each yaw servo goes up into its cell from below
-  (1.2 mm lead-in at the mouth) and seats with its idler-side case face flat on
-  the ceiling. Four M2.5 × 5 flat-heads go down through the ceiling,
-  countersunk in its top face, into the face's mounting holes (rows 8.30 /
-  32.75, flush with the face: no pads).
-- over each cell, the ceiling has a hole for the servo's free-hub post (2.6 mm
-  proud, its top flush with the ceiling's top, turning with the hip), a window
-  for the moulded back-cover platform (1.9 mm proud; a 2.2 mm relief is left
-  as a skin round the aft stator countersinks), and a slit over the connector
-  trench for the leads.
-- windows in its front and rear webs, in the centre channel, for the torso's
-  snap fingers.
-- the bearing housing's five pilot bosses: front at (10, 0) on the front web's
-  inner face; rear-inboard at (−35, ±22) on the rear web; rear-outboard at
-  (−40, ±46) on lugs standing 5 mm aft of the rear web, each with a 45° gusset
-  (the torso's aft wall is notched round them).
+**The body is three prints screwed together, with no glue and no supports.**
+The yaw cells are open to the bed, so no print has an overhang a slicer would
+have to support (the printability audit finds only bridges of 30 mm or less
+for the wire and strap slots and the two side plugs' 2.3 mm snap lips).
 
-**`torso_v8`** (125 g, 128.4 × 122.5 × 71.5 mm), printed deck top down: one
-solid, x −75.01 … +53.34, its bottom at z −71.5 (0.5 mm over the bearing
-housing), open at both ends for the covers:
+| print | what it is | printed |
+|---|---|---|
+| `pelvis_v9` (61.9 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
+| `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the inserts for four of the bearing housing's five screws | floor down |
+| `frame_v9` (63.9 g) | the bulkhead, the front bay's sides and the inserts for every board | as it stands |
 
-- a 5 mm deck, and skins tapered from y ±61.26 at the deck (the edge the girdle
-  is built against) to ±60.06 at the bottom. Their inner faces (±57.46) are
-  0.2 mm off the pelvis's cell walls.
-- two inner walls, either side of the pelvis and 0.2 mm off its webs: front
-  x 13.21 … 15.81 (the board stack stands off it), aft x −40.81 … −38.21 (power
-  lite stands off it).
-- the **battery layer** over the pelvis's ceiling: pack ribs on both inner
-  walls (front pair at y ±29, aft pair at y ±22), stopping 14 mm under the
-  deck top with a 45° top so leads pass over them, and a ledge with a 45° gusset
-  along the −y skin over the pelvis's outer cell wall (the +y skin there is the
-  battery door's opening). The ribs and the ledge are the stops the pelvis's
-  ceiling bears against, and they carry the torso straight down the cell
-  walls.
-- the deck: the battery aperture (x −36.51 … +10.50, y ±54.66), which also
-  runs under the neck servo, so the deck does not seat it (§5.5); an opening
-  over the gap between the Pi and the General Driver (x 21.81 … 35.31,
-  y ±30, 1.5 mm 45° lead-in) for the camera's ribbon and the boards' top-edge
-  leads; and the girdle's ten pilots, 4.5 mm deep, on edge rails under the
-  deck at y ±57 (the rails keep them from ending over air). The deck is
-  pocketed 2.4 mm from below over both bays.
-- flat-topped windows: cable passes in the inner walls (over the Pi's top
-  edge from the battery layer, and from the battery layer's ends into both
-  bays), the Pi's USB/Ethernet end and the General Driver's service edge (both
-  through the +y skin), and lightening windows in the walls and skins (23 g).
-  Only the covers' vent slots are there for cooling. Printed deck down, a
-  window's bottom edge is the top of its opening; where that spans more than
-  an 8 mm bridge (26 windows, the door's opening among them) the slicer puts
-  support inside the window and nowhere else: a support-enforcer box per
-  window in `cad/v6/print_settings.json`, from
-  `torso_v8.support_enforcers()` (the yaw carrier's method, `docs/slicing.md`).
-  The printability audit reads those windows as filled.
+The frame goes to the pelvis with two screws down through its feet into
+pelvis inserts and two up from inside the yaw cells into frame inserts; the
+frame therefore goes on before the yaw servos, and the yaw servos come out
+before the frame can. The tray goes on with four screws into inserts in the
+pelvis's aft wall and two into the bulkhead, all from inside the tray, before
+the pack. The strap is threaded through a window in the pelvis's aft wall
+before the tray goes on.
 
-**The board stack**, in the front bay, installed from the front with the front
-cover off:
+**Board orientation** (the figure above; `cad/v6/torso_figures_v9.py`):
 
-- **Raspberry Pi 4B**: its solder side on four 4 mm standoff bosses off the
-  front inner wall, its parts facing forward. Its 40-pin header is down, so its
-  camera (CSI), USB-C and HDMI edge is up under the deck, about 20 mm in front
-  of the neck tube; its USB/Ethernet end is at +y. The Pi's hole grid is the
-  General Driver's (58 × 49 mm), its non-USB end in line with the GD's −y edge
-  (PCB x 19.81 … 21.31, y −32.5 … +52.5).
-- **General Driver**, plugged onto the Pi as a HAT: it is HAT-format (65.01 ×
-  56.01 mm on the same hole grid) with its 2 × 20 sockets on its underside
-  (`docs/datasheets/general-driver/`, the connector diagram's [23]/[24]), and
-  Waveshare's inner 40-pin header takes the host directly. Its parts face
-  forward, its bus edge up and its service edge (XH inlet, USB-C) at +y — the
-  same side as the Pi's USB/Ethernet end. At the stock stacking height its
-  side plugs would hit the Pi's 16 mm jacks, so a 2 × 20 riser lifts it to
-  **17 mm** between the Pi's parts face and its own underside (PCB x 38.31 …
-  39.94); the plugs then pass over the jacks. **The riser part and the stack's
-  real height are open**: measure them before printing.
-- Four M2.5 × 17 male-female standoffs hold the Pi (their 6 mm male thread into
-  the bosses); the General Driver goes on top with four M2.5 × 6.
+- **Pi 4B**: parts forward, the 40-pin header along its top edge, USB and
+  Ethernet toward the robot's left, microSD toward the right, the bottom edge
+  (USB-C, HDMI, camera ribbon, audio jack) down. The jack points into the space
+  between the yaw cells.
+- **General Driver**: parts forward, its bus edge (H5, H6) down, its tab with the
+  spare 40-pin socket up (socket mouth aft, room for a plug), the ESP32 toward
+  the right, the service edge (H1 power in, two USB-C) toward the left. This
+  is the board turned half round in its plane from the earlier torso, so the
+  IMU's axes flip: the firmware's IMU mounting changes when the robot is
+  rebuilt on this torso.
 
-**Power lite** (`pcb/power-lite/`):
-97 × 64.5 × 1.6 mm, through-hole parts on the top side, four M2.5 holes
-(Ø2.7) 3.2 mm in from the corners, used as made: boards mount on M2.5
-machine screws and standoffs into heat-set inserts (Tom, 2026-11-18).
+**Carrier and protection board.** `bms_carrier_v9` (18.9 g) is a plate the size
+of power lite (97 × 64.5 mm). Power lite sits on 3 mm spacers on its aft face,
+which clear its solder joints; four M2.5 × 12 screws, one at each corner, go
+through power lite, spacer and carrier into inserts in the frame. The pack
+protection board (BatterySpace PCB-LI3S10A, 60 × 34 × 2.5 mm) is on the
+carrier's forward face, back to back with power lite, parts forward, under
+`bms_holder_v9` (2.1 g): a frame with lips over the board's bare edge spans
+only, since its parts come within 0.3 mm of its edges elsewhere. Two M2 × 6
+self-tapping flat heads, countersunk in the holder, go into 1.6 mm pilots in the
+carrier; they are fitted before the carrier goes in.
 
-- It stands vertical in the aft bay, right behind the pelvis and so beside the
-  pack, parts facing aft, on four 6 mm standoff bosses off the aft inner wall,
-  each with an M2.5 heat-set insert: 2 × M2.5 × 6 button heads in its −y
-  holes, and in its +y holes the BMS bracket's two M2.5 × 15 male-female
-  standoffs.
-  The 6 mm keeps its leads clear of the bearing housing's rear lugs.
-- Its tallest part is the relay K1, 26.7 mm off it; the cap stands 2.0 mm over
-  it. The fuses F1/F2 (16.3 mm with the fuse in) pull straight out aft with
-  the cap off.
-- The board sits hard to −y (y −56.96 … +40.04). The pack's lead comes through
-  the aft wall's +y end window and loops into J1 (the XT60, mating sideways out
-  of the board's +y edge) in the 17.4 mm beside that edge, behind the battery
-  door; whether that room is enough for the plug and its 12 AWG lead is **not
-  checked**. The balance plug goes into J2, below the door's sill and under
-  the BMS.
-- Its servo headers J4–J8 are on its −y edge and J3, J11 and J12 along its
-  bottom edge, all reached with the cap off.
-- **The BMS** (a ShillehTek CF-3SJH25A-C: its PCB measured 56.8 × 44.8 mm,
-  its thickest part 4.0 mm with the PCB) is wired to the board's W pads, with no connectors. It rides
-  the **BMS bracket** (`power_bracket_v8`, 4 g, a 2.5 mm plate on the two
-  standoffs, an M2.5 × 6 button head and an M2.5 × 6 flat head), component side
-  aft on a foam pad, 18.5 mm off the board: over J1, J2 and the W pads, beside
-  the fuses (1.0 mm past their ends, 2.2 mm over their tops), 0.9 mm off the
-  +y skin. A ledge carries it, and four hooks hold it: a fixed one over its
-  top edge, snaps under its bottom edge and at its −y edge, each lip 0.8 mm
-  over its PCB. It stands on the ledge just over the torso's bottom, which
-  leaves 7.75 mm over its top edge for its two 14 AWG wires. The cap is
-  6.2 mm off its parts.
-- **The balance lead:** J2 is under the BMS and below the door's sill, so a
-  3S JST-XH balance extension lead stays plugged into it and parks its male
-  end, pins up, in the **balance park** (`balance_park_v8`, a 0.6 g cup
-  foam-taped to the aft inner wall's aft face beside the board's +y edge), its
-  top at the door's sill, 1.5 mm under J1's plug: the pack's balance plug goes
-  onto it through the door.
-- **The switches:** the main switch (W6/W7), a 20 A toggle whose body is
-  27 mm deep with its terminals, too deep for the bay, and the E-stop (J11),
-  a miniature toggle (E-Switch 100SP1T1B1M1QEH), hang side by side in the
-  **switch pod** (`switch_pod_v8`, 49 g), one block screwed onto the cap's
-  outer face at its top, 26 mm proud of it, from the cap's inside into its
-  side walls. Its top is flush with the deck's and is one pocket, walled
-  all round, with both levers' tips 2 mm under its rim; it reaches 3 mm
-  under the torso's bottom. Both levers stand up and throw across the
-  robot. The main switch's hole is keyed to its bushing. The E-stop stands
-  on a platform at the pocket's −y end, IN (toward the main switch) in run:
-  pushed OUT to stop, toward the end wall, which leaves its tip only 3 mm,
-  so nothing can push it back in. Both pairs go through a notch in the
-  cap's bottom edge: the main pair to an inline disconnect parked behind the
-  cap, the E-stop's to J11, so the cap comes off whole. The checks keep 3 mm
-  round every terminal and lug and 2 mm round every lead (one run:
-  1.5 mm).
+**Access.**
 
-**The covers** (printed outer face down, no supports):
+- **Rear door** (`rear_door_v9`, 54.6 g): one door over the pack, both of its
+  plugs, power lite and the switches' wiring. A lip at its bottom hooks through a
+  slot in the tray's floor, and one centred M3 thumbscrew at its top goes into
+  an M3 insert in the switch panel's boss. It reaches up behind the switches to
+  the girdle. To change the pack: undo the thumbscrew, tip the door out and
+  lift it, pull the XT60 off sideways and the balance plug, undo the strap and
+  draw the pack straight aft.
+- **Front cover** (`front_cover_v9`, 27.9 g): two M2.5 screws, one in the middle
+  of each side edge. The boards come out of the front.
+- **Side plugs**: `sd_door_v9` (right, the microSD) and `usb_door_v9` (left, the
+  Pi's USB and Ethernet) snap into windows in the front bay's sides.
 
-- `front_cover_v8` (18 g, 114.5 × 66.3 × 10.6 mm): a flat plate between the
-  skins' ends, under the deck, with vent slots and a corner block in each
-  corner. 4 × M2.5 × 8 flat-heads go in through the skins, countersunk in
-  their outer faces, into the blocks.
-- `power_cover_v8`, the **cap** (29 g, 122.5 × 71.5 × 15.3 mm, every edge
-  square): the torso's skins and deck carried 4.7 mm aft of its end to a plate
-  with vent slots, a
-  lip in under the deck and inside both skins, and three corner blocks that
-  reach forward to the torso's skin screws. It takes 3 × M2.5 × 8 flat-heads
-  (+y top, −y top, −y bottom). The fourth corner, +y bottom, has a tab: a
-  2.75 mm tongue 4.0 mm in along the +y skin, 2.9 mm short of the BMS's PCB
-  and 1.2 mm under its parts. A block
-  and screw there would stand where the BMS's corner is, so the torso has no
-  hole there. The torso's other skin holes, windows and deck pockets are where
-  they were for the flat cover.
+**Deck and switches.** `roof_v9` (23.3 g) is a 2.6 mm plate with rails under the
+girdle's ten pilots; the neck floor hangs through its aperture and a slot at
+the front passes the camera ribbon. Four screws go down into the frame.
+`switch_panel_v9` (7.3 g) is a flat plate at deck level aft of the deck, with
+all three switches in one row facing up: the main switch on the right
+(spade connectors on its terminals), the activation button between them (6.5 mm
+hole), the E-stop on the left. Two screws go down into the frame.
 
-**The battery door** (`battery_door_v8`, 11 g, 79.8 × 29.6 × 12.4 mm),
-printed outer face down, is the +y skin from power lite's J1 to the front
-inner wall (opening x −59.0 … +17.0, z −38 … −8). One screw, one tab:
+**Leads.** Six lead routes are checked against every part with a 3 mm rod by
+`torso_v9.py`'s self-check (`cad/v6/lead_lengths.py` tabulates them):
 
-- the tab is its aft edge, a tongue bevelled 40° off the plate's normal that
-  tucks 1.6 mm behind the power bay's skin, whose jamb carries the matching
-  bevel: the edge cannot lift outward.
-- one M2.5 × 8 flat-head goes through its front edge, countersunk, into a post
-  on the front inner wall's aft face, beside the pack (x 10.35 … 15.81).
-- two ribs on its inner face, along the pack's top and bottom edges, stop the
-  pack's +y end 0.5 mm off it; the pack's lead leaves the end between them.
-- to take it off: the screw out, the front end swung out about the tongue
-  (to about 40°, so the tongue's tip clears the jamb), then the door lifted
-  away. `torso_v8.py` sweeps that path, J1's plug pulled out through the
-  opening, and the pack slid out.
+| route | length |
+|---|---|
+| J4 to the right hip yaw | 195 mm |
+| J6 to the left hip yaw | 122 mm |
+| J5 to the neck | 148 mm |
+| neck to the right shoulder | 94 mm |
+| J7 to the left shoulder | 160 mm |
+| J8 to the General Driver's H5 (data) | 216 mm |
 
-**The joint is tab and glue**, the hip yoke's glued method
-(`cad/v6/hip_yoke_glued.py`). The pelvis, its yaw servos in, goes up into the
-torso from below until its ceiling stops on the ribs and the ledge. Four snap
-fingers click into the windows in its webs: strips of the torso's inner walls
-at y ±14, cut free by slots up to z −54, with 0.5 mm barbs (about 1.35 %
-strain). They hold it while the glue cures: CA or epoxy on the web faces, the
-ledge and the skins. The joint is permanent, and nothing needs the pelvis out:
+The 200 mm servo leads on hand fit every servo run; the right hip's has 5 mm to
+spare. The J8 to H5 data lead must be longer than 200 mm. The leg leads leave
+the header aft, run down beside the pack's +y end, forward through a port in the
+tray's wall and the bulkhead, and along the front bay's floor. The neck's and
+the shoulders' go over power lite's top edge and down the gap behind the carrier;
+the neck's goes up through the neck floor's window, the shoulders' up the deck
+aperture beside the neck tube and over the girdle to the pod's notch. The camera
+ribbon leaves the Pi at its bottom edge and loops up the front to the deck slot,
+about 124 mm to the deck: a longer ribbon than the stock one is probably needed.
 
-- the board stack comes out of the front bay and power lite out of the
-  aft bay with their covers off (the BMS and its bracket first);
-- the yaw stator screws are reached from above through the deck aperture, with
-  the pack out. The four outboard ones (y ±52.25) need a driver shank of 5 mm
-  or less: the aperture's edge (y ±54.66) is beside the girdle's rail pilot at
-  (−9, ±57), so it cannot be notched.
+`torso_v9.py` checks that every part is one solid, none overlaps another, every
+removal path is clear, both toggles have finger room and the six lead routes
+pass; `make check-cad` passes with and without arms.
 
-**The pack**, an OVONIC 3S 4200 mAh 130C XT60 (#107), weighed at 205 g; its
-size is still the listing's 96 × 44.5 × 25.5 mm (measure it: `BATT` in
-`cad/v6/dimensions_v6.py`):
-
-- lies transverse on the pelvis's ceiling, centred on the cells (x −34.75 …
-  +9.75), on two 1.5 mm adhesive foam pads clear of the free-hub post holes.
-  The posts are flush with the ceiling's top and turn with the hip.
-- is located fore and aft by the ribs, with 0.5 mm, end to end by the door's
-  ribs (+y) and two blocks under the deck rail (−y, between the outboard stator
-  screws' driver paths), each 0.5 mm off it, and held down by the neck floor
-  4.0 mm above it, with a foam pad between them. There is no belt: under the
-  ceiling there is nowhere for a strap to pass but the servos.
-- **comes out with one screw**: the battery door off, the XT60 pulled off J1
-  and back through the aft wall's window, the pack slid out sideways (+y) from
-  under the neck floor. The girdle stays on. The +y arm hangs across all of
-  that, so with the robot switched off (arms hanging) it is swung up out of
-  the way by hand first: `check_assembly_v6.py --joint swap` checks the
-  screw's driver, the door's path off and the pack's path out against
-  everything outside the torso with it horizontal forward (shoulder −90°).
-  Whether the unpowered shoulder holds the arm there is not measured.
-
-**Leads.** Each yaw servo's leads plug in from above through the slit over its
-connector trench, run flat under the pack between its pads to the gap in front
-of it, over the front ribs and through the top windows in the front inner wall
-into the board-stack bay. The camera's ribbon leaves the Pi's top edge up
-through the deck opening between the boards. Windows from the battery layer's
-ends carry leads into both bays.
+**Assumed, to measure on the parts:** the 3 mm solder gap under power lite; the
+M3 thumbscrew's head (12 mm across, 8 tall, nominal); the protection board's bare
+edge spans (read from a photograph, ±0.7 mm); the activation button's bushing
+(6.5 mm hole); the pack's real size (the listing's, `BATT`).
 
 The torso carries the girdle's ten deck pilots. The code's `ARMS=0` variant (no
-girdle, no arms, `neck_collar` for the neck) builds it without them, as
-`torso_v8_armless`; that variant is kept for the CAD checks and is not a print
-target.
+girdle, no arms, `neck_collar` for the neck) builds the roof without them, as
+`roof_v9_armless`; that variant is kept for the CAD checks and is not a print
+target. The reasons for this layout are in
+[the record](docs/design-v6/2026-12-18-torso-v9.md).
 
 ### 5.4 Arms and shoulder girdle
 
@@ -599,7 +496,7 @@ target.
 ### 5.5 Neck and head
 
 The neck STS3215 stands on its idler face in the girdle's neck tube, horn up,
-±90° yaw. The deck cannot seat it (its battery aperture runs under the whole
+±90° yaw. The deck cannot seat it (its aperture runs under the whole
 servo), so its seat is **`neck_floor`**: a 2 mm plate with edge rails under
 the tube walls, a closed ring, its own print (4.5 g),
 screwed up into four bosses on the tube's side walls with M2.5 × 8
@@ -607,7 +504,7 @@ flat-heads, dropping into the aperture with its top 3 mm below the deck top.
 Four pads rise from it to the case's idler face, trimmed clear of the turning
 idler disc and hub and of the moulded back-cover platform, and take the four
 stator screws (M2.5 × 8 up through the floor, 4 mm of bite). The plate sits
-4.0 mm over the pack, so the neck goes in on the bench: plate into the tube,
+in the deck's aperture, so the neck goes in on the bench: plate into the tube,
 servo down onto the pads (leads plugged first, out through a window in the
 floor under the connector trench and sideways under the floor's +y rail),
 stator screws from below; then the girdle
@@ -651,11 +548,11 @@ The robot as drawn, from the CAD-inertial plant
 
 | | |
 |---|---|
-| robot | ≈ 2.48 kg (the plant: 2.478 kg), without the cap's two toggles (not weighed) |
+| robot | ≈ 2.49 kg (the plant: 2.490 kg) |
 | servos | 15 × 55 g + 2 × 74.5 g = 974 g |
-| printed PETG + silicone soles | ≈ 0.95 + 0.05 kg: pelvis 56 g, torso 125 g, front cover 18 g, power cap 29 g, switch pod 49 g, BMS bracket 4 g, balance park 0.6 g, battery door 11 g, bearing housing 25 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
+| printed parts | 1024 g in the rollup, of which the torso's eleven prints 309 g: pelvis 61.9 g, tray 44.7 g, frame 63.9 g, roof 23.3 g, switch panel 7.3 g, rear door 54.6 g, front cover 27.9 g, carrier 18.9 g, holder 2.1 g, SD plug 0.8 g, USB plug 3.9 g; bearing housing 24.5 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
 | hip-yaw bearings | 100 g (2 × 6810-2RS) |
-| pack / boards, BMS + wiring | 205 g (weighed) / ≈ 195 g |
+| pack, boards, protection board and wiring | 392 g in the rollup; the pack alone 205 g (weighed) |
 
 With STS3215s at the hip rolls too it is 39 g lighter, and with STS3250s at
 all six roll and knee joints 78 g heavier. The P × 4 table in §4 and the gates
@@ -815,6 +712,17 @@ and a 17-servo policy are open work (#81, #86).
 
 See [GitHub issues](https://github.com/tomwhipple/biped-robot/issues)
 
+Open on the torso (§5.3), until the robot is rebuilt on it:
+
+- The firmware's IMU mounting changes: the General Driver is turned half round
+  in its plane from the earlier torso, so the IMU's axes flip.
+- Measure the 3 mm solder gap under power lite, the M3 thumbscrew's head, and
+  the protection board's bare edge spans.
+- A longer camera ribbon than the stock one (the route to the deck slot is about
+  124 mm).
+- A data lead over 200 mm from J8 to the General Driver's H5 (216 mm).
+- The screws' lengths for the frame, the tray and the deck are not fixed in the CAD.
+
 ## 13. Build sequence
 
 0. **Bench** (done, #73, [experiments/plan-b-bench/](experiments/plan-b-bench/)):
@@ -876,6 +784,7 @@ See [GitHub issues](https://github.com/tomwhipple/biped-robot/issues)
 | what | file |
 |---|---|
 | every CAD dimension | `cad/v6/dimensions_v6.py` (servo interface from `cad/common/dimensions.py`) |
+| the torso | `cad/v6/torso_v9.py` (its `V.TORSO_TOP_Z` and `PCM_*`, `PWRB_*` constants are in `dimensions_v6.py`); the lead routes `cad/v6/lead_lengths.py`; the board figure `cad/v6/torso_figures_v9.py` |
 | the parts | `cad/v6/*.py`, exported by `cad/v6/parts_v6.py` (`make cad`): STLs to `build/v6/stl`, STEPs to `build/v6/step` |
 | the assembly and ROM gate | `cad/v6/assembly_v6.py`, `cad/v6/check_assembly_v6.py` |
 | the plant | `sim/gen_plant_v6.py`, `sim/build_v6_inertia.py` → `build/v6/sim/bimo_biped_v6ar.xml` |
