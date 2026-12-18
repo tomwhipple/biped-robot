@@ -288,6 +288,15 @@ def check_job(jf, seen_outs, queued=None):
         v = fget(flag, conv)
         if v:
             env_kw[key] = v
+    # the RSI phase window (train_mjx --rise-ref-rsi-window lo,hi): the env rejects one
+    # outside [0, 1] -- check it here, not at 22:00 (issue #417)
+    w = fget("--rise-ref-rsi-window", str)
+    if w:
+        try:
+            env_kw["rise_ref_rsi_window"] = [float(x) for x in w.split(",")]
+        except ValueError:
+            e["errors"].append(f"--rise-ref-rsi-window {w!r}: expected lo,hi")
+            return e
     for flag, key in (("--w-rise-ref", "w_rise_ref"), ("--w-rise-root", "w_rise_root")):
         v = fget(flag, float)
         if v:
