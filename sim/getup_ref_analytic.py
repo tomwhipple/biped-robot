@@ -354,9 +354,26 @@ def fwd_getup():
     robustness grid on the v9 plant): pike up onto head and feet (hips -120,
     legs straight) -> plant the hands ahead of the head (shoulder 145) ->
     press to a down-dog (shoulder 180) -> rock back with the hands planted
-    (shoulder to 255, ankles to +30) until the CoM is over the flat soles ->
-    lift the hands, swing the arms back over the top to lie along the body ->
-    rise by hip extension, legs straight. Roles apply to both sides."""
+    (shoulder to 255, ankles to +36) until the CoM is over the flat soles ->
+    lift the hands by the elbows alone (shoulder held at 255), swing the arms
+    over the top and back to lie along the body -> rise by hip extension, legs
+    straight. Roles apply to both sides.
+
+    The rock's end (2026-12-18 rework): the first version lifted the hands
+    at ankle 30 and swung the arms straight to shoulder 200 / elbow -100.
+    During the rock the planted hands push the body back over the heels, so
+    when they let go the body sprang forward (ankles back off their push,
+    the arms swing ahead of the head): the CoM went from 6 mm behind the
+    sole centre to +28 mm, and on the measured plant (hip stop at -124 deg,
+    not the design's -120, so the hips sag 2-4 deg under the folded trunk)
+    it went past the toes and the body pitched onto its head (the CPU
+    referee's --ref-replay stood 2-6/8 per cell, --nominal 0/1). Now the
+    ankles finish the rock (+36, then +38, inside the policy's +-40) while
+    the hands are still down, the hands come up by the elbows with the
+    shoulder held, and only then do the arms swing over: on the measured
+    plant the CoM peaks at +16 mm (the sole is +-66 mm), and every referee
+    cell stands 8/8
+    (docs/design-v6/getup_fwd_refreplay_2026-12-18/)."""
     return [
         ("lie",        dict(shoulder=15, elbow=0), 0.5, 1.0),
         ("arms up",    dict(shoulder=90, elbow=0), 1.0, 0.3),
@@ -367,9 +384,10 @@ def fwd_getup():
         ("flat",       dict(hip_pitch=-120, ankle=0, shoulder=180), 1.5, 1.0),
         ("rock 1",     dict(hip_pitch=-120, ankle=12, shoulder=210), 2.0, 0.5),
         ("rock 2",     dict(hip_pitch=-120, ankle=24, shoulder=245), 2.5, 0.5),
-        ("rock 3",     dict(hip_pitch=-120, ankle=30, shoulder=255, elbow=0), 1.5, 0.8),
-        ("unload",     dict(hip_pitch=-120, ankle=35, shoulder=200, elbow=-100), 1.5, 0.5),
-        ("arms back",  dict(hip_pitch=-120, ankle=37, shoulder=30, elbow=0), 2.0, 0.5),
+        ("rock 3",     dict(hip_pitch=-120, ankle=36, shoulder=255, elbow=0), 2.5, 1.0),
+        ("unload",     dict(hip_pitch=-120, ankle=38, shoulder=255, elbow=-60), 1.5, 0.8),
+        ("arms over",  dict(hip_pitch=-120, ankle=38, shoulder=180, elbow=-100), 1.5, 0.5),
+        ("arms back",  dict(hip_pitch=-120, ankle=38, shoulder=30, elbow=0), 2.0, 0.5),
         ("rise 1",     dict(hip_pitch=-90, ankle=28, shoulder=30, elbow=0), 2.5, 0.4),
         ("rise 2",     dict(hip_pitch=-60, ankle=18, shoulder=30, elbow=0), 2.0, 0.4),
         ("rise 3",     dict(hip_pitch=-30, ankle=9, shoulder=20, elbow=0), 1.5, 0.4),

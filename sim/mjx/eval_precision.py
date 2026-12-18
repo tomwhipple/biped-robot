@@ -2371,7 +2371,10 @@ def _registry(gait_hz=1.5):
     reg["recover_prone"] = (45.0, scen_recover_prone(), False)
     reg["recover_prone_fall"] = (45.0, scen_recover_prone(npz="getup_ref_v6ar_prone_ik.npz"), False)
     # the forward get-up (issue #417): its references are 48.5 s (supine
-    # first) and 39.1 s (prone), so the episodes and deadlines are longer
+    # first) and 42.6 s (prone, the reworked rock end; was 39.1 s), so the
+    # episodes and deadlines are longer. The prone replay stands at 39.8 s;
+    # a supine reference re-recorded with the same keys grows by ~3.5 s
+    # (stands ~49 s, still inside 56 s)
     reg["recover_supine_fwd"] = (62.0, scen_recover_prone(deadline=56.0, secs=62.0,
                                                           npz=FWD_SUPINE_NPZ), False)
     reg["recover_prone_fwd"] = (52.0, scen_recover_prone(deadline=46.0, secs=52.0,
