@@ -55,7 +55,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "..")]
 
 os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 
-from build123d import Color, Compound, Cone, Pos, Rot, export_step  # noqa: E402
+from build123d import Color, Compound, Cone, Plane, Polygon, Pos, Rot, Text, export_step, extrude  # noqa: E402
 from common import dimensions as D  # noqa: E402
 import dimensions_v6 as V  # noqa: E402
 from common import shapes as P  # noqa: E402
@@ -141,7 +141,10 @@ PL_Y0 = -40.0                                  # power lite's J1 end (its board 
 SWY = {"main": -21.4, "button": 12.6, "estop": 43.4}
 BMS_Y = (-V.PCM_L / 2, V.PCM_L / 2)
 BMS_Z = (PLB + 32.2 - V.PCM_W / 2, PLB + 32.2 + V.PCM_W / 2)
-HOLD_RIM, HOLD_T, HOLD_LIP = 2.0, 2.5, 1.2     # the holder: its rim round the board, its plate over it, its lips' reach
+HOLD_RIM, HOLD_T, HOLD_LIP = 3.5, 2.5, 1.2     # the holder: its rim round the board, its plate over it, its lips' reach
+HOLD_CHAMFER = 3.0                             # its outer corners, cut at 45 deg
+HOLD_EAR_W = 9.0                               # its screw ears' width
+MARK_D, MARK_W = 0.4, 0.6                      # the carrier's engraved marks: depth (two layers), line width
 HOLD_EAR = 5.7                                 # its two M2 screws: above and below the board
 # --- screws ------------------------------------------------------------------
 KY, KZ, KB = 0.0, TOP - W - 6.6, 4.2                # the rear door's M3 thumbscrew, centred; its boss's half width
@@ -580,7 +583,29 @@ def bms_carrier_v9():
         c -= cyl_x(CLR / 2, XP, CAR[1] + 1, y, z)
     for z in _holder_screws():                                         # pilots for the holder's M2 self-tappers
         c -= cyl_x(V.M2_TAP / 2, CAR[0] - 1, CAR[1] + 1, 0.0, z)
-    return c
+    return c - _carrier_marks()
+
+
+def _carrier_marks():
+    """Engraved in the carrier's forward face (the face on the bed): the holder's outline, to set
+    it down in, and which way the carrier goes in the robot. Read from the front, upright."""
+    x1, x0 = CAR[1] + .1, CAR[1] - MARK_D
+    (y0, y1), (z0, z1) = BMS_Y, BMS_Z
+    g, w, e = HOLD_RIM + .3, MARK_W, HOLD_EAR_W / 2 + .3
+    ya, yb, za, zb = y0 - g, y1 + g, z0 - g, z1 + g
+    m = box(x0, x1, ya - w, ya, za - w, zb + w) + box(x0, x1, yb, yb + w, za - w, zb + w)
+    for z, s in ((za - w, -1), (zb, 1)):                               # the long sides, broken round the screw ears
+        m += box(x0, x1, ya, -e - w, z, z + w) + box(x0, x1, e + w, yb, z, z + w)
+        zt = _holder_screws()[0 if s < 0 else 1] + s * 3.7
+        m += box(x0, x1, -e - w, -e, *sorted((z + (w if s < 0 else 0), zt))) + box(x0, x1, e, e + w, *sorted((z + (w if s < 0 else 0), zt)))
+        m += box(x0, x1, -e - w, e + w, *sorted((zt, zt + s * w)))
+    face = Plane(origin=(x0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0))
+    zc = (z0 + z1) / 2
+    for txt, size, y, z in (("PROTECTION BOARD", 4.0, 0.0, zc + 4.0), ("PARTS FACE OUT", 4.0, 0.0, zc - 4.0),
+                            ("UP", 6.0, y0 + 9.0, zb + 6.5), ("FRONT", 5.0, y1 - 8.0, zb + 6.5)):
+        m += extrude(face * Pos(y, z) * Text(txt, font_size=size), amount=MARK_D + .1)
+    m += extrude(face * Pos(y0 - 1.5, zb + 6.5) * Polygon((-3, -2.6), (3, -2.6), (0, 3.2), align=None), amount=MARK_D + .1)
+    return m
 
 
 def _holder_screws():
@@ -611,9 +636,14 @@ def bms_holder_v9():
                 za, zb = (z0 - .4, z0 + HOLD_LIP) if edge == "bottom" else (z1 - HOLD_LIP, z1 + .4)
                 c += box(xt, x1, y0 + a0, y0 + a1, za, zb)
     for z, s in zip(_holder_screws(), (-1, 1)):
-        c += box(x0, x1, -3.4, 3.4, *sorted((z + s * 3.4, z - s * (HOLD_EAR - r + .1))))
+        c += box(x0, x1, -HOLD_EAR_W / 2, HOLD_EAR_W / 2, *sorted((z + s * 3.4, z - s * (HOLD_EAR - r + .1))))
         c -= cyl_x(V.M2_CLEAR / 2, x0 - 1, x1 + 1, 0.0, z)
         c -= Pos(x1 - .5, 0.0, z) * Rot(0, 90, 0) * Cone(V.M2_CLEAR / 2, 2.0, 1.02)   # its flat head, on this side
+    face = Plane(origin=(x0 - 1, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0))
+    k = HOLD_CHAMFER
+    for sy, yc in ((-1, y0 - r), (1, y1 + r)):                         # corners off: clear of the frame's bosses
+        for sz, zc in ((-1, z0 - r), (1, z1 + r)):
+            c -= extrude(face * Polygon((yc, zc), (yc - sy * k, zc), (yc, zc - sz * k), align=None), amount=x1 - x0 + 2, both=True)
     return c
 
 
