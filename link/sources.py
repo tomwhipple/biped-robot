@@ -398,11 +398,12 @@ class GoalSource(CommandSource):
     pivot in place only when the goal is really behind you (> ~70 deg).
     Being in-distribution beats being fast.
 
-    SIM-ONLY until the robot can estimate its own pose. pose_fn wants world
-    (x, y, yaw); MuJoCo hands that over for free, but the real robot has no
-    odometry -- the IMU gives attitude only, and torso linear velocity and
-    height have no direct sensor at all. Closing that gap (leg odometry on
-    the ESP32, or visual odometry on the Pi) is its own piece of work.
+    SIM-ONLY until the robot reports its own pose. pose_fn wants world
+    (x, y, yaw); MuJoCo hands that over for free, but the robot sends none.
+    leg_odom.LegOdom estimates it from the joints, the IMU and the hip load,
+    and its `pose` fits here; measured on slow track-player walks only, and
+    not wired into the firmware or the link
+    (docs/design-v6/2026-12-18-leg-odometry.md).
     """
 
     name = "goal"
