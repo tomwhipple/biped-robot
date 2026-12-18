@@ -64,7 +64,7 @@ Model
                    cable end (elbow axis +37..+48) and runs up the back of
                    the web to the shoulder, round the pod's aft lug and in
                    through the girdle's aft-tie slot (#198). This hop crosses only the
-                   SHOULDER fold (the arm below sweeps -90..+200 about the
+                   SHOULDER fold (the arm below sweeps -20..+270 about the
                    shoulder): the elbow servo turns with the upper arm. NO
                    strain relief is drawn at the shoulder.
 * Board end: power lite's branch headers J4-J7, on its +y edge, plugs
@@ -172,7 +172,7 @@ ROM_LEG = {("hip yaw", "hip roll"): 90.0,        # hip yaw +-45
            ("hip pitch", "knee"): 210.0,         # hip pitch -120..+90
            ("knee", "ankle"): 225.0,             # knee -95..+130
            ("ankle", "ankle roll"): 80.0}        # ankle pitch +-40
-SHOULDER_FOLD = 290.0    # -90..+200 (the arm sweeps it, the lead rides it)
+SHOULDER_FOLD = 290.0    # -20..+270 (the arm sweeps it, the lead rides it; -90..+200 until 2026-12-18, #417)
 
 NOTE_YAW_ROLL = ("no raceway drawn on the yaw carrier for this hop; "
                  "straight-line minimum down the cell face")
