@@ -9,7 +9,7 @@ and the fly-in animation (animate_v6.py) -- so a figure cannot show a
 placement the checker never tried.
 
 Parts come from the v6 part modules when they exist (leg_link_v6, ankle_link,
-foot_v6, torso_v8, head); a missing v6 module falls back to a labelled
+foot_v6, torso_v9, head); a missing v6 module falls back to a labelled
 envelope box so the chain, the export and the checks run while the parts are
 still being drawn. The hip stack's parts are v5's, reworked: yaw_carrier_v6
 (v5's carrier + the hip-yaw bearing hub) and hip_yoke_glued (the v5 clevises
@@ -157,58 +157,11 @@ def part_foot(side):
     return Pos(V.FOOT_TOE - V.FOOT_L_LEN / 2, sgn * V.FOOT_Y_OFF, V.FOOT_PLATE_T / 2) * Box(V.FOOT_L_LEN, V.FOOT_W, V.FOOT_PLATE_T)
 
 
-def part_pelvis():
-    """The legs' block: both yaw cells under one ceiling (torso_v8.py)."""
-    s, ok = _try("torso_v8", "pelvis_v8")
-    if ok:
-        return s
-    x0, x1 = V.PELVIS_X
-    return Pos((x0 + x1) / 2, 0, (V.YAW_BOX_BOT_Z + V.CELL_TOP_Z) / 2) * Box(
-        x1 - x0, 2 * V.PELVIS_HW, V.CELL_TOP_Z - V.YAW_BOX_BOT_Z)
-
-
-def part_torso():
-    """The electronics shell round the pelvis, with the girdle's deck pilots
-    when the arms are on (torso_v8.py)."""
-    s, ok = _try("torso_v8", "torso_v8", arms_on())
-    if ok:
-        return s
-    x0, x1 = V.HOUSING_X
-    return Pos((x0 + x1) / 2, 0, V.TORSO_BOT_Z / 2) * Box(x1 - x0, 2 * V.HOUSING_HW, -V.TORSO_BOT_Z)
-
-
-def part_front_cover():
-    s, ok = _try("torso_v8", "front_cover_v8")
-    if ok:
-        return s
-    return Pos((V.GD_FRONT_X + V.HOUSING_X[1]) / 2, 0, (V.TORSO_BOT_Z - D.DECK_T) / 2) * Box(
-        V.HOUSING_X[1] - V.GD_FRONT_X, 2 * V.TORSO_IN_HW, -D.DECK_T - V.TORSO_BOT_Z)
-
-
-def part_power_cover():
-    """The power bay's cap, PCAP_PROUD aft of the torso (torso_v8.py)."""
-    s, ok = _try("torso_v8", "power_cover_v8")
-    if ok:
-        return s
-    return Pos((V.PCAP_X[0] + V.PCAP_X[1]) / 2, 0, (V.TORSO_BOT_Z - D.DECK_T) / 2) * Box(
-        V.PCAP_X[1] - V.PCAP_X[0], 2 * V.TORSO_IN_HW, -D.DECK_T - V.TORSO_BOT_Z)
-
-
-def part_power_bracket():
-    """The BMS's tray on two standoffs in the power board's +y holes (torso_v8.py)."""
-    s, ok = _try("torso_v8", "power_bracket_v8")
-    if ok:
-        return s
-    return Pos((V.PBR_X[0] + V.PBR_X[1]) / 2, (V.BMS_Y[0] + V.BMS_Y[1]) / 2, (V.BMS_Z[0] + V.BMS_Z[1]) / 2) * Box(
-        V.PBR_X[0] - V.PBR_X[1], V.BMS_Y[1] - V.BMS_Y[0], V.BMS_Z[1] - V.BMS_Z[0])
-
-
-def part_battery_door():
-    s, ok = _try("torso_v8", "battery_door_v8")
-    if ok:
-        return s
-    return Pos((V.DOOR_X[0] + V.DOOR_X[1]) / 2, V.DOOR_IN_Y + 1.6, sum(V.DOOR_Z) / 2) * Box(
-        V.DOOR_X[1] - V.DOOR_X[0], 3.2, V.DOOR_Z[1] - V.DOOR_Z[0])
+def part_torso(name, *a, **k):
+    """One of the torso's printed parts (torso_v9.py), pelvis-local. No envelope
+    fallback: a box is not a stand-in for parts the checks take apart."""
+    import torso_v9
+    return getattr(torso_v9, name)(*a, **k)
 
 
 def part_bearing_housing():
@@ -248,74 +201,14 @@ def part_head():
     return Pos(0, 0, V.HEAD_H / 2 + V.HEAD_BASE_T) * Box(V.HEAD_D, V.HEAD_W, V.HEAD_H)
 
 
-def mock_pack():
-    return Pos((V.BATT_X[0] + V.BATT_X[1]) / 2, 0, (V.BATT_Z[0] + V.BATT_Z[1]) / 2) * Box(V.BATT[1], V.BATT[0], V.BATT[2])
-
-
-def mock_pi():
-    """The Pi 4B's PCB in the front bay (torso_v8.mock_pi4)."""
-    import torso_v8
-    return torso_v8.mock_pi4()
-
-
-def mock_gd():
-    """The General Driver's PCB, on the Pi as a HAT (torso_v8.mock_gd)."""
-    import torso_v8
-    return torso_v8.mock_gd()
-
-
-def mock_power_board():
-    """The power board (power lite): its PCB and tall parts (torso_v8.mock_pwrb)."""
-    import torso_v8
-    return torso_v8.mock_pwrb()
-
-
-def mock_power_standoffs():
-    """The BMS bracket's two M2.5 x 15 standoffs on the power board (torso_v8.mock_pwrb_standoffs)."""
-    import torso_v8
-    return torso_v8.mock_pwrb_standoffs()
-
-
-def mock_bms():
-    """The BMS, ShillehTek CF-3SJH25A-C, on the bracket (torso_v8.mock_bms)."""
-    import torso_v8
-    return torso_v8.mock_bms()
-
-
-def part_switch_pod():
-    """The block on the cap that holds both toggles side by side (torso_v8.py)."""
-    s, ok = _try("torso_v8", "switch_pod_v8")
-    if ok:
-        return s
-    return Pos((V.SWP_X[0] + V.SWP_X[1]) / 2, 0, (V.SWP_BOT_Z + V.SWP_WELL_Z) / 2) * Box(
-        V.SWP_X[1] - V.SWP_X[0], 2 * V.SWP_HW, V.SWP_WELL_Z - V.SWP_BOT_Z)
-
-
-def mock_switches():
-    """The main switch and the E-stop in the pod (torso_v8.mock_switches)."""
-    import torso_v8
-    return torso_v8.mock_switches()
-
-
-def part_balance_park():
-    """The cup that holds the balance extension lead's male end (torso_v8.py)."""
-    s, ok = _try("torso_v8", "balance_park_v8")
-    if ok:
-        return s
-    return Pos(sum(V.BAL_IN_X) / 2, V.BAL_Y, (V.BAL_FLOOR_Z + V.BAL_RIM_Z) / 2) * Box(
-        V.BAL_X0 - V.BAL_IN_X[1], V.BAL_IN_Y[1] - V.BAL_IN_Y[0], V.BAL_RIM_Z - V.BAL_FLOOR_Z)
-
-
-def mock_balance_male():
-    """The extension lead's male end in the park, the pack's plug on it (torso_v8.mock_balance_male)."""
-    import torso_v8
-    return torso_v8.mock_balance_male()
-
-
-def mock_balance_lead():
-    """The balance extension lead, J2 to the park (torso_v8.mock_balance_lead)."""
-    import torso_v8
-    return torso_v8.mock_balance_lead()
+def torso_mocks():
+    """The torso's bought parts, pelvis-local (torso_v9.py's stand-ins): the pack, the Pi and
+    the General Driver on their standoffs, power lite, the protection board, the three
+    switches, the rear door's thumbscrew."""
+    import torso_v9 as T
+    return [("pack_mock", T.mock_pack()), ("pi4_mock", T.mock_pi4()), ("gd_mock", T.mock_gd()),
+            ("stack_standoffs_mock", T.mock_stack_standoffs()), ("power_board_mock", T.mock_pwrb()),
+            ("bms_mock", T.mock_bms()), ("switches_mock", T.mock_switches()), ("door_screw_mock", T.mock_door_screw())]
 
 
 def mock_roll_servo_in_foot(side):
@@ -363,7 +256,7 @@ def _leg_chain(side):
               ("ankle_pitch", (0, 1, 0), (0, y, V.ANKLE_PITCH_Z)),
               ("ankle_roll", (1, 0, 0), (0, y, V.ANKLE_ROLL_Z))]
     pieces = [
-        (0, f"servo_hip_yaw_{side}", COL_SERVO, Pos(0, y, V.HIP_YAW_Z + D.SV_HORN_FACE) * CA.servo_mock_z(idler_disc=False)),
+        (0, f"servo_hip_yaw_{side}", COL_SERVO, Pos(0, y, V.HIP_YAW_Z + D.SV_HORN_FACE) * Rot(0, 0, 180) * CA.servo_mock_z(idler_disc=False)),   # case forward (torso_v9)
         (1, f"yaw_carrier_{side}", COL_PRINT, Pos(0, y, V.HIP_YAW_Z) * part_yaw_carrier()),
         *yaw_bearing_pieces(side, y),
         (1, f"servo_hip_roll_{side}", COL_SERVO, at(V.HIP_ROLL_Z) * CA.servo_mock_x()),
@@ -409,30 +302,18 @@ def torso_pieces():
 
 
 def _torso_pieces():
-    z = V.DECK_TOP_Z
+    import torso_v9
+    z, zg = V.DECK_TOP_Z, V.GIRDLE_Z
     return [
-        (0, "pelvis_v8", COL_PRINT, Pos(0, 0, z) * part_pelvis()),
-        (0, "torso_v8", COL_PRINT, Pos(0, 0, z) * part_torso()),
-        (0, "front_cover_v8", COL_PRINT, Pos(0, 0, z) * part_front_cover()),
-        (0, "power_cover_v8", COL_PRINT, Pos(0, 0, z) * part_power_cover()),
-        (0, "battery_door_v8", COL_PRINT, Pos(0, 0, z) * part_battery_door()),
+        *[(0, n, COL_PRINT,
+           Pos(0, 0, z) * (part_torso(n, arms_on()) if n == "roof_v9" else part_torso(n))) for n in torso_v9.PIECES],
         (0, "yaw_bearing_housing", COL_PRINT, Pos(0, 0, z) * part_bearing_housing()),
-        (0, "pack_mock", COL_MOCK, Pos(0, 0, z) * mock_pack()),
-        (0, "pi4_mock", COL_MOCK, Pos(0, 0, z) * mock_pi()),
-        (0, "gd_mock", COL_MOCK, Pos(0, 0, z) * mock_gd()),
-        (0, "power_board_mock", COL_MOCK, Pos(0, 0, z) * mock_power_board()),
-        (0, "power_standoffs_mock", COL_MOCK, Pos(0, 0, z) * mock_power_standoffs()),
-        (0, "power_bracket_v8", COL_PRINT, Pos(0, 0, z) * part_power_bracket()),
-        (0, "bms_mock", COL_MOCK, Pos(0, 0, z) * mock_bms()),
-        (0, "balance_park_v8", COL_PRINT, Pos(0, 0, z) * part_balance_park()),
-        (0, "switch_pod_v8", COL_PRINT, Pos(0, 0, z) * part_switch_pod()),
-        (0, "switches_mock", COL_MOCK, Pos(0, 0, z) * mock_switches()),
-        (0, "balance_male_mock", COL_MOCK, Pos(0, 0, z) * mock_balance_male()),
-        (0, "balance_lead_mock", COL_MOCK, Pos(0, 0, z) * mock_balance_lead()),
-        (0, "servo_neck", COL_SERVO, Pos(V.NECK_X, 0, z + V.NECK_AXIS_Z) * Rot(180, 0, 0) * CA.servo_mock_z()),
-        (0, "neck_floor", COL_PRINT, Pos(0, 0, z) * part_neck_floor()),
+        *[(0, n, COL_MOCK, Pos(0, 0, z) * m) for n, m in torso_mocks()],
+        # the girdle, the neck and its floor are drawn with the deck they stand on at z = 0
+        (0, "servo_neck", COL_SERVO, Pos(V.NECK_X, 0, zg + V.NECK_AXIS_Z) * Rot(180, 0, 0) * CA.servo_mock_z()),
+        (0, "neck_floor", COL_PRINT, Pos(0, 0, zg) * part_neck_floor()),
         (0, "shoulder_girdle_v6" if arms_on() else "neck_collar", COL_PRINT,
-         Pos(0 if arms_on() else V.NECK_X, 0, z) * part_collar()),
+         Pos(0 if arms_on() else V.NECK_X, 0, zg) * part_collar()),
     ]
 
 
@@ -447,12 +328,12 @@ def _arm_chain(side):
     hanging pose IS shoulder 0 / elbow 0 -- the actuators' own rest, and the
     idle pose the walk gate was measured in (study-shoulder-arms.md section 5).
 
-    The bracket and the shoulder servo are drawn in the PELVIS frame, so they
-    are lifted by DECK_TOP_Z here exactly as the torso itself is."""
+    The shoulder servo and its cheek are drawn in the girdle's frame (the deck
+    it stands on at z = 0), so they are lifted by GIRDLE_Z here, as the girdle is."""
     import arm_v6
     import shoulder_girdle_v6 as SG
     y = V.ARM_Y * (1 if side == "L" else -1)
-    deck = Pos(0, 0, V.DECK_TOP_Z)
+    deck = Pos(0, 0, V.GIRDLE_Z)
     at_sh = Pos(V.ARM_SHOULDER_X, y, V.ARM_SHOULDER_Z)
     at_el = Pos(V.ARM_SHOULDER_X, y, V.ARM_ELBOW_Z)
     joints = [("shoulder", (0, 1, 0), (V.ARM_SHOULDER_X, y, V.ARM_SHOULDER_Z)),

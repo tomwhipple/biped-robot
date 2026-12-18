@@ -109,7 +109,7 @@ def neck_collar():
 # mocks
 # ----------------------------------------------------------------------------
 def mock_neck_servo():
-    """Same mock/placement as torso_v8.mock_neck_servo() -- standing on
+    """Same placement as assembly_v6's neck servo -- standing on
     the deck (z=0 here too), horn up, idler face down."""
     return Pos(V.NECK_X, 0, V.NECK_AXIS_Z) * Rot(180, 0, 0) * CA.servo_mock_z()
 
