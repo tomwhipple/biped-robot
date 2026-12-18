@@ -46,8 +46,8 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 | `switch_panel_v9` | 1 | 7.3 | 122.5 × 19.6 × 13.4 | top down, the boss rising | no | the main switch, the activation button and the E-stop in one row; the rear door's M3 insert in a boss under its aft edge; 2 screws down into the frame |
 | `rear_door_v9` | 1 | 54.6 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a lip hooked through the tray's floor, one M3 thumbscrew at the top |
 | `front_cover_v9` | 1 | 27.9 | 122.5 × 83.6 × 5.6 | front face down | no | the front bay's wall; 2 M2.5 screws, one in the middle of each side edge |
-| `bms_carrier_v9` | 1 | 18.9 | 97.4 × 64.9 × 5.6 | forward face down, power lite's spacers rising | no | power lite's size and hole pattern: power lite on its aft face (3 mm spacers), the protection board on its forward face |
-| `bms_holder_v9` | 1 | 2.1 | 64 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
+| `bms_carrier_v9` | 1 | 18.8 | 97.4 × 64.9 × 5.6 | forward face down, power lite's spacers rising | no | engraved on its forward face: the holder's outline and UP / FRONT; power lite's size and hole pattern: power lite on its aft face (3 mm spacers), the protection board on its forward face |
+| `bms_holder_v9` | 1 | 3.4 | 67.0 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
 | `sd_door_v9` | 1 | 0.8 | 21.4 × 15.7 × 7 | outer face down | no | the microSD window's snap-in plug (robot's right) |
 | `usb_door_v9` | 1 | 3.9 | 55.4 × 32.2 × 7 | outer face down | no | the Pi's USB and Ethernet window's snap-in plug (robot's left) |
 | `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 flat-heads up into heat-set inserts: one in `pelvis_v9`, four in `tray_v9` |

@@ -353,13 +353,13 @@ before the tray goes on.
   IMU's axes flip: the firmware's IMU mounting changes when the robot is
   rebuilt on this torso.
 
-**Carrier and protection board.** `bms_carrier_v9` (18.9 g) is a plate the size
+**Carrier and protection board.** `bms_carrier_v9` (18.8 g) is a plate the size
 of power lite (97 × 64.5 mm). Power lite sits on 3 mm spacers on its aft face,
 which clear its solder joints; four M2.5 × 12 screws, one at each corner, go
 through power lite, spacer and carrier into inserts in the frame. The pack
 protection board (BatterySpace PCB-LI3S10A, 60 × 34 × 2.5 mm) is on the
 carrier's forward face, back to back with power lite, parts forward, under
-`bms_holder_v9` (2.1 g): a frame with lips over the board's bare edge spans
+`bms_holder_v9` (3.4 g; its outline and UP / FRONT are engraved in the carrier's face): a frame with lips over the board's bare edge spans
 only, since its parts come within 0.3 mm of its edges elsewhere. Two M2 × 6
 self-tapping flat heads, countersunk in the holder, go into 1.6 mm pilots in the
 carrier; they are fitted before the carrier goes in.
