@@ -61,6 +61,11 @@ when the CoM gets over the feet. Subcommands:
             axis (see Tracer); --show J,... prints commanded target, the goal
             actually sent (after the clip and tick quantiser) and the joint
             angle; --stall-report adds per-key top-3 |torque|/stall joints.
+            --film OUT.png [--film-n 16] [--film-view side|front34] renders
+            the nominal rollout to one contact sheet (render_film) on the CPU:
+            Mesa llvmpipe through EGL (docs/assembly.md's recipe, set at the
+            top of this file), never the GPU. --keys takes a bare key list or
+            an object with a "keys" list (the search output).
 
 SELF-COLLISION. The built plant tests almost no self-contact: geoms default to
 contype 0 / conaffinity 0; class servo and fallcol have contype 2 / conaffinity
@@ -91,10 +96,13 @@ encoder's 0..4095 ticks = -180 .. +179.9 deg (so shoulder 200 is unreachable in
 the env even though the built ctrlrange allows it), and MuJoCo enforces
 jnt_range as the hard stop (limited="true"). `variant --range` rewrites both
 jnt_range and ctrlrange; `variant --tick-center J=deg` records (sidecar
-study_TAG.json) a re-zeroed horn, and `run` then shadows the env instance's
-_quant_angle -- the single angle<->tick conversion, used for the goal ticks in
-step() and the joint readback in _obs() -- so that servo's window is deg +-180
-(see apply_tick_center). MuJoCo accepts a hinge range wider than 360 deg (qpos is
+study_TAG.json) a re-zeroed horn, and `run` then sets that servo's entry of the
+env instance's tick-centre arrays (_tick_ctr, _tick_ctr_p), which the single
+angle<->tick conversion _quant_angle uses for the goal ticks in step() and the
+joint readback in _obs(), so that servo's window is deg +-180 (see
+apply_tick_center; the env already centres the shoulders on
+walker_env._TICK_CENTER_DEG, so a sidecar asking for the same centre changes
+nothing). MuJoCo accepts a hinge range wider than 360 deg (qpos is
 unwrapped); `variant` warns past 355 deg because a single-turn servo cannot serve
 it.
 
@@ -131,6 +139,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
+# `run --film` renders off-screen. On mira that is the CPU (Mesa llvmpipe), never the
+# shared NVIDIA GPU: docs/assembly.md's recipe, set before mujoco loads libEGL. A caller
+# that exports its own __EGL_VENDOR_LIBRARY_FILENAMES / EGL_PLATFORM / LIBGL_ALWAYS_SOFTWARE
+# keeps them. Nothing else in this tool opens a GL context.
+MESA_EGL_VENDOR = "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+if os.environ.get("MUJOCO_GL") == "egl" and os.path.exists(MESA_EGL_VENDOR):
+    os.environ.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", MESA_EGL_VENDOR)
+    os.environ.setdefault("EGL_PLATFORM", "surfaceless")
+    os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
 
 import numpy as np  # noqa: E402
 import mujoco  # noqa: E402
@@ -370,7 +387,8 @@ def cmd_variant(a):
             j = m.actuator_trnid[i, 0]
             if any(n == k or n.endswith("_" + k) for k in parse_kv(a.range, str)):
                 print(f"  {n}: jnt_range {np.degrees(m.jnt_range[j]).round(1)}  env command clip (policy_range) "
-                      f"{math.degrees(lo[i]):.1f}..{math.degrees(hi[i]):.1f}  (the tick quantiser also clamps to +-180)")
+                      f"{math.degrees(lo[i]):.1f}..{math.degrees(hi[i]):.1f}  (the tick quantiser also clamps to the "
+                      f"servo's tick window, centre +-180)")
 
 
 # =============================================================== kinematic model
@@ -974,26 +992,30 @@ _TC = {}                                  # {joint: deg} tick-window centres for
 
 def apply_tick_center(env, centers):
     """re-zeroed servo horns: centre the encoder window of the named servos on
-    `centers` (deg) instead of 0. walker_env converts angles <-> ticks in ONE
-    place, BimoWalkerEnv._quant_angle (zero 2048, clip 0..4095 = -180..+179.9
-    deg); it is called for the goal ticks in step() (quantize_ticks, after the
-    shaper/limiter or after the lag cascade) and for the joint-angle readback in
-    _obs(). Shadowing the bound method on this env instance moves all three:
-    q -> c + quant(q - c). The velocity quantisers (_quant_vel*) carry no
-    angle window and are left alone. Centres are rounded to whole ticks."""
+    `centers` (deg). walker_env converts angles <-> ticks in ONE place,
+    BimoWalkerEnv._quant_angle(rad, tick_dir, tick_ctr), which already windows
+    each joint about its own centre (env._tick_ctr per servo for the goal
+    ticks, env._tick_ctr_p per policy joint for the readback in _obs(); the
+    shoulders natively at walker_env._TICK_CENTER_DEG, every other joint at 0).
+    So nothing is wrapped: a sidecar centre equal to the env's native one is a
+    no-op, and a different one overwrites that joint's entry in both arrays
+    (rounded to whole ticks, as tick_center_vector rounds). The velocity
+    quantisers (_quant_vel*) carry no angle window and are left alone.
+    Returns {joint: (native deg, applied deg)} for the joints it changed."""
     from walker_env import _TICK_RAD
     names = list(env._servo_names)
-    c = np.zeros(len(names))
+    c = np.array(env._tick_ctr, dtype=np.float64).copy()
+    changed = {}
     for j, deg in centers.items():
-        c[names.index(j)] = round(math.radians(deg) / _TICK_RAD) * _TICK_RAD
-    cp = c[env._pi]
-    orig = env._quant_angle
-
-    def quant(rad, tick_dir=None):
-        cc = cp if (tick_dir is not None and tick_dir is env._tick_dir_p) else c
-        return cc + orig(np.asarray(rad, dtype=np.float64) - cc, tick_dir)
-    env._quant_angle = quant
-    env._tick_center = c
+        i = names.index(j)
+        want = round(math.radians(deg) / _TICK_RAD) * _TICK_RAD
+        if want != c[i]:
+            changed[j] = (math.degrees(c[i]), math.degrees(want))
+            c[i] = want
+    if changed:
+        env._tick_ctr = c
+        env._tick_ctr_p = np.asarray(env._p(c), dtype=np.float64).copy()
+    return changed
 
 
 def _make_env_tc(cond):
@@ -1278,8 +1300,15 @@ def named_sequence(name):
 
 
 def load_keys(path):
+    """a --keys file: a bare [[label, {offsets}, move_s, hold_s], ...] list, or
+    an object carrying it under "keys" (the search output, getup_ref_fwd_roll.json)"""
+    data = json.load(open(path))
+    if isinstance(data, dict):
+        if "keys" not in data:
+            raise SystemExit(f"--keys {path}: a JSON object needs a \"keys\" list")
+        data = data["keys"]
     seq = []
-    for lab, off, mv, hd in json.load(open(path)):
+    for lab, off, mv, hd in data:
         o = {}
         for k, v in off.items():
             o.update(expand(k, float(v)) if k in MIRROR else {k: float(v)})
@@ -1309,6 +1338,102 @@ def _on_track(trace, ref, dz=0.03, dup=0.2):
     return last
 
 
+class Film:
+    """A.run's per-control-step log that keeps every step's qpos and key label
+    (then calls `inner`, the Tracer). Entry k is the state at k * control_dt
+    from the sequence's first key (A.run logs before each env.step); finish()
+    appends the state after the last step."""
+
+    def __init__(self, inner=None):
+        self.inner, self.env, self.qpos, self.label = inner, None, [], []
+
+    def __call__(self, env, q, label):
+        self.env = env
+        self.qpos.append(env.data.qpos.copy())
+        self.label.append(str(label))
+        if self.inner is not None:
+            self.inner(env, q, label)
+
+    def finish(self):
+        self.qpos.append(self.env.data.qpos.copy())
+        self.label.append(self.label[-1] if self.label else "")
+
+
+FILM_TILE = (480, 360)                      # w, h of one contact-sheet tile
+FILM_VIEWS = {"side": 90.0, "front34": 135.0}  # camera azimuth from the robot's final heading, deg
+FILM_DIST, FILM_ELEV, FILM_LOOK_Z = 1.15, -14.0, 0.22
+
+
+def _font(size):
+    from PIL import ImageFont
+    for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
+
+
+def render_film(film, out, n=16, view="side", title=""):
+    """ONE contact-sheet PNG of n frames evenly spaced in time over the rollout
+    (the first and the final state included), each FILM_TILE with the time and
+    the key label burnt in. Visual CAD meshes only (MuJoCo's default geom
+    groups 0-2: the floor and the class "cad" meshes; the collision proxies are
+    group 3/4 and hidden). The camera tracks the whole-body CoM in x/y at a fixed
+    height FILM_LOOK_Z, FILM_DIST away, looking from the robot's side (azimuth
+    heading + 90) or front three-quarter (heading + 135; heading = the torso's
+    forward axis at the end of the rollout, when it stands)."""
+    from PIL import Image, ImageDraw
+    env = film.env
+    m, dt = env.model, float(env.control_dt)
+    m.vis.global_.offwidth = max(int(m.vis.global_.offwidth), FILM_TILE[0])
+    m.vis.global_.offheight = max(int(m.vis.global_.offheight), FILM_TILE[1])
+    # llvmpipe speckles the floor's horizon with shadow acne when the shadow
+    # frustum (sized from the model extent) does not cover the floor (animate_v6, #80)
+    m.stat.extent = max(float(m.stat.extent), 4.0)
+    m.vis.quality.shadowsize = 8192
+    d = mujoco.MjData(m)
+    tb = env._torso_bid
+    d.qpos[:] = film.qpos[-1]
+    mujoco.mj_forward(m, d)
+    R = d.xmat[tb].reshape(3, 3)
+    fx, fy = R[0, 0], R[1, 0]
+    if math.hypot(fx, fy) < 0.3:                 # not standing at the end: use the lateral axis
+        fx, fy = R[1, 1], -R[0, 1]
+    heading = math.degrees(math.atan2(fy, fx))
+    cam = mujoco.MjvCamera()
+    cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+    cam.distance, cam.elevation = FILM_DIST, FILM_ELEV
+    cam.azimuth = heading + FILM_VIEWS[view]
+    opt = mujoco.MjvOption()
+    opt.geomgroup[:] = 0
+    opt.geomgroup[:3] = 1                      # floor (0) + CAD visual meshes (2); proxies (3, 4) off
+    total = len(film.qpos) - 1
+    idx = sorted({int(round(i * total / max(n - 1, 1))) for i in range(n)})
+    cols = 4 if n <= 16 else 6
+    rows = -(-len(idx) // cols)
+    head_h = 34 if title else 0
+    sheet = Image.new("RGB", (cols * FILM_TILE[0], rows * FILM_TILE[1] + head_h), (255, 255, 255))
+    f_lab, f_head = _font(20), _font(18)
+    if title:
+        ImageDraw.Draw(sheet).text((8, 7), title, fill=(0, 0, 0), font=f_head)
+    with mujoco.Renderer(m, FILM_TILE[1], FILM_TILE[0]) as r:
+        for t_i, k in enumerate(idx):
+            d.qpos[:] = film.qpos[k]
+            mujoco.mj_forward(m, d)
+            com = d.subtree_com[m.body_rootid[tb]]     # the whole robot's CoM (its free root body)
+            cam.lookat[:] = [com[0], com[1], FILM_LOOK_Z]
+            r.update_scene(d, camera=cam, scene_option=opt)
+            img = Image.fromarray(r.render())
+            dr = ImageDraw.Draw(img)
+            txt = f"t {k * dt:5.1f} s  {film.label[k]}"
+            bb = dr.textbbox((6, 4), txt, font=f_lab)
+            dr.rectangle((bb[0] - 4, bb[1] - 3, bb[2] + 4, bb[3] + 3), fill=(255, 255, 255))
+            dr.text((6, 4), txt, fill=(0, 0, 0), font=f_lab)
+            sheet.paste(img, ((t_i % cols) * FILM_TILE[0], head_h + (t_i // cols) * FILM_TILE[1]))
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    sheet.save(out)
+    return out, [k * dt for k in idx]
+
+
 def cmd_run(a):
     xml = resolve_xml(a.xml)
     install_plant(xml)
@@ -1325,15 +1450,30 @@ def cmd_run(a):
           f"reach {s['reach']:.4f}; {len(seq)} keys ({sum(k[2] + k[3] for k in seq):.1f} s), planned in "
           f"{time.time()-t0:.0f} s", flush=True)
     if _TC:
-        print(f"   tick windows re-centred (sidecar {sidecar_path(xml)}): "
-              + ", ".join(f"{j} {c:g} +-180" for j, c in _TC.items()))
+        from walker_env import tick_center_vector
+        m = mujoco.MjModel.from_xml_path(xml)
+        names = [m.actuator(i).name for i in range(m.nu)]
+        native = dict(zip(names, np.degrees(tick_center_vector(names))))
+
+        def _tc(j, c):
+            n = native.get(j, 0.0)
+            return f"{j} {c:g} +-180 (" + ("the env's native centre" if abs(n - c) < 0.05
+                                            else f"overrides the env's {n:g}") + ")"
+        print(f"   tick windows (sidecar {sidecar_path(xml)}): " + ", ".join(_tc(j, c) for j, c in _TC.items()))
     if a.conds == "nominal":
         cond = dict(A.NOMINAL, **over)
         print(f"   cond {cond}")
         tr = Tracer(a.every, a.stall_report, [s for s in (a.show or "").split(",") if s],
                     coll_xml=xml if a.collisions else None, coll_every=a.coll_every)
-        r = A.run(seq, start, cond, log=tr)
+        film = Film(tr) if a.film else None
+        r = A.run(seq, start, cond, log=film if film is not None else tr)
         tr.finish()
+        if film is not None:
+            film.finish()
+            title = (f"{a.keys or a.seq} from {start}, {os.path.basename(xml)}, nominal, {a.film_view} view; "
+                     f"{'STOOD' if r['stood'] else 'did not stand'} (up {r['up']:+.2f}, pelvis z {r['z']:.3f})")
+            path, ts = render_film(film, a.film, a.film_n, a.film_view, title)
+            print(f"   film -> {path}: {len(ts)} frames at " + " ".join(f"{t:.1f}" for t in ts) + " s")
         if a.goal == "prone":
             print(f"=> {'PRONE' if prone_ok(r) else 'not prone'} (front < -0.9 and |up| < 0.25): pelvis z "
                   f"{r['z']:.3f}, up {r['up']:+.2f}, front {r['front']:+.2f}")
@@ -1344,6 +1484,8 @@ def cmd_run(a):
             json.dump(dict(xml=xml, cond=cond, seq=[list(k) for k in seq], rows=tr.rows, result={k: v for k, v in r.items()
                            if k != "trace"}), open(a.json, "w"), indent=0)
         return
+    if a.film:
+        raise SystemExit("--film renders the nominal rollout: use it with --conds nominal")
     conds = [dict(c, **over) for c in (A.SEARCH_CONDS if a.conds == "search" else A.grid_conds())]
     ctx = mp.get_context("fork")
     with ctx.Pool(min(a.workers, len(conds))) as pool:
@@ -1611,6 +1753,11 @@ def main(argv=None):
     r.add_argument("--show", default=None,
                    help="J1,J2,...: print commanded target, goal after clip+quantiser (data.ctrl) and actual angle")
     r.add_argument("--json", default=None)
+    r.add_argument("--film", default=None, metavar="OUT.png",
+                   help="nominal only: render the rollout off-screen (CPU, Mesa llvmpipe) to ONE contact-sheet "
+                        "PNG of --film-n frames evenly spaced in time, time and key label burnt in")
+    r.add_argument("--film-n", type=int, default=16)
+    r.add_argument("--film-view", default="side", choices=tuple(FILM_VIEWS))
     sr = sub.add_parser("search", help="CEM keyframe search for a supine -> prone roll")
     sr.add_argument("--xml", default="new")
     sr.add_argument("--nk", type=int, default=4)
