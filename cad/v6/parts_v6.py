@@ -65,29 +65,33 @@ def _lazy(mod, fn, *a, **k):
     return f
 
 
-# the armless torso exports under its own name, so it never overwrites the
-# robot's torso_v8.stl
-TORSO = "torso_v8" + ("" if ARMS else "_armless")
+# the armless roof exports under its own name, so it never overwrites the
+# robot's roof_v9.stl
+ROOF = "roof_v9" + ("" if ARMS else "_armless")
 
 PARTS = [
     # name, builder, qty, note
-    ("pelvis_v8", _lazy("torso_v8", "pelvis_v8"), 1,
-     "ceiling down, no supports; both yaw cells + the bearing housing's pilots; snaps + glues into the torso"),
-    (TORSO, _lazy("torso_v8", "torso_v8", arm_mounts=ARMS), 1,
-     f"deck down, support in its windows only; battery layer, Pi + General Driver bay, power bay, "
-     f"battery door opening{', girdle pilots' if ARMS else ''}"),
-    ("front_cover_v8", _lazy("torso_v8", "front_cover_v8"), 1,
-     "outer face down, no supports; the board-stack bay's front wall, 4 screws through the skins"),
-    ("power_cover_v8", _lazy("torso_v8", "power_cover_v8"), 1,
-     "outer face down, no supports; the power bay's cap (K1 under it), 3 screws through the skins, a tab in the fourth corner"),
-    ("power_bracket_v8", _lazy("torso_v8", "power_bracket_v8"), 1,
-     "flat, no supports; the BMS's tray on two standoffs in the power board's +y holes, four hooks over the BMS"),
-    ("switch_pod_v8", _lazy("torso_v8", "switch_pod_v8"), 1,
-     "aft face down, no supports; holds the main switch and the E-stop side by side on the cap, levers up"),
-    ("balance_park_v8", _lazy("torso_v8", "balance_park_v8"), 1,
-     "floor down, no supports; holds the balance extension lead's male end at the door's sill"),
-    ("battery_door_v8", _lazy("torso_v8", "battery_door_v8"), 1,
-     "outer face down, no supports; the +y skin over the pack and J1: a bevelled tab aft, one screw forward"),
+    ("pelvis_v9", _lazy("torso_v9", "pelvis_v9"), 1,
+     "ceiling down, no supports; both yaw cells, open downward, the servos' cases forward"),
+    ("tray_v9", _lazy("torso_v9", "tray_v9"), 1,
+     "floor down, no supports; the pack's floor and sides behind the cells, its strap's slots, "
+     "four of the bearing housing's inserts"),
+    ("frame_v9", _lazy("torso_v9", "frame_v9"), 1,
+     "as it stands, no supports; the bulkhead between the bays, the sides, the boards' inserts"),
+    (ROOF, _lazy("torso_v9", "roof_v9", ARMS), 1,
+     f"deck top down, no supports; the deck{', girdle pilots' if ARMS else ''}"),
+    ("switch_panel_v9", _lazy("torso_v9", "switch_panel_v9"), 1,
+     "top down, no supports; the main switch, the button and the E-stop in one row, the rear door's insert"),
+    ("rear_door_v9", _lazy("torso_v9", "rear_door_v9"), 1,
+     "aft face down, no supports; a lip at the bottom, one M3 thumbscrew at the top"),
+    ("front_cover_v9", _lazy("torso_v9", "front_cover_v9"), 1,
+     "front face down, no supports; the computer bay's wall, one screw in the middle of each side"),
+    ("bms_carrier_v9", _lazy("torso_v9", "bms_carrier_v9"), 1,
+     "forward face down, no supports; power lite on its aft face, the protection board on its forward face"),
+    ("bms_holder_v9", _lazy("torso_v9", "bms_holder_v9"), 1,
+     "forward face down, no supports; lips over the protection board's bare edges, two M2 self-tapping screws"),
+    ("sd_door_v9", _lazy("torso_v9", "sd_door_v9"), 1, "outer face down, no supports; the microSD window's plug"),
+    ("usb_door_v9", _lazy("torso_v9", "usb_door_v9"), 1, "outer face down, no supports; the Pi's USB window's plug"),
     ("yaw_bearing_housing", _lazy("yaw_bearing_housing", "yaw_bearing_housing"), 1,
      "one print, top face down; both 6810-2RS outer-race seats, screwed up under the pelvis"),
     ("head_shell", _lazy("head", "head_shell"), 1, "neck horn carrier + shell, base down"),
@@ -133,6 +137,15 @@ else:
 
 # not printed: solids the assembly, the checks and the sim plant read
 REFERENCE = [
+    # the torso as built (torso_v8.py): the robot on the bench, which the legs-only plants read
+    ("pelvis_v8", _lazy("torso_v8", "pelvis_v8"), "as built: the legs-only plants"),
+    ("torso_v8" + ("" if ARMS else "_armless"), _lazy("torso_v8", "torso_v8", arm_mounts=ARMS), "as built: the legs-only plants"),
+    ("front_cover_v8", _lazy("torso_v8", "front_cover_v8"), "as built: the legs-only plants"),
+    ("power_cover_v8", _lazy("torso_v8", "power_cover_v8"), "as built: the legs-only plants"),
+    ("power_bracket_v8", _lazy("torso_v8", "power_bracket_v8"), "as built: the legs-only plants"),
+    ("switch_pod_v8", _lazy("torso_v8", "switch_pod_v8"), "as built: the legs-only plants"),
+    ("balance_park_v8", _lazy("torso_v8", "balance_park_v8"), "as built: the legs-only plants"),
+    ("battery_door_v8", _lazy("torso_v8", "battery_door_v8"), "as built: the legs-only plants"),
     ("head", _lazy("head", "head"), "head_shell + head_face fused (mass, assembly, plant)"),
 ]
 
@@ -195,7 +208,7 @@ def main(argv=None):
             out.append(f"{name:20s} {qty:3d} {'-':>7s} {'-':>22s}  {note}")
         else:
             out.append(f"{name:20s} {qty:3d} {m:7.1f} {dims[0]:6.1f}x{dims[1]:6.1f}x{dims[2]:6.1f}  {note}")
-    elec = V.BATT_MASS + V.PI4_MASS + V.GD_MASS + V.PWR_MASS + V.BMS_MASS + V.CAM3_MASS + V.WIRING_MASS
+    elec = V.BATT_MASS + V.PI4_MASS + V.GD_MASS + V.PWR_MASS + V.PCM_MASS + V.CAM3_MASS + V.WIRING_MASS
     servos = servo_mass_g()
     counts = ", ".join(f"{n} x {k}" for k, n in SERVO_COUNT.items() if n)
     out.append("")
