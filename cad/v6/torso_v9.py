@@ -143,6 +143,7 @@ BMS_Y = (-V.PCM_L / 2, V.PCM_L / 2)
 BMS_Z = (PLB + 32.2 - V.PCM_W / 2, PLB + 32.2 + V.PCM_W / 2)
 HOLD_RIM, HOLD_T, HOLD_LIP = 3.5, 2.5, 1.2     # the holder: its rim round the board, its plate over it, its lips' reach
 DOOR_T = 2.0                                   # the side doors' plate
+DOOR_RIB_OVER, DOOR_RIB_W, DOOR_RIB_H = 40.0, 1.6, 2.4   # a door longer than this gets two ribs inside: width, height
 DOOR_EAR, DOOR_EAR_D = 8.0, 6.3                # their screw ear in the frame: its side, its depth into the bay
 HOLD_CHAMFER = 3.0                             # its outer corners, cut at 45 deg
 HOLD_EAR_W = 9.0                               # its screw ears' width
@@ -159,8 +160,9 @@ TRAY_P = [(s * 21.0, z) for s in (1, -1) for z in (ZB + 27.0, ZB + 10.0)]   # tr
 TRAY_F = [(s * 36.0, ZC + 4.5) for s in (1, -1)]                            # tray to bulkhead
 STRAP_Z = (ZB + 10.0, ZB + 22.0)               # two slots in the tray's front wall, STRAP_SLOT tall; the bar between them
 STRAP_SLOT, STRAP_HW = 4.0, 11.5               # a 20 mm strap
-SD_WIN = (PI_X0 - 6.0, PI_X0 + 7.0, PI_Z0 + 17.0, PI_Z0 + 39.0)   # x0, x1, z0, z1 in the -y side
-USB_WIN = (PI_X0 + 2.0, XF - 8.2, PI_Z0 + 2.0, PI_Z0 + 58.0)      # in the +y side: the Pi's USB end, the General Driver's USB-C
+# x0, x1, z0, z1. Each window reaches DOOR_EAR below what it gives access to: the door's screw ear stands there
+SD_WIN = (PI_X0 - 6.0, PI_X0 + 7.0, PI_Z0 + 13.0, PI_Z0 + 39.0)   # in the -y side: the microSD card
+USB_WIN = (PI_X0 + 2.0, XF - 8.2, PI_Z0 - 6.0, PI_Z0 + 58.0)      # in the +y side: the Pi's USB end, the General Driver's USB-C
 
 assert abs(TOP - (PLB + V.PWRB_OUTLINE[1] + V.PWRB_UNDER_ROOF)) < 1e-6, "dimensions_v6: the deck is not where power lite puts it"
 assert TAB_Z1 + 3.0 <= TOP - V.NECK_WELL_D - 2.0, "the General Driver's tab is under the neck floor"
@@ -481,17 +483,18 @@ def frame_v9():
     for (xa, xe, za, zb), s in ((SD_WIN, -1), (USB_WIN, 1)):
         c -= box(xa, xe, min(s * 55, s * 65), max(s * 55, s * 65), za, zb)
         yo, yi = s * (HY - DOOR_T - .25), s * (HY - DOOR_T - .25 - DOOR_EAR_D)
-        # the door's screw ear: behind the window's forward bottom corner, standing on the sill, 45 deg under it
-        c += wedge_x([(yo, za + DOOR_EAR), (yi, za + DOOR_EAR), (yi, za - 1), (s * (HY - W + .6), za - 1 - 1.3 * (DOOR_EAR_D + .25))],
-                     xe - DOOR_EAR, xe)
+        # the door's screw ear: behind the middle of the window's bottom edge, standing on the sill, steeper than 45 deg under it
         xs, zs = _door_screw((xa, xe, za, zb))
+        ear = wedge_x([(yo, za + DOOR_EAR), (yi, za + DOOR_EAR), (yi, za - 1), (s * (HY - W + .6), za - 1 - 1.3 * (DOOR_EAR_D + .25))],
+                      xs - DOOR_EAR / 2, xs + DOOR_EAR / 2)
+        c += ear & box(-99, 99, -99, 99, ZC, TOP)                      # not below the frame's own foot
         c -= cyl_y(D.CASE_SCREW_PILOT / 2, *sorted((s * (HY + 1), yi - s * .1)), xs, zs)
     return c
 
 
 def _door_screw(win):
-    """(x, z) of a side door's one screw: in its forward bottom corner."""
-    return win[1] - DOOR_EAR / 2, win[2] + DOOR_EAR / 2
+    """(x, z) of a side door's one screw: the middle of its bottom edge, opposite its lip."""
+    return (win[0] + win[1]) / 2, win[2] + DOOR_EAR / 2
 
 
 # ============================================================================
@@ -558,16 +561,22 @@ def front_cover_v9():
 
 
 def _side_door(win, s):
-    """A door in a side window: a flush plate, a fixed lip behind the wall at its aft end, and one
-    M2.5 x 8 self-tapping flat head through its forward bottom corner into the frame's ear."""
+    """A door in a side window: a flush plate, a fixed lip behind the wall at the middle of its top
+    edge, and one M2.5 x 8 self-tapping flat head through the middle of its bottom edge into the
+    frame's ear. A door longer than DOOR_RIB_OVER gets two ribs along its inner face."""
     x0, x1, z0, z1 = win
     c = 0.3
     a, b = sorted((s * HY, s * (HY - DOOR_T)))
     d = box(x0 + c, x1 - c, a, b, z0 + c, z1 - c)
-    zc = (z0 + z1) / 2
+    xc = (x0 + x1) / 2
+    hw = min(5.0, (x1 - x0) / 2 - 1.5)
     i0, i1 = sorted((s * (HY - DOOR_T + .1), s * (HY - W - .3)))
     l0, l1 = sorted((s * (HY - W - .25), s * (HY - W - 1.9)))
-    d += box(x0 + c, x0 + 3, i0, i1, zc - 5, zc + 5) + box(x0 - 2, x0 + 3, l0, l1, zc - 5, zc + 5)
+    d += box(xc - hw, xc + hw, i0, i1, z1 - 3, z1 - c) + box(xc - hw, xc + hw, l0, l1, z1 - 3, z1 + 2)
+    if z1 - z0 > DOOR_RIB_OVER:
+        r0, r1 = sorted((s * (HY - DOOR_T + .1), s * (HY - DOOR_T - DOOR_RIB_H)))
+        for xr in (x0 + c + 1.0, x1 - c - 1.0 - DOOR_RIB_W):
+            d += box(xr, xr + DOOR_RIB_W, r0, r1, z0 + DOOR_EAR + 2, z1 - 4)
     xs, zs = _door_screw(win)
     d -= cyl_y(CLR / 2, a - 1, b + 1, xs, zs)
     return d - P.csk_y(xs, zs, s * HY, s)                              # its flat head, flush
