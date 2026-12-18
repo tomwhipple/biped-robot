@@ -188,8 +188,10 @@ The method (`sim/current_budget.py --trace refs | dwell`):
   - with the get-up's deploy servo model, kp as built, at the 11.1 V training
     envelope;
   - nominal, and with `--all-conds` in that study's nine robustness conditions:
-    friction, μ, play, servos at 85 % and 65 %, mass 110 %. Both references stand
-    in all of them.
+    friction, μ, play, servos at 85 % and 65 %, mass 110 %. Both references stood
+    in all of them on the plant with the as-built torso's shoulder height; on the plant with the
+    current torso neither stands ([the record](design-v6/2026-12-18-torso-v9.md), get-up), so these
+    currents are to be re-run once a get-up exists for it.
 - **`--trace dwell`, the walk.** The dwell gait (`experiments/roll-balance/dwell.py`)
   runs through the firmware's track player and trim in the SIL (`sil_gait.run`,
   lift gate on).

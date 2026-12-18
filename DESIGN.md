@@ -177,8 +177,9 @@ Measured STS3215 facts: no-load speed 4.04 rad/s at 12 V (14 % under the
 datasheet), stall ≈ 2.94 N·m, dead time ≈ 85 ms plus a first-order lag.
 
 **The shoulder** is the most heavily loaded servo in the seat push. On the
-current get-up references (`getup_ref_v6ar_prone_ikc.npz`,
-`getup_ref_v6ar_ik.npz`, replayed open loop on the robot's plant) it peaks at
+get-up references (`getup_ref_v6ar_prone_ikc.npz`,
+`getup_ref_v6ar_ik.npz`, replayed open loop on the plant with the as-built torso's shoulder height;
+they do not stand on the plant with the torso of §5.3, see §12) it peaks at
 2.14 N·m, 79 % of its 2.72 N·m stall at 11.1 V, and at up to 2.25 N·m (83 %)
 across joint friction, sole μ, play and +10 % mass. Through each push it runs
 torque-limited, at full duty, for 0.4–1.0 s. STS overload protection drops a
@@ -714,6 +715,10 @@ See [GitHub issues](https://github.com/tomwhipple/biped-robot/issues)
 
 Open on the torso (§5.3), until the robot is rebuilt on it:
 
+- **The arm-assisted get-up does not stand on the plant with this torso** (shoulders 50.6 mm
+  higher, arms unchanged): the recorded references fail and a keyframe search found no
+  replacement ([the record](docs/design-v6/2026-12-18-torso-v9.md), get-up). Longer arms, a
+  different get-up or a lower torso are the candidates; none is tried.
 - The firmware's IMU mounting changes: the General Driver is turned half round
   in its plane from the earlier torso, so the IMU's axes flip.
 - Measure the 3 mm solder gap under power lite, the M3 thumbscrew's head, and
