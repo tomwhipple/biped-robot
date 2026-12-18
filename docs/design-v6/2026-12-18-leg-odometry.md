@@ -8,7 +8,8 @@ not wired into the firmware's loops, and nothing sends the pose over the link ye
 
 On 63 recorded robot walks that the fit did not see (2026-11-16, track player, 774 steps), the net position
 error between the two rests is **17.9 mm RMS, against 55.6 mm for the commanded strides summed**. The yaw error
-is 1.3 deg RMS against 3.1.
+is 1.3 deg RMS against 3.1. Commanded strides with a calibration of their own, fitted on the same runs as the
+odometry's one number, come to 40.6 mm.
 
 - **What made it work is the hip servos' load.** The hip roll link gives way past its encoder, so from the
   encoders alone the sideways error is 32.8 mm RMS. With one fitted number (0.67 rad per full servo load) it is
@@ -16,8 +17,10 @@ is 1.3 deg RMS against 3.1.
 - **On the walks that went somewhere** (19 of them, over 150 mm fore-aft), the error is 70 mm per metre, against
   154 for the commanded strides.
 - **The yaw has to come from the IMU.** The yaw the legs alone give is 7.8 deg RMS off.
-- **Fore-aft it reads 4.5 % long** on those 19 walks. That may be the odometry or the camera's scale; this data
-  cannot tell (below).
+- **Fore-aft it reads 4.5 % long** on those 19 walks, the commanded strides 6.7 %. That may be the odometry or the
+  camera's scale; this data cannot tell (below).
+- **The one number holds only while both hips give alike** ("Limits"): set 0.2 apart, the two sides take the error to
+  40 mm.
 
 All of it is one robot, one day, one floor and one slow gait (4 s a step), at most 0.35 m of net travel.
 
@@ -34,6 +37,9 @@ Every control tick (details and the assumptions are in the module's docstring):
    No gait phase and no command is read.
 4. The torso moves by minus the motion of the loaded sole. In double support both soles count, by their share.
 5. The yaw is the IMU's fused yaw since the first tick.
+
+On a tick with a joint, attitude or hip load that is not a number the pose holds; the next good tick takes up the
+motion in between.
 
 It assumes the loaded sole does not slide, the floor is level, and the other joints' play is small. The IMU's
 fused yaw is used and not the recorded gyro sample: the bench ticks (about 40 Hz) carry one 4 ms gyro sample each,
@@ -74,9 +80,21 @@ One parameter, on the tune runs only. Net error RMS, mm:
 |---|---|---|---|---|---|---|---|---|---|---|
 | net error | 36.9 | 25.8 | 20.1 | 18.3 | 17.8 | 17.9 | 18.8 | 20.8 | 28.0 | 47.4 |
 
-Both legs on their own ask for about the same (left 0.76, right 0.72; shared, 0.67). The weight band and the lift
-heights were set by reasoning and not scanned. Scaling fore-aft by -6 % would take the tune error from 20 to
+Fitted per side, the two hips ask for the same: left 0.66, right 0.68 (tune 17.5 mm, held out 18.1; shared, 17.8
+and 17.9). The weight band was set by reasoning and not scanned. Scaling fore-aft by -6 % would take the tune error from 20 to
 16.5 mm (a fit made while the model was still being built). It was left out: it may be the camera's scale.
+
+**The lift heights.** A sole this much higher than the other begins to count as lifted, and carries nothing. They
+were set by reasoning, at 6 and 12 mm, and scanned afterwards. Net error RMS, mm:
+
+| lift, mm | 3-6 | 4-8 | 5-10 | **6-12** | 8-14 | 12-24 |
+|---|---|---|---|---|---|---|
+| tune | 66.4 | 35.7 | 21.4 | 17.8 | 16.9 | 16.9 |
+| held out | 77.5 | 40.0 | 22.5 | **17.9** | 17.2 | 17.7 |
+
+The chosen pair stands next to a cliff: the margin is upwards only. Lower, it goes wrong fast; higher, nothing is lost
+on these walks. It was left where it was: the tune runs gain 0.9 mm by going up, and a gait that lifts its feet
+less than this one was not tried.
 
 **Against the other measurement of the same give.** The [gear compliance record](2026-11-28-gear-compliance.md)
 took it from the IMU's roll against the encoders, without any tracker: 4.65 deg on the left stance and 2.31 on the
@@ -94,16 +112,22 @@ Net error between the rests:
 | without the load term | 36.6 | 23.7 | 46.4 | 108.4 | 16.1 | 32.8 | 2.35 | 1.29 |
 | commanded strides | 55.6 | 37.5 | 92.1 | 162.3 | 35.1 | 43.2 | 3.72 | 3.14 |
 | commanded strides, IMU yaw | 54.9 | 37.3 | 87.6 | 156.4 | | | 3.70 | 1.29 |
+| commanded strides, calibrated | 40.6 | 22.8 | 59.3 | 129.4 | 12.9 | 38.4 | | |
 | no motion at all | 162.4 | 82.7 | 304.5 | 354.3 | 154.1 | 51.4 | 10.13 | 3.72 |
+
+"Calibrated" is a scale and a drift per step for each axis, fitted on the tune runs: fore-aft 0.923 x the command
++1.92 mm a step, sideways 1.030 x -1.28 mm. Fore-aft that is as good as the odometry (12.9 mm against 12.6), as long as
+the robot walks as it did on the tune runs. What the odometry adds on these walks is the sideways motion (12.7
+against 38.4) and the yaw.
 
 Along the walks (every tracked frame, the sway included) the odometry is 16.0 mm RMS off.
 
 Per metre of net travel, on the walks of more than 150 mm fore-aft:
 
-| split | walks | odometry | without load | commanded | odometry's fore-aft over-read |
-|---|---|---|---|---|---|
-| held out | 19 (5.1 m) | 70 mm | 86 mm | 154 mm | 4.5 % |
-| tune | 20 | 76 mm | 102 mm | 166 mm | 5.9 % |
+| split | walks | odometry | without load | commanded | odometry's fore-aft over-read | commanded strides' |
+|---|---|---|---|---|---|---|
+| held out | 19 (5.1 m) | 70 mm | 86 mm | 154 mm | 4.5 % | 6.7 % |
+| tune | 20 | 76 mm | 102 mm | 166 mm | 5.9 % | 6.6 % |
 
 Per metre, the load term helps less than in the table above: it repairs the sideways error, and these walks go forward.
 
@@ -143,8 +167,22 @@ Header only, no state outside the object: 38 sine / cosine and 2 arc tangent cal
 - The load was read in the bench loop. Whether the armed loop's load reading is as fresh was not checked, nor the
   time a step takes on the ESP32.
 - 0.67 rad per full load belongs to the hips of 2026-11-16, at that day's servo gains (the load is the position
-  error times the gain). The left yoke broke that day (#326), so the value has to be checked again on the repaired
-  robot before anything relies on it.
+  error times the gain).
+- **One flex value works only while both hips give alike.** The same held-out walks with the two sides set apart:
+
+  | flex left / right | net error RMS, mm |
+  |---|---|
+  | 0.67 / 0.67 | 17.9 |
+  | 0.77 / 0.57 | 40.4 |
+  | 0.80 / 0.50 | 57.5 |
+  | 0.90 / 0.45 | 81.4 |
+  | no load term | 36.6 |
+  | commanded strides | 55.6 |
+
+  With the sides 0.2 off the load term already does more harm than good; two to one, as the gear compliance record has
+  them, it is worse than the commanded strides. The left yoke broke on 2026-11-16 (#326) and is new, so the two hips
+  need not be alike any more: the check on the repaired robot has to be done **per side**, before anything relies on
+  the value. The estimator takes one value for both; if the sides differ it needs two.
 
 ## Again
 
@@ -156,6 +194,7 @@ python experiments/leg-odometry/extract.py tags build/leg-odometry/runs.json bui
 python experiments/leg-odometry/focal.py build/leg-odometry/data
 python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --scan
 python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --split held
+python experiments/leg-odometry/evaluate.py build/leg-odometry/runs.json build/leg-odometry/data --sensitivity
 python experiments/leg-odometry/sim_walk.py --dir fwd
 ```
 

@@ -54,6 +54,7 @@ SOLE = (0.010, 0.0185, -0.01836)    # ankle roll axis -> centre of the sole's co
 HIP_ROLL_FLEX = 0.67            # rad at the hip roll link per full servo load (fitted: the record, "The fit")
 BAND = (0.25, 0.75)             # the weight moves over this part of the way from the right sole to the left
 LIFT = (0.006, 0.012)           # m: a sole this much higher than the other is leaving the floor .. is off it
+                                # (lower goes wrong fast, higher does not: the record, "The lift heights")
 MIN_SPAN = 0.02                 # m: soles closer together than this (sideways) do not say where the weight is
 
 
@@ -140,6 +141,10 @@ class LegOdom:
         return out, yaw
 
     def step(self, q, quat, load):
+        # A joint, attitude or hip load that is not a number: hold the pose for this tick. The soles of the last good
+        # tick stay, so the next good one takes up the motion in between.
+        if not all(math.isfinite(v) for v in (*q, *quat, load[_IL[1]], load[_IR[1]])):
+            return self.pose()
         feet, imu_yaw = self.soles(q, quat, load)
         share = self._share(feet[0], feet[1])
         if self._feet is not None:
@@ -155,7 +160,8 @@ class LegOdom:
 
 
 def golden_inputs(n=100):
-    """A made-up walk that reaches every branch: both feet, a lift on each side, turning, tilted, loaded."""
+    """A made-up walk: both feet, a lift on each side, turning through +-pi, tilted, loaded. Not in it: soles too
+    close together and readings that are not numbers; both sides test those on their own."""
     out = []
     for k in range(n):
         p = 2.0 * math.pi * k / 50.0

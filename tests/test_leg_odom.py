@@ -62,7 +62,7 @@ def test_golden_table_matches_python():
     np.testing.assert_allclose(np.float32(rows), want, rtol=1e-6, atol=1e-9)
 
 
-def test_golden_walk_reaches_every_branch():
+def test_golden_walk_lifts_both_feet_and_turns_through_pi():
     share = [r[3] for r in L.golden()]
     assert min(share) == 0.0 and max(share) == 1.0 and any(0.1 < s < 0.9 for s in share)
     yaw = [L.yaw_of(q) for _, q, _ in L.golden_inputs()]
@@ -100,6 +100,37 @@ def test_a_lifted_foot_carries_nothing():
     swing = list(lift)
     swing[5] -= 0.1
     assert o.step(swing, LEVEL, z) == pytest.approx(at, abs=1e-12)
+
+
+@pytest.mark.parametrize("left, right, mm", [(-0.12, 0.20, 10), (-0.20, 0.12, 10), (-0.20, 0.25, -34)])
+def test_soles_too_close_together_share_the_weight(left, right, mm):
+    """Hip rolls that bring the soles under MIN_SPAN apart, or cross them: they do not say where the weight is, so
+    half each. Without the rule the first two would be all on the right and all on the left foot."""
+    o = L.LegOdom()
+    q, z = [0.0] * 12, [0.0] * 12
+    q[4], q[0] = left, right
+    (a, b), _ = o.soles(q, LEVEL, z)
+    assert 1e3 * (a[1] - b[1]) == pytest.approx(mm, abs=1) and abs(a[2] - b[2]) < L.LIFT[0]
+    o.step(q, LEVEL, z)
+    assert o.share == 0.5
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+@pytest.mark.parametrize("what, i", [(0, i) for i in range(12)] + [(1, i) for i in range(4)] + [(2, 0), (2, 4)])
+def test_a_reading_that_is_not_a_number_holds_the_pose(what, i, bad):
+    """For that tick only: the walk then ends where it would have ended had the tick been missing."""
+    o, clean = L.LegOdom(), L.LegOdom()
+    for k, row in enumerate(L.golden_inputs(12)):
+        if k == 6:
+            at = o.pose()
+            row = [list(v) for v in row]
+            row[what][i] = bad
+            assert o.step(*row) == at
+            continue
+        o.step(*row)
+        clean.step(*row)
+    assert (*o.pose(), o.share) == (*clean.pose(), clean.share)
+    assert abs(o.x) > 0.001
 
 
 def test_goal_source_takes_the_pose():
