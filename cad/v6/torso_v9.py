@@ -505,13 +505,22 @@ def _win_outline(win, inset):
     return [(x0, z0), (x1, z0), (x1, z1 - k), (x1 - k, z1), (x0 + k, z1), (x0, z1 - k)]
 
 
-def frame_support_enforcers():
-    """The frame's support-enforcer boxes [x0, x1, y0, y1, z0, z1] (print_settings.json): the tops of
-    its two side windows, through the wall. The supports stand on the sills and come out sideways."""
+def support_enforcers():
+    """Each part's support-enforcer boxes [x0, x1, y0, y1, z0, z1] (print_settings.json), in its model
+    frame: the flat top, as printed, of every window through a wall. The supports stand on the
+    window's sill and come out through the window; none is in a servo cell."""
+    t, m = TOP - W, .2
     u, d = USB_WIN, SD_WIN
-    return [[round(v, 2) for v in b] for b in (
-        (u[0], u[1], HY - W - .2, HY + .2, u[3] - 10, u[3] + 1),
-        (d[0], d[1], -HY - .2, -HY + W + .2, d[3] - 2, d[3] + 1))]
+    bx = (BK[0] - m, BK[1] + m)
+    frame = [(u[0], u[1], HY - W - m, HY + m, u[3] - 10, u[3] + 1),               # the side windows
+             (d[0], d[1], -HY - m, -HY + W + m, d[3] - 2, d[3] + 1)]
+    frame += [(*bx, a, e, PLB + 42, PLB + 45) for a, e in ((-57, -45), (48, 57))]  # the wire passes beside the carrier
+    frame += [(*bx, y, y + 21.0, t - 12, t - 5) for y in (-31.0, -6.0, 19.0)]      # ... and over it
+    frame += [(*bx, *WPORT_Y, LAP - .5, LAP + 2.5)]                               # the leg leads' port
+    tray = [(TW[0] - m, TW[1] + m, -STRAP_HW, STRAP_HW, z + STRAP_SLOT - 2, z + STRAP_SLOT + 1) for z in STRAP_Z]
+    x0 = PEL_X[0]                                                                # the pelvis prints ceiling down: its window's top is its low edge
+    pelvis = [(x0 - m, x0 + 4.5, -STRAP_HW - 1, STRAP_HW + 1, STRAP_Z[0] - 3.5, STRAP_Z[0] - .5)]
+    return {k: [[round(c, 2) for c in b] for b in v] for k, v in (("frame_v9", frame), ("tray_v9", tray), ("pelvis_v9", pelvis))}
 
 
 def _door_screw(win):

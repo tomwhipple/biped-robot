@@ -321,11 +321,13 @@ x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
   off it, and the General Driver on it as a HAT on 17 mm standoffs
   (`HAT_GAP`).
 
-**The body is three prints screwed together, with no glue, and no supports but under the tops of the frame's two side windows.**
+**The body is three prints screwed together, with no glue, and no supports but under the tops of the windows through their walls.**
 The yaw cells are open to the bed, so no support goes where it cannot be got
 out (the printability audit finds only bridges of 23 mm or less for the wire
-and strap slots and the 2.3 mm lip at each side door's top edge); the frame's
-window supports stand on the sills and come out sideways.
+and strap slots and the 2.3 mm lip at each side door's top edge); the
+supports under each window's top (`torso_v9.support_enforcers`: the frame's side
+windows and bulkhead openings, the strap's slots in the tray and its window in
+the pelvis) stand on the sill and come out through the window.
 
 | print | what it is | printed |
 |---|---|---|
