@@ -69,10 +69,9 @@ check-cad: cad-v6 ## the CAD gate: swept-ROM interference, armless and with arms
 
 V6_STEP_FIGS := $(wildcard docs/assembly/v6_*.png)
 V6_GLUED := hip_yoke_glued ankle_link_glued
-V6_POWER_BAY := power_bay_v8 power_bay_prints_v8 switch_pod_v8
 V6_DOC_FIGS := docs/img/assembly_v6_arms.png docs/img/servo_map.png docs/img/arm_side_labels.png $(V6_GLUED:%=docs/img/%.png) \
 	docs/assembly/assembly_v6_flyin_arms_strip.png docs/assembly/assembly_v6_flyin_strip.png $(V6_STEP_FIGS) \
-	$(V6_POWER_BAY:%=docs/assembly/%.png)
+	docs/img/torso_v9_boards.png
 
 assembly: build/v6/step/assembly_v6_arms.step build/v6/step/assembly_v6.step ## the articulated v6 assembly, STEP + render, with and without arms
 figures: $(V6_DOC_FIGS) ## re-render the v6 images the docs show and copy them into the docs (committed)
@@ -115,8 +114,8 @@ docs/assembly/assembly_v6_flyin_strip.png: build/v6/movies/assembly_v6_flyin_str
 	cp $< $@
 docs/assembly/v6_%.png: build/v6/renders/v6_%.png
 	cp $< $@
-# the power bay (assembly.md 9c): torso_v8.py --figures renders its three strips and writes nothing else
-build/%/renders/power_bay_v8.png build/%/renders/power_bay_prints_v8.png build/%/renders/switch_pod_v8.png: $(PYDEPS_cad/v6/torso_v8.py)
-	$(PY) cad/v6/torso_v8.py --figures > /dev/null
-$(V6_POWER_BAY:%=docs/assembly/%.png): docs/assembly/%.png: build/v6/renders/%.png
+# the torso's board-orientation figure, drawn from torso_v9's numbers
+build/%/renders/torso_v9_boards.png: $(PYDEPS_cad/v6/torso_figures_v9.py)
+	$(PY) cad/v6/torso_figures_v9.py > /dev/null
+docs/img/torso_v9_boards.png: build/v6/renders/torso_v9_boards.png
 	cp $< $@

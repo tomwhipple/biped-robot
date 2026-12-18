@@ -40,10 +40,10 @@ D = V.D
 # labels are the assembly's; {s} = leg side. Pieces on the SAME link never
 # move relative to each other and are not listed.
 PAIRS = [
-    ("hip_yaw", "yaw_carrier_{s}", "pelvis_v8", "carrier under the cell through +-45"),
-    ("hip_yaw", "yaw_carrier_{s}", "torso_v8", "carrier vs the torso's bottom edge through +-45"),
-    ("hip_yaw", "servo_hip_roll_{s}", "pelvis_v8", "roll servo in the carrier bay vs the housing floor"),
-    ("hip_yaw", "servo_hip_roll_{s}", "switch_pod_v8", "roll servo vs the switch pod's bottom, 3 mm under the torso's"),
+    ("hip_yaw", "yaw_carrier_{s}", "pelvis_v9", "carrier under the cell through +-45"),
+    ("hip_yaw", "yaw_carrier_{s}", "tray_v9", "carrier vs the battery tray's underside through +-45"),
+    ("hip_yaw", "servo_hip_roll_{s}", "pelvis_v9", "roll servo in the carrier bay vs the housing floor"),
+    ("hip_yaw", "servo_hip_roll_{s}", "tray_v9", "roll servo vs the battery tray's underside"),
     # The hip yoke is DESIGNED to touch the carrier (the roll idler boss rides
     # the bay bore at its 0.30 slip) and the roll servo (both roll bosses
     # seated on the discs), so each of those pairs is checked twice: whole
@@ -60,23 +60,23 @@ PAIRS = [
     ("hip_pitch", "servo_hip_pitch_{s}", "hip_yoke_{s}", "pitch servo case turning between the yoke's pitch arms, seated on its discs: must not intersect"),
     ("hip_pitch", "thigh_{s}", "servo_hip_pitch_{s}", "grip channel vs its own servo: seated, must not intersect"),
     ("hip_pitch", "thigh_{s}", "yaw_carrier_{s}", "thigh top vs the carrier at deep flexion"),
-    ("hip_pitch", "thigh_{s}", "pelvis_v8", "thigh vs the pelvis at deep flexion"),
-    ("hip_pitch", "thigh_{s}", "torso_v8", "thigh vs the torso at deep flexion"),
-    ("hip_pitch", "thigh_{s}", "battery_door_v8", "thigh vs the battery door at deep flexion"),
-    ("hip_pitch", "thigh_{s}", "switch_pod_v8", "thigh vs the switch pod's bottom, at full extension"),
-    ("hip_pitch", "servo_knee_{s}", "switch_pod_v8", "knee servo vs the switch pod's bottom, at full extension"),
+    ("hip_pitch", "thigh_{s}", "pelvis_v9", "thigh vs the pelvis at deep flexion"),
+    ("hip_pitch", "thigh_{s}", "front_cover_v9", "thigh vs the front cover at deep flexion"),
+    ("hip_pitch", "thigh_{s}", "tray_v9", "thigh vs the battery tray, at full extension"),
+    ("hip_pitch", "thigh_{s}", "rear_door_v9", "thigh vs the rear door, at full extension"),
+    ("hip_pitch", "servo_knee_{s}", "rear_door_v9", "knee servo vs the rear door, at full extension"),
     ("hip_pitch", "thigh_{s}", "servo_hip_roll_{s}", "thigh grip top vs the roll servo case at -125 (hits at -135)"),
     ("knee", "shin_{s}", "thigh_{s}", "shin grip plates vs the thigh fork; shin vs the thigh's end walls and pocket"),
     ("knee", "servo_knee_{s}", "thigh_{s}", "knee servo case sweeping under the thigh's bottom end wall (r 16 rule)"),
-    ("knee", "shin_{s}", "switch_pod_v8", "shin vs the switch pod's bottom at deep flexion"),
-    ("knee", "foot_{s}", "switch_pod_v8", "foot vs the switch pod's bottom at deep flexion"),
+    ("knee", "shin_{s}", "rear_door_v9", "shin vs the rear door at deep flexion"),
+    ("knee", "foot_{s}", "rear_door_v9", "foot vs the rear door at deep flexion"),
     ("ankle_pitch", "ankle_link_{s}", "shin_{s}", "ankle link grip plates vs the shin fork (0.7 mm)"),
     ("ankle_pitch", "servo_ankle_pitch_{s}", "shin_{s}", "ankle pitch servo case vs the shin's fork and bottom end wall"),
     ("ankle_pitch", "foot_{s}", "shin_{s}", "foot tabs / cradle vs the shin tines at +-40"),
     ("ankle_roll", "foot_{s}", "ankle_link_{s}", "foot tabs vs the ankle link tines (0.7 mm), sole vs the web"),
     ("ankle_roll", "servo_ankle_roll_{s}", "ankle_link_{s}", "THE 54 mm pair: roll servo case sweep under the link"),
     ("ankle_roll", "servo_ankle_roll_{s}", "servo_ankle_pitch_{s}", "roll case vs the pitch servo hanging above it"),
-    ("neck", "head", "torso_v8", "head shell vs the deck through +-90"),
+    ("neck", "head", "roof_v9", "head shell vs the deck through +-90"),
     ("neck", "head", "servo_neck", "head base vs the neck servo case (rides on its horn)"),
     # the neck's mount is the standalone collar in the armless build and the
     # shoulder girdle (which absorbs it) with the arms -- same clearance, one
@@ -91,10 +91,12 @@ PAIRS = [
 # Checked once, at the standing pose: (A, B, note, minimum distance in mm, or
 # None for a DESIGNED contact, where only the overlap volume must be ~0).
 STATIC_PAIRS = [
-    ("neck_floor", "pack_mock", "floor over the pack (the pack goes in first)", 4.0),
-    ("neck_floor", "torso_v8", "floor in the deck aperture", 0.25),
+    ("neck_floor", "power_board_mock", "floor over power lite's top edge", 1.0),
+    ("neck_floor", "bms_carrier_v9", "floor over the carrier's top edge", 1.0),
+    ("neck_floor", "roof_v9", "floor in the deck aperture", 0.25),
+    ("neck_floor", "frame_v9", "floor over the bulkhead's notch", 0.25),
     ("neck_floor", "pi4_mock", "floor vs the Pi 4B (front bay)", 1.0),
-    ("neck_floor", "gd_mock", "floor vs the General Driver (front bay)", 1.0),
+    ("neck_floor", "gd_mock", "floor over the General Driver's tab and its spare socket", 1.0),
     ("neck_floor", "servo_neck", "neck servo seated on the four pads: must not intersect", None),
     ("neck_floor", "shoulder_girdle_v6" if A.arms_on() else "neck_collar",
      "floor lugs screwed up to the tube bosses: must not intersect", None),
@@ -102,58 +104,48 @@ STATIC_PAIRS = [
      "neck servo in its tube: must not intersect", None),
     ("bearing_inner_L", "yaw_carrier_L", "inner race pressed on the hub", None),
     ("bearing_outer_L", "yaw_bearing_housing", "outer race pressed into the housing's recess, under the shoulder", None),
-    ("yaw_bearing_housing", "pelvis_v8", "housing screwed up against the cell block: must not intersect", None),
-    ("yaw_bearing_housing", "torso_v8", "housing under the torso's bottom edge", 0.4),
-    ("pelvis_v8", "torso_v8", "pelvis snapped and glued into the torso: must not intersect", None),
-    ("front_cover_v8", "torso_v8", "front cover screwed between the skins: must not intersect", None),
-    ("power_cover_v8", "torso_v8", "the power cap on the torso's aft end, its lip inside the skins: must not intersect", None),
-    ("battery_door_v8", "torso_v8", "battery door in its opening, tab behind the power bay's skin: must not intersect", None),
-    ("battery_door_v8", "pack_mock", "the door's ribs 0.5 off the pack's +y end", 0.4),
-    ("battery_door_v8", "power_board_mock", "battery door vs the power board and J1's plug", 0.5),
-    ("battery_door_v8", "power_bracket_v8", "battery door's tongue vs the BMS bracket", 1.0),
-    ("battery_door_v8", "bms_mock", "battery door's tongue vs the BMS", 1.0),
-    ("gd_mock", "front_cover_v8", "the General Driver's PCB vs the front cover", 9.0),
-    ("power_board_mock", "torso_v8", "power board on its standoffs: must not intersect", None),
-    ("power_board_mock", "power_cover_v8", "power board's parts vs the cap (K1 2.0 under its plate)", 1.5),
-    ("power_standoffs_mock", "power_board_mock", "the BMS bracket's standoffs on the board: must not intersect", None),
-    ("power_standoffs_mock", "torso_v8", "the BMS bracket's standoffs vs the torso", 0.4),
-    ("power_bracket_v8", "power_standoffs_mock", "the BMS bracket on its standoffs: must not intersect", None),
-    ("power_bracket_v8", "power_board_mock", "the BMS bracket over the board's parts", 2.0),
-    ("power_bracket_v8", "torso_v8", "the BMS bracket vs the torso (the deck over it)", 0.4),
-    ("power_bracket_v8", "power_cover_v8", "the BMS bracket vs the cap's corner blocks", 1.0),
-    ("bms_mock", "power_bracket_v8", "the BMS on the bracket's foam pad, in its hooks: must not intersect", None),
-    ("bms_mock", "power_board_mock", "the BMS over the fuses, J1 and J2", 2.0),
-    ("bms_mock", "power_cover_v8", "the BMS under the cap (its +y top corner block)", 1.0),
-    ("bms_mock", "torso_v8", "the BMS vs the +y skin", 0.5),
-    ("bms_mock", "pack_mock", "the BMS vs the pack", 1.0),
-    ("balance_park_v8", "torso_v8", "the balance park on its foam tape on the aft wall", 0.5),
-    ("balance_park_v8", "power_board_mock", "the balance park vs the board's +y edge", 0.4),
-    ("balance_male_mock", "balance_park_v8", "the extension's male end in the park: must not intersect", None),
-    ("balance_male_mock", "power_board_mock", "the pack's balance plug on the park vs J1's plug", 1.0),
-    ("balance_male_mock", "battery_door_v8", "the pack's balance plug on the park vs the battery door", 1.0),
-    ("balance_park_v8", "battery_door_v8", "the balance park vs the battery door", 1.0),
-    ("balance_lead_mock", "power_board_mock", "the balance lead out of its plug in J2: must not intersect", None),
-    ("balance_lead_mock", "power_bracket_v8", "the balance lead under the BMS bracket", 1.0),
-    ("balance_lead_mock", "torso_v8", "the balance lead vs the torso", 1.0),
-    ("balance_lead_mock", "pelvis_v8", "the balance lead vs the pelvis's lugs", 1.0),
-    ("switch_pod_v8", "power_cover_v8", "the switch pod screwed onto the cap: must not intersect", None),
-    ("switch_pod_v8", "torso_v8", "the switch pod vs the torso's aft end and deck", 1.0),
-    ("switch_pod_v8", "pelvis_v8", "the switch pod's bottom, 3 mm under the torso's, vs the pelvis", 5.0),
-    ("switch_pod_v8", "yaw_bearing_housing", "the switch pod's bottom vs the bearing housing's rear lugs", 5.0),
-    ("switch_pod_v8", "battery_door_v8", "the switch pod vs the battery door", 5.0),
-    ("switches_mock", "switch_pod_v8", "the toggles in the pod, nuts on its panels: must not intersect", None),
-    ("switches_mock", "power_cover_v8", "the toggles vs the cap", 2.0),
-    ("switches_mock", "power_board_mock", "the toggles vs the board's parts, outside the bay through the cap (K1)", 5.0),
-    ("switches_mock", "bms_mock", "the toggles vs the BMS (outside the bay)", 5.0),
-    ("switches_mock", "power_bracket_v8", "the toggles vs the BMS bracket (outside the bay)", 10.0),
-    ("switch_pod_v8", "shoulder_girdle_v6" if A.arms_on() else "neck_collar", "the switch pod's well vs the neck's mount", 5.0),
-    ("pack_mock", "torso_v8", "pack between the torso's ribs", 0.4),
-    ("pi4_mock", "torso_v8", "Pi 4B on its standoffs: must not intersect", None),
-    ("gd_mock", "torso_v8", "General Driver on the Pi as a HAT: must not intersect", None),
-    ("servo_hip_yaw_L", "pelvis_v8", "yaw servo seated, idler case face on the cell ceiling (no idler disc): must not intersect", None),
-    ("servo_hip_yaw_L", "pack_mock", "the yaw servo's free-hub post under the pack (on its 1.5 mm foam pads)", 0.8),
-    ("yaw_bearing_housing", "pi4_mock", "housing under the Pi 4B's bottom edge", 0.5),
-    ("yaw_bearing_housing", "gd_mock", "the General Driver's bottom edge over the housing: must not intersect", None),
+    ("yaw_bearing_housing", "pelvis_v9", "housing screwed up against the cell block: must not intersect", None),
+    ("yaw_bearing_housing", "tray_v9", "housing screwed up against the battery tray: must not intersect", None),
+    ("pelvis_v9", "tray_v9", "tray screwed to the pelvis's aft wall: must not intersect", None),
+    ("pelvis_v9", "frame_v9", "frame screwed down on the pelvis's ceiling: must not intersect", None),
+    ("tray_v9", "frame_v9", "tray's front wall screwed to the bulkhead, its sides under the frame's gussets: must not intersect", None),
+    ("frame_v9", "roof_v9", "roof screwed down on the frame: must not intersect", None),
+    ("switch_panel_v9", "roof_v9", "switch panel behind the roof: must not intersect", None),
+    ("switch_panel_v9", "frame_v9", "switch panel screwed down on the frame's gussets: must not intersect", None),
+    ("rear_door_v9", "tray_v9", "rear door's lip in the tray's floor, its tabs inside the tray's sides: must not intersect", None),
+    ("rear_door_v9", "frame_v9", "rear door against the frame's gussets: must not intersect", None),
+    ("rear_door_v9", "switch_panel_v9", "rear door on the panel's boss, one thumbscrew: must not intersect", None),
+    ("door_screw_mock", "rear_door_v9", "the thumbscrew through the door: must not intersect", None),
+    ("door_screw_mock", "switch_panel_v9", "the thumbscrew in the panel's insert: must not intersect", None),
+    ("front_cover_v9", "frame_v9", "front cover screwed to the frame: must not intersect", None),
+    ("front_cover_v9", "pelvis_v9", "front cover over the pelvis's ceiling", 0.15),
+    ("sd_door_v9", "frame_v9", "microSD door screwed into its window: must not intersect", None),
+    ("usb_door_v9", "frame_v9", "USB door screwed into its window: must not intersect", None),
+    ("bms_carrier_v9", "frame_v9", "carrier on the frame's four bosses: must not intersect", None),
+    ("power_board_mock", "bms_carrier_v9", "power lite on the carrier's spacers: must not intersect", None),
+    ("power_board_mock", "rear_door_v9", "power lite's parts (K1) vs the rear door", 1.5),
+    ("power_board_mock", "pack_mock", "power lite over the pack", 1.0),
+    ("power_board_mock", "switches_mock", "power lite's parts (the fuses, J2's plug) vs the switches' terminals", 0.5),
+    ("power_board_mock", "tray_v9", "power lite vs the tray's sides", 1.0),
+    ("bms_mock", "bms_carrier_v9", "the protection board's bare face on the carrier: must not intersect", None),
+    ("bms_mock", "bms_holder_v9", "the protection board in its holder, lips on its bare spans: must not intersect", None),
+    ("bms_mock", "frame_v9", "the protection board's parts vs the bulkhead (its leads lie in this gap)", 3.0),
+    ("bms_holder_v9", "bms_carrier_v9", "holder screwed to the carrier: must not intersect", None),
+    ("bms_holder_v9", "frame_v9", "holder vs the bulkhead", 2.0),
+    ("switches_mock", "switch_panel_v9", "the switches in the panel, nuts on top: must not intersect", None),
+    ("switches_mock", "rear_door_v9", "the switches vs the rear door", 1.0),
+    ("switches_mock", "bms_carrier_v9", "the switches' terminals vs the carrier", 1.0),
+    ("pack_mock", "tray_v9", "pack standing on the tray's ribs: must not intersect", None),
+    ("pack_mock", "frame_v9", "pack under the carrier's lower bosses", 0.2),
+    ("pack_mock", "rear_door_v9", "pack vs the rear door", 1.0),
+    ("pi4_mock", "frame_v9", "Pi 4B on its standoffs: must not intersect", None),
+    ("pi4_mock", "pelvis_v9", "the Pi's port edge over the pelvis's ceiling (the yaw plugs under it)", 5.0),
+    ("stack_standoffs_mock", "pi4_mock", "the stack's standoffs on the Pi: must not intersect", None),
+    ("gd_mock", "frame_v9", "General Driver on the Pi as a HAT: must not intersect", None),
+    ("gd_mock", "front_cover_v9", "the General Driver's parts vs the front cover", 9.0),
+    ("gd_mock", "roof_v9", "the General Driver's tab under the roof", 1.0),
+    ("servo_hip_yaw_L", "pelvis_v9", "yaw servo seated, idler case face on the cell ceiling (no idler disc): must not intersect", None),
+    ("servo_hip_yaw_L", "tray_v9", "yaw servo vs the battery tray", 0.3),
 ]
 # the shoulder pods (arms build): the servo clamped between the inboard wall's
 # crush pads and its cheek, the cheek in its rebate on the end lugs
@@ -165,14 +157,16 @@ if A.arms_on():
         for s in ("L", "R")] + [
         (f"shoulder_cheek_{s}", "shoulder_girdle_v6", "cheek in its rebate, on the end lugs: must not intersect", None)
         for s in ("L", "R")] + [
-        ("shoulder_cheek_L", "torso_v8", "cheek vs the torso skin", 10.0)]
+        ("shoulder_cheek_L", "roof_v9", "cheek vs the deck", 10.0),
+        # arms build only: the armless collar's flange is not a print target (neck_collar.py)
+        ("switches_mock", "shoulder_girdle_v6", "the switches' nuts and levers vs the girdle's aft edge", 1.0)]
 # pairs designed to touch at the standing pose (seat/disc contacts): checked
 # for intersection VOLUME only (must be ~0), the distance rule is waived
 TOUCHING = {("thigh_{s}", "servo_hip_pitch_{s}"), ("shin_{s}", "thigh_{s}"),
             ("ankle_link_{s}", "shin_{s}"), ("foot_{s}", "ankle_link_{s}"),
             ("head", "servo_neck"), ("hip_yoke_{s}", "yaw_carrier_{s}"), ("hip_yoke_{s}", "servo_hip_roll_{s}"),
             ("servo_hip_pitch_{s}", "hip_yoke_{s}"),
-            ("servo_hip_roll_{s}", "pelvis_v8"), ("servo_ankle_roll_{s}", "ankle_link_{s}"),
+            ("servo_hip_roll_{s}", "pelvis_v9"), ("servo_ankle_roll_{s}", "ankle_link_{s}"),
             ("servo_knee_{s}", "thigh_{s}"), ("servo_ankle_pitch_{s}", "shin_{s}")}
 
 # the arms (assembly_v6.arms_on, the default build): docs/design-v6/arms.md.
@@ -193,8 +187,8 @@ TOUCHING = {("thigh_{s}", "servo_hip_pitch_{s}"), ("shin_{s}", "thigh_{s}"),
 #     decides whether the aft mount is really enough.
 REST = {"{s}_shoulder": V.ARM_REST_SHOULDER, "{s}_elbow": V.ARM_REST_ELBOW}
 ARM_PAIRS = [
-    ("shoulder", "arm_upper_{s}", "torso_v8", "upper arm vs the torso through the whole sweep, hanging", None),
-    ("shoulder", "arm_upper_{s}", "battery_door_v8", "upper arm vs the battery door, whole sweep, hanging", None),
+    ("shoulder", "arm_upper_{s}", "frame_v9", "upper arm vs the torso through the whole sweep, hanging", None),
+    ("shoulder", "arm_upper_{s}", "tray_v9", "upper arm vs the battery tray, whole sweep, hanging", None),
     ("shoulder", "arm_upper_{s}", "head", "upper arm vs the head at the fold-up (shoulder 180)", None),
     ("shoulder", "arm_upper_{s}", "shoulder_girdle_v6", "upper arm vs the neck tube at the fold-up (shoulder 180)", None),
     ("shoulder", "arm_upper_{s}", "shoulder_girdle_v6", "upper arm vs the girdle it hangs off, whole sweep", None),
@@ -206,16 +200,16 @@ ARM_PAIRS = [
     ("shoulder", "arm_head_insert_{s}", "shoulder_cheek_{s}", "head insert's lip vs the cheek, whole sweep", None),
     ("shoulder", "arm_head_insert_{s}", "servo_shoulder_{s}", "head insert vs the shoulder servo, whole sweep", None),
     ("shoulder", "arm_head_insert_{s}", "shoulder_girdle_v6", "head insert vs the girdle, whole sweep", None),
-    ("shoulder", "arm_head_insert_{s}", "torso_v8", "head insert vs the torso, whole sweep", None),
+    ("shoulder", "arm_head_insert_{s}", "frame_v9", "head insert vs the torso, whole sweep", None),
     ("shoulder", "arm_head_insert_{s}", "head", "head insert vs the head at the fold-up", None),
     ("shoulder", "arm_fore_{s}", "shoulder_cheek_{s}", "forearm vs the cheek, FOLDED", {"{s}_elbow": -90.0}),
-    ("shoulder", "arm_fore_{s}", "torso_v8", "forearm vs the torso through the whole sweep, hanging", None),
-    ("shoulder", "arm_fore_{s}", "battery_door_v8", "forearm vs the battery door, whole sweep, hanging", None),
+    ("shoulder", "arm_fore_{s}", "frame_v9", "forearm vs the torso through the whole sweep, hanging", None),
+    ("shoulder", "arm_fore_{s}", "tray_v9", "forearm vs the battery tray, whole sweep, hanging", None),
     ("shoulder", "arm_fore_{s}", "head", "forearm vs the head, FOLDED (elbow -90, the sit-up pose)", {"{s}_elbow": -90.0}),
-    ("shoulder", "arm_fore_{s}", "torso_v8", "forearm vs the torso, FOLDED (elbow -90, the sit-up pose)", {"{s}_elbow": -90.0}),
+    ("shoulder", "arm_fore_{s}", "roof_v9", "forearm vs the deck, FOLDED (elbow -90, the sit-up pose)", {"{s}_elbow": -90.0}),
     ("shoulder", "arm_fore_{s}", "shoulder_girdle_v6", "forearm vs the girdle, FOLDED", {"{s}_elbow": -90.0}),
-    ("shoulder", "servo_elbow_{s}", "torso_v8", "the elbow servo case vs the torso through the sweep", None),
-    ("shoulder", "servo_elbow_{s}", "battery_door_v8", "the elbow servo case vs the battery door, whole sweep", None),
+    ("shoulder", "servo_elbow_{s}", "frame_v9", "the elbow servo case vs the torso through the sweep", None),
+    ("shoulder", "servo_elbow_{s}", "tray_v9", "the elbow servo case vs the battery tray, whole sweep", None),
     ("elbow", "arm_fore_{s}", "arm_upper_{s}", "THE ELBOW LIMIT: forearm fork vs the upper arm's grip channel (sets V.ARM_ROM)", None),
     ("elbow", "arm_fore_{s}", "servo_elbow_{s}", "forearm fork tines on the elbow servo's discs: seated, must not intersect", None),
     ("elbow", "servo_elbow_{s}", "arm_upper_{s}", "upper arm's grip channel on the elbow servo: seated, must not intersect", None),
@@ -268,7 +262,7 @@ BEARING_PAIRS = [
     ("hip_yaw", "yaw_carrier_{s}", "bearing_outer_{s}", "turning carrier vs the fixed outer race through +-45"),
     ("hip_yaw", "servo_hip_roll_{s}", "bearing_outer_{s}", "roll servo (inside the hub) vs the fixed outer race"),
     ("hip_yaw", "bearing_inner_{s}", "yaw_bearing_housing", "turning inner race vs the housing's shoulder (d1)"),
-    ("hip_yaw", "bearing_inner_{s}", "pelvis_v8", "turning inner race vs the cell block's rim"),
+    ("hip_yaw", "bearing_inner_{s}", "pelvis_v9", "turning inner race vs the cell block's rim"),
     ("hip_yaw", "yaw_carrier_{s}", "yaw_bearing_housing", "turning carrier vs the housing through +-45"),
     ("hip_yaw", "servo_hip_roll_{s}", "yaw_bearing_housing", "roll servo vs the housing through +-45"),
     ("hip_roll", "hip_yoke_{s}", "bearing_inner_{s}", "yoke at full roll vs the inner race"),
@@ -417,12 +411,12 @@ def check_pair(joint, la, lb, samples, side="L", extra=None):
 # bearing until its lip seats on the inner race (the lip is wider than the
 # bore, so the bearing cannot come up over a carrier), then its roll servo.
 _BEARINGS = ["bearing_inner_L", "bearing_outer_L", "bearing_inner_R", "bearing_outer_R"]
-_HOUSED = ["pelvis_v8", "torso_v8", "servo_hip_yaw_L", "servo_hip_yaw_R", "yaw_bearing_housing"] + _BEARINGS
+_HOUSED = ["pelvis_v9", "tray_v9", "servo_hip_yaw_L", "servo_hip_yaw_R", "yaw_bearing_housing"] + _BEARINGS
 INSERT_STEPS = [
-    ("7a yaw servo up into its cell", ["servo_hip_yaw_L"], ["pelvis_v8", "torso_v8"]),
+    ("7a yaw servo up into its cell", ["servo_hip_yaw_L"], ["pelvis_v9", "tray_v9"]),
     ("7b bearing into the housing (bench)", ["bearing_inner_L", "bearing_outer_L"], ["yaw_bearing_housing"]),
     ("7c housing + bearings up under the cells", ["yaw_bearing_housing"] + _BEARINGS,
-     ["pelvis_v8", "torso_v8", "servo_hip_yaw_L", "servo_hip_yaw_R"]),
+     ["pelvis_v9", "tray_v9", "servo_hip_yaw_L", "servo_hip_yaw_R"]),
     ("7d carrier up through the bearing", ["yaw_carrier_L"], _HOUSED),
     ("7e roll servo up into the bay", ["servo_hip_roll_L"], _HOUSED + ["yaw_carrier_L"]),
 ]
@@ -431,7 +425,7 @@ INSERT_STEPS = [
 # servo in along its own axis from outboard, then its cheek on the same axis
 # (shoulder_girdle_v6.INSERT; the L side, +y outboard).
 if A.arms_on():
-    _GIRDLE = ["shoulder_girdle_v6", "torso_v8", "battery_door_v8"]
+    _GIRDLE = ["shoulder_girdle_v6", "roof_v9", "frame_v9"]
     INSERT_STEPS += [
         ("11c shoulder servo in from outboard", ["servo_shoulder_L"], _GIRDLE, (0, 1, 0)),
         ("11c cheek on over the boss", ["shoulder_cheek_L"], _GIRDLE + ["servo_shoulder_L"], (0, 1, 0)),
@@ -493,19 +487,17 @@ def check_insertion(verbose=True):
 
 
 # ---------------------------------------------------------------- the battery swap
-# The pack comes out sideways through the battery door (torso_v8, one screw):
-# the door's screw driven from +y, the door swung off about its tab, the pack
-# slid out +y. torso_v8 checks those paths against the torso; here they are
-# checked against everything else. The +y (L) arm hangs in all three, so the
-# swap is done with it swung up out of the way by hand (SWAP_POSE).
-SWAP_POSE = {"L_shoulder": -90.0, "L_elbow": 0.0}
+# The pack comes out the back (torso_v9): the rear door's one thumbscrew undone,
+# the door tipped out at the top and lifted off its lip, the strap undone, the
+# pack drawn straight aft. torso_v9 checks those paths against the torso; here
+# they are checked against everything else, standing, arms hanging.
+SWAP_POSE = {}
 
 
 def check_battery_swap(verbose=True):
     from build123d import Pos
-    import torso_v8 as T
-    pose = SWAP_POSE if A.arms_on() else {}
-    comp = A.robot(pose)
+    import torso_v9 as T
+    comp = A.robot(SWAP_POSE)
     torso = {label for _, label, _, _ in A.torso_pieces()}
     others = [Pos(0, 0, -V.DECK_TOP_Z) * c for c in comp.children if c.label not in torso]
 
@@ -524,12 +516,9 @@ def check_battery_swap(verbose=True):
                     pass
         return w
 
-    door = T.battery_door_v8()
-    rows = [("the door screw's 7 mm driver, out +y", [T.door_driver()]),
-            ("the door swung off about its tab, lifted away", [m for *_, m in T.door_swing_steps(door)]),
-            ("the pack slid out +y through the opening", [m for _, m in T.pack_slide_steps()])]
-    where = (f"the +y arm swung up (shoulder {SWAP_POSE['L_shoulder']:g}, elbow {SWAP_POSE['L_elbow']:g})"
-             if A.arms_on() else "no arms")
+    rows = [("the rear door tipped out at its top, lifted off its lip", T.door_off_steps()),
+            ("the pack drawn out the back", T.pack_out_steps())]
+    where = "standing, arms hanging" if A.arms_on() else "standing, no arms"
     fails = 0
     for name, solids in rows:
         v = worst(solids)

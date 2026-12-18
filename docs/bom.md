@@ -124,11 +124,12 @@ Feetech's TTL catalogue lists exactly three 12 V servos in this case (checked
     wrong.
   - The input rating is 7–13 V on the wiki but "DC 9–12.6V" on the rev 1.2
     silkscreen. A 3S pack is inside both.
-- **Pi 4B.** It stands in the torso's front bay with the General Driver on it as a HAT, on a 2 × 20 riser (the riser part is open: `HAT_GAP`).
+- **Pi 4B.** It stands in the torso's front bay on four M2.5 inserts in the bulkhead, with the General Driver on it as a HAT on 17 mm standoffs (`HAT_GAP`).
 - **Camera cable.** The camera ships with a 200 mm cable, too short. The route
-  runs from the Pi's CSI edge under the deck up to the head, plus a slack loop
-  for ±90° of neck yaw. 300 mm is the design estimate; the routed length has
-  not been measured.
+  runs from the Pi's bottom edge up the front of the front bay to the deck slot
+  (about 124 mm to the deck), then to the head, plus a slack loop for ±90° of
+  neck yaw. 300 mm is the design estimate; the routed length has not been
+  measured.
 
 The Pi ↔ ESP32 link is not chosen yet (#87).
 
@@ -174,12 +175,11 @@ board. The parts of that plan that are still bought are marked below.
 | item | qty | spec / filter | have |
 |---|---|---|---|
 | **3S LiPo pack** | 1–2 | OVONIC 3S 4200 mAh 130C, XT60 (#107): 205 g weighed, listed 96 × 44.5 × 25.5 mm; **11.1 V, not 11.4 V HV** | ordered 2026-10-07 |
-| **3S protection board** | 1 | ≥ 15 A continuous; over-discharge cut-off ≈ 3.0 V/cell; balance leads. The torso holds a 56.8 × 44.8 × 4.0 mm one (the ShillehTek CF-3SJH25A-C, measured) on the BMS bracket in its power bay (#213) | |
-| 3S balance extension lead | 1 | JST-XH 4-pin, female (into power lite's J2) to male (pins, takes the pack's balance plug), about 100 mm; parks its male end in `balance_park_v8` ([assembly.md §9c](assembly.md)). Its male end's body is taken as JST's B4B-XH-A (12.4 × 5.75 × 7.0 mm): measure it | |
-| main switch | 1 | heavy-duty SPST toggle, "20A 125VAC", two screw terminals, 11.8 mm bushing with 9.25 mm of thread and a keyway (its width and depth to measure), no washer, body 30 × 15.5 × 19 mm behind the panel, 27 mm with its terminals (Tom's, measured 2026-11-04): on W6/W7, in `switch_pod_v8` on the cap ([assembly.md §9c](assembly.md)) | on hand |
-| E-stop | 1 | E-Switch 100SP1T1B1M1QEH: miniature toggle, SPDT ON-NONE-ON, standard lever, 1/4-40 threaded bushing, solder lugs, silver contacts, epoxy seal, with its hardware ([100 series datasheet](datasheets/switches/e-switch-100-series.pdf)); body 12.70 × 6.86 × 8.89 mm, 12.9 mm behind the panel with its lugs. On J11 (a PHR-2 lead, 24–26 AWG) across terminals 2 and 3, beside the main switch in `switch_pod_v8` ([assembly.md §9c](assembly.md)) | |
-| inline 2-pin disconnect | 1 pair | in the main switch's 14 AWG pair, so the cap comes off; XT30 size assumed (26 × 11 × 6 mm mated): check its current rating against the maker's datasheet | |
-| 14 AWG ring lugs | 2 | for the main switch's terminal screws | |
+| **3S protection board** | 1 | BatterySpace PCB-LI3S10A, 60 × 34 × 2.5 mm (silkscreen PCM-L04S20-G72; [the bench record](design-v6/2026-12-01-power-lite-pcm-bench.md)): ≥ 15 A continuous; over-discharge cut-off ≈ 3.0 V/cell. The torso holds it on its carrier, back to back with power lite (#213) | |
+| main switch | 1 | heavy-duty SPST toggle, "20A 125VAC", two screw terminals, 11.8 mm bushing with 9.25 mm of thread and a keyway (its width and depth to measure), no washer, body 30 × 15.5 × 19 mm behind the panel, 27 mm with its terminals (Tom's, measured 2026-11-04): on W6/W7, spade connectors on its terminals, in `switch_panel_v9` | on hand |
+| E-stop | 1 | E-Switch 100SP1T1B1M1QEH: miniature toggle, SPDT ON-NONE-ON, standard lever, 1/4-40 threaded bushing, solder lugs, silver contacts, epoxy seal, with its hardware ([100 series datasheet](datasheets/switches/e-switch-100-series.pdf)); body 12.70 × 6.86 × 8.89 mm, 12.9 mm behind the panel with its lugs. On J11 (a PHR-2 lead, 24–26 AWG) across terminals 2 and 3, on the left of `switch_panel_v9` | |
+| inline 2-pin disconnect | 1 pair | in the main switch's 14 AWG pair, so the switch panel comes off; XT30 size assumed (26 × 11 × 6 mm mated): check its current rating against the maker's datasheet | |
+| 14 AWG spade connectors | 2 | on the main switch's terminals | |
 | fuse holders F1, F2 | 2 | Keystone 3568 MINI, on power lite | on hand (README) |
 | MINI blade fuses | 1 each | **15 A** (F1, the servo rail) and **3 A** (F2, the logic); spares | |
 | bulk capacitor C1 | 1 | 1000 µF, 25 V electrolytic (EEU-FR1E102), on power lite | |
@@ -189,20 +189,18 @@ board. The parts of that plan that are still bought are marked below.
 | LiPo charging bag | 1 | fits the pack | |
 
 - **Pack**
-  - The torso's battery layer is sized to the pack (`BATT` and `BATT_MASS` in
+  - The torso's pack bay is sized to the pack (`BATT` and `BATT_MASS` in
     `cad/v6/dimensions_v6.py`). Its mass is weighed (205 g); its size is still
     the listing's 96 × 44.5 × 25.5 mm: measure it and put the values there.
-  - It lies on two 1.5 mm adhesive foam pads and is held down by the neck
-    floor; it has no belt ([DESIGN.md §5.3](../DESIGN.md)).
+  - It stands on edge behind the yaw cells and is held by a 20 mm hook-and-loop
+    strap through two slots in the tray's front wall ([DESIGN.md §5.3](../DESIGN.md)).
   - An HV pack charges to 13.05 V, above the 12.6 V the servo listing and the
     board's silkscreen allow.
 - **Protection board**
-  - The ShillehTek CF-3SJH25A-C, characterised on the bench before it goes in
-    the robot (Tom, 2026-11-02:
-    [the power-lite options](design-v6/2026-11-02-power-lite-options.md)).
-  - The torso holds one 56.8 × 44.8 × 4.0 mm board (measured) on the BMS bracket over power
-    lite ([DESIGN.md §5.3](../DESIGN.md), [assembly.md §9c](assembly.md)); a
-    bigger one has no place.
+  - The BatterySpace PCB-LI3S10A, 60 × 34 mm, characterised on the bench
+    ([the record](design-v6/2026-12-01-power-lite-pcm-bench.md)).
+  - The torso holds it on `bms_carrier_v9`, back to back with power lite, under
+    `bms_holder_v9` ([DESIGN.md §5.3](../DESIGN.md)); a bigger one has no place.
   - The UART "smart" boards that give per-cell telemetry are the JBD SP04S010
     (80 × 60 × 12 mm) and the Daly R05J (100 × 65 × 13 mm).
 - **The Pi's 5 V** comes from the General Driver's own buck, through the
@@ -295,24 +293,25 @@ screwed under the pelvis ([DESIGN.md §5.2](../DESIGN.md); background:
 The counts come from each part module's `SCREWS()` (the robot's build, with
 arms), times the number of each part.
 
-**The build uses no washers, and heat-set inserts only for power lite.** All
-servo-case and printed-pilot screws are M2.5 flat-head self-tappers. The servo
-case holes take M2.5, not M3. Power lite mounts on M2.5 machine screws and
-standoffs into four M2.5 heat-set inserts (Tom, 2026-11-18), its holes used as
-made.
+**The build uses no washers.** The servo-case and the leg, arm and head
+printed-pilot screws are M2.5 flat-head self-tappers; the servo case holes take
+M2.5, not M3. The torso's parts are screwed together and to the boards into
+heat-set inserts (counted below from `cad/v6/torso_v9.py`), and power lite and
+the Pi's standoffs are used as made.
 
 | fastener | qty | where | have |
 |---|---|---|---|
-| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **131** | leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, bearing housing to the pelvis 5, front cover 4 and power cap 3 to the torso, switch pod to the cap 4, battery door 1, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
+| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **121** | side doors 2, leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, bearing housing to the pelvis 5, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
 | M2.5 × 5 flat-head self-tapping | 8 | yaw-servo stators: 2.6 mm through the cell ceiling, 2.4 mm into the idler-face holes (3.0 deep in the vendor STEP; an × 8 would bottom out) | |
-| M2.5 × 17 male-female standoff, 6 mm male | 4 | the Pi onto its four bosses; the General Driver screws onto them | |
+| M2.5 × 17 male-female standoff, 6 mm male | 4 | the Pi onto its four inserts in the bulkhead's bosses; the General Driver screws onto them | |
 | M2.5 × 6 pan, machine | 4 | the General Driver onto the Pi's standoffs | |
 | 2 × 20 GPIO riser | 1 | the General Driver on the Pi, 17 mm board to board (`HAT_GAP`): part **open** | |
-| M2.5 heat-set insert, M2.5 × 5.7 × Ø4.0 | 4 | power lite's four bosses in the torso (Ø3.6 pilots, 6.5 deep; assumed: check against the inserts bought) | |
-| M2.5 × 15 male-female standoff, 6 mm male, 5 mm hex | 2 | power lite onto its +y bosses; the BMS bracket screws onto them | |
-| M2.5 × 6 button head, machine | 3 | power lite onto its −y bosses (2), the BMS bracket onto its top standoff (1) | |
-| M2.5 × 6 flat head (90° countersunk), machine | 1 | the BMS bracket onto its bottom standoff, flush under the BMS | |
-| double-sided foam tape, about 1 mm | 1 strip | a pad between the BMS and its bracket (its hooks hold it), the balance park onto the aft inner wall (#213) | |
+| M2.5 heat-set insert (Hanglife M2.5 × OD 3.5 × L 4.0 on hand; hole 3.2 mm, 5.5 deep) | 31 | pelvis 7 (frame's feet 2, tray 4, bearing housing's front screw 1); tray 4 (bearing housing); frame 20 (carrier 4, Pi 4, tray 2, pelvis 2, roof 4, switch panel 2, front cover 2) | |
+| M3 heat-set insert (the kit's M3 × D4.6, 4–6 long; pilot 4.1 mm) | 1 | the rear door's thumbscrew, in the switch panel's boss | |
+| M2.5 screw, flat head (countersunk) for the frame, tray and deck | 18 | frame to pelvis 4 (2 down through the frame's feet, 2 up from inside the yaw cells), tray to pelvis 4 and to the bulkhead 2, roof 4, switch panel 2, front cover 2. **Length not fixed in the CAD: set it when the first parts are printed** | |
+| M2.5 × 12 machine | 4 | power lite, spacer and carrier into the frame's inserts, one at each of power lite's corners | |
+| M2 × 6 self-tapping flat head | 2 | `bms_holder_v9` onto the carrier's 1.6 mm pilots | |
+| M3 knurled thumbscrew | 1 | the rear door; head taken as 12 across × 8 tall (nominal): measure the one bought | |
 | M2 × 4 self-tap | 4 | Camera Module 3 onto the head face | |
 | **M3 button head, disc screws** | **116** = 56 × M3×5 + 52 × M3×6 + 8 × M3×8 | 4 per servo disc | **40 M3 × 6 on hand** |
 
@@ -342,9 +341,8 @@ made.
 | PETG, 1.75 mm | 2 × 1 kg | the print set is ≈ 0.86 kg before supports and brims ([PRINT_LIST](../cad/PRINT_LIST.md)) | on hand (quantity not recorded) |
 | silicone rubber sheet, **2 mm** thick: BENECREAT white silicone, 300 × 300 mm, 2 sheets ([bom-sourced](bom-sourced.md) item 16, [Amazon B08P7P69WQ](https://www.amazon.com/dp/B08P7P69WQ)) | 1 sheet cuts both soles | the soles, cut to the foot plate's outline (130 × 84 mm, R14 corners) and bonded to its flat underside; 2 mm is the design's sole (`TPU_SOLE_T`) | |
 | adhesive for the soles | — | needed unless the sheet is self-adhesive (the listing shows no backing): a silicone-rubber adhesive. Plain CA and epoxy don't hold silicone; CA does over a polyolefin primer | |
-| CA or epoxy | — | the pelvis glued into the torso: the web faces, the ledge and the skins ([assembly §7a](assembly.md)); the two upper-arm head inserts ([assembly §11d](assembly.md)) | |
-| adhesive foam pads, **1.5 mm** thick | 2 (about 30 × 20 mm) | under the pack, one over each yaw cell on the pelvis's ceiling, clear of the yaw servos' post holes (`BATT_PAD_T`) | |
-| foam pad | 1 | in the 4.0 mm between the pack and the neck floor, which holds the pack down through it | |
+| CA or epoxy | — | the two upper-arm head inserts ([assembly §11d](assembly.md)) | |
+| hook-and-loop strap, 20 mm wide | 1 | holds the pack on edge through two slots in the tray's front wall; length to be set on the pack | |
 | thread-locker, medium strength (removable) | 1 | on the M3 disc screws (the design calls for thread-locked horn screws); keep it off the printed parts | |
 | retaining compound | — | §5 | |
 | zip ties, 2.5 mm | 1 pack | cable dressing | |
@@ -362,4 +360,4 @@ made.
 | soldering iron, wire strippers, heat-shrink | power splices, the bulk capacitor, the XH pigtail | |
 | lever and weights for 0.5 / 1.0 / 1.5 N·m | the #73 stiffness bench | |
 
-A heat-set insert tip for M2.5 (power lite's four inserts).
+A heat-set insert tip for M2.5 (the torso's 31 inserts).

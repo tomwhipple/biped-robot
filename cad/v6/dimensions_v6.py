@@ -692,6 +692,52 @@ assert BATT_Z[1] <= -DECK_T - 1.0, "pack does not fit under the deck"
 assert BATT_HY + 1.0 <= TORSO_IN_HW, "pack is longer than the torso is wide"
 assert AFT_WALL_X[1] <= BATT_X[0] - BATT_RIB_CLR and BATT_X[1] + BATT_RIB_CLR <= FWD_WALL_X[0], \
     "pack does not fit between the torso's walls"
+
+# ----------------------------------------------------------------------------
+# torso v9 (cad/v6/torso_v9.py; Tom, 2026-12-16..18): the design's torso. The
+# hip-yaw servos are turned half round their axes (cases FORWARD), the pack
+# stands on edge behind them, power lite stands over the pack, and the Pi and
+# the General Driver stand in a front bay the other side of one bulkhead.
+# Same pelvis frame: z = 0 is still DECK_TOP_Z, the plane v5-v8's deck top was
+# in, so the bearing housing, the hip stack and the as-built torso_v8 (the
+# robot on the bench, the legs-only plants) keep their numbers. The v9 deck,
+# which the shoulder girdle stands on, is TORSO_TOP_Z above it.
+# ----------------------------------------------------------------------------
+PACK_FLOOR = 6.0                              # the pack's ribs over the tray's underside: the bearing housing's inserts are under it
+PWRB_OVER_PACK = 1.5                          # power lite's lower edge over the pack
+PWRB_UNDER_ROOF = 6.1                         # its upper edge under the deck top: the deck, and J3 / J11 / J12's plugs' wires
+TORSO_TOP_Z = YAW_BOX_BOT_Z + PACK_FLOOR + BATT[1] + PWRB_OVER_PACK + 64.5 + PWRB_UNDER_ROOF   # +50.6 (64.5: PWRB_OUTLINE[1])
+GIRDLE_Z = DECK_TOP_Z + TORSO_TOP_Z           # 515.87 world: the deck the girdle, the neck and the arms stand on
+STRAP_GAP = 2.4                               # between the pack and the tray's front wall: its hook-and-loop strap
+PI_OFF_BULKHEAD = 9.0                         # bulkhead .. the Pi's solder face: its inserts' bosses, the spare socket's plug
+GD_CLEAR = 18.5                               # over the General Driver's parts face: a Dupont housing on P3 (2.5 + 14) and 2 of bend
+# the General Driver's tab with the spare 40-pin socket (General_Driver_for_Robots-dimensions.pdf):
+# 8.99 past the 56.01 edge, 52.51 long, 6.26 in from the ESP32 end
+GD_TAB = (8.99, 52.51)
+GD_TAB_IN = 6.26
+PWRB_SOLDER_GAP = 3.0                         # ASSUMED, to check on the board: power lite's solder joints, off the carrier
+SW_SPADE = 10.0                               # a spade connector on each of the main switch's terminals (Tom, 2026-12-16)
+BTN_HOLE_D = 6.5                              # the activation button's panel hole (RadioShack 275-1549; its bushing reads as M6, TO MEASURE)
+M2_TAP, M2_CLEAR = 1.6, 2.2                   # an M2 self-tapping screw: pilot, clearance
+# The pack protection board fitted to power lite (PCM_*): BatterySpace's
+# PCB-LI3S10A (#3511, silkscreen PCM-L04S20-G72; #371, bench record
+# docs/design-v6/2026-12-01-power-lite-pcm-bench.md). 60 x 34 mm (Tom,
+# 2026-12-01; silkscreen), PCB 1.13 (Tom, 2026-12-10), about 2.4 overall.
+PCM_L, PCM_W = 60.0, 34.0
+PCM_PCB_T = 1.13
+PCM_H = 2.5
+PCM_MASS = 7.5                                # ESTIMATE, none listed: FR-4 60 x 34 x 1.5 is 5.7 g, its copper and parts about 2 more
+# Where its edges are bare PCB (no part and no pad within PCM_BARE_IN), read
+# from the photo (figs/2026-12-01-pcm-board-front.jpg: px along the 60 mm edge,
+# py along the 34, origin the component side's bottom-left corner as
+# photographed; +-0.7 mm). Elsewhere its parts come within 0.3 of the edge
+# (C1, C2, R27). The holder's lips grip only these spans: TO MEASURE.
+PCM_BARE_IN = 1.5
+PCM_BARE = {"left": [(0.0, 13.0), (21.0, 27.0)],      # py spans (C1/C2 at 14-21, P- from 28)
+            "right": [(5.0, 11.5), (18.0, 29.0)],     # py spans (B4 below 4, R26/R27 at 12-17, T2 above 30)
+            "bottom": [(0.0, 12.0), (40.0, 46.5)],    # px spans (bus strip 12-39, B- 31.5-39.5, J1 from 47)
+            "top": [(34.5, 46.0)]}                    # px spans (bus strip to 34, T1 from 46.5)
+PCM_GAP = 6.0                                 # the carrier's forward face .. the bulkhead: the board (2.5) and its 14 AWG leads, soldered flat to its pads
 # battery DOOR (Tom, 2026-10-14: the pack swaps with at most one screw): one
 # door in the +y skin over the battery layer and the power board's J1, so the
 # pack's XT60 unplugs from J1 and the pack slides out sideways (+y). The tab
@@ -1000,7 +1046,7 @@ CAM_Z_ABOVE_HORN = 30.0                       # lens centre above the horn face
 HEAD_CABLE_SLOT = (12.0, 4.0)                 # camera ribbon slot in the base (w x t)
 NECK_ROM = ROM["neck"]
 # world heights
-NECK_HORN_Z = DECK_TOP_Z + NECK_HORN_FACE_Z
+NECK_HORN_Z = GIRDLE_Z + NECK_HORN_FACE_Z
 CAM_Z = NECK_HORN_Z + HEAD_BASE_T + CAM_Z_ABOVE_HORN
 TOP_Z = NECK_HORN_Z + HEAD_BASE_T + HEAD_H
 
@@ -1072,7 +1118,7 @@ GIRDLE_FLOOR = 4.0       # bay floor under the servo's lower long face. Same
                          # the part prints base-down, so nothing may hang below
                          # z = 0 (see the module docstring's print block).
 ARM_AXIS_Z = GIRDLE_FLOOR + D.SV_WID / 2                                  # 16.36 above the deck top
-ARM_SHOULDER_Z = DECK_TOP_Z + ARM_AXIS_Z                                  # 476.63
+ARM_SHOULDER_Z = GIRDLE_Z + ARM_AXIS_Z                                    # 476.63
 ARM_ELBOW_Z = ARM_SHOULDER_Z - ARM_UPPER                                  # 316.63
 ARM_HAND_Z = ARM_ELBOW_Z - ARM_FORE                                       # 156.63
 # DEVIATION 1 (shoulder height), unchanged in kind from round 4 and barely
