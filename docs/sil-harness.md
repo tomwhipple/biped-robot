@@ -162,8 +162,8 @@ JSON with per-joint `{bus_id, zero_steps, dir}`, plus the same three as flat
 joint-indexed arrays: an entry for every servo the policy drives, and at
 most one per bus servo; each lands on its servo's slot. The harness writes a **nominal** file (every zero
 2048, every `dir` +1, `obs::Calibration`'s default -- except a joint whose
-policy range does not fit the encoder around 2048, the shoulders' −90 … +200°,
-whose range is centred: zero 1422) and a **perturbed** one (random zeros
+policy range does not fit the encoder around 2048, the shoulders' −20 … +270°,
+whose range is centred: zero 626, so tick 2048 is at +125°) and a **perturbed** one (random zeros
 within ± 350 of those); the tests also build one
 with flipped directions. None of them is the as-built calibration, and none
 is meant to be: they are round-trip fixtures for a robot whose servos agree

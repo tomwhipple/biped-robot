@@ -102,6 +102,10 @@ class DesignParams:
                                  # +-40 is a design range -- the CAD has 32 mm clear at 76 and the
                                  # robot went to +-78 free both legs (2026-11-02, MEASURED_STOPS)
     elbow_phys: tuple = (-100.0, 10.0)   # dimensions_v6.ARM_ROM["elbow"] (the fork meets the grip channel)
+    shoulder_phys: tuple = (-20.0, 270.0)   # dimensions_v6.ARM_ROM["shoulder"]: stop AND ctrlrange. Was
+                                            # -90..200; 2026-12-18 (#417) the forward get-up needs 255. The
+                                            # servo's tick window is centred on 125 (dimensions_v6
+                                            # ARM_SERVO_CENTER, walker_env/env_mjx _TICK_CENTER_DEG)
     hip_pitch_range: tuple = (-120.0, 90.0)   # stop AND policy range. The thigh's front wall meets the roll
                                               # flange from -118.4 (dimensions_v6.ROM), but that is first touch,
                                               # not the stop: the robot's hard stop is -125.1 L / -123.6 R, and
@@ -834,7 +838,7 @@ def _arms(p: DesignParams) -> str:
             _cy = sgn * (abs(y) - 0.02295)
             out.append(f'\n      <geom class="servo" type="box" pos="{_f(_cx)} {_f(_cy)} {_f(zs)}" size="{_f(SV_LEN/2)} {_f(SV_T/2)} {_f(SV_WID/2)}" mass="{p.m_neck_servo}"/>')
         _ref = f' ref="{p.arm_hold:g}"' if p.arm_hold else ""
-        arm_inner = f"""<joint name="{side}_shoulder" axis="0 1 0" range="-90 200"{_ref}/>   <!-- 0 = hanging down, 90 = straight back, 180 = up along the torso -->
+        arm_inner = f"""<joint name="{side}_shoulder" axis="0 1 0" range="{p.shoulder_phys[0]:.0f} {p.shoulder_phys[1]:.0f}"{_ref}/>   <!-- 0 = hanging down, 90 = straight back, 180 = up along the torso, 270 = straight forward -->
         {_sh_servo}{_upper_servo}
         <geom {_fc(p)}type="capsule" fromto="0 0 0 0 0 {_f(-p.arm_len)}" size="0.006" mass="{p.arm_mass}" rgba="0.82 0.84 0.87 1"/>
         {hand}"""
@@ -951,7 +955,7 @@ def build_xml(p: DesignParams) -> str:
                 abd_lo, abd_hi = ((-p.arm_abd_add, p.arm_abd_abd) if side == "L"
                                   else (-p.arm_abd_abd, p.arm_abd_add))
                 acts.append(f'    <position name="{side}_abd" joint="{side}_abd" ctrlrange="{r(abd_lo):.10f} {r(abd_hi):.10f}"/>')
-            acts.append(f'    <position name="{side}_shoulder" joint="{side}_shoulder" ctrlrange="{r(-90):.10f} {r(200):.10f}"/>')
+            acts.append(f'    <position name="{side}_shoulder" joint="{side}_shoulder" ctrlrange="{r(p.shoulder_phys[0]):.10f} {r(p.shoulder_phys[1]):.10f}"/>')
             if p.arm_elbow:
                 acts.append(f'    <position name="{side}_elbow" joint="{side}_elbow" ctrlrange="{r(p.elbow_phys[0]):.10f} {r(p.elbow_phys[1]):.10f}"/>')
     if p.tail:

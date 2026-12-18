@@ -336,7 +336,7 @@ class Calibration:
         """What a freshly 'Set Middle Position'-ed, correctly oriented robot
         gives you -- obs::Calibration's C++ default (2048), except for a joint
         whose policy range does not fit the encoder around 2048 (the
-        shoulders' -90 ... +200 deg): its range is centred instead
+        shoulders' -20 ... +270 deg): its range is centred instead
         (nominal_zero_steps; test_sil.cpp nominalZero)."""
         n = spec.num_joints
         return Calibration(zero_steps=nominal_zero_steps(n),
