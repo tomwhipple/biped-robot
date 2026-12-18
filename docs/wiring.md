@@ -71,7 +71,7 @@ the servo current crossed H1, the AO4407 and SW1.
 The pack is a 3S LiPo, the OVONIC 3S 4200 mAh 130C XT60 (#107, ordered 2026-10-07):
 
 - 11.1 V nominal. Not 11.4 V "HV": a HV pack charges to 13.05 V, which is above the board's 12.6 V silkscreen.
-- Weighed 205 g; its size is the listing's 96 × 44.5 × 25.5 mm, not measured yet. The torso's battery layer is sized to it (`BATT`, `BATT_MASS` in `cad/v6/dimensions_v6.py`).
+- Weighed 205 g; its size is the listing's 96 × 44.5 × 25.5 mm, not measured yet. The torso's battery tray is sized to it (`BATT`, `BATT_MASS` in `cad/v6/dimensions_v6.py`).
 - XT60 connector.
 
 An RC LiPo has no protection circuit inside it. If a pack will sit for more than a
@@ -83,7 +83,7 @@ few days, storage-charge it to 3.8 V/cell.
 - It is the backstop that does not depend on the firmware, below battguard's 3.3 V/cell landing line ([Battery protection](#battery-protection)).
 - **The board fitted to power lite is a BatterySpace PCB-LI3S10A** (#371). It cuts off at about 2.5 V a cell (7.5 V on the pack), each cell watched on its own, and stays off after a cut-off. It comes up off at every power-up, and a link of about a second from B− to P− turns it on: the robot's activation push-button, with 470 Ω in series, does that ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)). Whether it carries the get-up's 12 A is not yet checked.
 - A UART "smart" BMS (JBD/Daly 3S class) in its place would report per-cell voltages. Whether that is wanted is **open**.
-- The torso has no pocket for a separate protection board and buck. It holds power lite in the bay right behind the pelvis, beside the pack, on four standoffs off the aft inner wall (`cad/v6/torso_v8.py`).
+- The torso has no pocket for a separate buck. It holds power lite in the back bay above the pack, on a carrier against the bulkhead, with the protection board on the carrier's forward face, back to back with it (`cad/v6/torso_v9.py`, [assembly.md §9b](assembly.md#9b-protection-board-power-lite-and-the-carrier-from-the-rear)).
 
 ### Fuse
 
@@ -94,7 +94,7 @@ few days, storage-charge it to 3.8 V/cell.
 
 ### Switch
 
-- **The main switch** is a 20 A panel toggle on power lite's W6/W7, in the switch pod on the power bay's cap ([assembly.md §9c](assembly.md)). It has no DC rating for breaking a load: turn it off only after the E-stop has dropped the servo rail, so that it breaks the logic's current only.
+- **The main switch** is a 20 A panel toggle on power lite's W6/W7, in the switch panel at the deck's aft edge, with the E-stop and the activation button ([assembly.md §9c](assembly.md#9c-switches-the-switch-panel-the-deck-and-the-side-plugs)). It has no DC rating for breaking a load: turn it off only after the E-stop has dropped the servo rail, so that it breaks the logic's current only.
 - **The E-stop** is a latching switch on J11, in the coil's path to K1. Pressing it opens K1 and drops the servo rail without the firmware or the radio ([control-channel.md](control-channel.md)). The General Driver and the Pi stay up through it.
 - The General Driver's own SW1 switches `DC_IN` behind the inlet and must be on. The schematic gives no rating for it. The Waveshare FAQ says the bus-servo current "is controlled by a switch" ([Current](#current-measured-budget-issue-77)). On the robot it carries the logic only.
 - *History:* the earlier plan was an inline switch on the pack lead as the E-stop.
@@ -114,7 +114,7 @@ few days, storage-charge it to 3.8 V/cell.
 
 ### Pi supply
 
-- **The General Driver sits on the Pi as a HAT** (`cad/v6/torso_v8.py`), so the board's 40-pin 5 V and the Pi's 5 V rail are one net. The Pi takes its power through the header from the board's own buck, an MP8759 labelled "5V-5A … 5V Power for RPi/Jetson nano" (the power-circuit design's plan, PR #112).
+- **The General Driver sits on the Pi as a HAT** (`cad/v6/torso_v9.py`), so the board's 40-pin 5 V and the Pi's 5 V rail are one net. The Pi takes its power through the header from the board's own buck, an MP8759 labelled "5V-5A … 5V Power for RPi/Jetson nano" (the power-circuit design's plan, PR #112).
 - Nothing else feeds the Pi: a second supply on its USB-C would put two 5 V sources in parallel.
 - The Pi wants 3 A peaks. That is about 1.4 A from an 11.1 V pack (15 W before converter loss), and it comes through power lite's F2 and J3, the board's XH inlet H1 (3 A per contact) and its INA219 shunt.
 
@@ -315,32 +315,55 @@ make -C firmware/host sil        # the SIL library sil_gait loads
 
 ### Per-hop lead lengths (from the v6 CAD, ARMS=1)
 
-The spans below are **geometric minima** at the standing pose, measured from
-the CAD constants and cross-checked against the built assembly mocks
-(`python cad/v6/lead_lengths.py` and its `--assembly` sweep; the hop model and
-every routing caveat are in that file's docstring). "loop" is the fold loop
-the lead needs to cross the joint named (arc over the joint's ROM at the
-cable's own standoff), already folded into "need". Verdicts are against the
-150 mm stock lead with a 20 mm plug tail. The first
-hops were measured from the General Driver's ports H5/H6, as the plan was before
-power lite; the 30 mm board→splitter stub on top of the first hop was an
-allowance for a splitter that was never selected. **On power lite the hops from
-J4–J7 to the first servo are not measured** (#207, [assembly.md §12](assembly.md#12-cabling)).
+The spans below are **geometric minima** at the standing pose, from
+`python cad/v6/lead_lengths.py` (its `--assembly` sweep cross-checks them
+against the built assembly mocks; the hop model and every routing caveat are
+in that file's docstring). "loop" is the fold loop the lead needs to cross the
+joint named (arc over the joint's ROM at the cable's own standoff), already
+folded into "need". The verdict is against the 150 mm stock lead with a 20 mm
+plug tail, so a span over 130 mm is marked LONGER. The hops from J4, J5, J6, J7
+and neck to right shoulder are **routed in CAD** (`torso_v9.lead_routes`):
+corner to corner through the torso, each checked against every part with a 3 mm
+rod. Nothing is assembled, so no route has been tried by hand.
 
-| hop (chain order, both legs symmetric except where shown) | span | loop | need | buy ~ | 150 ok? |
+| hop (A = the right-hand branches J4, J5, then the right arm; B = J6, J7) | span | loop | need | buy ~ | 150 ok? |
 |---|---|---|---|---|---|
-| *as planned from H5/H6, via a splitter:* port → front inner wall's top window | 57 | — | 57 | 100 | ✓ |
-| wall window → battery floor (under the pack) | 34 | — | 34 | 80 | ✓ |
-| battery floor → hip yaw (through the ceiling slit) | 26 | — | 26 | 70 | ✓ |
-| hip yaw → hip roll | 61 | 7 | 68 | 110 | ✓ |
-| hip roll → hip pitch | 55 | 9 | 64 | 110 | ✓ |
-| hip pitch → knee | 110 | 17 | 127 | 170 | ✓ |
-| knee → ankle | 110 | 18 | 128 | 170 | ✓ |
-| ankle → ankle roll (R / L) | 81 / 87 | 6 | 87 / 93 | 130 / 140 | ✓ |
-| *as planned from H5/H6, via a splitter:* port → deck opening between the boards (upper branches) | 50 | — | 50 | 90 | ✓ |
-| deck opening → neck (port A) | 47 | — | 47 | 90 | ✓ |
-| shoulder lead leaving the pod (A: neck → R shoulder; B: deck opening → L shoulder) | 71 / 68 | — | 71 / 68 | 120 / 110 | ✓ |
-| **shoulder → elbow (both arms)**, along its route through the girdle's aft slot | **312** | **23** | **335** | **~380** | **NO — does not fit stock** |
+| A: J4 → right hip yaw | 195.2 | — | 195.2 | 240 | **NO** |
+| A: hip yaw → hip roll | 68.6 | 7.1 | 75.6 | 120 | ✓ |
+| A: hip roll → hip pitch | 55.3 | 8.6 | 64.0 | 110 | ✓ |
+| A: hip pitch → knee | 110.0 | 16.5 | 126.5 | 170 | ✓ |
+| A: knee → ankle | 110.0 | 17.7 | 127.7 | 170 | ✓ |
+| A: ankle → ankle roll | 80.9 | 6.3 | 87.1 | 130 | ✓ |
+| A: J5 → neck | 147.6 | — | 147.6 | 190 | **NO** (2.4 mm under 150, no tail) |
+| A: neck → right shoulder | 94.3 | — | 94.3 | 140 | ✓ |
+| A: right shoulder → right elbow | 312.2 | 22.8 | 335.0 | 380 | **NO** |
+| B: J6 → left hip yaw | 122.1 | — | 122.1 | 170 | ✓ |
+| B: hip yaw → hip roll | 68.6 | 7.1 | 75.6 | 120 | ✓ |
+| B: hip roll → hip pitch | 55.3 | 8.6 | 64.0 | 110 | ✓ |
+| B: hip pitch → knee | 110.0 | 16.5 | 126.5 | 170 | ✓ |
+| B: knee → ankle | 110.0 | 17.7 | 127.7 | 170 | ✓ |
+| B: ankle → ankle roll | 86.5 | 6.3 | 92.8 | 140 | ✓ |
+| B: J7 → left shoulder | 159.6 | — | 159.6 | 200 | **NO** |
+| B: left shoulder → left elbow | 312.2 | 22.8 | 335.0 | 380 | **NO** |
+
+That is 17 hops. The **J8 → General Driver H5** data lead (not a servo hop, so
+not in `lead_lengths.py`) is **215.7 mm** by the same route
+(`torso_v9.lead_routes`).
+
+- **Longer than the stock 150 mm:** J4 → right hip yaw (195 mm), J7 → left
+  shoulder (160 mm), both shoulder → elbow hops (335 mm with the fold loop), and
+  the J8 → H5 data lead (216 mm). J5 → neck (148 mm) leaves 2.4 mm and no tail.
+- **Longer than 200 mm:** both shoulder → elbow hops (about 380 mm to buy) and
+  the J8 → H5 data lead (216 mm). The 200 mm servo leads on hand fit J4 (with
+  5 mm to spare), J5 and J7.
+- **The leg leads** leave power lite's header aft, go down beside the pack's +y
+  end, forward through a port in the tray's wall and the bulkhead, and along the
+  front bay's floor to the yaw servo. **The neck's and shoulders'** go over
+  power lite's top edge, down between the carrier and the bulkhead, and up the
+  deck's aperture beside the neck tube; the neck's rises through the neck
+  floor's window, the shoulders' go over the girdle to the pod's notch.
+  The hops below the hip yaw and below the shoulder are the straight-line
+  minima noted below.
 
 What the CAD says about the two named geometry problems:
 
@@ -382,7 +405,7 @@ Sources: the hop model, anchor placements and the measured arm span are
 chains (the interference gate's placement truth), and the fold/ROM figures
 from `dimensions_v6.py` and `docs/design-v6/arms.md` §5.
 
-- **Open (remaining):** the hops from J4–J7 (above); the bus-timing figure for 17 servos.
+- **Open (remaining):** the lead routes from J3, J11 and J12 (not routed in CAD); the bus-timing figure for 17 servos.
 
 ## Battery protection
 
