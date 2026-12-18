@@ -75,8 +75,9 @@ deploy: ## put RUN=name's policy into the firmware: its inputs into firmware/dep
 IDF_PATH ?= $(firstword $(wildcard $(HOME)/esp/esp-idf $(HOME)/.espressif/frameworks/esp-idf-v5.4))
 # ESP-IDF 5.4 supports Python 3.9-3.13; export.sh derives its env from whatever
 # python3 is first on PATH, which on a Homebrew Mac moves with every Python
-# release (3.15 has no env). Use an existing supported env when one is there.
-export IDF_PYTHON_ENV_PATH ?= $(firstword $(wildcard $(addprefix $(HOME)/.espressif/python_env/idf5.4_py,3.12_env 3.13_env 3.11_env 3.10_env)))
+# release (3.15 has no env). Use an existing supported env when one is there;
+# 3.14 comes last: not on ESP-IDF's list, but the only env on mira, and it builds.
+export IDF_PYTHON_ENV_PATH ?= $(firstword $(wildcard $(addprefix $(HOME)/.espressif/python_env/idf5.4_py,3.12_env 3.13_env 3.11_env 3.10_env 3.14_env)))
 # POLICY=<profile> builds the image with build/policy/<profile>'s policy
 # instead of the deployed one (tools/policy_profile.py), in its own build dir.
 # POWER_LITE=1 builds it for a robot with the power-lite board (main/power_rail.h);
