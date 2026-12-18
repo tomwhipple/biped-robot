@@ -322,9 +322,10 @@ x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
   (`HAT_GAP`).
 
 **The body is three prints screwed together, with no glue, and no supports but under the tops of the frame's two side windows.**
-The yaw cells are open to the bed, so no print has an overhang a slicer would
-have to support (the printability audit finds only bridges of 30 mm or less
-for the wire and strap slots and the 2.3 mm lip at each side door's top edge).
+The yaw cells are open to the bed, so no support goes where it cannot be got
+out (the printability audit finds only bridges of 23 mm or less for the wire
+and strap slots and the 2.3 mm lip at each side door's top edge); the frame's
+window supports stand on the sills and come out sideways.
 
 | print | what it is | printed |
 |---|---|---|
