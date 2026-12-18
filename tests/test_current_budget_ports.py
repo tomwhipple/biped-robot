@@ -120,14 +120,13 @@ def test_worst_window():
     assert CB.worst_window(a, 100) == pytest.approx(a.mean())
 
 
-@pytest.mark.xfail(strict=True, reason="the recorded get-up does not stand on the design plant since torso v9 "
-                   "raised the shoulders 50.6 mm (docs/design-v6/2026-12-18-torso-v9.md, get-up); #405")
 def test_supine_reference_summed_per_branch():
-    """getup_ref_overload.run(trace=True) on the supine reference: the traces
-    reproduce that study's own per-servo peak current on every STS3215, and
-    the per-branch stats are consistent (bus >= each lead, both models)"""
+    """getup_ref_overload.run(trace=True) on the supine reference (the forward
+    get-up's supine_fwd since 2026-12-18, #417): the traces reproduce that
+    study's own per-servo peak current on every STS3215, and the per-branch
+    stats are consistent (bus >= each lead, both models)"""
     import getup_ref_overload as O
-    r = O.run("supine_ik", O.NOMINAL, "11.1V", trace=True)
+    r = O.run("supine_fwd", O.NOMINAL, "11.1V", trace=True)
     assert r["ok"]
     names = r["names"]
     assert r["tau"].shape == r["qd"].shape == (len(r["tau"]), 17)
