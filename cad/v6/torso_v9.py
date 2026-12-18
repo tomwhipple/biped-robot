@@ -11,7 +11,7 @@ Two bays either side of one bulkhead, the pack low behind the yaw servos:
   roof_v9          the deck: the shoulder girdle screws to it. Printed top down.
   switch_panel_v9  the deck's aft strip: main switch, activation button, E-stop,
                    all levers up, and the rear door's insert. Printed top down.
-  rear_door_v9     the rear bay's one door: a lip in the tray's floor, one M3
+  rear_door_v9     the rear bay's one door: a hook behind the tray's curb, one M3
                    thumbscrew at the top. Printed aft face down.
   front_cover_v9   the front bay's cover, two screws. Printed front face down.
   bms_carrier_v9   power lite's size and hole pattern; power lite on its aft
@@ -142,7 +142,9 @@ SWY = {"main": -21.4, "button": 12.6, "estop": 43.4}
 BMS_Y = (-V.PCM_L / 2, V.PCM_L / 2)
 BMS_Z = (PLB + 32.2 - V.PCM_W / 2, PLB + 32.2 + V.PCM_W / 2)
 HOLD_RIM, HOLD_T, HOLD_LIP = 3.5, 2.5, 1.2     # the holder: its rim round the board, its plate over it, its lips' reach
+CURB_T, CURB_H, CURB_HW, HOOK_T = 3.0, 5.5, 40.0, 5.0   # the tray's curb at the rear door: thickness, height, half width; the door's hook
 DOOR_T = 2.0                                   # the side doors' plate
+WIN_PEAK_OVER, WIN_PEAK = 20.0, 8.0            # a side window wider than this: its top corners cut by this much
 DOOR_RIB_OVER, DOOR_RIB_W, DOOR_RIB_H = 40.0, 1.6, 2.4   # a door longer than this gets two ribs inside: width, height
 DOOR_EAR, DOOR_EAR_D = 8.0, 6.3                # their screw ear in the frame: its side, its depth into the bay
 HOLD_CHAMFER = 3.0                             # its outer corners, cut at 45 deg
@@ -424,7 +426,7 @@ def tray_v9():
     for y, z in TRAY_P + TRAY_F:
         t -= cyl_x(CLR / 2, TW[0] - 1, TW[1] + 1, y, z)
         t -= csk_x(y, z, TW[0], -1)
-    t -= box(XA + 1.2, XA + 3.2, -30.4, 30.4, ZB - 1, ZB + W + 1)      # the door's lip drops in here
+    t += box(XA, XA + CURB_T, -CURB_HW, CURB_HW, ZB, ZB + CURB_H)       # the curb the door's hook sits behind
     t -= box(TW[0] - 1, TW[1] + 1, *WPORT_Y, WPORT_Z, LAP + 1)         # the leg leads' port: a notch in the wall's top
     return t
 
@@ -463,7 +465,8 @@ def frame_v9():
     for a, e in ((-57, -45), (48, 57)):                                # wire passes beside the carrier ...
         c -= box(BK[0] - 1, BK[1] + 1, a, e, PLB + 8, PLB + 44)
     for y in (-31.0, -6.0, 19.0):                                      # ... and over it, clear of the carrier's bosses
-        c -= box(BK[0] - 1, BK[1] + 1, y, y + 21.0, t - 14, t - 6)
+        c -= wedge_x([(y, t - 14), (y + 21.0, t - 14), (y + 21.0, t - 11), (y + 16.0, t - 6), (y + 5.0, t - 6), (y, t - 11)],
+                     BK[0] - 1, BK[1] + 1)                              # corners cut: an 11 mm bridge, not 21
     c -= box(BK[0] - 1, BK[1] + 1, *WPORT_Y, WPORT_Z, LAP + 1.5)       # the leg leads' port, beside the pack
     c -= box(BK[0] - 1, BK[1] + 1, -23, 23, TOP - 6.0, TOP)            # the neck floor
     for s in (1, -1):                                                  # the roof's rails
@@ -481,7 +484,7 @@ def frame_v9():
         c += wedge_x([(s * (HY - 1), FCZ + 3.6), (s * 51.4, FCZ + 3.6), (s * 51.4, FCZ - 3.4), (s * (HY - 1), FCZ - 13)], XF - 7.2, XF)
         c -= cyl_x(INS_D / 2, XF - INS_DEPTH, XF + 1, s * 54.8, FCZ)
     for (xa, xe, za, zb), s in ((SD_WIN, -1), (USB_WIN, 1)):
-        c -= box(xa, xe, min(s * 55, s * 65), max(s * 55, s * 65), za, zb)
+        c -= wedge_y(_win_outline((xa, xe, za, zb), 0.0), min(s * 55, s * 65), max(s * 55, s * 65))
         yo, yi = s * (HY - DOOR_T - .25), s * (HY - DOOR_T - .25 - DOOR_EAR_D)
         # the door's screw ear: behind the middle of the window's bottom edge, standing on the sill, steeper than 45 deg under it
         xs, zs = _door_screw((xa, xe, za, zb))
@@ -490,6 +493,25 @@ def frame_v9():
         c += ear & box(-99, 99, -99, 99, ZC, TOP)                      # not below the frame's own foot
         c -= cyl_y(D.CASE_SCREW_PILOT / 2, *sorted((s * (HY + 1), yi - s * .1)), xs, zs)
     return c
+
+
+def _win_outline(win, inset):
+    """A side window's outline, (x, z) points, shrunk by inset: a window wider than WIN_PEAK_OVER has its
+    top corners cut at 45 degrees, so the wall over it bridges WIN_PEAK less at each end."""
+    x0, x1, z0, z1 = win[0] + inset, win[1] - inset, win[2] + inset, win[3] - inset
+    k = WIN_PEAK - 0.4 * inset if win[1] - win[0] > WIN_PEAK_OVER else 0.0
+    if not k:
+        return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+    return [(x0, z0), (x1, z0), (x1, z1 - k), (x1 - k, z1), (x0 + k, z1), (x0, z1 - k)]
+
+
+def frame_support_enforcers():
+    """The frame's support-enforcer boxes [x0, x1, y0, y1, z0, z1] (print_settings.json): the tops of
+    its two side windows, through the wall. The supports stand on the sills and come out sideways."""
+    u, d = USB_WIN, SD_WIN
+    return [[round(v, 2) for v in b] for b in (
+        (u[0], u[1], HY - W - .2, HY + .2, u[3] - 10, u[3] + 1),
+        (d[0], d[1], -HY - .2, -HY + W + .2, d[3] - 2, d[3] + 1))]
 
 
 def _door_screw(win):
@@ -541,9 +563,10 @@ def rear_door_v9():
         d += wedge_y([(XA - .1, TS + .3), (DS - .4, TS + .3), (DS - .4, GZ - .9), (XA - .1, t - 6.6)], a, b)
         a, b = sorted((s * (YI - .3), s * (YI - 2.2)))                 # tabs inside the tray's sides
         d += box(XA - .1, XA + 8, a, b, TS - 9, TS + 5) + box(XA - .1, XA + 8, *sorted((s * (YI - 2.2), s * (YI + .1))), TS + .6, TS + 5)
-    zf = ZB + W + .3                                                   # its lip, hooked down through the tray's floor
-    d += wedge_y([(XA - .1, zf), (XA + 2.9, zf), (XA + 2.9, ZB + .4), (XA + 1.5, ZB + .4), (XA + 1.5, zf + 1.6), (XA - .1, zf + 3.2)], -30, 30)
-    d += wedge_y([(XA + 1.4, zf), (XA + 2.9, zf), (XA + 1.4, zf + 1.5)], -30, 30)
+    zf, x0, x1 = ZB + CURB_H + .3, XA + CURB_T + .2, XA + CURB_T + .2 + HOOK_T   # its hook: over the tray's curb and down behind it
+    zt = ZB + W + .3                                                   # the hook's face leans 50 deg off the bed as printed: no ledge
+    d += wedge_y([(XA - .1, zf), (x0, zf), (x0 + 1.2 * (zf - zt), zt), (x1, zt), (x1, zf + 1.8), (XA - .1, zf + 1.8 + x1 - XA)],
+                 -CURB_HW + .4, CURB_HW - .4)
     for k in range(-4, 5):
         d -= box(XA - W - 1, XA + 1, k * 10 - 1.2, k * 10 + 1.2, PLB + 6, PLB + 46)
     return d - cyl_x(D.M3_CLEAR / 2, XA - W - 1, XA + 1, KY, KZ)
@@ -567,7 +590,7 @@ def _side_door(win, s):
     x0, x1, z0, z1 = win
     c = 0.3
     a, b = sorted((s * HY, s * (HY - DOOR_T)))
-    d = box(x0 + c, x1 - c, a, b, z0 + c, z1 - c)
+    d = wedge_y(_win_outline(win, c), a, b)
     xc = (x0 + x1) / 2
     hw = min(5.0, (x1 - x0) / 2 - 1.5)
     i0, i1 = sorted((s * (HY - DOOR_T + .1), s * (HY - W - .3)))
@@ -576,7 +599,7 @@ def _side_door(win, s):
     if z1 - z0 > DOOR_RIB_OVER:
         r0, r1 = sorted((s * (HY - DOOR_T + .1), s * (HY - DOOR_T - DOOR_RIB_H)))
         for xr in (x0 + c + 1.0, x1 - c - 1.0 - DOOR_RIB_W):
-            d += box(xr, xr + DOOR_RIB_W, r0, r1, z0 + DOOR_EAR + 2, z1 - 4)
+            d += box(xr, xr + DOOR_RIB_W, r0, r1, z0 + DOOR_EAR + 2, z1 - WIN_PEAK - 2)
     xs, zs = _door_screw(win)
     d -= cyl_y(CLR / 2, a - 1, b + 1, xs, zs)
     return d - P.csk_y(xs, zs, s * HY, s)                              # its flat head, flush
@@ -754,9 +777,11 @@ def vol(a, b):
 
 
 def door_off_steps():
-    """The rear door coming off: tipped 7 deg out about its lip, then up and aft."""
+    """The rear door coming off: tipped 7 deg out about its foot, lifted until its hook is over the
+    tray's curb, then up and aft."""
     d = Pos(XA, 0, ZB + .4) * Rot(0, -7, 0) * Pos(-XA, 0, -ZB - .4) * rear_door_v9()
-    return [Pos(-i, 0, i) * d for i in range(0, 9)]
+    up = [Pos(0, 0, i) * d for i in (0, 1, 2, 3, 4)]
+    return up + [Pos(-i, 0, 4 + i) * d for i in range(1, 9)]
 
 
 def pack_out_steps():

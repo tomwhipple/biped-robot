@@ -41,10 +41,10 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 |---|---|---|---|---|---|---|
 | `pelvis_v9` | 1 | 61.9 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | no | holds the legs: both yaw cells under one ceiling, the servos' cases forward; heat-set inserts for the frame's feet, the tray's screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
 | `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | no | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; inserts for four of the bearing housing's screws |
-| `frame_v9` | 1 | 63.9 | 122.5 × 97.1 × 84 | as it stands, on its feet | no | the bulkhead between the bays, the front bay's sides, and the inserts for the Pi, the carrier, the roof, the switch panel and the front cover |
+| `frame_v9` | 1 | 64.8 | 122.5 × 97.1 × 84 | as it stands, on its feet | in its two side windows only | the bulkhead between the bays, the front bay's sides, and the inserts for the Pi, the carrier, the roof, the switch panel and the front cover |
 | `roof_v9` | 1 | 23.3 | 122.5 × 79.5 × 5.4 | deck top down, the rails rising | no | the deck: the girdle's ten pilots on two rails, the neck floor's aperture, the camera ribbon's slot; 4 screws down into the frame |
 | `switch_panel_v9` | 1 | 7.3 | 122.5 × 19.6 × 13.4 | top down, the boss rising | no | the main switch, the activation button and the E-stop in one row; the rear door's M3 insert in a boss under its aft edge; 2 screws down into the frame |
-| `rear_door_v9` | 1 | 54.6 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a lip hooked through the tray's floor, one M3 thumbscrew at the top |
+| `rear_door_v9` | 1 | 59.5 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a hook 79 mm wide behind the tray's curb, one M3 thumbscrew at the top |
 | `front_cover_v9` | 1 | 27.9 | 122.5 × 83.6 × 5.6 | front face down | no | the front bay's wall; 2 M2.5 screws, one in the middle of each side edge |
 | `bms_carrier_v9` | 1 | 18.8 | 97.4 × 64.9 × 5.6 | forward face down, power lite's spacers rising | no | engraved on its forward face: the holder's outline and UP / FRONT; power lite's size and hole pattern: power lite on its aft face (3 mm spacers), the protection board on its forward face |
 | `bms_holder_v9` | 1 | 3.4 | 67.0 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
@@ -69,13 +69,14 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 **Part notes:**
 
 - **The torso: `pelvis_v9`, `tray_v9`, `frame_v9`, `roof_v9`, `switch_panel_v9`, `rear_door_v9`, `front_cover_v9`, `bms_carrier_v9`, `bms_holder_v9`, `sd_door_v9`, `usb_door_v9`**
-  - Eleven prints, none with supports, no glue: the pelvis, tray and frame
+  - Eleven prints, no glue, no supports but under the tops of the frame's two
+    side windows: the pelvis, tray and frame
     screw together ([DESIGN.md §5.3](../DESIGN.md)). Five prints in
     `print_settings.json` (`make slice`): `frame_v9` alone, with a 5 mm outer
-    brim (it stands 84 mm tall on 882 mm² of wall ends, its aft arms 46 mm past
-    the bulkhead), 2 h 17 min, 69 g; `torso_body` (the pelvis and the tray),
-    2 h 55 min, 107 g; `torso_rear` (the rear door, the switch panel and the two
-    side doors), 1 h 53 min, 62 g; `torso_front` (the roof and the front cover),
+    brim (it stands 84 mm tall on 899 mm² of wall ends, its aft arms 46 mm past
+    the bulkhead), 2 h 23 min, 71 g; `torso_body` (the pelvis and the tray),
+    2 h 57 min, 108 g; `torso_rear` (the rear door, the switch panel and the two
+    side doors), 2 h 1 min, 66 g; `torso_front` (the roof and the front cover),
     1 h 23 min, 47 g; `torso_power` (the carrier and the holder), 43 min, 21 g.
   - Orientations: the pelvis ceiling down, the tray floor down, the frame on its
     feet, the roof and the switch panel top down, the rear door aft face down,

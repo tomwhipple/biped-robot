@@ -321,7 +321,7 @@ x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
   off it, and the General Driver on it as a HAT on 17 mm standoffs
   (`HAT_GAP`).
 
-**The body is three prints screwed together, with no glue and no supports.**
+**The body is three prints screwed together, with no glue, and no supports but under the tops of the frame's two side windows.**
 The yaw cells are open to the bed, so no print has an overhang a slicer would
 have to support (the printability audit finds only bridges of 30 mm or less
 for the wire and strap slots and the 2.3 mm lip at each side door's top edge).
