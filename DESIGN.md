@@ -324,7 +324,7 @@ x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
 **The body is three prints screwed together, with no glue and no supports.**
 The yaw cells are open to the bed, so no print has an overhang a slicer would
 have to support (the printability audit finds only bridges of 30 mm or less
-for the wire and strap slots and the two side plugs' 2.3 mm snap lips).
+for the wire and strap slots and the 2.3 mm lip at each side door's aft end).
 
 | print | what it is | printed |
 |---|---|---|
@@ -375,8 +375,10 @@ carrier; they are fitted before the carrier goes in.
   draw the pack straight aft.
 - **Front cover** (`front_cover_v9`, 27.9 g): two M2.5 screws, one in the middle
   of each side edge. The boards come out of the front.
-- **Side plugs**: `sd_door_v9` (right, the microSD) and `usb_door_v9` (left, the
-  Pi's USB and Ethernet) snap into windows in the front bay's sides.
+- **Side doors**: `sd_door_v9` (right, the microSD) and `usb_door_v9` (left, the
+  Pi's USB and Ethernet) close windows in the front bay's sides: a lip at the
+  aft end hooks behind the wall, and one M2.5 × 8 self-tapping flat head through
+  the forward bottom corner goes into an ear on the frame.
 
 **Deck and switches.** `roof_v9` (23.3 g) is a 2.6 mm plate with rails under the
 girdle's ten pilots; the neck floor hangs through its aperture and a slot at
