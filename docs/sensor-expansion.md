@@ -33,7 +33,7 @@ Physical layout:
 
 - The service edge is a 56.01 mm edge. It carries the XH inlet and both USB-Cs.
 - SW1 sits on the adjacent bus edge, near that corner (`BOARD_GD_U_*` in `cad/common/dimensions.py`).
-- In the robot the board stands vertical in the torso's forward column. Its service edge faces +y through a side window (`cad/v6/dimensions_v6.py`).
+- In the robot the board stands vertical in the torso's front bay, on the Pi. Its service edge faces +y, the robot's left (`cad/v6/torso_v9.py`).
 
 The on-board I²C bus (GPIO 32/33, 400 kHz) already carries these parts:
 
