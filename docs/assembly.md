@@ -626,9 +626,9 @@ the deck, with all three switches in one row facing up, along y:
    frame's inserts (x −6.5 and +33.0, y ±49 and ±55 mm). Lead the camera
    ribbon up its slot first.
 4. **The side doors**: the microSD door in the robot's right side, the USB and
-   Ethernet door in the left. Hook the lip at the door's aft end behind the
-   wall, swing the door flush, and drive **1 M2.5 × 8 self-tapping flat-head**
-   through its forward bottom corner into the frame's ear.
+   Ethernet door in the left. Hook the lip at the middle of the door's top edge behind
+   the wall, swing the door flush, and drive **1 M2.5 × 8 self-tapping
+   flat-head** through the middle of its bottom edge into the frame's ear.
 
 ![The switch panel and the deck onto the frame; the side doors](assembly/v6_11c_deck.png)
 
