@@ -18,10 +18,14 @@ replayed open loop from their recorded npz targets, on the robot's plant:
   envelope "11.1V": the get-up's training envelope (w19k, --supply-voltage 11.1)
            "12V-refit": #214's 12 V bus, hip pitch and knee refit to stall
            x2.0, no-load x1.325 / x1.281 (experiments/policy/actuator-refit)
-  refs     prone_ikc  sim/getup_ref_v6ar_prone_ikc.npz: the reference the
-                      get-up candidate (w19k family) tracks
-           supine_ik  sim/getup_ref_v6ar_ik.npz: the supine seat push with
-                      the analytic rise (the one #83 names)
+  refs     prone_fwd  sim/getup_ref_v6ar_fwd_prone.npz: the forward get-up
+                      from prone (getup_ref_analytic.py fwd_getup; #417)
+           supine_fwd sim/getup_ref_v6ar_fwd_supine.npz: the supine -> prone
+                      roll, then the same forward get-up
+           (since 2026-12-18, #417: the torso v9 shoulders are 50.6 mm higher
+           and the seat-push references of the 2026-11-10 record,
+           getup_ref_v6ar_prone_ikc.npz and getup_ref_v6ar_ik.npz, no longer
+           stand on the design plant)
 
 The load is a fraction of each servo's OWN maximum in the plant (so the
 refit's x2.0 stall halves a refit joint's torque reading; the shoulder and
@@ -30,7 +34,9 @@ duty: |tau / stall + w / w0|) are always measured. A measuring run never
 changes the plant; any condition whose longest continuous time above 80 %
 reaches the 2.0 s timer is re-run with the cutoff enforced (latched).
 
-    .venv/bin/python sim/getup_ref_overload.py run > docs/design-v6/getup_overload_2026-11-10.txt
+    SIM_WORKERS=8 .venv/bin/python sim/getup_ref_overload.py run > docs/design-v6/getup_overload_2026-12-18.txt
+
+(docs/design-v6/getup_overload_2026-11-10.txt is the same study on the seat-push references.)
 
 Workers: SIM_WORKERS, else 8 (mira shares its cores with the night trainer).
 """
@@ -55,8 +61,9 @@ import sts_servo_model as SM  # noqa: E402
 from walker_env import LEG_ROLES, SERVO_KP_PRESETS, SERVO_TYPES  # noqa: E402
 
 XML = paths.v6_plant("bimo_biped_v6ar_meas.xml")
-REFS = {"prone_ikc": ("prone", "getup_ref_v6ar_prone_ikc.npz"),
-        "supine_ik": ("supine", "getup_ref_v6ar_ik.npz")}
+REFS = {"prone_fwd": ("prone", "getup_ref_v6ar_fwd_prone.npz"),
+        "supine_fwd": ("supine", "getup_ref_v6ar_fwd_supine.npz")}
+MARGIN_REF = "prone_fwd"                # the servo-strength margin sweep's reference
 STALL_12V, W0_12V = 2.94, 4.04          # the STS3215 walker_env models (N*m, rad/s at 12 V)
 # (volts, {role: (stall ratio, no-load ratio)}) -- ratios to the STS3215 at that voltage
 ENVELOPES = {
@@ -199,13 +206,23 @@ def print_rows(rows, reading, indent="   "):
                   f"{r['i']:6.2f}A {r['oc']:10.2f}s", flush=True)
 
 
+def _trips(r):
+    """'joint @ t s' for every overload trip, then every over-current cut (output off,
+    enforced runs only) -- an enforced run can fail on the latter with no overload trip"""
+    ov = sorted((jn, v["trip_t"]) for jn, v in r["prot"].items() if v["trip_t"] is not None)
+    oc = sorted((jn, v["oc_trip_t"]) for jn, v in r["prot"].items() if v.get("oc_trip_t") is not None)
+    s = [f"{j} @ {t:.1f} s" for j, t in ov] + [f"{j} over-current off @ {t:.1f} s" for j, t in oc]
+    return ", ".join(s)
+
+
 def _hot(rep, reading):
     jn, v = max(rep.items(), key=lambda kv: kv[1][f"cont_max_{reading}"])
     return jn, v[f"cont_max_{reading}"], v[f"peak_{reading}"]
 
 
 def main():
-    print("== The STS overload cutoff on the current get-up references (getup_ref_overload.py, 2026-11-10)\n"
+    print("== The STS overload cutoff on the current get-up references (getup_ref_overload.py; "
+          f"refs {', '.join(f'{k} = {v[1]}' for k, v in REFS.items())})\n"
           f"plant {os.path.basename(XML)}; servos STS3250 hip rolls, STS3215 elsewhere; kp as built "
           f"{KP_SCALE}; arms 1x. Cutoff (memory table V3.7 defaults): load > {100 * SM.OVERLOAD_FRAC:.0f} % "
           f"for {SM.PROTECT_TIME_S:.1f} s -> {100 * SM.PROTECT_FRAC:.0f} %; over-current {SM.OVERCURRENT_A_DS:.1f} A "
@@ -252,15 +269,14 @@ def main():
                     enf = pmap([(ref, c, env_name, ts, reading) for _, c, reading in trip])
                     print("   cutoff ENFORCED where a timer reached 2.0 s:", flush=True)
                     for (lab, _, reading), r in zip(trip, enf):
-                        trips = sorted((jn, v["trip_t"]) for jn, v in r["prot"].items() if v["trip_t"] is not None)
                         print(f"     {lab:34s} [{reading}] {'STANDS' if r['ok'] else 'no    '}  trips: "
-                              + (", ".join(f"{j} @ {t:.1f} s" for j, t in trips) or "none"), flush=True)
-    # the margin in servo strength: nominal condition, the w19k reference, both envelopes
-    print("\n-- margin in servo strength: prone_ikc, nominal condition, pace x1, every servo's stall x scale "
+                              + (_trips(r) or "none"), flush=True)
+    # the margin in servo strength: nominal condition, MARGIN_REF, both envelopes
+    print(f"\n-- margin in servo strength: {MARGIN_REF}, nominal condition, pace x1, every servo's stall x scale "
           "(no-load speed unchanged); the cutoff measured, then enforced on each reading", flush=True)
     scales = (1.0, 0.85, 0.75, 0.65, 0.55, 0.45)
     for env_name in ENVELOPES:
-        jobs = [("prone_ikc", dict(NOMINAL, stall_k=s), env_name, 1.0, enf)
+        jobs = [(MARGIN_REF, dict(NOMINAL, stall_k=s), env_name, 1.0, enf)
                 for s in scales for enf in (None, "torque", "duty")]
         res = pmap(jobs)
         for k, s in enumerate(scales):
@@ -272,8 +288,7 @@ def main():
             sh = max(m["prot"][j]["peak_torque"] for j in ("L_shoulder", "R_shoulder"))
 
             def _tr(r):
-                t = sorted((jn, v["trip_t"]) for jn, v in r["prot"].items() if v["trip_t"] is not None)
-                return ", ".join(f"{j} @ {x:.1f} s" for j, x in t) or "no trip"
+                return _trips(r) or "no trip"
             print(f"   {env_name:9s} servos {s:.2f}: no cutoff {'STANDS' if m['ok'] else 'no    '} "
                   f"(shoulder {100 * sh:.0f} %; longest >80 % torque {ht[0]} {ht[1]:.2f} s, duty {hd[0]} {hd[1]:.2f} s)"
                   f" | enforced torque {'STANDS' if et['ok'] else 'no    '} ({_tr(et)})"
