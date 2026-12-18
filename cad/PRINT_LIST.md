@@ -48,8 +48,8 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 | `front_cover_v9` | 1 | 27.9 | 122.5 × 83.6 × 5.6 | front face down | no | the front bay's wall; 2 M2.5 screws, one in the middle of each side edge |
 | `bms_carrier_v9` | 1 | 18.8 | 97.4 × 64.9 × 5.6 | forward face down, power lite's spacers rising | no | engraved on its forward face: the holder's outline and UP / FRONT; power lite's size and hole pattern: power lite on its aft face (3 mm spacers), the protection board on its forward face |
 | `bms_holder_v9` | 1 | 3.4 | 67.0 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
-| `sd_door_v9` | 1 | 0.8 | 21.4 × 15.7 × 7 | outer face down | no | the microSD window's snap-in plug (robot's right) |
-| `usb_door_v9` | 1 | 3.9 | 55.4 × 32.2 × 7 | outer face down | no | the Pi's USB and Ethernet window's snap-in plug (robot's left) |
+| `sd_door_v9` | 1 | 0.7 | 21.4 × 14.7 × 4.5 | outer face down | no | the microSD window's door (robot's right): a lip aft, one M2.5 × 8 self-tapper |
+| `usb_door_v9` | 1 | 3.8 | 55.4 × 31.2 × 4.5 | outer face down | no | the Pi's USB and Ethernet window's door (robot's left): a lip aft, one M2.5 × 8 self-tapper |
 | `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 flat-heads up into heat-set inserts: one in `pelvis_v9`, four in `tray_v9` |
 | `yaw_carrier_v6` | 2 | 27.3 | 52 × 52 × 49 | horn-plate face down, bay walls rising | **the servo-plug window only**, from its sill (an enforcer box in `print_settings.json`) | carries the hip-roll servo in its bay, 5 mm below the horn plate; its round hub (Ø50.08 as printed, +0.08 mm on the measured 50.0 bore; modelled Ø50.48, see below) takes the bearing's inner race, which stops on the lip under the hub (Ø52.3) |
 | `hip_yoke_glued_roll` | 2 | 16.1 | 48.4 × 33.4 × 35.0 | on edge, model −Y on the bed (the face tangent to the pads and the idler boss) | **no**, no brim | the hip-roll clevis, a U-channel; **100 % infill**; snaps onto and is glued to `hip_yoke_glued_pitch`; see its notes below |
@@ -70,12 +70,13 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 - **The torso: `pelvis_v9`, `tray_v9`, `frame_v9`, `roof_v9`, `switch_panel_v9`, `rear_door_v9`, `front_cover_v9`, `bms_carrier_v9`, `bms_holder_v9`, `sd_door_v9`, `usb_door_v9`**
   - Eleven prints, none with supports, no glue: the pelvis, tray and frame
-    screw together ([DESIGN.md §5.3](../DESIGN.md)). Four plates in
-    `print_settings.json` (`make slice`): `torso_body` (the pelvis, the tray
-    and the frame), `torso_rear` (the rear door, the switch panel and the two
-    plugs), `torso_front` (the roof and the front cover) and `torso_power`
-    (the carrier and the holder). They are not sliced yet, so there are no
-    print times.
+    screw together ([DESIGN.md §5.3](../DESIGN.md)). Five prints in
+    `print_settings.json` (`make slice`): `frame_v9` alone, with a 5 mm outer
+    brim (it stands 84 mm tall on 882 mm² of wall ends, its aft arms 46 mm past
+    the bulkhead), 2 h 17 min, 69 g; `torso_body` (the pelvis and the tray),
+    2 h 55 min, 107 g; `torso_rear` (the rear door, the switch panel and the two
+    side doors), 1 h 53 min, 62 g; `torso_front` (the roof and the front cover),
+    1 h 23 min, 47 g; `torso_power` (the carrier and the holder), 43 min, 21 g.
   - Orientations: the pelvis ceiling down, the tray floor down, the frame on its
     feet, the roof and the switch panel top down, the rear door aft face down,
     the front cover front face down, the carrier and the holder forward face

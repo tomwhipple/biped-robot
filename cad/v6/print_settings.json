@@ -46,10 +46,9 @@
     "torso_body": {
       "parts": [
         "pelvis_v9",
-        "tray_v9",
-        "frame_v9"
+        "tray_v9"
       ],
-      "note": "the torso's body: the pelvis, the battery tray and the frame, no supports"
+      "note": "the pelvis and the battery tray, no supports; the frame prints alone (frame_v9), with a brim"
     },
     "torso_rear": {
       "parts": [
@@ -58,7 +57,7 @@
         "sd_door_v9",
         "usb_door_v9"
       ],
-      "note": "the rear door, the switch panel and the two window plugs, no supports"
+      "note": "the rear door, the switch panel and the two side doors, no supports"
     },
     "torso_front": {
       "parts": [
@@ -258,7 +257,11 @@
     "frame_v9": {
       "orient": "IDENT",
       "supports": false,
-      "note": "as it stands, feet down: the bulkhead and both sides rise, the insert bosses on 45 degree ribs; no supports"
+      "note": "as it stands, alone on its plate, no supports. It stands 84 mm tall on 882 mm2 of wall ends with its aft arms overhanging the bulkhead by 46 mm, so it gets a 5 mm outer brim to hold the bed",
+      "settings": {
+        "brim_type": "outer_only",
+        "brim_width": "5"
+      }
     },
     "roof_v9": {
       "orient": "RX180",

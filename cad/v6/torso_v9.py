@@ -19,7 +19,7 @@ Two bays either side of one bulkhead, the pack low behind the yaw servos:
                    forward face down.
   bms_holder_v9    the protection board's frame, lips over its bare edge spans.
                    Printed forward face down.
-  sd_door_v9, usb_door_v9   snap-in doors in the front bay's sides.
+  sd_door_v9, usb_door_v9   doors in the front bay's sides: a lip at the aft end, one screw.
 
 None of them needs supports. The pelvis, the tray and the frame screw together.
 
@@ -142,6 +142,8 @@ SWY = {"main": -21.4, "button": 12.6, "estop": 43.4}
 BMS_Y = (-V.PCM_L / 2, V.PCM_L / 2)
 BMS_Z = (PLB + 32.2 - V.PCM_W / 2, PLB + 32.2 + V.PCM_W / 2)
 HOLD_RIM, HOLD_T, HOLD_LIP = 3.5, 2.5, 1.2     # the holder: its rim round the board, its plate over it, its lips' reach
+DOOR_T = 2.0                                   # the side doors' plate
+DOOR_EAR, DOOR_EAR_D = 8.0, 6.3                # their screw ear in the frame: its side, its depth into the bay
 HOLD_CHAMFER = 3.0                             # its outer corners, cut at 45 deg
 HOLD_EAR_W = 9.0                               # its screw ears' width
 MARK_D, MARK_W = 0.4, 0.6                      # the carrier's engraved marks: depth (two layers), line width
@@ -478,7 +480,18 @@ def frame_v9():
         c -= cyl_x(INS_D / 2, XF - INS_DEPTH, XF + 1, s * 54.8, FCZ)
     for (xa, xe, za, zb), s in ((SD_WIN, -1), (USB_WIN, 1)):
         c -= box(xa, xe, min(s * 55, s * 65), max(s * 55, s * 65), za, zb)
+        yo, yi = s * (HY - DOOR_T - .25), s * (HY - DOOR_T - .25 - DOOR_EAR_D)
+        # the door's screw ear: behind the window's forward bottom corner, standing on the sill, 45 deg under it
+        c += wedge_x([(yo, za + DOOR_EAR), (yi, za + DOOR_EAR), (yi, za - 1), (s * (HY - W + .6), za - 1 - 1.3 * (DOOR_EAR_D + .25))],
+                     xe - DOOR_EAR, xe)
+        xs, zs = _door_screw((xa, xe, za, zb))
+        c -= cyl_y(D.CASE_SCREW_PILOT / 2, *sorted((s * (HY + 1), yi - s * .1)), xs, zs)
     return c
+
+
+def _door_screw(win):
+    """(x, z) of a side door's one screw: in its forward bottom corner."""
+    return win[1] - DOOR_EAR / 2, win[2] + DOOR_EAR / 2
 
 
 # ============================================================================
@@ -545,19 +558,19 @@ def front_cover_v9():
 
 
 def _side_door(win, s):
-    """A snap-in door in a side window: a flush plate, a fixed lip at its aft end, a sprung lip at its forward end."""
+    """A door in a side window: a flush plate, a fixed lip behind the wall at its aft end, and one
+    M2.5 x 8 self-tapping flat head through its forward bottom corner into the frame's ear."""
     x0, x1, z0, z1 = win
     c = 0.3
-    a, b = sorted((s * HY, s * (HY - 2.0)))
+    a, b = sorted((s * HY, s * (HY - DOOR_T)))
     d = box(x0 + c, x1 - c, a, b, z0 + c, z1 - c)
     zc = (z0 + z1) / 2
-    i0, i1 = sorted((s * (HY - 1.9), s * (HY - W - .3)))
+    i0, i1 = sorted((s * (HY - DOOR_T + .1), s * (HY - W - .3)))
     l0, l1 = sorted((s * (HY - W - .25), s * (HY - W - 1.9)))
     d += box(x0 + c, x0 + 3, i0, i1, zc - 5, zc + 5) + box(x0 - 2, x0 + 3, l0, l1, zc - 5, zc + 5)
-    d += box(x1 - 3, x1 - 1.2, *sorted((s * (HY - 1.9), s * (HY - 7))), zc - 5, zc + 5)
-    d += box(x1 - 2, x1 + .7, l0, l1, zc - 5, zc + 5)
-    g0, g1 = sorted((s * (HY + 1), s * (HY - 1.0)))
-    return d - box(x1 - c - 2.2, x1, g0, g1, zc - 6, zc + 6)            # a fingernail notch
+    xs, zs = _door_screw(win)
+    d -= cyl_y(CLR / 2, a - 1, b + 1, xs, zs)
+    return d - P.csk_y(xs, zs, s * HY, s)                              # its flat head, flush
 
 
 def sd_door_v9():

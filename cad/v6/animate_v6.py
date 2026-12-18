@@ -74,7 +74,7 @@ INSERT = [
     ("switch_panel_v9",    (0, 0, 1), 12),   # the switch panel and the deck down onto the frame
     ("switches_mock",      (0, 0, 1), 12),
     ("roof_v9",            (0, 0, 1), 12),
-    ("sd_door_v9",         (0, -1, 0), 12),  # the window plugs in from the sides
+    ("sd_door_v9",         (0, -1, 0), 12),  # the side doors on from the sides
     ("usb_door_v9",        (0, 1, 0), 12),
     ("pack_mock",          (-1, 0, 0), 13),  # pack in from the rear,
     ("rear_door_v9",       (-1, 0, 0), 13),  # then the rear door and its thumbscrew

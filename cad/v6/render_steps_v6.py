@@ -65,7 +65,7 @@ BENCH = {
     "switch_panel_v9": (0, 0, 1),        # down onto the frame's gussets, its switches in it
     "switches_mock": (0, 0, 1),
     "roof_v9": (0, 0, 1),
-    "sd_door_v9": (0, -1, 0),            # the two window plugs snap in from the sides
+    "sd_door_v9": (0, -1, 0),            # the two side doors go on from the sides, one screw each
     "usb_door_v9": (0, 1, 0),
     "pi4_mock": (1, 0, 0),               # the stack goes in from the front, the front cover off
     "stack_standoffs_mock": (1, 0, 0),
@@ -135,7 +135,7 @@ STEPS = [
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R, STACK, 45, (150, -20), TORSO),
     ("11b_power_bay", "9b. Power lite on its carrier, the protection board on the carrier's forward face, in from the rear: four screws",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER, 40, (-35, -15), TORSO),
-    ("11c_deck", "9c. The switch panel and the deck down onto the frame; the two window plugs in from the sides",
+    ("11c_deck", "9c. The switch panel and the deck down onto the frame; the two side doors on from the sides, one screw each",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK + POWER, TOP, 40, (-40, -25), TORSO),
     ("12_pack", "10. The pack in from the rear and strapped, then the rear door: its lip in at the bottom, one thumbscrew",
      TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS, PACK, 45, (-60, -20), TORSO),
