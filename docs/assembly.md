@@ -638,7 +638,7 @@ the deck, with all three switches in one row facing up, along y:
 ## 10. The pack and the rear door
 
 The pack goes in and out from the rear, through the one **rear door**
-(`rear_door_v9`): a lip at its bottom hooks through a slot in the tray's floor,
+(`rear_door_v9`): a hook 79 mm wide along its bottom edge drops behind a 5.5 mm curb on the tray's floor,
 and one centred M3 thumbscrew holds its top. The door covers the pack, both of
 its plugs, power lite and the switches' wiring, and reaches up behind the
 switches to the girdle.

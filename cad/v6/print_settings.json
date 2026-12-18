@@ -256,12 +256,39 @@
     },
     "frame_v9": {
       "orient": "IDENT",
-      "supports": false,
-      "note": "as it stands, alone on its plate, no supports. It stands 84 mm tall on 882 mm2 of wall ends with its aft arms overhanging the bulkhead by 46 mm, so it gets a 5 mm outer brim to hold the bed",
+      "supports": true,
+      "note": "as it stands, alone on its plate, 5 mm outer brim. Manual supports, snug, in the two side windows only (the enforcer boxes): they stand on the window sills and come out through the windows",
       "settings": {
         "brim_type": "outer_only",
-        "brim_width": "5"
-      }
+        "brim_width": "5",
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            0.59,
+            30.11,
+            58.46,
+            61.46,
+            24.0,
+            35.0
+          ],
+          "note": "the USB window's top: its flat 13.5 mm and the two cut corners, from the sill"
+        },
+        {
+          "box": [
+            -7.41,
+            5.59,
+            -61.46,
+            -58.46,
+            13.0,
+            16.0
+          ],
+          "note": "the microSD window's top, 13 mm, from the sill"
+        }
+      ]
     },
     "roof_v9": {
       "orient": "RX180",

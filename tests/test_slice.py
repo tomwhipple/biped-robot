@@ -368,12 +368,18 @@ def test_yaw_carrier_window_enforcer_matches_the_cad():
     assert entry["supports"] and entry["settings"]["support_type"] == "normal(manual)"
 
 
-def test_the_torso_prints_without_supports():
-    """Every torso part (torso_v9.PIECES) prints unsupported: no slicer support
-    reaches inside the yaw servos' cells, where it cannot be got out."""
+def test_the_torso_prints_without_supports_but_in_the_frames_windows():
+    """No slicer support reaches inside the yaw servos' cells, where it cannot
+    be got out: every torso part (torso_v9.PIECES) prints unsupported, except
+    the frame, which has no cell and takes manual supports under the tops of
+    its two side windows only (torso_v9.frame_support_enforcers)."""
     import torso_v9 as T
     for part in T.PIECES:
         entry = SPEC["parts"][part]
+        if part == "frame_v9":
+            assert entry["supports"] and entry["settings"]["support_type"] == "normal(manual)"
+            assert [e["box"] for e in entry["support_enforcers"]] == T.frame_support_enforcers()
+            continue
         assert entry["supports"] is False and "support_enforcers" not in entry, part
 
 
