@@ -1695,7 +1695,9 @@ def _s2p_eval_protect(task):
             st["env"] = env
             st["prot"] = SM.STSProtection(env, st["names"], enforce=protect, load="torque",
                                           overcurrent_a=SM.OVERCURRENT_A_DS if protect else None, volts=st["volts"])
-            st["pc"] = ProxyCheck(NEW_XML if design else O.XML, m, skip_physics=True)
+            # on the design plant every proxy pair, exactly as run --collisions' audit (the leg-vs-leg
+            # pairs the physics also collides included: a crossed leg's thighs read there)
+            st["pc"] = ProxyCheck(NEW_XML, m) if design else ProxyCheck(O.XML, m, skip_physics=True)
             st["floor"] = m.geom("floor").id
             st["sole"] = (m.geom("L_sole").id, m.geom("R_sole").id)
             st["tb"], st["hb"] = m.body("torso").id, m.body("head").id
