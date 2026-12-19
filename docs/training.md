@@ -761,6 +761,11 @@ Training runs **at night only**; days belong to the box's owner.
   `build/v6/sim`) are there to referee it. If uncommitted files
   block the fast-forward, it stashes only the paths upstream also changed, under
   a tag. It then verifies HEAD; if that fails, the log says `STALE REFEREE`.
+  A `BRANCH=` job's run is marked with the commit it trained on
+  (`referee_code.json` in the run directory). Until that commit is on main,
+  `eval_precision.py` grades the run in a worktree at that commit with its own
+  plant (`sim/mjx/referee_tree.py`; trees in `~/code/robot-mjx/night/referee-trees`),
+  and writes the results into the same run directory.
 - **Re-planning.** `infra/night/plan_morning.sh` (cron 05:30 and 07:30; also
   started by a collector that finishes between 00:00 and 07:30) waits until the
   runner and collector locks are free and no `state.done.*` is left (3 h cap),
