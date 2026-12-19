@@ -12,86 +12,86 @@
   [
    "roll k0",
    {
-    "L_hip_yaw": 13.55,
-    "L_hip_roll": -0.55,
-    "L_hip_pitch": -7.04,
-    "L_knee": -9.08,
-    "L_ankle": -16.61,
-    "L_shoulder": 104.08,
-    "L_elbow": 9.02,
-    "R_hip_yaw": 14.82,
-    "R_hip_roll": 3.92,
-    "R_hip_pitch": -72.33,
-    "R_knee": -56.25,
-    "R_ankle": -4.48,
-    "R_shoulder": 38.78,
-    "R_elbow": -81.89
+    "L_hip_yaw": 35.58,
+    "L_hip_roll": -17.34,
+    "L_hip_pitch": 2.13,
+    "L_knee": -11.82,
+    "L_ankle": 15.87,
+    "L_shoulder": -4.47,
+    "L_elbow": -4.64,
+    "R_hip_yaw": 7.26,
+    "R_hip_roll": -22.3,
+    "R_hip_pitch": -54.89,
+    "R_knee": -66.61,
+    "R_ankle": -19.33,
+    "R_shoulder": 54.1,
+    "R_elbow": -71.74
    },
-   1.87,
-   0.5
+   1.431,
+   0.246
   ],
   [
    "roll k1",
    {
-    "L_hip_yaw": 2.31,
-    "L_hip_roll": 0.85,
-    "L_hip_pitch": 17.71,
-    "L_knee": -9.45,
-    "L_ankle": 27.51,
-    "L_shoulder": 251.46,
-    "L_elbow": 10.0,
-    "R_hip_yaw": 22.24,
-    "R_hip_roll": 19.07,
-    "R_hip_pitch": -71.95,
-    "R_knee": -52.75,
-    "R_ankle": -9.89,
-    "R_shoulder": 148.58,
-    "R_elbow": -52.61
+    "L_hip_yaw": 18.62,
+    "L_hip_roll": -15.23,
+    "L_hip_pitch": -5.9,
+    "L_knee": -35.85,
+    "L_ankle": -0.29,
+    "L_shoulder": -5.6,
+    "L_elbow": -8.71,
+    "R_hip_yaw": 20.24,
+    "R_hip_roll": 16.56,
+    "R_hip_pitch": -109.3,
+    "R_knee": -72.23,
+    "R_ankle": 2.49,
+    "R_shoulder": 78.08,
+    "R_elbow": -79.27
    },
-   0.68,
-   0.66
+   1.457,
+   0.299
   ],
   [
    "roll k2",
    {
-    "L_hip_yaw": -11.4,
-    "L_hip_roll": 9.57,
-    "L_hip_pitch": 15.44,
-    "L_knee": -38.7,
-    "L_ankle": 4.37,
-    "L_shoulder": 219.89,
-    "L_elbow": 10.0,
-    "R_hip_yaw": 22.19,
-    "R_hip_roll": 30.0,
-    "R_hip_pitch": -62.82,
-    "R_knee": -72.72,
-    "R_ankle": 17.74,
-    "R_shoulder": 101.43,
-    "R_elbow": -72.91
+    "L_hip_yaw": -4.74,
+    "L_hip_roll": 16.67,
+    "L_hip_pitch": 35.2,
+    "L_knee": -35.01,
+    "L_ankle": -28.45,
+    "L_shoulder": 26.12,
+    "L_elbow": -2.43,
+    "R_hip_yaw": 30.34,
+    "R_hip_roll": 15.26,
+    "R_hip_pitch": -55.37,
+    "R_knee": -3.2,
+    "R_ankle": -1.44,
+    "R_shoulder": 158.17,
+    "R_elbow": -62.26
    },
-   1.01,
-   0.5
+   1.146,
+   0.293
   ],
   [
    "roll k3",
    {
-    "L_hip_yaw": -34.86,
-    "L_hip_roll": 18.89,
-    "L_hip_pitch": 56.81,
-    "L_knee": -33.99,
-    "L_ankle": 2.88,
-    "L_shoulder": 157.02,
-    "L_elbow": -0.01,
-    "R_hip_yaw": -7.06,
-    "R_hip_roll": 16.21,
-    "R_hip_pitch": 23.05,
-    "R_knee": -25.51,
-    "R_ankle": 19.81,
-    "R_shoulder": 99.61,
-    "R_elbow": -14.8
+    "L_hip_yaw": -5.51,
+    "L_hip_roll": 15.47,
+    "L_hip_pitch": -6.25,
+    "L_knee": -6.34,
+    "L_ankle": -24.23,
+    "L_shoulder": 36.48,
+    "L_elbow": 8.77,
+    "R_hip_yaw": -27.58,
+    "R_hip_roll": -24.6,
+    "R_hip_pitch": -57.62,
+    "R_knee": -17.78,
+    "R_ankle": 33.15,
+    "R_shoulder": 188.23,
+    "R_elbow": -2.47
    },
-   1.47,
-   0.48
+   1.21,
+   0.668
   ],
   [
    "flatten",
@@ -106,5 +106,5 @@
    1.0
   ]
  ],
- "source": "getup_v9_study.py search (CEM, nk 4, seed restart, worst of 7 conditions 0.985), 2026-12-18, issue #417"
+ "source": "getup_v9_study.py search --score protect (CEM, nk 4, worst of 12 conditions): the overload study's 7 full-strength conditions on bimo_biped_v6ar_meas.xml at 11.1V with the STS overload + over-current cutoff enforced, the design-plant nominal (every proxy pair of the collision audit) and 4 robustness-grid corners; seeded from the hand-built 'press' strategy (right forearm folded, the right shoulder presses the elbow into the floor while the right leg crosses over; rolls over the LEFT side), then refined three times (3 mm self-penetration limit, head-force penalty, all proxy pairs); score +0.453, 12/12. 2026-12-18, issue #417. Replaces the earlier 2026-12-18 prone-only search winner, whose left arm stalled under the body for 3.4 s and tripped the protection."
 }
