@@ -86,6 +86,8 @@ def prefer_mesa_egl(environ=os.environ, vendor_file=MESA_EGL_VENDOR):
 
 if __name__ == "__main__":
     prefer_mesa_egl()
+    import referee_tree
+    referee_tree.delegate(ROOT, sys.argv[1:])   # a branch run: re-exec on the code it trained on
 
 import jax
 from brax.training.acme import running_statistics
