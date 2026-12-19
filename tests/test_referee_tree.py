@@ -121,8 +121,28 @@ def test_unpreparable_tree_fails_instead_of_grading_here(rig, broken):
     assert not (run / "scorecard.md").exists()
 
 
-@pytest.mark.parametrize("branch,marked", [("topic", True), ("main", False)])
-def test_collector_marks_branch_runs(tmp_path, branch, marked):
+def test_marker_without_a_branch_name_fetches_the_commit(rig, tmp_path):
+    """The referee checkout fetches only main: a distill's commit may be missing there."""
+    root, run, sha = rig
+    git(tmp_path, "clone", "-q", "--bare", str(root), str(tmp_path / "origin.git"))
+    only_main = tmp_path / "only_main"
+    git(tmp_path, "clone", "-q", "--single-branch", "-b", "main",
+        f"file://{tmp_path}/origin.git", str(only_main))
+    run2 = only_main / "sim" / "runs" / "r1"
+    run2.mkdir(parents=True)
+    (only_main / "plant").write_text("main body")
+    assert not R._have(str(only_main), sha)
+    assert R.mark(str(run2), sha, sha)
+    r = referee(only_main)
+    assert r.returncode == 0, r.stderr
+    assert (run2 / "scorecard.md").read_text() == "topic body"
+
+
+@pytest.mark.parametrize("branch,merged,marked", [
+    ("topic", False, "topic"), ("main", False, None),
+    (None, False, "a" * 40),       # a distill job's state: SHA= only, not on main
+    (None, True, None)])           # ... and on main
+def test_collector_marks_branch_runs(tmp_path, branch, merged, marked):
     """The real night_collect_local.sh on a fake night; the referee is a stub python."""
     repo, night, src, home = (tmp_path / d for d in ("repo", "night", "src", "home"))
     for d in (night, src / "r1", home, repo / "sim" / "mjx"):
@@ -136,7 +156,9 @@ def test_collector_marks_branch_runs(tmp_path, branch, marked):
     git(repo, "commit", "-qm", "x")
     git(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
     git(repo, "remote", "add", "origin", str(origin))
-    (night / "state.done.r1").write_text(f"PID=1\nOUT=r1\nSHA={'a' * 40}\nBRANCH={branch}\n")
+    sha = git(repo, "rev-parse", "HEAD") if merged else "a" * 40
+    (night / "state.done.r1").write_text(
+        f"PID=1\nOUT=r1\nSHA={sha}\n" + (f"BRANCH={branch}\n" if branch else ""))
     py = tmp_path / "py"
     py.write_text(f'#!/bin/bash\n[[ $1 == *referee_tree.py ]] && exec {sys.executable} "$@"\nexit 0\n')
     py.chmod(0o755)
@@ -147,6 +169,6 @@ def test_collector_marks_branch_runs(tmp_path, branch, marked):
     assert r.returncode == 0, r.stderr
     marker = repo / "sim" / "runs" / "r1" / R.MARKER
     assert "SCORECARD: sim/runs/r1/scorecard.md" in (tmp_path / "log").read_text()
-    assert marker.exists() == marked
+    assert marker.exists() == bool(marked)
     if marked:
-        assert json.loads(marker.read_text()) == {"branch": "topic", "sha": "a" * 40}
+        assert json.loads(marker.read_text()) == {"branch": marked, "sha": sha}

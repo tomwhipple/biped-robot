@@ -762,7 +762,8 @@ Training runs **at night only**; days belong to the box's owner.
   block the fast-forward, it stashes only the paths upstream also changed, under
   a tag. It then verifies HEAD; if that fails, the log says `STALE REFEREE`.
   A `BRANCH=` job's run is marked with the commit it trained on
-  (`referee_code.json` in the run directory). Until that commit is on main,
+  (`referee_code.json` in the run directory); so is a distilled student whose
+  recorded commit is not on main. Until that commit is on main,
   `eval_precision.py` grades the run in a worktree at that commit with its own
   plant (`sim/mjx/referee_tree.py`; trees in `~/code/robot-mjx/night/referee-trees`),
   and writes the results into the same run directory.
