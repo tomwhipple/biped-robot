@@ -15,6 +15,9 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
+A BRANCH= job is checked (4, 5) in a checkout of THAT branch with its plant
+built (night/preflight-tree), because that is the tree the runner trains on
+(2026-12-18: main lacked a reference that the job's branch carried).
 CMD= jobs (2026-10-30): a distill job (infra/night_distill.sh <teacher>
 [<student>]) is checked for a unique student name (= its OUT=), a teacher
 that already exists in the night clone's sim/runs OR is the --out of an
@@ -118,6 +121,64 @@ print("OK nq=%d rise_secs=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None
 
 MJX = "/home/claw/code/robot-mjx"
 NIGHT_RUNS = os.path.join(MJX, "sim", "runs")
+TREE = os.path.join(MJX, "night", "preflight-tree")     # worktree for BRANCH= jobs; its build/ is kept
+_fetched = set()
+_trees = {}     # branch -> error ("" = ok), for the branch checked out in TREE
+
+
+def fetch(branch):
+    """Fetch origin/<branch> once per pre-flight. A stalled fetch is retried, then the
+    last fetched tip is used: the runner fetches and verifies again before each launch
+    (2026-12-18: one hung fetch of 45 failed a good job)."""
+    if branch in _fetched:
+        return
+    env = {**os.environ, "GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "20"}
+    for _ in range(2):
+        try:
+            r = subprocess.run(["git", "-C", MJX, "fetch", "-q", "--filter=blob:none", "origin",
+                                f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+                               capture_output=True, text=True, timeout=60, env=env)
+        except subprocess.TimeoutExpired:
+            why = "timed out"
+            continue
+        if r.returncode == 0:
+            _fetched.add(branch)
+            return
+        why = (r.stderr.strip().splitlines() or ["failed"])[-1]
+    log(f"  fetch of origin/{branch}: {why}; using the last fetched tip")
+    _fetched.add(branch)
+
+
+def code_tree(branch):
+    """-> (tree to check the job in, error). main: the clone itself, which the runner has
+    just synced and built. Any other branch: TREE at origin/<branch>, plant built."""
+    if branch == "main":
+        return CODE, ""
+    if branch not in _trees:
+        _trees.clear()      # TREE holds one branch at a time
+        _trees[branch] = _prepare_tree(branch)
+    return TREE, _trees[branch]
+
+
+def _prepare_tree(branch):
+    def run(what, *cmd, timeout):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return f"{what} timed out after {timeout} s"
+        tail = ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+        return f"{what} failed: {tail}" if r.returncode else ""
+
+    fetch(branch)
+    ref = f"refs/remotes/origin/{branch}"
+    if os.path.exists(os.path.join(TREE, ".git")):
+        err = run(f"checkout of origin/{branch}", "git", "-C", TREE, "checkout", "-q", "--force",
+                  "--detach", ref, timeout=180)
+    else:
+        err = run(f"checkout of origin/{branch}", "git", "-C", MJX, "worktree", "add", "-q", "--force",
+                  "--detach", TREE, ref, timeout=180)
+    return err or run(f"make plant-data on {branch}", "make", "-j6", "-C", TREE, "plant-data",
+                      f"PY={VENV}", timeout=900)
 
 # the distill env: the teacher's own config.json through distill_student's
 # env_kwargs (on the jax impl -- Warp has no CPU path; same plant and kwargs)
@@ -165,8 +226,7 @@ def check_cmd_job(jf, cmd, seen_outs, queued):
         e["errors"].append(f"student {student} != OUT={out} (the log and the "
                            "collector key on the student name)")
     branch = job_field(jf, "BRANCH") or "main"
-    subprocess.run(["git", "-C", MJX, "fetch", "-q", "--filter=blob:none",
-                    "origin", branch], capture_output=True, timeout=120)
+    fetch(branch)
     r = subprocess.run(["git", "-C", MJX, "cat-file", "-e",
                         f"origin/{branch}:{words[i]}"], capture_output=True)
     if r.returncode != 0:
@@ -181,8 +241,12 @@ def check_cmd_job(jf, cmd, seen_outs, queued):
             e["errors"].append(f"teacher job {queued[teacher]['job']} failed pre-flight")
     elif os.path.exists(os.path.join(NIGHT_RUNS, teacher, "params.pkl")) and os.path.exists(tcfg):
         amap = json.load(open(tcfg)).get("action_map", "legacy")
+        tree, err = code_tree(branch)
+        if err:
+            e["errors"].append(err)
+            return e
         r = subprocess.run([VENV, "-c", DISTILL_ENV_TEST, tcfg],
-                           capture_output=True, text=True, cwd=CODE, timeout=600)
+                           capture_output=True, text=True, cwd=tree, timeout=600)
         if "OK obs=" in r.stdout:
             e["env"] = "teacher exists; " + r.stdout.strip().splitlines()[-1]
         else:
@@ -233,9 +297,13 @@ def check_job(jf, seen_outs, queued=None):
         p = os.path.join(CODE, "sim", "runs", init, "params.pkl")     # train_mjx loads ../runs/<init>
         if not os.path.exists(p):
             e["errors"].append(f"missing --init-from checkpoint {p}")
-    # 4) npz as the env resolves it
+    # 4) npz as the env resolves it, in the tree the runner will train on
+    tree, err = code_tree(job_field(jf, "BRANCH") or "main")
+    if err:
+        e["errors"].append(err)
+        return e
     if npz:
-        p = os.path.join(CODE, "sim", npz)
+        p = os.path.join(tree, "sim", npz)
         if not os.path.exists(p):
             e["errors"].append(f"missing --rise-ref npz {p}")
     # extra flags the env would reject without their dependencies
@@ -309,7 +377,7 @@ def check_job(jf, seen_outs, queued=None):
     payload = {"xml": xml, "servo_3250": fget("--servo-3250", str),
                "robot_arms": "--robot-arms" in args, "env_kw": env_kw}
     r = subprocess.run([VENV, "-c", ENV_TEST, json.dumps(payload)],
-                       capture_output=True, text=True, cwd=CODE, timeout=600)
+                       capture_output=True, text=True, cwd=tree, timeout=600)
     if "OK nq=" in r.stdout:
         e["env"] = r.stdout.strip().splitlines()[-1]
         e["ok"] = not e["errors"]
