@@ -163,13 +163,12 @@ def test_current_prone_reference_does_not_trip_at_full_strength():
     _does_not_trip_at_full_strength("prone_fwd")
 
 
-@pytest.mark.xfail(strict=True, reason="supine_fwd's supine -> prone roll (sim/getup_ref_fwd_roll.json, keys "
-                   "'roll k0'..'roll k2', 2.0-5.3 s) holds the left shoulder at stall (torque load 0.97-1.00) for "
-                   "3.4 s with the arm pinned under the body: the 2.0 s overload timer and the 2 A over-current cut "
-                   "both fire at ~3.9 s and the get-up then fails (docs/design-v6/getup_overload_2026-12-18.txt); "
-                   "the roll needs re-searching with the servo load in its score; #417")
 def test_current_supine_reference_does_not_trip_at_full_strength():
     """docs/design-v6/getup-overload-2026-11-10.md made this claim for the
     seat push (supine_ik); since 2026-12-18 the supine reference is the
-    forward get-up's supine_fwd (#417), which does NOT meet it."""
+    forward get-up's supine_fwd (#417). Its first roll held the left shoulder
+    at stall with the arm pinned under the body and tripped at ~3.9 s; the
+    roll was re-searched with the protection enforced in its score (the
+    right elbow press with the right leg crossing over,
+    sim/getup_ref_fwd_roll.json) and meets the claim."""
     _does_not_trip_at_full_strength("supine_fwd")

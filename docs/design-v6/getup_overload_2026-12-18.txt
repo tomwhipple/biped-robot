@@ -5,37 +5,37 @@ Measuring runs (cutoff not enforced); any run whose longest continuous stretch a
 ######## envelope 11.1V: 11.1 V, ratios to the STS3215 {'hip_roll': (1.6666666666666667, 1.6752970297029703)}
 
 -- prone_fwd (getup_ref_v6ar_fwd_prone.npz), pace x1: stands 10/10 open loop
-   nominal                            STANDS (up at 36.1 s, up +1.00)  shoulder peak  65 % (1.77 N*m), >80 % 0.00 s / 0.68 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.68 s
-   joint friction 0.05                STANDS (up at 36.1 s, up +1.00)  shoulder peak  54 % (1.48 N*m), >80 % 0.00 s / 0.44 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.44 s
-   joint friction 0.5                 STANDS (up at 36.1 s, up +1.00)  shoulder peak  71 % (1.92 N*m), >80 % 0.00 s / 0.78 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.78 s
-   mu 0.45 (the measured sole)        STANDS (up at 36.1 s, up +1.00)  shoulder peak  62 % (1.68 N*m), >80 % 0.00 s / 0.68 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.68 s
-   mu 1.0                             STANDS (up at 36.1 s, up +1.00)  shoulder peak  69 % (1.88 N*m), >80 % 0.00 s / 0.68 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_hip_pitch 1.14 s
-   play 1                             STANDS (up at 36.1 s, up +1.00)  shoulder peak  65 % (1.77 N*m), >80 % 0.00 s / 0.68 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.68 s
-   servos 85 %                        STANDS (up at 36.1 s, up +1.00)  shoulder peak  77 % (1.77 N*m), >80 % 0.00 s / 0.74 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_hip_pitch 1.06 s
-   mass 110 %                         STANDS (up at 36.1 s, up +1.00)  shoulder peak  71 % (1.92 N*m), >80 % 0.00 s / 0.68 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.68 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 36.1 s, up +1.00)  shoulder peak  87 % (2.02 N*m), >80 % 0.92 s / 1.50 s duty  longest >80 %: torque L_hip_pitch 2.36 s, duty L_hip_pitch 2.52 s
-   servos 65 % (09-29's weakest)      STANDS (up at 36.1 s, up +1.00)  shoulder peak  97 % (1.72 N*m), >80 % 2.28 s / 2.38 s duty  longest >80 %: torque L_hip_pitch 5.46 s, duty L_hip_pitch 5.50 s
-   SHOULDER at full strength (7 conditions): peak load 54-71 % of stall, max 1.92 N*m; longest >80 %: torque 0.00 s, duty 0.78 s (timer 2.0 s); peak motor current 1.83 A, longest >2 A 0.00 s
+   nominal                            STANDS (up at 39.6 s, up +1.00)  shoulder peak  65 % (1.77 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   joint friction 0.05                STANDS (up at 39.6 s, up +1.00)  shoulder peak  54 % (1.48 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 39.6 s, up +1.00)  shoulder peak  71 % (1.92 N*m), >80 % 0.00 s / 0.60 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_pitch 0.70 s
+   mu 0.45 (the measured sole)        STANDS (up at 39.6 s, up +1.00)  shoulder peak  62 % (1.68 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   mu 1.0                             STANDS (up at 39.6 s, up +1.00)  shoulder peak  69 % (1.88 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_hip_pitch 1.14 s
+   play 1                             STANDS (up at 39.6 s, up +1.00)  shoulder peak  65 % (1.77 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   servos 85 %                        STANDS (up at 39.6 s, up +1.00)  shoulder peak  77 % (1.77 N*m), >80 % 0.00 s / 0.74 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_hip_pitch 1.06 s
+   mass 110 %                         STANDS (up at 39.6 s, up +1.00)  shoulder peak  71 % (1.92 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_hip_pitch 0.66 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 39.6 s, up +1.00)  shoulder peak  87 % (2.02 N*m), >80 % 0.92 s / 1.50 s duty  longest >80 %: torque L_hip_pitch 2.36 s, duty L_hip_pitch 2.52 s
+   servos 65 % (09-29's weakest)      STANDS (up at 39.6 s, up +1.00)  shoulder peak  97 % (1.72 N*m), >80 % 2.28 s / 2.38 s duty  longest >80 %: torque L_hip_pitch 5.46 s, duty L_hip_pitch 5.50 s
+   SHOULDER at full strength (7 conditions): peak load 54-71 % of stall, max 1.92 N*m; longest >80 %: torque 0.00 s, duty 0.60 s (timer 2.0 s); peak motor current 1.83 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw           16%     0.34        0.00s      0.00s   0.35A       0.00s
+   hip_yaw           16%     0.33        0.00s      0.00s   0.33A       0.00s
    hip_roll           1%     0.05        0.00s      0.00s   0.07A       0.00s
-   hip_pitch         94%     2.12        5.46s     10.10s   2.01A       0.02s
-   knee              64%     1.29        0.00s      0.00s   1.23A       0.00s
-   ankle             64%     1.21        0.00s      0.00s   1.16A       0.00s
+   hip_pitch         94%     2.12        5.46s     11.58s   2.01A       0.02s
+   knee              56%     1.26        0.00s      0.00s   1.19A       0.00s
+   ankle             45%     0.98        0.00s      0.00s   0.94A       0.00s
    ankle_roll         1%     0.02        0.00s      0.00s   0.05A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
    shoulder          97%     2.02        2.28s      3.84s   1.92A       0.00s
-   elbow             40%     0.80        0.00s      0.00s   0.80A       0.00s
+   elbow             40%     0.80        0.00s      0.00s   0.77A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw           16%     0.34        0.00s      0.00s   0.35A       0.00s
+   hip_yaw           16%     0.33        0.00s      0.00s   0.33A       0.00s
    hip_roll           1%     0.05        0.00s      0.00s   0.07A       0.00s
-   hip_pitch        104%     2.12        5.50s     11.70s   2.01A       0.02s
-   knee              64%     1.29        0.00s      0.00s   1.23A       0.00s
-   ankle             67%     1.21        0.00s      0.00s   1.16A       0.00s
-   ankle_roll         4%     0.02        0.00s      0.00s   0.05A       0.00s
+   hip_pitch        104%     2.12        5.50s     13.18s   2.01A       0.02s
+   knee              56%     1.26        0.00s      0.00s   1.19A       0.00s
+   ankle             49%     0.98        0.00s      0.00s   0.94A       0.00s
+   ankle_roll         3%     0.02        0.00s      0.00s   0.05A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
-   shoulder         106%     2.02        2.38s      6.32s   1.92A       0.00s
-   elbow             90%     0.80        0.30s      0.30s   0.80A       0.00s
+   shoulder         106%     2.02        2.38s      6.02s   1.92A       0.00s
+   elbow             70%     0.80        0.00s      0.00s   0.77A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
      servos 85 %, mass 110 %, mu 1.0    [torque] no      trips: L_hip_pitch @ 8.2 s, R_hip_pitch @ 8.2 s
      servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_hip_pitch @ 8.0 s, R_hip_pitch @ 8.0 s
@@ -43,339 +43,263 @@ Measuring runs (cutoff not enforced); any run whose longest continuous stretch a
      servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 5.7 s, L_shoulder @ 22.5 s, R_hip_pitch @ 5.7 s, R_shoulder @ 22.5 s
 
 -- prone_fwd (getup_ref_v6ar_fwd_prone.npz), pace x3: stands 10/10 open loop
-   nominal                            STANDS (up at 107.6 s, up +1.00)  shoulder peak  61 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   joint friction 0.05                STANDS (up at 107.6 s, up +1.00)  shoulder peak  50 % (1.37 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   joint friction 0.5                 STANDS (up at 107.6 s, up +1.00)  shoulder peak  67 % (1.82 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   mu 0.45 (the measured sole)        STANDS (up at 107.6 s, up +1.00)  shoulder peak  59 % (1.61 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   mu 1.0                             STANDS (up at 107.5 s, up +1.00)  shoulder peak  63 % (1.70 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_pitch 0.02 s
-   play 1                             STANDS (up at 107.6 s, up +1.00)  shoulder peak  61 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   servos 85 %                        STANDS (up at 107.6 s, up +1.00)  shoulder peak  72 % (1.67 N*m), >80 % 0.00 s / 0.02 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_pitch 0.02 s
-   mass 110 %                         STANDS (up at 107.6 s, up +1.00)  shoulder peak  66 % (1.80 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 107.6 s, up +1.00)  shoulder peak  78 % (1.79 N*m), >80 % 0.00 s / 0.12 s duty  longest >80 %: torque R_hip_pitch 1.82 s, duty L_hip_pitch 3.52 s
-   servos 65 % (09-29's weakest)      STANDS (up at 107.6 s, up +1.00)  shoulder peak  94 % (1.67 N*m), >80 % 4.30 s / 4.76 s duty  longest >80 %: torque L_hip_pitch 7.76 s, duty L_hip_pitch 7.76 s
+   nominal                            STANDS (up at 118.1 s, up +1.00)  shoulder peak  61 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.05                STANDS (up at 118.1 s, up +1.00)  shoulder peak  50 % (1.37 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 118.1 s, up +1.00)  shoulder peak  67 % (1.82 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 0.45 (the measured sole)        STANDS (up at 118.1 s, up +1.00)  shoulder peak  59 % (1.61 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 1.0                             STANDS (up at 118.0 s, up +1.00)  shoulder peak  63 % (1.70 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_pitch 0.02 s
+   play 1                             STANDS (up at 118.1 s, up +1.00)  shoulder peak  61 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %                        STANDS (up at 118.1 s, up +1.00)  shoulder peak  72 % (1.67 N*m), >80 % 0.00 s / 0.02 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_pitch 0.02 s
+   mass 110 %                         STANDS (up at 118.1 s, up +1.00)  shoulder peak  66 % (1.80 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 118.1 s, up +1.00)  shoulder peak  78 % (1.79 N*m), >80 % 0.00 s / 0.12 s duty  longest >80 %: torque R_hip_pitch 1.82 s, duty L_hip_pitch 3.52 s
+   servos 65 % (09-29's weakest)      STANDS (up at 118.1 s, up +1.00)  shoulder peak  94 % (1.67 N*m), >80 % 4.30 s / 4.76 s duty  longest >80 %: torque L_hip_pitch 13.60 s, duty L_hip_pitch 13.60 s
    SHOULDER at full strength (7 conditions): peak load 50-67 % of stall, max 1.82 N*m; longest >80 %: torque 0.00 s, duty 0.00 s (timer 2.0 s); peak motor current 1.72 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw           12%     0.23        0.00s      0.00s   0.25A       0.00s
+   hip_yaw           11%     0.22        0.00s      0.00s   0.23A       0.00s
    hip_roll           4%     0.14        0.00s      0.00s   0.16A       0.00s
-   hip_pitch         95%     2.08        7.76s     20.42s   1.97A       0.00s
-   knee              58%     1.15        0.00s      0.00s   1.10A       0.00s
-   ankle             42%     0.80        0.00s      0.00s   0.77A       0.00s
+   hip_pitch         95%     2.08       13.60s     26.38s   1.97A       0.00s
+   knee              54%     1.15        0.00s      0.00s   1.10A       0.00s
+   ankle             41%     0.80        0.00s      0.00s   0.77A       0.00s
    ankle_roll         6%     0.14        0.00s      0.00s   0.16A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.04A       0.00s
    shoulder          94%     1.82        4.30s      6.80s   1.72A       0.00s
    elbow             41%     0.80        0.00s      0.00s   0.77A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw           12%     0.23        0.00s      0.00s   0.25A       0.00s
+   hip_yaw           11%     0.22        0.00s      0.00s   0.23A       0.00s
    hip_roll           4%     0.14        0.00s      0.00s   0.16A       0.00s
-   hip_pitch        104%     2.08        7.76s     22.64s   1.97A       0.00s
-   knee              57%     1.15        0.00s      0.00s   1.10A       0.00s
+   hip_pitch        104%     2.08       13.60s     28.64s   1.97A       0.00s
+   knee              54%     1.15        0.00s      0.00s   1.10A       0.00s
    ankle             43%     0.80        0.00s      0.00s   0.77A       0.00s
    ankle_roll         6%     0.14        0.00s      0.00s   0.16A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.04A       0.00s
    shoulder         103%     1.82        4.76s      8.20s   1.72A       0.00s
-   elbow             44%     0.80        0.00s      0.00s   0.77A       0.00s
+   elbow             42%     0.80        0.00s      0.00s   0.77A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
      servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_hip_pitch @ 20.5 s, R_hip_pitch @ 20.5 s
      servos 65 % (09-29's weakest)      [torque] no      trips: L_hip_pitch @ 13.3 s, L_shoulder @ 63.2 s, R_hip_pitch @ 13.3 s, R_shoulder @ 63.2 s
      servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 12.6 s, L_shoulder @ 63.2 s, R_hip_pitch @ 12.6 s, R_shoulder @ 63.2 s
 
 -- supine_fwd (getup_ref_v6ar_fwd_supine.npz), pace x1: stands 10/10 open loop
-   nominal                            STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.38 s / 5.22 s duty  longest >80 %: torque L_shoulder 3.38 s, duty L_shoulder 5.22 s
-   joint friction 0.05                STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 2.98 s / 4.28 s duty  longest >80 %: torque L_shoulder 2.98 s, duty L_shoulder 4.28 s
-   joint friction 0.5                 STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.70 s / 5.32 s duty  longest >80 %: torque L_shoulder 3.70 s, duty L_shoulder 5.32 s
-   mu 0.45 (the measured sole)        STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.30 s / 5.04 s duty  longest >80 %: torque L_shoulder 3.30 s, duty L_shoulder 5.04 s
-   mu 1.0                             STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.50 s / 5.28 s duty  longest >80 %: torque L_shoulder 3.50 s, duty L_shoulder 5.28 s
-   play 1                             STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.40 s / 5.24 s duty  longest >80 %: torque L_shoulder 3.40 s, duty L_shoulder 5.24 s
-   servos 85 %                        STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.31 N*m), >80 % 5.54 s / 7.68 s duty  longest >80 %: torque L_shoulder 5.54 s, duty L_shoulder 7.68 s
-   mass 110 %                         STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 3.64 s / 5.30 s duty  longest >80 %: torque L_shoulder 3.64 s, duty L_shoulder 5.30 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.31 N*m), >80 % 4.32 s / 5.64 s duty  longest >80 %: torque L_shoulder 4.32 s, duty L_shoulder 5.64 s
-   servos 65 % (09-29's weakest)      STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (1.77 N*m), >80 % 5.08 s / 7.56 s duty  longest >80 %: torque L_shoulder 5.08 s, duty L_shoulder 7.56 s
-   SHOULDER at full strength (7 conditions): peak load 100-100 % of stall, max 2.72 N*m; longest >80 %: torque 3.70 s, duty 5.32 s (timer 2.0 s); peak motor current 2.50 A, longest >2 A 3.74 s
+   nominal                            STANDS (up at 48.6 s, up +1.00)  shoulder peak  70 % (1.92 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   joint friction 0.05                STANDS (up at 48.6 s, up +1.00)  shoulder peak  62 % (1.68 N*m), >80 % 0.00 s / 0.12 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_shoulder 0.12 s
+   joint friction 0.5                 STANDS (up at 48.6 s, up +1.00)  shoulder peak  75 % (2.05 N*m), >80 % 0.00 s / 0.60 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.60 s
+   mu 0.45 (the measured sole)        STANDS (up at 48.6 s, up +1.00)  shoulder peak  73 % (2.00 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   mu 1.0                             STANDS (up at 48.6 s, up +1.00)  shoulder peak  69 % (1.88 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   play 1                             STANDS (up at 48.6 s, up +1.00)  shoulder peak  71 % (1.94 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   servos 85 %                        STANDS (up at 48.6 s, up +1.00)  shoulder peak  83 % (1.92 N*m), >80 % 0.08 s / 0.54 s duty  longest >80 %: torque R_shoulder 0.08 s, duty L_hip_pitch 0.68 s
+   mass 110 %                         STANDS (up at 48.6 s, up +1.00)  shoulder peak  75 % (2.05 N*m), >80 % 0.00 s / 0.46 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 48.6 s, up +1.00)  shoulder peak  86 % (1.98 N*m), >80 % 0.36 s / 1.22 s duty  longest >80 %: torque L_shoulder 0.36 s, duty L_hip_pitch 1.42 s
+   servos 65 % (09-29's weakest)      STANDS (up at 48.6 s, up +1.00)  shoulder peak  97 % (1.71 N*m), >80 % 1.56 s / 1.68 s duty  longest >80 %: torque L_hip_pitch 4.20 s, duty L_hip_pitch 4.22 s
+   SHOULDER at full strength (7 conditions): peak load 62-75 % of stall, max 2.05 N*m; longest >80 %: torque 0.00 s, duty 0.60 s (timer 2.0 s); peak motor current 1.96 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw          100%     2.71        0.48s      0.54s   2.50A       0.48s
-   hip_roll          89%     3.95        0.14s      0.14s   2.50A       0.52s
-   hip_pitch        100%     2.40        2.68s      8.42s   2.28A       0.04s
-   knee              94%     2.57        0.32s      0.32s   2.42A       0.36s
-   ankle             64%     1.29        0.00s      0.00s   1.23A       0.00s
-   ankle_roll        34%     0.93        0.00s      0.00s   0.94A       0.00s
-   neck_yaw          10%     0.23        0.00s      0.00s   0.24A       0.00s
-   shoulder         100%     2.72        5.54s     10.76s   2.50A       3.74s
-   elbow             86%     1.90        0.94s      0.94s   1.80A       0.00s
+   hip_yaw           87%     1.66        0.12s      0.18s   1.59A       0.00s
+   hip_roll          65%     2.21        0.00s      0.00s   2.10A       0.10s
+   hip_pitch         88%     1.92        4.20s      8.28s   1.84A       0.00s
+   knee              76%     1.57        0.00s      0.00s   1.49A       0.00s
+   ankle             46%     0.98        0.00s      0.00s   0.96A       0.00s
+   ankle_roll        19%     0.43        0.00s      0.00s   0.43A       0.00s
+   neck_yaw           1%     0.03        0.00s      0.00s   0.06A       0.00s
+   shoulder          97%     2.05        1.56s      2.68s   1.96A       0.00s
+   elbow             56%     1.03        0.00s      0.00s   0.98A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw          106%     2.71        0.62s      0.68s   2.50A       0.48s
-   hip_roll          89%     3.95        0.16s      0.16s   2.50A       0.52s
-   hip_pitch        106%     2.40        2.68s     10.08s   2.28A       0.04s
-   knee             101%     2.57        0.48s      0.48s   2.42A       0.36s
-   ankle             99%     1.29        0.18s      0.18s   1.23A       0.00s
-   ankle_roll        40%     0.93        0.00s      0.00s   0.94A       0.00s
-   neck_yaw          11%     0.23        0.00s      0.00s   0.24A       0.00s
-   shoulder         108%     2.72        7.68s     13.14s   2.50A       3.74s
-   elbow             93%     1.90        1.00s      1.30s   1.80A       0.00s
+   hip_yaw          103%     1.66        0.46s      0.46s   1.59A       0.00s
+   hip_roll          79%     2.21        0.00s      0.00s   2.10A       0.10s
+   hip_pitch        104%     1.92        4.22s     10.80s   1.84A       0.00s
+   knee              85%     1.57        0.10s      0.10s   1.49A       0.00s
+   ankle             61%     0.98        0.00s      0.00s   0.96A       0.00s
+   ankle_roll        31%     0.43        0.00s      0.00s   0.43A       0.00s
+   neck_yaw           2%     0.03        0.00s      0.00s   0.06A       0.00s
+   shoulder         106%     2.05        1.68s      6.30s   1.96A       0.00s
+   elbow             83%     1.03        0.08s      0.08s   0.98A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
-     nominal                            [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     nominal                            [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     joint friction 0.05                [torque] STANDS  trips: L_shoulder over-current off @ 3.9 s
-     joint friction 0.05                [duty] STANDS  trips: L_shoulder @ 3.9 s, L_shoulder over-current off @ 3.9 s
-     joint friction 0.5                 [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     joint friction 0.5                 [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 0.45 (the measured sole)        [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 0.45 (the measured sole)        [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 1.0                             [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 1.0                             [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     play 1                             [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     play 1                             [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     servos 85 %                        [torque] no      trips: L_shoulder @ 3.9 s
-     servos 85 %                        [duty] no      trips: L_shoulder @ 3.9 s
-     mass 110 %                         [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mass 110 %                         [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     servos 85 %, mass 110 %, mu 1.0    [torque] no      trips: L_shoulder @ 3.9 s
-     servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_shoulder @ 3.9 s, R_shoulder @ 4.5 s
-     servos 65 % (09-29's weakest)      [torque] no      trips: L_hip_pitch @ 6.2 s, L_shoulder @ 3.8 s, R_shoulder @ 4.4 s
-     servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 6.1 s, L_shoulder @ 3.8 s, R_hip_pitch @ 8.8 s, R_shoulder @ 4.4 s
+     servos 65 % (09-29's weakest)      [torque] no      trips: L_hip_pitch @ 38.6 s, R_hip_pitch @ 39.5 s
+     servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 38.6 s, R_hip_pitch @ 39.5 s
 
 -- supine_fwd (getup_ref_v6ar_fwd_supine.npz), pace x3: stands 10/10 open loop
-   nominal                            STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.62 s / 9.32 s duty  longest >80 %: torque L_shoulder 7.62 s, duty L_shoulder 9.32 s
-   joint friction 0.05                STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.32 s / 8.74 s duty  longest >80 %: torque L_shoulder 7.32 s, duty L_shoulder 8.74 s
-   joint friction 0.5                 STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.88 s / 9.84 s duty  longest >80 %: torque L_shoulder 7.88 s, duty L_shoulder 9.84 s
-   mu 0.45 (the measured sole)        STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.48 s / 9.10 s duty  longest >80 %: torque L_shoulder 7.48 s, duty L_shoulder 9.10 s
-   mu 1.0                             STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.70 s / 9.66 s duty  longest >80 %: torque L_shoulder 7.70 s, duty L_shoulder 9.66 s
-   play 1                             STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 7.60 s / 9.34 s duty  longest >80 %: torque L_shoulder 7.60 s, duty L_shoulder 9.34 s
-   servos 85 %                        STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.31 N*m), >80 % 14.62 s / 16.28 s duty  longest >80 %: torque L_shoulder 14.62 s, duty L_shoulder 16.28 s
-   mass 110 %                         STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.72 N*m), >80 % 11.34 s / 14.06 s duty  longest >80 %: torque L_shoulder 11.34 s, duty L_shoulder 14.06 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.31 N*m), >80 % 15.22 s / 16.52 s duty  longest >80 %: torque L_shoulder 15.22 s, duty L_shoulder 16.52 s
-   servos 65 % (09-29's weakest)      STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (1.77 N*m), >80 % 22.28 s / 22.74 s duty  longest >80 %: torque L_shoulder 22.28 s, duty L_shoulder 22.74 s
-   SHOULDER at full strength (7 conditions): peak load 100-100 % of stall, max 2.72 N*m; longest >80 %: torque 11.34 s, duty 14.06 s (timer 2.0 s); peak motor current 2.50 A, longest >2 A 11.38 s
+   nominal                            STANDS (up at 144.9 s, up +1.00)  shoulder peak  65 % (1.77 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.05                STANDS (up at 144.9 s, up +1.00)  shoulder peak  56 % (1.53 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 145.0 s, up +1.00)  shoulder peak  70 % (1.90 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 0.45 (the measured sole)        STANDS (up at 144.9 s, up +1.00)  shoulder peak  66 % (1.81 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 1.0                             STANDS (up at 144.9 s, up +1.00)  shoulder peak  65 % (1.76 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   play 1                             STANDS (up at 144.9 s, up +1.00)  shoulder peak  66 % (1.78 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %                        STANDS (up at 144.9 s, up +1.00)  shoulder peak  77 % (1.77 N*m), >80 % 0.00 s / 0.28 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_shoulder 0.28 s
+   mass 110 %                         STANDS (up at 144.9 s, up +1.00)  shoulder peak  69 % (1.88 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 144.9 s, up +1.00)  shoulder peak  81 % (1.86 N*m), >80 % 0.08 s / 0.40 s duty  longest >80 %: torque R_shoulder 0.08 s, duty R_hip_pitch 1.28 s
+   servos 65 % (09-29's weakest)      STANDS (up at 144.9 s, up +1.00)  shoulder peak  97 % (1.71 N*m), >80 % 3.46 s / 3.92 s duty  longest >80 %: torque L_hip_pitch 13.04 s, duty L_hip_pitch 13.04 s
+   SHOULDER at full strength (7 conditions): peak load 56-70 % of stall, max 1.90 N*m; longest >80 %: torque 0.00 s, duty 0.00 s (timer 2.0 s); peak motor current 1.80 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw          100%     2.71        1.50s      2.62s   2.50A       1.60s
-   hip_roll          87%     3.96        0.32s      0.32s   2.50A       4.12s
-   hip_pitch        100%     2.72        8.04s     16.20s   2.50A       1.28s
-   knee              99%     2.35        0.74s      0.74s   2.21A       0.84s
-   ankle             43%     1.16        0.00s      0.00s   1.10A       0.00s
-   ankle_roll        29%     0.80        0.00s      0.00s   0.81A       0.00s
-   neck_yaw           9%     0.24        0.00s      0.00s   0.25A       0.00s
-   shoulder         100%     2.72       22.28s     26.08s   2.50A      15.02s
-   elbow             82%     1.84        1.06s      1.08s   1.74A       0.00s
+   hip_yaw           82%     1.59        0.22s      0.34s   1.51A       0.00s
+   hip_roll          66%     2.11        0.00s      0.00s   1.99A       0.00s
+   hip_pitch         88%     1.82       13.04s     20.22s   1.73A       0.00s
+   knee              87%     1.68        0.24s      0.24s   1.59A       0.00s
+   ankle             53%     1.07        0.00s      0.00s   1.03A       0.00s
+   ankle_roll        18%     0.40        0.00s      0.00s   0.42A       0.00s
+   neck_yaw           2%     0.05        0.00s      0.00s   0.08A       0.00s
+   shoulder          97%     1.90        3.46s      4.80s   1.80A       0.00s
+   elbow             51%     0.94        0.00s      0.00s   0.90A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw          106%     2.71        1.52s      2.72s   2.50A       1.60s
-   hip_roll          88%     3.96        0.32s      0.32s   2.50A       4.12s
-   hip_pitch        100%     2.72        8.04s     21.24s   2.50A       1.28s
-   knee             106%     2.35        0.74s      0.74s   2.21A       0.84s
-   ankle             52%     1.16        0.00s      0.00s   1.10A       0.00s
-   ankle_roll        37%     0.80        0.00s      0.00s   0.81A       0.00s
-   neck_yaw          12%     0.24        0.00s      0.00s   0.25A       0.00s
-   shoulder         110%     2.72       22.74s     28.18s   2.50A      15.02s
-   elbow             84%     1.84        1.28s      1.32s   1.74A       0.00s
+   hip_yaw           87%     1.59        0.60s      0.68s   1.51A       0.00s
+   hip_roll          69%     2.11        0.00s      0.00s   1.99A       0.00s
+   hip_pitch         94%     1.82       13.04s     25.06s   1.73A       0.00s
+   knee              90%     1.68        0.42s      0.42s   1.59A       0.00s
+   ankle             59%     1.07        0.00s      0.00s   1.03A       0.00s
+   ankle_roll        25%     0.40        0.00s      0.00s   0.42A       0.00s
+   neck_yaw           3%     0.05        0.00s      0.00s   0.08A       0.00s
+   shoulder         100%     1.90        3.92s      6.70s   1.80A       0.00s
+   elbow             52%     0.94        0.00s      0.00s   0.90A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
-     nominal                            [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     nominal                            [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.05                [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.05                [duty] no      trips: L_shoulder @ 7.3 s, L_shoulder over-current off @ 7.3 s
-     joint friction 0.5                 [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.5                 [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     mu 0.45 (the measured sole)        [torque] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     mu 0.45 (the measured sole)        [duty] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     mu 1.0                             [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     mu 1.0                             [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     play 1                             [torque] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.6 s
-     play 1                             [duty] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.6 s
-     servos 85 %                        [torque] no      trips: L_shoulder @ 7.2 s
-     servos 85 %                        [duty] no      trips: L_shoulder @ 7.2 s
-     mass 110 %                         [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     mass 110 %                         [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     servos 85 %, mass 110 %, mu 1.0    [torque] no      trips: L_shoulder @ 7.2 s
-     servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_shoulder @ 7.2 s
-     servos 65 % (09-29's weakest)      [torque] no      trips: L_hip_pitch @ 13.9 s, L_shoulder @ 6.9 s, R_knee @ 18.7 s, R_shoulder @ 8.5 s
-     servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 13.9 s, L_shoulder @ 6.9 s, R_hip_pitch @ 22.3 s, R_knee @ 18.7 s, R_shoulder @ 8.5 s
+     servos 65 % (09-29's weakest)      [torque] no      trips: L_shoulder @ 62.8 s, R_shoulder @ 62.8 s
+     servos 65 % (09-29's weakest)      [duty] no      trips: L_hip_pitch @ 39.5 s, L_shoulder @ 90.1 s, R_hip_pitch @ 39.5 s, R_shoulder @ 90.1 s
 
 ######## envelope 12V-refit: 12.0 V, ratios to the STS3215 {'hip_roll': (1.6666666666666667, 1.6752970297029703), 'hip_pitch': (2.0, 1.325), 'knee': (2.0, 1.281)}
 
 -- prone_fwd (getup_ref_v6ar_fwd_prone.npz), pace x1: stands 10/10 open loop
-   nominal                            STANDS (up at 36.1 s, up +1.00)  shoulder peak  60 % (1.77 N*m), >80 % 0.00 s / 0.54 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.54 s
-   joint friction 0.05                STANDS (up at 36.1 s, up +1.00)  shoulder peak  51 % (1.49 N*m), >80 % 0.00 s / 0.22 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.22 s
-   joint friction 0.5                 STANDS (up at 36.1 s, up +1.00)  shoulder peak  65 % (1.92 N*m), >80 % 0.00 s / 0.64 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.64 s
-   mu 0.45 (the measured sole)        STANDS (up at 36.1 s, up +1.00)  shoulder peak  57 % (1.68 N*m), >80 % 0.00 s / 0.54 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.54 s
-   mu 1.0                             STANDS (up at 36.1 s, up +1.00)  shoulder peak  64 % (1.88 N*m), >80 % 0.00 s / 0.54 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.54 s
-   play 1                             STANDS (up at 36.1 s, up +1.00)  shoulder peak  60 % (1.77 N*m), >80 % 0.00 s / 0.54 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.54 s
-   servos 85 %                        STANDS (up at 36.1 s, up +1.00)  shoulder peak  71 % (1.77 N*m), >80 % 0.00 s / 0.62 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.62 s
-   mass 110 %                         STANDS (up at 36.1 s, up +1.00)  shoulder peak  65 % (1.92 N*m), >80 % 0.00 s / 0.56 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.56 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 36.1 s, up +1.00)  shoulder peak  81 % (2.02 N*m), >80 % 0.16 s / 1.02 s duty  longest >80 %: torque R_shoulder 0.16 s, duty R_shoulder 1.02 s
-   servos 65 % (09-29's weakest)      STANDS (up at 36.1 s, up +1.00)  shoulder peak  94 % (1.79 N*m), >80 % 1.32 s / 1.72 s duty  longest >80 %: torque R_shoulder 1.32 s, duty L_shoulder 1.72 s
-   SHOULDER at full strength (7 conditions): peak load 51-65 % of stall, max 1.92 N*m; longest >80 %: torque 0.00 s, duty 0.64 s (timer 2.0 s); peak motor current 1.82 A, longest >2 A 0.00 s
+   nominal                            STANDS (up at 39.6 s, up +1.00)  shoulder peak  60 % (1.77 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   joint friction 0.05                STANDS (up at 39.6 s, up +1.00)  shoulder peak  51 % (1.49 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 39.6 s, up +1.00)  shoulder peak  65 % (1.92 N*m), >80 % 0.00 s / 0.42 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.42 s
+   mu 0.45 (the measured sole)        STANDS (up at 39.6 s, up +1.00)  shoulder peak  57 % (1.68 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   mu 1.0                             STANDS (up at 39.6 s, up +1.00)  shoulder peak  64 % (1.88 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   play 1                             STANDS (up at 39.6 s, up +1.00)  shoulder peak  60 % (1.77 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   servos 85 %                        STANDS (up at 39.6 s, up +1.00)  shoulder peak  71 % (1.77 N*m), >80 % 0.00 s / 0.34 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.34 s
+   mass 110 %                         STANDS (up at 39.6 s, up +1.00)  shoulder peak  65 % (1.92 N*m), >80 % 0.00 s / 0.20 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.20 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 39.6 s, up +1.00)  shoulder peak  81 % (2.02 N*m), >80 % 0.16 s / 1.02 s duty  longest >80 %: torque R_shoulder 0.16 s, duty R_shoulder 1.02 s
+   servos 65 % (09-29's weakest)      STANDS (up at 39.6 s, up +1.00)  shoulder peak  94 % (1.79 N*m), >80 % 1.32 s / 1.72 s duty  longest >80 %: torque R_shoulder 1.32 s, duty L_shoulder 1.72 s
+   SHOULDER at full strength (7 conditions): peak load 51-65 % of stall, max 1.92 N*m; longest >80 %: torque 0.00 s, duty 0.42 s (timer 2.0 s); peak motor current 1.82 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw           13%     0.33        0.00s      0.00s   0.34A       0.00s
+   hip_yaw           13%     0.32        0.00s      0.00s   0.33A       0.00s
    hip_roll           1%     0.04        0.00s      0.00s   0.07A       0.00s
    hip_pitch         44%     2.16        0.00s      0.00s   2.06A       0.04s
-   knee              29%     1.28        0.00s      0.00s   1.21A       0.00s
-   ankle             59%     1.22        0.00s      0.00s   1.16A       0.00s
+   knee              26%     1.25        0.00s      0.00s   1.19A       0.00s
+   ankle             43%     0.98        0.00s      0.00s   0.94A       0.00s
    ankle_roll         1%     0.02        0.00s      0.00s   0.05A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
    shoulder          94%     2.02        1.32s      1.56s   1.93A       0.00s
-   elbow             36%     0.80        0.00s      0.00s   0.79A       0.00s
+   elbow             36%     0.80        0.00s      0.00s   0.77A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw           13%     0.33        0.00s      0.00s   0.34A       0.00s
+   hip_yaw           13%     0.32        0.00s      0.00s   0.33A       0.00s
    hip_roll           1%     0.04        0.00s      0.00s   0.07A       0.00s
    hip_pitch         60%     2.16        0.00s      0.00s   2.06A       0.04s
-   knee              29%     1.28        0.00s      0.00s   1.21A       0.00s
-   ankle             62%     1.22        0.00s      0.00s   1.16A       0.00s
-   ankle_roll         3%     0.02        0.00s      0.00s   0.05A       0.00s
+   knee              26%     1.25        0.00s      0.00s   1.19A       0.00s
+   ankle             47%     0.98        0.00s      0.00s   0.94A       0.00s
+   ankle_roll         2%     0.02        0.00s      0.00s   0.05A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
-   shoulder         106%     2.02        1.72s      3.98s   1.93A       0.00s
-   elbow             82%     0.80        0.14s      0.14s   0.79A       0.00s
+   shoulder         106%     2.02        1.72s      3.80s   1.93A       0.00s
+   elbow             65%     0.80        0.00s      0.00s   0.77A       0.00s
 
 -- prone_fwd (getup_ref_v6ar_fwd_prone.npz), pace x3: stands 10/10 open loop
-   nominal                            STANDS (up at 107.6 s, up +1.00)  shoulder peak  57 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   joint friction 0.05                STANDS (up at 107.6 s, up +1.00)  shoulder peak  47 % (1.37 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   joint friction 0.5                 STANDS (up at 107.6 s, up +1.00)  shoulder peak  62 % (1.82 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   mu 0.45 (the measured sole)        STANDS (up at 107.6 s, up +1.00)  shoulder peak  55 % (1.61 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   mu 1.0                             STANDS (up at 107.5 s, up +1.00)  shoulder peak  58 % (1.70 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   play 1                             STANDS (up at 107.6 s, up +1.00)  shoulder peak  57 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   servos 85 %                        STANDS (up at 107.6 s, up +1.00)  shoulder peak  67 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   mass 110 %                         STANDS (up at 107.6 s, up +1.00)  shoulder peak  61 % (1.80 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 107.6 s, up +1.00)  shoulder peak  72 % (1.79 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
-   servos 65 % (09-29's weakest)      STANDS (up at 107.6 s, up +1.00)  shoulder peak  87 % (1.67 N*m), >80 % 3.06 s / 3.58 s duty  longest >80 %: torque L_shoulder 3.06 s, duty R_shoulder 3.58 s
+   nominal                            STANDS (up at 118.1 s, up +1.00)  shoulder peak  57 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.05                STANDS (up at 118.1 s, up +1.00)  shoulder peak  47 % (1.37 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 118.1 s, up +1.00)  shoulder peak  62 % (1.82 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 0.45 (the measured sole)        STANDS (up at 118.1 s, up +1.00)  shoulder peak  55 % (1.61 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 1.0                             STANDS (up at 118.0 s, up +1.00)  shoulder peak  58 % (1.70 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   play 1                             STANDS (up at 118.1 s, up +1.00)  shoulder peak  57 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %                        STANDS (up at 118.1 s, up +1.00)  shoulder peak  67 % (1.67 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mass 110 %                         STANDS (up at 118.1 s, up +1.00)  shoulder peak  61 % (1.80 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 118.1 s, up +1.00)  shoulder peak  72 % (1.79 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 65 % (09-29's weakest)      STANDS (up at 118.1 s, up +1.00)  shoulder peak  87 % (1.67 N*m), >80 % 3.06 s / 3.58 s duty  longest >80 %: torque L_shoulder 3.06 s, duty R_shoulder 3.58 s
    SHOULDER at full strength (7 conditions): peak load 47-62 % of stall, max 1.82 N*m; longest >80 %: torque 0.00 s, duty 0.00 s (timer 2.0 s); peak motor current 1.72 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw           11%     0.23        0.00s      0.00s   0.25A       0.00s
+   hip_yaw           10%     0.22        0.00s      0.00s   0.23A       0.00s
    hip_roll           3%     0.14        0.00s      0.00s   0.16A       0.00s
    hip_pitch         43%     2.08        0.00s      0.00s   1.96A       0.00s
-   knee              27%     1.15        0.00s      0.00s   1.09A       0.00s
-   ankle             39%     0.80        0.00s      0.00s   0.77A       0.00s
+   knee              25%     1.15        0.00s      0.00s   1.09A       0.00s
+   ankle             38%     0.80        0.00s      0.00s   0.77A       0.00s
    ankle_roll         6%     0.14        0.00s      0.00s   0.16A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
    shoulder          87%     1.82        3.06s      3.20s   1.72A       0.00s
    elbow             38%     0.80        0.00s      0.00s   0.77A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw           11%     0.23        0.00s      0.00s   0.25A       0.00s
+   hip_yaw           10%     0.22        0.00s      0.00s   0.23A       0.00s
    hip_roll           3%     0.14        0.00s      0.00s   0.16A       0.00s
    hip_pitch         50%     2.08        0.00s      0.00s   1.96A       0.00s
-   knee              27%     1.15        0.00s      0.00s   1.09A       0.00s
-   ankle             40%     0.80        0.00s      0.00s   0.77A       0.00s
+   knee              25%     1.15        0.00s      0.00s   1.09A       0.00s
+   ankle             39%     0.80        0.00s      0.00s   0.77A       0.00s
    ankle_roll         6%     0.14        0.00s      0.00s   0.16A       0.00s
    neck_yaw           0%     0.00        0.00s      0.00s   0.03A       0.00s
    shoulder          95%     1.82        3.58s      4.90s   1.72A       0.00s
-   elbow             40%     0.80        0.00s      0.00s   0.77A       0.00s
+   elbow             39%     0.80        0.00s      0.00s   0.77A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
      servos 65 % (09-29's weakest)      [torque] no      trips: L_shoulder @ 36.3 s, R_shoulder @ 36.3 s
      servos 65 % (09-29's weakest)      [duty] no      trips: L_shoulder @ 36.2 s, R_shoulder @ 36.2 s
 
 -- supine_fwd (getup_ref_v6ar_fwd_supine.npz), pace x1: stands 10/10 open loop
-   nominal                            STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 3.12 s / 4.50 s duty  longest >80 %: torque L_shoulder 3.12 s, duty L_shoulder 4.50 s
-   joint friction 0.05                STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 2.82 s / 3.96 s duty  longest >80 %: torque L_shoulder 2.82 s, duty L_shoulder 3.96 s
-   joint friction 0.5                 STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 3.34 s / 5.08 s duty  longest >80 %: torque L_shoulder 3.34 s, duty L_shoulder 5.08 s
-   mu 0.45 (the measured sole)        STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 2.88 s / 4.26 s duty  longest >80 %: torque L_shoulder 2.88 s, duty L_shoulder 4.26 s
-   mu 1.0                             STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 3.18 s / 4.96 s duty  longest >80 %: torque L_shoulder 3.18 s, duty L_shoulder 4.96 s
-   play 1                             STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 3.04 s / 4.52 s duty  longest >80 %: torque L_shoulder 3.04 s, duty L_shoulder 4.52 s
-   servos 85 %                        STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.50 N*m), >80 % 3.60 s / 5.30 s duty  longest >80 %: torque L_shoulder 3.60 s, duty L_shoulder 5.30 s
-   mass 110 %                         STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 3.32 s / 5.12 s duty  longest >80 %: torque L_shoulder 3.32 s, duty L_shoulder 5.12 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (2.50 N*m), >80 % 5.56 s / 7.62 s duty  longest >80 %: torque L_shoulder 5.56 s, duty L_shoulder 7.62 s
-   servos 65 % (09-29's weakest)      STANDS (up at 45.5 s, up +1.00)  shoulder peak 100 % (1.91 N*m), >80 % 5.64 s / 7.96 s duty  longest >80 %: torque L_shoulder 5.64 s, duty L_shoulder 7.96 s
-   SHOULDER at full strength (7 conditions): peak load 100-100 % of stall, max 2.94 N*m; longest >80 %: torque 3.34 s, duty 5.12 s (timer 2.0 s); peak motor current 2.70 A, longest >2 A 3.42 s
+   nominal                            STANDS (up at 48.6 s, up +1.00)  shoulder peak  65 % (1.92 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   joint friction 0.05                STANDS (up at 48.6 s, up +1.00)  shoulder peak  57 % (1.68 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 48.6 s, up +1.00)  shoulder peak  70 % (2.05 N*m), >80 % 0.00 s / 0.42 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.42 s
+   mu 0.45 (the measured sole)        STANDS (up at 48.6 s, up +1.00)  shoulder peak  68 % (1.99 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   mu 1.0                             STANDS (up at 48.6 s, up +1.00)  shoulder peak  64 % (1.88 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   play 1                             STANDS (up at 48.6 s, up +1.00)  shoulder peak  66 % (1.93 N*m), >80 % 0.00 s / 0.18 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s
+   servos 85 %                        STANDS (up at 48.6 s, up +1.00)  shoulder peak  77 % (1.92 N*m), >80 % 0.00 s / 0.34 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.34 s
+   mass 110 %                         STANDS (up at 48.6 s, up +1.00)  shoulder peak  70 % (2.05 N*m), >80 % 0.00 s / 0.20 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_shoulder 0.20 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 48.6 s, up +1.00)  shoulder peak  81 % (2.01 N*m), >80 % 0.02 s / 0.70 s duty  longest >80 %: torque R_shoulder 0.02 s, duty L_shoulder 0.70 s
+   servos 65 % (09-29's weakest)      STANDS (up at 48.6 s, up +1.00)  shoulder peak  94 % (1.80 N*m), >80 % 0.94 s / 1.48 s duty  longest >80 %: torque L_shoulder 0.94 s, duty R_shoulder 1.48 s
+   SHOULDER at full strength (7 conditions): peak load 57-70 % of stall, max 2.05 N*m; longest >80 %: torque 0.00 s, duty 0.42 s (timer 2.0 s); peak motor current 1.95 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw           99%     2.92        0.50s      0.52s   2.70A       0.56s
-   hip_roll          89%     4.17        0.06s      0.08s   2.70A       0.68s
-   hip_pitch         46%     2.72        0.00s      0.00s   2.56A       0.22s
-   knee              39%     2.24        0.00s      0.00s   2.11A       0.12s
-   ankle             59%     1.41        0.00s      0.00s   1.40A       0.00s
-   ankle_roll        23%     0.67        0.00s      0.00s   0.67A       0.00s
-   neck_yaw           9%     0.25        0.00s      0.00s   0.27A       0.00s
-   shoulder         100%     2.94        5.64s      8.58s   2.70A       5.38s
-   elbow             83%     1.91        0.78s      0.78s   1.81A       0.00s
+   hip_yaw           77%     1.66        0.00s      0.00s   1.59A       0.00s
+   hip_roll          60%     2.17        0.00s      0.00s   2.06A       0.02s
+   hip_pitch         42%     1.87        0.00s      0.00s   1.77A       0.00s
+   knee              35%     1.55        0.00s      0.00s   1.48A       0.00s
+   ankle             42%     0.96        0.00s      0.00s   0.95A       0.00s
+   ankle_roll        17%     0.43        0.00s      0.00s   0.43A       0.00s
+   neck_yaw           1%     0.03        0.00s      0.00s   0.06A       0.00s
+   shoulder          94%     2.05        0.94s      1.22s   1.95A       0.00s
+   elbow             52%     1.03        0.00s      0.00s   0.98A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw          106%     2.92        0.56s      0.56s   2.70A       0.56s
-   hip_roll          88%     4.17        0.12s      0.12s   2.70A       0.68s
-   hip_pitch         66%     2.72        0.00s      0.00s   2.56A       0.22s
-   knee              53%     2.24        0.00s      0.00s   2.11A       0.12s
-   ankle             79%     1.41        0.00s      0.00s   1.40A       0.00s
-   ankle_roll        37%     0.67        0.00s      0.00s   0.67A       0.00s
-   neck_yaw          10%     0.25        0.00s      0.00s   0.27A       0.00s
-   shoulder         110%     2.94        7.96s     10.90s   2.70A       5.38s
-   elbow            104%     1.91        0.84s      1.00s   1.81A       0.00s
-   cutoff ENFORCED where a timer reached 2.0 s:
-     nominal                            [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     nominal                            [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     joint friction 0.05                [torque] STANDS  trips: L_shoulder over-current off @ 3.9 s
-     joint friction 0.05                [duty] STANDS  trips: L_shoulder over-current off @ 3.9 s
-     joint friction 0.5                 [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     joint friction 0.5                 [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 0.45 (the measured sole)        [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 0.45 (the measured sole)        [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 1.0                             [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mu 1.0                             [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     play 1                             [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     play 1                             [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     servos 85 %                        [torque] no      trips: L_shoulder @ 3.9 s, R_shoulder @ 22.9 s, L_shoulder over-current off @ 3.9 s
-     servos 85 %                        [duty] no      trips: L_shoulder @ 3.9 s
-     mass 110 %                         [torque] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     mass 110 %                         [duty] no      trips: L_shoulder over-current off @ 3.9 s, R_shoulder over-current off @ 23.0 s
-     servos 85 %, mass 110 %, mu 1.0    [torque] no      trips: L_shoulder @ 3.9 s, R_shoulder @ 22.9 s, L_shoulder over-current off @ 3.9 s
-     servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_shoulder @ 3.9 s
-     servos 65 % (09-29's weakest)      [torque] no      trips: L_shoulder @ 3.8 s, R_shoulder @ 4.4 s
-     servos 65 % (09-29's weakest)      [duty] no      trips: L_shoulder @ 3.8 s, R_shoulder @ 4.4 s
+   hip_yaw           93%     1.66        0.32s      0.34s   1.59A       0.00s
+   hip_roll          71%     2.17        0.00s      0.00s   2.06A       0.02s
+   hip_pitch         59%     1.87        0.00s      0.00s   1.77A       0.00s
+   knee              46%     1.55        0.00s      0.00s   1.48A       0.00s
+   ankle             56%     0.96        0.00s      0.00s   0.95A       0.00s
+   ankle_roll        29%     0.43        0.00s      0.00s   0.43A       0.00s
+   neck_yaw           1%     0.03        0.00s      0.00s   0.06A       0.00s
+   shoulder         101%     2.05        1.48s      4.08s   1.95A       0.00s
+   elbow             77%     1.03        0.00s      0.00s   0.98A       0.00s
 
 -- supine_fwd (getup_ref_v6ar_fwd_supine.npz), pace x3: stands 10/10 open loop
-   nominal                            STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.34 s / 8.78 s duty  longest >80 %: torque L_shoulder 7.34 s, duty L_shoulder 8.78 s
-   joint friction 0.05                STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.06 s / 8.30 s duty  longest >80 %: torque L_shoulder 7.06 s, duty L_shoulder 8.30 s
-   joint friction 0.5                 STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.50 s / 9.08 s duty  longest >80 %: torque L_shoulder 7.50 s, duty L_shoulder 9.08 s
-   mu 0.45 (the measured sole)        STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.30 s / 8.68 s duty  longest >80 %: torque L_shoulder 7.30 s, duty L_shoulder 8.68 s
-   mu 1.0                             STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.36 s / 8.94 s duty  longest >80 %: torque L_shoulder 7.36 s, duty L_shoulder 8.94 s
-   play 1                             STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.28 s / 8.76 s duty  longest >80 %: torque L_shoulder 7.28 s, duty L_shoulder 8.76 s
-   servos 85 %                        STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.50 N*m), >80 % 11.70 s / 13.50 s duty  longest >80 %: torque L_shoulder 11.70 s, duty L_shoulder 13.50 s
-   mass 110 %                         STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.94 N*m), >80 % 7.48 s / 9.06 s duty  longest >80 %: torque L_shoulder 7.48 s, duty L_shoulder 9.06 s
-   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (2.50 N*m), >80 % 14.36 s / 16.14 s duty  longest >80 %: torque L_shoulder 14.36 s, duty L_shoulder 16.14 s
-   servos 65 % (09-29's weakest)      STANDS (up at 135.9 s, up +1.00)  shoulder peak 100 % (1.91 N*m), >80 % 22.02 s / 22.44 s duty  longest >80 %: torque L_shoulder 22.02 s, duty L_shoulder 22.44 s
-   SHOULDER at full strength (7 conditions): peak load 100-100 % of stall, max 2.94 N*m; longest >80 %: torque 7.50 s, duty 9.08 s (timer 2.0 s); peak motor current 2.70 A, longest >2 A 7.66 s
+   nominal                            STANDS (up at 144.9 s, up +1.00)  shoulder peak  60 % (1.77 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.05                STANDS (up at 144.9 s, up +1.00)  shoulder peak  52 % (1.53 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   joint friction 0.5                 STANDS (up at 145.0 s, up +1.00)  shoulder peak  65 % (1.90 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 0.45 (the measured sole)        STANDS (up at 144.9 s, up +1.00)  shoulder peak  61 % (1.81 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mu 1.0                             STANDS (up at 144.9 s, up +1.00)  shoulder peak  60 % (1.76 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   play 1                             STANDS (up at 144.9 s, up +1.00)  shoulder peak  61 % (1.79 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %                        STANDS (up at 144.9 s, up +1.00)  shoulder peak  71 % (1.77 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   mass 110 %                         STANDS (up at 144.9 s, up +1.00)  shoulder peak  64 % (1.89 N*m), >80 % 0.00 s / 0.00 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty L_hip_yaw 0.00 s
+   servos 85 %, mass 110 %, mu 1.0    STANDS (up at 144.9 s, up +1.00)  shoulder peak  75 % (1.86 N*m), >80 % 0.00 s / 0.14 s duty  longest >80 %: torque L_hip_yaw 0.00 s, duty R_shoulder 0.14 s
+   servos 65 % (09-29's weakest)      STANDS (up at 144.9 s, up +1.00)  shoulder peak  93 % (1.77 N*m), >80 % 1.90 s / 2.64 s duty  longest >80 %: torque L_shoulder 1.90 s, duty R_shoulder 2.64 s
+   SHOULDER at full strength (7 conditions): peak load 52-65 % of stall, max 1.90 N*m; longest >80 %: torque 0.00 s, duty 0.00 s (timer 2.0 s); peak motor current 1.80 A, longest >2 A 0.00 s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [torque]
-   hip_yaw          100%     2.92        2.10s      2.24s   2.70A       2.26s
-   hip_roll          88%     3.96        0.32s      0.32s   2.70A       4.12s
-   hip_pitch         44%     2.22        0.00s      0.00s   2.11A       0.04s
-   knee              52%     2.58        0.00s      0.00s   2.43A       0.08s
-   ankle             39%     1.15        0.00s      0.00s   1.15A       0.00s
-   ankle_roll        27%     0.80        0.00s      0.00s   0.80A       0.00s
-   neck_yaw           8%     0.25        0.00s      0.00s   0.26A       0.00s
-   shoulder         100%     2.94       22.02s     24.02s   2.70A      14.30s
-   elbow             80%     1.88        0.04s      0.18s   1.77A       0.00s
+   hip_yaw           75%     1.59        0.00s      0.00s   1.51A       0.00s
+   hip_roll          61%     2.12        0.00s      0.00s   2.00A       0.00s
+   hip_pitch         41%     1.82        0.00s      0.00s   1.72A       0.00s
+   knee              40%     1.68        0.00s      0.00s   1.59A       0.00s
+   ankle             49%     1.08        0.00s      0.00s   1.04A       0.00s
+   ankle_roll        17%     0.40        0.00s      0.00s   0.42A       0.00s
+   neck_yaw           2%     0.05        0.00s      0.00s   0.08A       0.00s
+   shoulder          93%     1.90        1.90s      2.62s   1.80A       0.00s
+   elbow             47%     0.94        0.00s      0.00s   0.90A       0.00s
    role        peak load peak N*m longest >80% total >80%  peak I longest >2A   [duty]
-   hip_yaw          102%     2.92        2.16s      2.28s   2.70A       2.26s
-   hip_roll          89%     3.96        0.34s      0.34s   2.70A       4.12s
-   hip_pitch         46%     2.22        0.00s      0.00s   2.11A       0.04s
-   knee              61%     2.58        0.00s      0.00s   2.43A       0.08s
-   ankle             44%     1.15        0.00s      0.00s   1.15A       0.00s
-   ankle_roll        32%     0.80        0.00s      0.00s   0.80A       0.00s
-   neck_yaw          11%     0.25        0.00s      0.00s   0.26A       0.00s
-   shoulder         108%     2.94       22.44s     25.12s   2.70A      14.30s
-   elbow             82%     1.88        0.68s      0.78s   1.77A       0.00s
+   hip_yaw           81%     1.59        0.10s      0.22s   1.51A       0.00s
+   hip_roll          64%     2.12        0.00s      0.00s   2.00A       0.00s
+   hip_pitch         46%     1.82        0.00s      0.00s   1.72A       0.00s
+   knee              42%     1.68        0.00s      0.00s   1.59A       0.00s
+   ankle             54%     1.08        0.00s      0.00s   1.04A       0.00s
+   ankle_roll        27%     0.40        0.00s      0.00s   0.42A       0.00s
+   neck_yaw           2%     0.05        0.00s      0.00s   0.08A       0.00s
+   shoulder          99%     1.90        2.64s      3.42s   1.80A       0.00s
+   elbow             48%     0.94        0.00s      0.00s   0.90A       0.00s
    cutoff ENFORCED where a timer reached 2.0 s:
-     nominal                            [torque] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     nominal                            [duty] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     joint friction 0.05                [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.05                [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.5                 [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     joint friction 0.5                 [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     mu 0.45 (the measured sole)        [torque] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     mu 0.45 (the measured sole)        [duty] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.7 s
-     mu 1.0                             [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     mu 1.0                             [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     play 1                             [torque] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.6 s
-     play 1                             [duty] no      trips: L_shoulder over-current off @ 7.3 s, R_shoulder over-current off @ 64.6 s
-     servos 85 %                        [torque] no      trips: L_shoulder @ 7.2 s, R_shoulder @ 114.0 s
-     servos 85 %                        [duty] no      trips: L_shoulder @ 7.2 s, R_shoulder @ 113.7 s
-     mass 110 %                         [torque] no      trips: L_shoulder over-current off @ 7.3 s
-     mass 110 %                         [duty] no      trips: L_shoulder over-current off @ 7.3 s
-     servos 85 %, mass 110 %, mu 1.0    [torque] no      trips: L_shoulder @ 7.2 s
-     servos 85 %, mass 110 %, mu 1.0    [duty] no      trips: L_shoulder @ 7.2 s
-     servos 65 % (09-29's weakest)      [torque] no      trips: L_shoulder @ 7.0 s
-     servos 65 % (09-29's weakest)      [duty] no      trips: L_shoulder @ 7.0 s
+     servos 65 % (09-29's weakest)      [duty] no      trips: L_shoulder @ 63.1 s, R_shoulder @ 63.1 s
 
 -- margin in servo strength: prone_fwd, nominal condition, pace x1, every servo's stall x scale (no-load speed unchanged); the cutoff measured, then enforced on each reading
-   11.1V     servos 1.00: no cutoff STANDS (shoulder 65 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.68 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
+   11.1V     servos 1.00: no cutoff STANDS (shoulder 65 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.46 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    11.1V     servos 0.85: no cutoff STANDS (shoulder 77 %; longest >80 % torque L_hip_yaw 0.00 s, duty R_hip_pitch 1.06 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    11.1V     servos 0.75: no cutoff STANDS (shoulder 87 %; longest >80 % torque L_shoulder 0.74 s, duty L_hip_pitch 1.40 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    11.1V     servos 0.65: no cutoff STANDS (shoulder 97 %; longest >80 % torque L_hip_pitch 5.46 s, duty L_hip_pitch 5.50 s) | enforced torque no     (L_hip_pitch @ 5.7 s, L_shoulder @ 22.6 s, R_hip_pitch @ 5.8 s, R_shoulder @ 22.6 s) | enforced duty no     (L_hip_pitch @ 5.7 s, L_shoulder @ 22.5 s, R_hip_pitch @ 5.7 s, R_shoulder @ 22.5 s)
-   11.1V     servos 0.55: no cutoff no     (shoulder 100 %; longest >80 % torque L_hip_pitch 24.76 s, duty R_hip_pitch 24.94 s) | enforced torque no     (L_hip_pitch @ 5.7 s, L_shoulder @ 22.3 s, R_hip_pitch @ 5.7 s, R_shoulder @ 22.3 s) | enforced duty no     (L_hip_pitch @ 5.6 s, L_shoulder @ 22.3 s, R_hip_pitch @ 5.6 s, R_shoulder @ 22.3 s)
-   11.1V     servos 0.45: no cutoff no     (shoulder 100 %; longest >80 % torque L_hip_pitch 31.96 s, duty L_hip_pitch 32.14 s) | enforced torque no     (L_hip_pitch @ 5.5 s, L_shoulder @ 20.2 s, R_hip_pitch @ 5.5 s, R_shoulder @ 20.2 s) | enforced duty no     (L_hip_pitch @ 5.3 s, L_shoulder @ 20.1 s, R_hip_pitch @ 5.3 s, R_shoulder @ 20.1 s)
-   12V-refit servos 1.00: no cutoff STANDS (shoulder 60 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.54 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
-   12V-refit servos 0.85: no cutoff STANDS (shoulder 71 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.62 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
+   11.1V     servos 0.55: no cutoff no     (shoulder 100 %; longest >80 % torque L_hip_pitch 25.88 s, duty R_hip_pitch 27.22 s) | enforced torque no     (L_hip_pitch @ 5.7 s, L_shoulder @ 22.3 s, R_hip_pitch @ 5.7 s, R_shoulder @ 22.3 s) | enforced duty no     (L_hip_pitch @ 5.6 s, L_shoulder @ 22.3 s, R_hip_pitch @ 5.6 s, R_shoulder @ 22.3 s)
+   11.1V     servos 0.45: no cutoff no     (shoulder 100 %; longest >80 % torque L_hip_pitch 35.48 s, duty L_hip_pitch 35.66 s) | enforced torque no     (L_hip_pitch @ 5.5 s, L_shoulder @ 20.2 s, R_hip_pitch @ 5.5 s, R_shoulder @ 20.2 s) | enforced duty no     (L_hip_pitch @ 5.3 s, L_shoulder @ 20.1 s, R_hip_pitch @ 5.3 s, R_shoulder @ 20.1 s)
+   12V-refit servos 1.00: no cutoff STANDS (shoulder 60 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.18 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
+   12V-refit servos 0.85: no cutoff STANDS (shoulder 71 %; longest >80 % torque L_hip_yaw 0.00 s, duty L_shoulder 0.34 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    12V-refit servos 0.75: no cutoff STANDS (shoulder 80 %; longest >80 % torque R_shoulder 0.04 s, duty R_shoulder 1.00 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    12V-refit servos 0.65: no cutoff STANDS (shoulder 94 %; longest >80 % torque R_shoulder 1.32 s, duty L_shoulder 1.72 s) | enforced torque STANDS (no trip) | enforced duty STANDS (no trip)
    12V-refit servos 0.55: no cutoff STANDS (shoulder 99 %; longest >80 % torque L_shoulder 4.68 s, duty L_shoulder 5.78 s) | enforced torque no     (L_shoulder @ 13.1 s, R_shoulder @ 13.1 s) | enforced duty no     (L_shoulder @ 12.0 s, R_shoulder @ 12.0 s)
-   12V-refit servos 0.45: no cutoff STANDS (shoulder 100 %; longest >80 % torque L_shoulder 10.02 s, duty L_shoulder 15.44 s) | enforced torque no     (L_shoulder @ 12.0 s, R_shoulder @ 12.0 s) | enforced duty no     (L_shoulder @ 12.0 s, R_shoulder @ 12.0 s)
+   12V-refit servos 0.45: no cutoff STANDS (shoulder 100 %; longest >80 % torque L_shoulder 10.02 s, duty L_shoulder 15.02 s) | enforced torque no     (L_shoulder @ 12.0 s, R_shoulder @ 12.0 s) | enforced duty no     (L_shoulder @ 12.0 s, R_shoulder @ 12.0 s)
