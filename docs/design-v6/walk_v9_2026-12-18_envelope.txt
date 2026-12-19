@@ -1,0 +1,87 @@
+# 2026-12-18 19:58, branch sim/walk-v9 at af86f0a9 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=3). Driver: sim/walk_v9_study.py walk
+# Envelope (gate_no3250 mode_envelope part 1) on the torso-v9 armed body, arms held at the folded rest, with
+# the time at >= 80 % stall added (Hold hook: per control tick, run_walk's own torque signal). Old:
+# docs/design-v6/no3250_envelope.txt (2026-09-26, ARMLESS 1.79/1.67 kg CAD plant, no time-above measure).
+# Part 2 of the old file (Gate B's one-step test, design_gates.run_servo) is not re-run here.
+== peak demand in the deploy-model walk, max over the 4 Gate D cases (the walk file's runs), arms held at rest
+   torque x = stall / peak |tau|, speed x = no-load speed / peak |qd| (design-stage rule: torque >= 1.5x, speed >= 2x);
+   >80% = time fraction of control ticks (50 Hz) with |tau| >= 0.8 stall, worst case and side; longest = the
+   longest continuous stretch at >= 80 % stall (s). Falls stop the run: B's peaks are up to the fall.
+-- A  design: STS3250 rolls+knees [74.5 g]: 3/4 cases OK, 4/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.29   2.72    11%      9.3   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll          sts3250    1.57   4.53    35%      2.9   0.59  6.26     10.7   0.0%    0.00s
+     hip_pitch         sts3215    0.61   2.72    22%      4.5   0.98  3.74      3.8   0.0%    0.00s
+     knee              sts3250    1.13   4.53    25%      4.0   1.39  6.26      4.5   0.0%    0.00s
+     ankle             sts3215    0.88   2.72    32%      3.1   1.12  3.74      3.3   0.0%    0.00s
+     ankle_roll        sts3250    1.49   4.53    33%      3.0   1.33  6.26      4.7   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.4   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     21.7   0.0%    0.00s
+-- B  STS3215 everywhere [55 g]: 0/4 cases OK, 0/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.26   2.72     9%     10.6   0.31  3.74     12.0   0.0%    0.00s
+     hip_roll          sts3215    0.95   2.72    35%      2.9   0.71  3.74      5.3   0.0%    0.00s
+     hip_pitch         sts3215    0.31   2.72    11%      8.8   0.95  3.74      3.9   0.0%    0.00s
+     knee              sts3215    1.18   2.72    43%      2.3   1.22  3.74      3.1   0.0%    0.00s
+     ankle             sts3215    0.48   2.72    18%      5.7   0.62  3.74      6.0   0.0%    0.00s
+     ankle_roll        sts3215    1.38   2.72    51%      2.0   0.82  3.74      4.6   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.7   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     22.1   0.0%    0.00s
+-- C7 3215, P coef x3 rolls + knees [55 g]: 0/4 cases OK, 1/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.35   2.72    13%      7.8   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll       sts3215_p3    1.46   2.72    54%      1.9   0.58  3.74      6.5   0.0%    0.00s
+     hip_pitch         sts3215    0.52   2.72    19%      5.2   1.00  3.74      3.7   0.0%    0.00s
+     knee           sts3215_p3    1.04   2.72    38%      2.6   1.55  3.74      2.4   0.0%    0.00s
+     ankle             sts3215    0.88   2.72    32%      3.1   1.10  3.74      3.4   0.0%    0.00s
+     ankle_roll     sts3215_p3    1.50   2.72    55%      1.8   1.14  3.74      3.3   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.5   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     21.9   0.0%    0.00s
+-- C8 3215, P coef x4 rolls + knees [55 g]: 4/4 cases OK, 4/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.21   2.72     8%     13.2   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll       sts3215_p4    1.48   2.72    54%      1.8   0.75  3.74      5.0   0.0%    0.00s
+     hip_pitch         sts3215    0.55   2.72    20%      4.9   0.94  3.74      4.0   0.0%    0.00s
+     knee           sts3215_p4    0.93   2.72    34%      2.9   1.40  3.74      2.7   0.0%    0.00s
+     ankle             sts3215    0.88   2.72    32%      3.1   1.05  3.74      3.6   0.0%    0.00s
+     ankle_roll     sts3215_p4    1.41   2.72    52%      1.9   1.23  3.74      3.0   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.5   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     21.8   0.0%    0.00s
+-- R  robot: 3250 hip rolls, 2.8x [plan hips]: 3/4 cases OK, 3/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.21   2.72     8%     13.0   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll          sts3250    1.50   4.53    33%      3.0   0.62  6.26     10.2   0.0%    0.00s
+     hip_pitch         sts3215    0.49   2.72    18%      5.5   0.96  3.74      3.9   0.0%    0.00s
+     knee          sts3215_p28    0.95   2.72    35%      2.9   1.44  3.74      2.6   0.0%    0.00s
+     ankle             sts3215    0.88   2.72    32%      3.1   1.07  3.74      3.5   0.0%    0.00s
+     ankle_roll    sts3215_p28    1.52   2.72    56%      1.8   1.16  3.74      3.2   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.5   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     22.0   0.0%    0.00s
+-- Rv9 robot set, v9 deploy plant (meas): 3/4 cases OK, 3/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.21   2.72     8%     13.0   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll          sts3250    1.47   4.53    33%      3.1   0.62  6.26     10.2   0.0%    0.00s
+     hip_pitch         sts3215    0.49   2.72    18%      5.5   0.91  3.74      4.1   0.0%    0.00s
+     knee          sts3215_p28    0.95   2.72    35%      2.9   1.40  3.74      2.7   0.0%    0.00s
+     ankle             sts3215    0.81   2.72    30%      3.4   1.09  3.74      3.4   0.0%    0.00s
+     ankle_roll    sts3215_p28    1.52   2.72    56%      1.8   1.16  3.74      3.2   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.5   0.46  3.74      8.1   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     25.0   0.17  3.74     22.0   0.0%    0.00s
+-- Rv8 robot set, v8 deploy plant (main): 4/4 cases OK, 4/4 up
+     joint               servo  tau_pk  stall %stall torque x  qd_pk    w0  speed x   >80%  longest
+     hip_yaw           sts3215    0.23   2.72     8%     12.0   0.59  3.74      6.3   0.0%    0.00s
+     hip_roll          sts3250    1.46   4.53    32%      3.1   0.58  6.26     10.7   0.0%    0.00s
+     hip_pitch         sts3215    0.40   2.72    15%      6.8   0.90  3.74      4.1   0.0%    0.00s
+     knee          sts3215_p28    1.01   2.72    37%      2.7   1.40  3.74      2.7   0.0%    0.00s
+     ankle             sts3215    0.76   2.72    28%      3.6   1.03  3.74      3.6   0.0%    0.00s
+     ankle_roll    sts3215_p28    1.40   2.72    52%      1.9   1.12  3.74      3.3   0.0%    0.00s
+     neck_yaw          sts3215    0.09   2.72     3%     30.8   0.21  3.74     17.6   0.0%    0.00s
+     shoulder          sts3215    0.13   2.72     5%     21.4   0.47  3.74      8.0   0.0%    0.00s
+     elbow             sts3215    0.11   2.72     4%     24.9   0.17  3.74     22.0   0.0%    0.00s

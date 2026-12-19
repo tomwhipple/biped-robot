@@ -1,0 +1,98 @@
+# 2026-12-18 19:58, branch sim/walk-v9 at af86f0a9 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=3). Driver: sim/walk_v9_study.py walk
+# Gate D walk (gate_no3250 mode_walk's rows that matter) on the torso-v9 armed body, the arms HELD at the
+# folded rest through run_walk's hook. Old: docs/design-v6/no3250_walk_bearingA.txt (2026-10-06, the latest
+# armed no3250_walk log, arms HANGING -- the 0 pad) and no3250_mixed28_arms.txt (2026-10-02) for the robot's
+# set. Differences from those: the v9 torso (deck 50.6 mm higher, turned yaw servos, pack/boards moved),
+# the arms held at rest (R0 repeats the robot's set with the old hanging pad as the control), the robot's
+# set on its own servo masses (plan hips), and Rv9/Rv8: the same driver on the dressed deploy plants
+# (CAD-fitted collision, measured stops) of this worktree (v9) and of main 875df9d6 (v8, built 2026-11-30).
+# The walk timeline's pelvis shift is solved on the generator's own DesignParams() body (static_gait
+# walk_timeline -> v6_kin.load), as in every old log -- the same commanded shift for every plant.
+# Added (not in the old logs): the 4 cases over seeds 0-4 (seed robustness; Rv8h = the v8 deploy plant with the
+# old hanging pad) and gait levers on the v9 robot set (CoM aim / sway reference, cadence, lift, step, landing).
+== Gate D, 4 cases (8 steps, step 6 cm, lift 4 cm, shift 1.6 s/60 mm, swing 1.6 s, land 0.5 s), deploy servo model,
+   arms HELD at the folded rest (shoulder -15 / elbow -95, neck 0) unless the row says HANGING
+   plant masses: A  design 2.577 kg, B  STS3215 everywhere 2.460 kg, C7 3215, P coef x3 rolls + knees 2.460 kg, C8 3215, P coef x4 rolls + knees 2.460 kg, R  robot 2.499 kg, R0 robot set, arms HANGING (old pad) 2.499 kg, Rv9 robot set, v9 deploy plant (meas) 2.499 kg, Rv8 robot set, v8 deploy plant (main) 2.482 kg
+A  design: STS3250 rolls+knees [74.5 g]      | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   16 mm  air>= 0.58 s  CoM margin>=  26.2 mm  slip  3.4 mm  tilt  4.8  x +16.0 y  -0.4 cm  hdg  -0.1  OK
+A  design: STS3250 rolls+knees [74.5 g]      | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   15 mm  air>= 0.44 s  CoM margin>=   9.4 mm  slip  5.4 mm  tilt  8.0  x +11.8 y +13.2 cm  hdg +92.3  OK
+A  design: STS3250 rolls+knees [74.5 g]      | turn  +0 mu 0.3 play 5   up       steps 8/8  clear>=   16 mm  air>= 0.52 s  CoM margin>=  26.5 mm  slip  2.0 mm  tilt  4.7  x +20.0 y  -0.6 cm  hdg  -0.3  OK
+A  design: STS3250 rolls+knees [74.5 g]      | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   15 mm  air>= 0.48 s  CoM margin>=  22.4 mm  slip  4.0 mm  tilt  6.4  x  +8.6 y -14.8 cm  hdg -98.8  FAIL
+   -> 4/4 stayed up 8/8, 3/4 OK (clearance rule too)
+
+B  STS3215 everywhere [55 g]                 | turn  +0 mu 0.7 play 3  FELL@5.0s steps 0/8  clear>=    0 mm  air>= 0.00 s  CoM margin>=   nan mm  slip 36.1 mm  tilt 55.0  x  -3.6 y +37.9 cm  hdg  +9.6  FAIL
+B  STS3215 everywhere [55 g]                 | turn +15 mu 0.7 play 3  FELL@5.2s steps 0/8  clear>=    0 mm  air>= 0.00 s  CoM margin>=   nan mm  slip 35.6 mm  tilt 54.6  x  -3.3 y +37.7 cm  hdg +11.5  FAIL
+B  STS3215 everywhere [55 g]                 | turn  +0 mu 0.3 play 5  FELL@4.7s steps 0/8  clear>=    0 mm  air>= 0.00 s  CoM margin>=   nan mm  slip 18.6 mm  tilt 54.0  x  -2.2 y +36.2 cm  hdg  +7.2  FAIL
+B  STS3215 everywhere [55 g]                 | turn -15 mu 0.9 play 3  FELL@4.9s steps 0/8  clear>=    0 mm  air>= 0.00 s  CoM margin>=   nan mm  slip 38.5 mm  tilt 56.5  x  -2.1 y +38.8 cm  hdg  +2.8  FAIL
+   -> 0/4 stayed up 8/8, 0/4 OK (clearance rule too)
+
+C7 3215, P coef x3 rolls + knees [55 g]      | turn  +0 mu 0.7 play 3 FELL@33.2s steps 6/8  clear>=   14 mm  air>= 0.54 s  CoM margin>=   4.5 mm  slip  7.5 mm  tilt 56.5  x +16.0 y -37.9 cm  hdg  +4.7  FAIL
+C7 3215, P coef x3 rolls + knees [55 g]      | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   13 mm  air>= 0.46 s  CoM margin>=  15.6 mm  slip  4.4 mm  tilt  6.2  x +12.0 y +13.8 cm  hdg +93.5  FAIL
+C7 3215, P coef x3 rolls + knees [55 g]      | turn  +0 mu 0.3 play 5 FELL@17.3s steps 3/8  clear>=   12 mm  air>= 0.50 s  CoM margin>=   2.3 mm  slip  5.6 mm  tilt 54.8  x  +8.2 y +35.5 cm  hdg  -2.9  FAIL
+C7 3215, P coef x3 rolls + knees [55 g]      | turn -15 mu 0.9 play 3 FELL@12.5s steps 2/8  clear>=   15 mm  air>= 0.60 s  CoM margin>=   7.7 mm  slip  5.9 mm  tilt 56.2  x  -2.3 y -37.9 cm  hdg -11.6  FAIL
+   -> 1/4 stayed up 8/8, 0/4 OK (clearance rule too)
+
+C8 3215, P coef x4 rolls + knees [55 g]      | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.62 s  CoM margin>=  28.2 mm  slip  3.3 mm  tilt  4.3  x +16.3 y  -0.5 cm  hdg  +0.6  OK
+C8 3215, P coef x4 rolls + knees [55 g]      | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   16 mm  air>= 0.52 s  CoM margin>=  20.7 mm  slip  5.1 mm  tilt  6.2  x +11.7 y +13.0 cm  hdg +91.9  OK
+C8 3215, P coef x4 rolls + knees [55 g]      | turn  +0 mu 0.3 play 5   up       steps 8/8  clear>=   17 mm  air>= 0.58 s  CoM margin>=  31.6 mm  slip  2.1 mm  tilt  4.6  x +19.9 y  +0.0 cm  hdg  -0.3  OK
+C8 3215, P coef x4 rolls + knees [55 g]      | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.54 s  CoM margin>=  27.6 mm  slip  4.0 mm  tilt  5.6  x  +9.1 y -13.2 cm  hdg -94.8  OK
+   -> 4/4 stayed up 8/8, 4/4 OK (clearance rule too)
+
+R  robot: 3250 hip rolls, 2.8x [plan hips]   | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.64 s  CoM margin>=  28.2 mm  slip  2.8 mm  tilt  4.0  x +17.6 y  -0.4 cm  hdg  -0.5  OK
+R  robot: 3250 hip rolls, 2.8x [plan hips]   | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   16 mm  air>= 0.56 s  CoM margin>=  27.4 mm  slip  3.8 mm  tilt  5.2  x +12.2 y +12.7 cm  hdg +92.4  OK
+R  robot: 3250 hip rolls, 2.8x [plan hips]   | turn  +0 mu 0.3 play 5 FELL@22.5s steps 4/8  clear>=   15 mm  air>= 0.60 s  CoM margin>=   7.8 mm  slip  5.3 mm  tilt 57.2  x +11.9 y -34.4 cm  hdg  +4.2  FAIL
+R  robot: 3250 hip rolls, 2.8x [plan hips]   | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.54 s  CoM margin>=  27.2 mm  slip  3.4 mm  tilt  4.6  x  +9.7 y -14.0 cm  hdg -96.5  OK
+   -> 3/4 stayed up 8/8, 3/4 OK (clearance rule too)
+
+R0 robot set, arms HANGING (old pad)         | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   19 mm  air>= 0.54 s  CoM margin>=  30.9 mm  slip  2.6 mm  tilt  8.9  x +25.6 y  +0.4 cm  hdg  -0.5  OK
+R0 robot set, arms HANGING (old pad)         | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   19 mm  air>= 0.54 s  CoM margin>=  27.9 mm  slip  3.2 mm  tilt 10.0  x +14.1 y +18.5 cm  hdg +102.2  OK
+R0 robot set, arms HANGING (old pad)         | turn  +0 mu 0.3 play 5   up       steps 8/8  clear>=   16 mm  air>= 0.54 s  CoM margin>=  30.3 mm  slip  2.1 mm  tilt  8.0  x +22.8 y  +1.1 cm  hdg  -0.4  OK
+R0 robot set, arms HANGING (old pad)         | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   15 mm  air>= 0.52 s  CoM margin>=  24.6 mm  slip  2.4 mm  tilt 10.2  x +13.0 y -17.8 cm  hdg -102.9  OK
+   -> 4/4 stayed up 8/8, 4/4 OK (clearance rule too)
+
+Rv9 robot set, v9 deploy plant (meas)        | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.64 s  CoM margin>=  28.4 mm  slip  2.8 mm  tilt  4.0  x +17.7 y  -0.4 cm  hdg  -0.9  OK
+Rv9 robot set, v9 deploy plant (meas)        | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   15 mm  air>= 0.56 s  CoM margin>=  27.4 mm  slip  3.8 mm  tilt  5.2  x +12.2 y +12.7 cm  hdg +92.7  OK
+Rv9 robot set, v9 deploy plant (meas)        | turn  +0 mu 0.3 play 5 FELL@27.8s steps 5/8  clear>=   14 mm  air>= 0.54 s  CoM margin>=   8.1 mm  slip  4.9 mm  tilt 54.1  x +12.9 y +35.8 cm  hdg  -1.0  FAIL
+Rv9 robot set, v9 deploy plant (meas)        | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   16 mm  air>= 0.56 s  CoM margin>=  27.3 mm  slip  3.4 mm  tilt  4.6  x  +9.7 y -13.9 cm  hdg -96.5  OK
+   -> 3/4 stayed up 8/8, 3/4 OK (clearance rule too)
+
+Rv8 robot set, v8 deploy plant (main)        | turn  +0 mu 0.7 play 3   up       steps 8/8  clear>=   19 mm  air>= 0.62 s  CoM margin>=  29.6 mm  slip  2.0 mm  tilt  4.0  x +19.9 y  -0.3 cm  hdg  +0.1  OK
+Rv8 robot set, v8 deploy plant (main)        | turn +15 mu 0.7 play 3   up       steps 8/8  clear>=   16 mm  air>= 0.58 s  CoM margin>=  29.4 mm  slip  3.6 mm  tilt  4.9  x +12.5 y +12.2 cm  hdg +91.1  OK
+Rv8 robot set, v8 deploy plant (main)        | turn  +0 mu 0.3 play 5   up       steps 8/8  clear>=   15 mm  air>= 0.60 s  CoM margin>=  28.5 mm  slip  2.0 mm  tilt  5.4  x +19.0 y  +1.0 cm  hdg  -0.0  OK
+Rv8 robot set, v8 deploy plant (main)        | turn -15 mu 0.9 play 3   up       steps 8/8  clear>=   17 mm  air>= 0.58 s  CoM margin>=  27.7 mm  slip  3.8 mm  tilt  4.8  x +10.4 y -12.2 cm  hdg -92.0  OK
+   -> 4/4 stayed up 8/8, 4/4 OK (clearance rule too)
+
+== summary (min CoM margin = static_gait's K.com_margin, the CoM's distance inside the stance sole outline,
+   minimum over every swing window of the done steps; worst case of the 4)
+   A  design: STS3250 rolls+knees [74.5 g]        up 4/4  OK 3/4   CoM margin >=   9.4 mm   clear >=   15 mm   tilt <=   8.0 deg
+   B  STS3215 everywhere [55 g]                   up 0/4  OK 0/4   CoM margin >=   nan mm   clear >=    0 mm   tilt <=  56.5 deg
+   C7 3215, P coef x3 rolls + knees [55 g]        up 1/4  OK 0/4   CoM margin >=   2.3 mm   clear >=   12 mm   tilt <=  56.5 deg
+   C8 3215, P coef x4 rolls + knees [55 g]        up 4/4  OK 4/4   CoM margin >=  20.7 mm   clear >=   16 mm   tilt <=   6.2 deg
+   R  robot: 3250 hip rolls, 2.8x [plan hips]     up 3/4  OK 3/4   CoM margin >=   7.8 mm   clear >=   15 mm   tilt <=  57.2 deg
+   R0 robot set, arms HANGING (old pad)           up 4/4  OK 4/4   CoM margin >=  24.6 mm   clear >=   15 mm   tilt <=  10.2 deg
+   Rv9 robot set, v9 deploy plant (meas)          up 3/4  OK 3/4   CoM margin >=   8.1 mm   clear >=   14 mm   tilt <=  54.1 deg
+   Rv8 robot set, v8 deploy plant (main)          up 4/4  OK 4/4   CoM margin >=  27.7 mm   clear >=   15 mm   tilt <=   5.4 deg
+
+   (32 walks, 18 s wall on 3 workers)
+
+== seed robustness: the 4 Gate D cases x seeds 0-4 (the rows above are seed 0), stayed up 8/8 / OK of 20
+   A  design: STS3250 rolls+knees [74.5 g]                        up 20/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=   9.4 mm
+   C8 3215, P coef x4 rolls + knees [55 g]                        up 20/20  OK 20/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  20.7 mm
+   R  robot: 3250 hip rolls, 2.8x [plan hips]                     up 15/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  27.1 mm
+   R0 robot set, arms HANGING (old pad)                           up 20/20  OK 20/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  24.6 mm
+   Rv9 robot set, v9 deploy plant (meas)                          up 15/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  27.2 mm
+   Rv8 robot set, v8 deploy plant (main)                          up 20/20  OK 20/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  27.6 mm
+   Rv8h robot set, v8 deploy plant, arms HANGING                  up 20/20  OK 20/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  26.9 mm
+   (140 walks, 93 s wall)
+
+== gait levers on the v9 body, the robot's set (plan hips), arms held at rest: 4 cases x seeds 0-4
+   L0 default (bias_y -5 mm, shift 1.6 / swing 1.6 / land 0.5, li up 15/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  27.1 mm
+   L1 CoM aim on the centreline (bias_y 0)                        up 15/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  32.2 mm
+   L2 CoM aim 10 mm inboard (bias_y -10 mm)                       up  0/20  OK  0/20   [turn  +0 mu 0.7 0/5; turn +15 mu 0.7 0/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 0/5]   CoM margin (runs that stayed up) >=   nan mm
+   L3 CoM aim 15 mm inboard (bias_y -15 mm)                       up  0/20  OK  0/20   [turn  +0 mu 0.7 0/5; turn +15 mu 0.7 0/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 0/5]   CoM margin (runs that stayed up) >=   nan mm
+   L4 faster: shift 1.2 swing 1.2 land 0.4                        up  0/20  OK  0/20   [turn  +0 mu 0.7 0/5; turn +15 mu 0.7 0/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 0/5]   CoM margin (runs that stayed up) >=   nan mm
+   L5 slower: shift 2.0 swing 2.0 land 0.6                        up 20/20  OK 20/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  29.0 mm
+   L6 lift 30 mm                                                  up 20/20  OK  0/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  25.8 mm
+   L7 step 40 mm                                                  up 15/20  OK 15/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 0/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  27.4 mm
+   L8 land_out 20 mm, swing_out 15 mm                             up 20/20  OK 18/20   [turn  +0 mu 0.7 5/5; turn +15 mu 0.7 5/5; turn  +0 mu 0.3 5/5; turn -15 mu 0.9 5/5]   CoM margin (runs that stayed up) >=  22.0 mm
+   (180 walks, 103 s wall)
