@@ -6361,3 +6361,108 @@ walk + turn compass probes held on D, eight headings turning left and eight turn
   price of the turn and the flag is still closed.
 - **If fewer than four counted seeds of either arm finish**, (T) is read on the seeds both arms have, with at least 3, and 2 of 3 teachers.
 - **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-18 (evaluated 2026-12-19)
+
+**The turn test is unfinished: the torso-v9 and get-up jobs (#417) used most of the night, so only one full pair of the four ran. On that
+pair (seed 123) the turn reference holds 72 % of the walk + turn probes against the recipe's 57 %. One seed decides nothing; the test
+continues tonight. On the v9 body, weaker training kicks give the first walking students that pass that line's bar (2 of 3, one teacher
+seed); its replicate runs first tonight. Correction: my "0/0 on `stride1 0.24 refit`, D and C" since 12-10 counted falls only. Guard trips
+are common there.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 34 jobs launched from 22:02 to 05:58, all with scorecards; the nine teachers exited 0; origin verified before every job. Order:
+v9 a1 / a1_lab / a1_labc and get-up x4k (22:02–01:48), then legs and v9 alternating. Three legs teachers finished: TR 123, C 123 and TR 124.
+TR 124 was capped at 206M of 300M. Two pre-flight fixers and two referee fixers ran on the afternoon and evening of 12-18
+(`night/fixer.log`); their causes are fixed on main (below). No night job needed one.
+
+**Merged / branched.** Nothing by me. Main gained the lab world (#419, PR #420) and three harness fixes: a `BRANCH=` run is refereed on
+the code it trained on (#422, #424), and pre-flight checks such a job in its own branch's tree (#423). `walker_env.py` and `env_mjx.py` changed for
+the lab world. Control: C 116 d0, re-graded today, is identical to yesterday on the five checks compared (D, C, G 1.5, the compass on D and z0), so the grades are comparable.
+Open: #425 (v9 walking) and #421 (v9 get-up) stay branches; tonight's v9 jobs run with `BRANCH=sim/walk-v9`.
+
+**Get-up ran despite the 11-05 rule.** The fixer log records Tom asking for get-up on the new body with GPU time on 12-18 (#417), which is
+newer. That work has its own record (#417, PR #421); I neither graded nor queued get-up.
+
+**Legs line, grading** as on 12-18, main 7c9257de, outputs in `/tmp/plan1219/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | turn share | straight | fwd yaw (D) | sym | 0.24 stride trips D / C (of 24) | what the misses miss on |
+|---|---|---|---|---|---|---|---|---|
+| TR 123 (`prec123_walk_sagdr_vol_i86s2_lg145_turn`) | 1 / 3 | 1 / 6 / 2 | **0.72** | 0.96 | −0.33 | 0.67 | 10 / 16 | d0: one fall at G 1.25; d1: four |
+| C 123 (IL `prec118_…_i86s2_c123`) | 2 / 3 | 16 / 15 / 12 | 0.57 | 0.99 | −0.25 | 0.67 | 0 / 0 | d1: compass 13 |
+| *TR 124 (`_turn_s1`, 206M of 300M)* | 0 / 3 | 13 / 12 / 8 | 0.45 | 0.86 | −0.18 | 0.41 | 24 / 24 | all: compass 13 / 11 / 10 |
+
+- All nine: 0 falls on `stride1 0.24 refit` (D, C), x1.5 0 falls (D, C), push 0.4 0/8. No WALK misses.
+- TR 123 gains on turning left while walking right or front-right (47 / 48 vs 0 / 48) and turning right while walking back or back-right (40 / 48 vs
+  0 / 48). It loses turning right while walking right (8 / 24 vs 24 / 24). Turning left while walking forward or left stays lost on both (0 / 48 vs 3 / 48). It walks nearer the commanded speed (forward 1.03 vs 0.82, diagonal 0.86 vs 0.74) and drifts right more.
+
+**Verdict (pre-committed 12-18): (T) cannot be read.** It needs at least three seeds of each arm; there is one full pair.
+
+**Correction: guard trips on `stride1 0.24 refit`.** The entries from 12-10 to 12-18 and my #137 comments say "0/0 (D and C)". That is falls on D /
+falls on C. The flail guard's trips were in the files and I did not report them. Re-read from the stored grades (`retrip.py`):
+
+| evaluated | passing students | of them no body-rate trip (D, C) | of them no trip at all |
+|---|---|---|---|
+| 12-11 | 13 | 8 | 1 |
+| 12-12 | 10 | 4 | 2 |
+| 12-13 | 12 | 8 | 2 |
+| 12-14 | 17 | 12 | 3 |
+| 12-15 | 13 | 9 | 3 |
+| 12-16 | 14 | 13 | 6 |
+| 12-17 | 19 | 15 | 10 |
+| 12-18 | 12 | 11 | 6 |
+
+- Most trips are `pose`. The 11-06 note explains those on slow clocks (the closing step outlasts the guard's 0.3 s pose hold); I did not
+  re-check that today. Body-rate trips are the ones that stopped the robot in November.
+- **HL 84, the candidate since 12-11, trips body rate on plant C on all three students (6, 8 and 6 of 8; d1 is 8 of 8).** On D it has none
+  (d2: 4 pose trips). By the standing ranking (first: stride1 without trips) it should not have led.
+- Of 17 teachers whose three students all pass, two have no trip on either plant: M3 112 (`prec121_…_mir3_s1`; G 1.5 2.0, fwd −0.06, sym 0.54)
+  and VC 117 (`prec122_…_vcal_s1`; G 1.5 6.0, fwd −0.04, sym 0.58).
+- **Head-to-head this morning** (`h2h.sh`; M3 112 was picked from the table above, so I re-ran both teachers at 24 episodes, the 8 stored seeds plus 16
+  new). Trips over the three students, falls 0 everywhere:
+
+  | probe | M3 112, D | HL 84, D | M3 112, C | HL 84, C |
+  |---|---|---|---|---|
+  | `stride1 0.24 refit` | 3 / 72 | 13 / 72 | **0 / 72** | **50 / 72** |
+  | `stride1 0.3 robot` | 0 / 72 | 5 / 72 | 3 / 72 | 19 / 72 |
+  | `steps5 0.3 robot` | **0 / 72** | **72 / 72** (pose) | 71 / 72 | 65 / 72 |
+  | `walk 0.3 -> stop robot` | 30 / 72 (pose) | 72 / 72 (pose) | 72 / 72 | 65 / 72 |
+
+- **On plant C neither teacher walks five steps without a body-rate trip** (peak rate about 2, guard 1.5). The five-step robot probes had been
+  graded on D only, so this was not visible either. I have not checked the other teachers for it.
+
+**The torso-v9 walking line** (#417, PR #425; record `docs/design-v6/2026-12-18-walk-v9.md` on `sim/walk-v9`). Its session graded it on the CPU
+referee against its own bar; I checked the scorecards and did not re-grade. grade.py does not run on the armed plant.
+- Cause found there: 86 % of training episodes ended in a fall after a velocity kick, because the recipe's kick carries 66 % more momentum on the
+  2.5 kg body. b1 scales it (`--kick-range 0.06,0.6`).
+- b1 (seed 84): students d0 and d1 pass the bar, d2 and the teacher miss on `lab_wander` (4/8). The bar allows 2 falls of 8 on the 1 m line and
+  d0 / d1 use both. The swing is 1.4 cm, against the 3 cm rule, and the walk about 0.1 m/s.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The turn test continues to its pre-committed size.** Pair 124 leaves the counted set because its TR teacher had 206M of 300M steps; pair 127
+  takes its place. I decided this at 06:33, before any compass result of TR 124 existed (the job comments carry it). Dropping it happens to favour
+  TR, so the verdict is also read with pair 124 in.
+- **The v9 replicate (b1r, seed 85) runs first, and I added seed 86 (b1r2)** so that b1 has the three seeds rule 3 asks for.
+- **The candidate moves from HL 84 d1 to M3 112 d1** (`robot_legs_prec121_walk_sagdr_vol_i86s2_lg145_mir3_s1_s128r24d1`). This overrides the 12-13
+  displacement rule, after seeing the data: M3 112 misses that rule's turn bar (sym 0.54 against 0.65), and HL 84 was chosen for its turn. A
+  stride without a guard trip comes first in the standing ranking and in the milestone order, and turning comes later. d1 has the fewest trips of the three. Nothing
+  is flashed. The recipe does not change (the mirror weight stays 1.0).
+- **Trips are reported beside falls from now on**, and the five-step robot probe is graded on plant C too. The student pass rule stays as it is until (T) is read, for comparability.
+- `fallback.job` stays IL at seed 122.
+
+**Tonight (2026-12-19; 44 jobs; preflight PASSED 0 bad of 44).** Each teacher 300M with three stock distils. At last night's pace (about
+51 min per legs block, 55 per v9 block) the counted blocks end near 05:00; the extras fill the rest and the last will not fit.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1219220001–004 | v9 b1r | `robot_v9_walk_b1r_labc` | b1 recipe | none (seed 85) | ≥ 2 of 3 students pass the v9 bar again |
+| 1219220101–124 | TR and C, alternating | TR `…_turn_s2` / `_s3` / `_s4`; C `…_c125` / `_c126` / `_c127` | IL | `--mimic-turn-ref` / none | as 12-18 |
+| 1219220125–128 | v9 b1r2 | `robot_v9_walk_b1r2_labc` | b1 recipe | none (seed 86) | as b1r |
+| 1219220129–140 | extras | C 124, TR 128, C 128 | IL | | C 124 completes pair 124; seed 128 reported, not counted |
+
+**Pre-committed.**
+- **(T)** as on 12-18, on seeds 123, 125, 126, 127: TR's pooled turn share ≥ C's + 0.10; ≥ 3 of 4 TR teachers above 0.64; straight share no
+  more than 0.03 below C's; passes ≥ C's minus one; no more x1.5 or WALK misses; at most one more G 1.25 / dir miss; mean G 1.5 no more than 5 above
+  C's. **If including pair 124 reverses any of these, (T) is not held.** If it holds, it is replicated at new seeds before it joins the recipe; if
+  not, the flag is closed for good. With fewer than four counted pairs it is read on at least three, and 2 of 3 teachers.
+- **(B) b1 replicates** if at least one of b1r and b1r2 has ≥ 2 of 3 students passing the bar written in the b1r job file (two of three seeds
+  with b1 itself). Both are reported either way.

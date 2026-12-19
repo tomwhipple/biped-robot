@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-19 card: night 59 -- the turn test is unfinished (one full pair); v9 b1 walks; trips on stride1 0.24 were not reported.
+fig_1219 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2', ['circle_return'],
+                 'robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2_circle_return',
+                 'turning reference, seed 123, student d2, asked to walk a circle (the referee scores the circle 0 of 8)'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c123_s128r24d2', ['circle_return'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c123_s128r24d2_circle_return',
+                 'the recipe at the same seed, same task (0 of 8)'),
+    video_figure('robot_v9_walk_b1_labc_s128r24', ['lab_route'],
+                 'robot_v9_walk_b1_labc_s128r24_lab_route',
+                 'the torso v9 body walking the 5.3 m lab route (7 of 8 takes pass)'),
+] if f)
 # 2026-12-18 card: night 58 -- the calibrated volume reference (--mimic-volume-cal) does not raise the sideways speed; the lever closes.
 # The recipe loses the compass on walking + turning. Tonight: --mimic-turn-ref on the recipe, against IL.
 fig_1218 = "\n    ".join(f for f in [
@@ -1517,6 +1529,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·19 · night 59: turn test unfinished, the v9 body walks</span></p>
+    <p><b>The turning test has one full pair of seeds out of four.</b> Work on the new torso took most of the night. On that pair the turning
+    reference held 72 % of the turns while walking, against 57 % for the recipe. One seed decides nothing, so the test continues tonight.</p>
+    <p><b>The torso v9 body walks in simulation.</b> Two of three students of one training run pass that line's bar. They are slow, about
+    0.1 m/s, and lift the feet 1.4 cm, under the 3 cm rule. Two repeats with new seeds run tonight.</p>
+    <p><b>Correction.</b> Since 12-11 this campaign reported the single-stride check as clean when it had counted only falls. The safety guard often
+    trips there. The old candidate (heading recipe, seed 84) tripped it on 50 of 72 strides on one of the two grading plants. The
+    candidate is now the mirror-weight-3 policy, seed 112, student d1. Its teacher's three students tripped on none of 72 there and on 3 of 72 on
+    the other plant. It turns less well. On the first plant neither walks five steps without a trip.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1219}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·18 · night 58: stride calibration makes no difference</span></p>
     <p><b>Matching the reference's stride to the command does not make the sideways steps longer.</b> With and without the calibration the
