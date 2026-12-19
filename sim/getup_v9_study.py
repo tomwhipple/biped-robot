@@ -1360,7 +1360,9 @@ class Film:
 
 
 FILM_TILE = (480, 360)                      # w, h of one contact-sheet tile
-FILM_VIEWS = {"side": 90.0, "front34": 135.0}  # camera azimuth from the robot's final heading, deg
+# camera azimuth from the robot's final heading, deg; "track": from the body's own heading in
+# every frame (render_film), so a roll about the long axis is seen from the side too
+FILM_VIEWS = {"side": 90.0, "front34": 135.0, "track": 90.0}
 FILM_DIST, FILM_ELEV, FILM_LOOK_Z = 1.15, -14.0, 0.22
 
 
@@ -1380,7 +1382,11 @@ def render_film(film, out, n=16, view="side", title=""):
     group 3/4 and hidden). The camera tracks the whole-body CoM in x/y at a fixed
     height FILM_LOOK_Z, FILM_DIST away, looking from the robot's side (azimuth
     heading + 90) or front three-quarter (heading + 135; heading = the torso's
-    forward axis at the end of the rollout, when it stands)."""
+    forward axis at the end of the rollout, when it stands). "track" re-aims
+    every frame: heading = the torso's long (z) axis projected on the floor
+    while it lies (|z_h| > 0.5), else its forward (x) axis -- the two agree
+    through the forward get-up's pike and rise -- so the camera stays square to
+    the body's side through a roll that yaws it."""
     from PIL import Image, ImageDraw
     env = film.env
     m, dt = env.model, float(env.control_dt)
@@ -1421,6 +1427,13 @@ def render_film(film, out, n=16, view="side", title=""):
             mujoco.mj_forward(m, d)
             com = d.subtree_com[m.body_rootid[tb]]     # the whole robot's CoM (its free root body)
             cam.lookat[:] = [com[0], com[1], FILM_LOOK_Z]
+            if view == "track":
+                Rk = d.xmat[tb].reshape(3, 3)
+                v = Rk[:2, 2] if math.hypot(*Rk[:2, 2]) > 0.5 else Rk[:2, 0]
+                h = math.degrees(math.atan2(v[1], v[0])) + FILM_VIEWS[view]
+                if t_i:                                  # unwrap against the previous frame
+                    h = cam.azimuth + ((h - cam.azimuth + 180.0) % 360.0 - 180.0)
+                cam.azimuth = h
             r.update_scene(d, camera=cam, scene_option=opt)
             img = Image.fromarray(r.render())
             dr = ImageDraw.Draw(img)
@@ -1470,8 +1483,10 @@ def cmd_run(a):
         tr.finish()
         if film is not None:
             film.finish()
+            done = (('PRONE' if prone_ok(r) else 'not prone') if a.goal == "prone"
+                    else ('STOOD' if r['stood'] else 'did not stand'))
             title = (f"{a.keys or a.seq} from {start}, {os.path.basename(xml)}, nominal, {a.film_view} view; "
-                     f"{'STOOD' if r['stood'] else 'did not stand'} (up {r['up']:+.2f}, pelvis z {r['z']:.3f})")
+                     f"{done} (up {r['up']:+.2f}, front {r['front']:+.2f}, pelvis z {r['z']:.3f})")
             path, ts = render_film(film, a.film, a.film_n, a.film_view, title)
             print(f"   film -> {path}: {len(ts)} frames at " + " ".join(f"{t:.1f}" for t in ts) + " s")
         if a.goal == "prone":
@@ -1533,9 +1548,9 @@ S2P_FINAL = ["flatten", {"hip_pitch": 0.0, "knee": 0.0, "ankle": 0.0, "shoulder"
 PEN_FREE, PEN_FAIL, PEN_W = 0.005, 0.015, 5.0          # self-penetration: free / fail thresholds (m), weight
 
 
-def s2p_space(P, nk):
+def s2p_space(P, nk, move=(0.4, 2.0), hold=(0.2, 1.0)):
     """per key, per side: 5 leg joints (A.RANGE, knee -130..5), shoulder (the
-    XML range), elbow -100..10; move 0.4..2.0 s, hold 0.2..1.0 s"""
+    XML range), elbow -100..10; move 0.4..2.0 s, hold 0.2..1.0 s (by default)"""
     names, bounds = [], []
     for k in range(nk):
         for s in SIDES:
@@ -1544,7 +1559,7 @@ def s2p_space(P, nk):
                 b = ((-130.0, 5.0) if j == "knee" else tuple(float(v) for v in P.jrange[n]) if j == "shoulder"
                      else (-100.0, 10.0) if j == "elbow" else A.RANGE[n])
                 names.append(f"k{k}_{n}"); bounds.append(b)
-        names += [f"k{k}_t", f"k{k}_h"]; bounds += [(0.4, 2.0), (0.2, 1.0)]
+        names += [f"k{k}_t", f"k{k}_h"]; bounds += [tuple(move), tuple(hold)]
     return names, np.array(bounds, float)
 
 
@@ -1623,37 +1638,268 @@ def _s2p_eval(task):
                 pen=st["pen"], pair=st["pair"])
 
 
+# --score protect: the roll scored on the STS protection and the landing, from the same rollout.
+# The plant, servo set, envelope and load model are sim/getup_ref_overload.py's (the meas plant,
+# STS3250 hip rolls, kp as built; sts_servo_model.STSProtection with the cutoff ENFORCED on the
+# torque reading, so a tripped servo goes limp mid-rollout), the lead currents
+# sim/current_budget.py's (lower = "bridge" model, per power-lite branch J4-J7).
+PROT_LOAD, PROT_HARD_S = 0.80, 1.0       # load threshold; longest continuous time above it allowed
+LEAD_A, LEAD_HARD_S = 3.0, 1.0           # a lead's limit on the lower current model; time allowed above it
+IMPACT_N = 40.0                          # torso floor force (N) the landing should stay below
+PROT_PEN_FREE, PROT_PEN_FAIL = 0.002, 0.003  # protect score: the proxy audit's 3 mm limit (free below 2 mm)
+HEAD_N = 8.0                             # head floor force (N) free of penalty in the roll
+ARM_ERR_DEG, ARM_ERR_S = 40.0, 0.5       # shoulder |commanded - actual| that marks a trapped arm, for this long
+SOLE_HIGH_M = 0.25                       # a sole higher than this above the floor: a leg flung up
+LEADS = ("J4 R leg", "J5 R upper", "J6 L leg", "J7 L upper")
+
+
+def _cont_max(mask, dt):
+    """longest run of True along axis 0, seconds, per column"""
+    run = np.zeros(mask.shape[1:]); best = np.zeros(mask.shape[1:])
+    for row in mask:
+        run = np.where(row, run + dt, 0.0)
+        best = np.maximum(best, run)
+    return best
+
+
+def _s2p_eval_protect(task):
+    """one roll rollout on getup_ref_overload's plant under `cond` (+ "protect": score the
+    protection terms, enforce the cutoff) -> score (higher better), success, and the pieces"""
+    keys, cond, envelope, pen_every = task
+    import getup_ref_overload as O
+    import sts_servo_model as SM
+    import current_budget as CB
+    protect = cond.get("protect", True)
+    design = cond.get("plant") == "design"
+    cond = {k: v for k, v in cond.items() if k not in ("protect", "plant")}
+    st = dict(n=0, pen=0.0, pair="", tau=[], qd=[], torso=0.0, head=0.0, arm=0.0, sole_z=0.0, err_run=0.0,
+              err_max=0.0)
+    if design:                                 # the design plant and A's servo set (verify's grid)
+        install_plant(NEW_XML)
+        dmk = A.make_env
+
+    def mk(c):
+        if design:
+            env, p = dmk(c)
+            st.update(names=[env.model.actuator(i).name for i in range(env._nq_act)], volts=11.1)
+            return env, p
+        env, p, names, volts = O.make_env(c, envelope)
+        st.update(names=names, volts=volts)
+        return env, p
+    saved = A.make_env
+    A.make_env = mk
+
+    def log(env, q, label):
+        m, d, dt = env.model, env.data, env.control_dt
+        if "prot" not in st:
+            st["env"] = env
+            st["prot"] = SM.STSProtection(env, st["names"], enforce=protect, load="torque",
+                                          overcurrent_a=SM.OVERCURRENT_A_DS if protect else None, volts=st["volts"])
+            st["pc"] = ProxyCheck(NEW_XML if design else O.XML, m, skip_physics=True)
+            st["floor"] = m.geom("floor").id
+            st["sole"] = (m.geom("L_sole").id, m.geom("R_sole").id)
+            st["tb"], st["hb"] = m.body("torso").id, m.body("head").id
+            st["arms"] = {m.body(n).id for n in ("L_arm", "L_forearm", "R_arm", "R_forearm")}
+            st["sh"] = [(st["names"].index(j), int(m.jnt_qposadr[m.joint(j).id])) for j in ("L_shoulder", "R_shoulder")]
+        else:
+            st["prot"].tick(env, dt)
+            na = len(st["names"])
+            st["tau"].append(np.array(env._servo_tau[:na], dtype=float))
+            st["qd"].append(np.array(d.qvel[env._jqvel][:na], dtype=float))
+        f6 = np.zeros(6)
+        per = {}
+        for i in range(d.ncon):
+            c = d.contact[i]
+            if st["floor"] not in (c.geom1, c.geom2):
+                continue
+            g = c.geom2 if c.geom1 == st["floor"] else c.geom1
+            mujoco.mj_contactForce(m, d, i, f6)
+            b = int(m.geom_bodyid[g])
+            per[b] = per.get(b, 0.0) + f6[0]
+        st["torso"] = max(st["torso"], per.get(st["tb"], 0.0))
+        st["head"] = max(st["head"], per.get(st["hb"], 0.0))
+        st["arm"] = max(st["arm"], sum(v for b, v in per.items() if b in st["arms"]))
+        st["sole_z"] = max(st["sole_z"], max(float(d.geom_xpos[g][2]) for g in st["sole"]))
+        err = max(abs(float(q[i]) - float(d.qpos[a])) for i, a in st["sh"])
+        st["err_run"] = st["err_run"] + dt if err > math.radians(ARM_ERR_DEG) else 0.0
+        st["err_max"] = max(st["err_max"], st["err_run"])
+        if st["n"] % pen_every == 0:
+            exc = st["pc"](d)
+            i = int(np.argmax(exc)) if len(exc) else -1
+            if i >= 0 and exc[i] > st["pen"]:
+                st["pen"], st["pair"] = float(exc[i]), st["pc"].pair(i, float(exc[i]))
+        st["n"] += 1
+    try:
+        r = A.run([tuple(k) for k in keys], "supine", cond, log=log)
+        env = st["env"]
+        st["prot"].tick(env, env.control_dt)
+    except Exception as e:                     # an unstable rollout scores as a failure
+        return dict(score=-20.0, success=False, prone=False, front=1.0, up=0.0, speed=1.0, pen=0.0, pair=repr(e),
+                    cont80=9.9, over80=9.9, trips=["error"], lead=9.9, lead_name="", torso=0.0, head=0.0, arm=0.0,
+                    sole_z=0.0, arm_err=9.9, protect=protect)
+    finally:
+        A.make_env = saved
+    dt = env.control_dt
+    names = st["names"]
+    stall = np.asarray(st["prot"].stall0, float)
+    tau, qd = np.array(st["tau"]), np.array(st["qd"])
+    ld = np.abs(tau) / stall
+    cont = _cont_max(ld > PROT_LOAD, dt)
+    j80 = int(np.argmax(cont))
+    over80 = float((np.clip(ld - PROT_LOAD, 0.0, None)).sum() * dt)
+    rep = st["prot"].report()
+    trips = [f"{n} @ {v['trip_t']}" for n, v in rep.items() if v["trip_t"] is not None]
+    trips += [f"{n} oc @ {v['oc_trip_t']}" for n, v in rep.items() if v["oc_trip_t"] is not None]
+    br = CB.branch_amps(names, CB.servo_amps(names, tau, qd, np.asarray(st["prot"].w0, float), st["volts"], "bridge"))
+    lc = {b: float(_cont_max((br[b] > LEAD_A)[:, None], dt)[0]) for b in LEADS}
+    lead_name = max(lc, key=lc.get)
+    qv = np.abs(env.data.qvel[:6]).max()
+    speed = min(1.0, float(qv))
+    prone = bool(r["front"] < -0.9 and abs(r["up"]) < 0.25)
+    score = (-r["front"] - 0.5 * abs(r["up"]) - 0.2 * speed
+             - PEN_W * 100.0 * max(0.0, st["pen"] - PROT_PEN_FREE)
+             - 0.04 * max(0.0, st["torso"] - 30.0)
+             - 0.1 * max(0.0, st["head"] - HEAD_N)          # the camera head is not a landing pad
+             - 8.0 * max(0.0, st["sole_z"] - SOLE_HIGH_M))
+    if protect:
+        score -= (2.0 * max(0.0, float(cont[j80]) - 0.5) + 10.0 * max(0.0, float(cont[j80]) - PROT_HARD_S)
+                  + 0.5 * over80 + 5.0 * bool(trips)
+                  + 1.0 * max(0.0, lc[lead_name] - 0.5) + 5.0 * max(0.0, lc[lead_name] - LEAD_HARD_S)
+                  + 2.0 * max(0.0, st["err_max"] - ARM_ERR_S) + 0.05 * max(0.0, st["arm"] - 10.0))
+    ok = prone and st["pen"] <= PROT_PEN_FAIL and (not protect or (
+        not trips and cont[j80] <= PROT_HARD_S and lc[lead_name] <= LEAD_HARD_S))
+    return dict(score=float(score), success=bool(ok), prone=prone, front=float(r["front"]), up=float(r["up"]),
+                speed=speed, pen=st["pen"], pair=st["pair"], cont80=float(cont[j80]), cont80_joint=names[j80],
+                over80=over80, trips=trips, lead=lc[lead_name], lead_name=lead_name, torso=st["torso"],
+                head=st["head"], arm=st["arm"], sole_z=st["sole_z"], arm_err=st["err_max"], protect=protect)
+
+
+def protect_conds():
+    """the overload study's seven full-strength conditions on its plant (protection scored,
+    cutoff enforced), plus four corners of verify's robustness grid on the design plant
+    (outcome, landing and self-penetration only)"""
+    full = [dict(c, tilt=0.0) for _, c in __import__("getup_ref_overload").CONDS if c["stall_k"] == 1.0]
+    g = dict(protect=False, plant="design")
+    extra = [dict(A.NOMINAL, **g),                   # the nominal of run --collisions' proxy audit
+dict(A.NOMINAL, tilt=10.0, stall_k=0.85, mass_k=1.1, fric=0.5, mu=1.0, play=4.0, **g),
+             dict(A.NOMINAL, tilt=-10.0, stall_k=0.85, mass_k=1.1, fric=0.05, mu=0.5, play=1.0, **g),
+             dict(A.NOMINAL, tilt=10.0, fric=0.05, mu=0.5, play=1.0, **g),
+             dict(A.NOMINAL, tilt=-10.0, fric=0.5, mu=1.0, play=4.0, **g)]
+    return full + extra
+
+
+def s2p_strategies(nk):
+    """hand-made seeds for --score protect, each a roll over the LEFT side (mirror for the right).
+    Sign conventions: see s2p_seed. Supine, shoulder + presses the arm into the floor (the
+    sagittal arm cannot rise past -20 toward the ceiling), so an arm only gets overhead by
+    pushing the body up -- the old winner's stall. These keep the under-side (left) arm still
+    along the body (no commanded motion against the body's weight) and roll with the legs."""
+    z = dict(L_hip_yaw=0, L_hip_roll=0, L_hip_pitch=0, L_knee=0, L_ankle=0, L_shoulder=10, L_elbow=0,
+             R_hip_yaw=0, R_hip_roll=0, R_hip_pitch=0, R_knee=0, R_ankle=0, R_shoulder=10, R_elbow=0)
+    legs = [dict(z, R_hip_pitch=-70, R_knee=-70, L_hip_pitch=-15, L_knee=-15, t=1.5, h=0.4),      # top leg up
+            dict(z, R_hip_pitch=-75, R_knee=-60, R_hip_yaw=35, R_hip_roll=30, L_hip_pitch=-15, L_knee=-15,
+                 t=1.8, h=0.6),                                                                     # across
+            dict(z, R_hip_pitch=-35, R_knee=-35, R_hip_yaw=30, R_hip_roll=25, t=1.8, h=0.6),     # pelvis leads
+            dict(z, L_shoulder=10, R_shoulder=10, t=2.0, h=0.6)]                                  # legs out, prone
+    swing = [dict(k) for k in legs]                 # (3) the top arm swings forward/overhead once on the side
+    swing[1].update(R_shoulder=45, R_elbow=-60)      # a short press to start the roll
+    swing[2].update(R_shoulder=150, R_elbow=-30)
+    swing[3].update(R_shoulder=180, R_elbow=0)
+    fold = [dict(k) for k in legs]                   # (4) the under-side forearm folded until prone-ish
+    for k in fold[:3]:
+        k.update(L_elbow=-100, L_shoulder=0)
+    fold[3].update(L_elbow=0, L_shoulder=10)
+    # (5) the top-side elbow press: the right forearm folded up (elbow -100), the shoulder then
+    # presses the ELBOW into the floor -- a 160 mm lever instead of the straight arm's 320, so
+    # lifting the right side costs about half the torque -- while the right leg crosses over;
+    # once on the side the right arm swings over the top, the left (under) arm never moves
+    press = [dict(z, R_elbow=-100, R_hip_pitch=-60, R_knee=-70, t=1.2, h=0.3),
+             dict(z, R_elbow=-100, R_shoulder=60, R_hip_pitch=-75, R_knee=-60, R_hip_yaw=35, R_hip_roll=30,
+                  t=1.2, h=0.4),
+             dict(z, R_elbow=-100, R_shoulder=110, R_hip_pitch=-40, R_knee=-40, R_hip_yaw=30, R_hip_roll=25,
+                  t=1.2, h=0.5),
+             dict(z, R_shoulder=120, t=1.8, h=0.6)]
+    out = {}
+    for tag, seq in (("legs", legs), ("swing", swing), ("fold", fold), ("press", press)):
+        seq = (seq + [seq[-1]] * nk)[:nk]
+        out[tag] = {f"k{k}_{n}": float(v) for k, kk in enumerate(seq) for n, v in kk.items()}
+    old = json.load(open(A.FWD_ROLL_JSON))["keys"] if os.path.exists(A.FWD_ROLL_JSON) else None
+    if old and len(old) - 2 == nk:                  # the old winner (same key count)
+        out["old"] = {}
+        for k, (_, off, t, h) in enumerate(old[1:-1]):
+            out["old"].update({f"k{k}_{n}": float(v) for n, v in off.items()})
+            out["old"].update({f"k{k}_t": float(t), f"k{k}_h": float(h)})
+        # (6) the old winner with its pressing (left) arm's elbow folded: the press moves to the
+        # elbow, half the straight arm's lever -- the stall's direct cause removed
+        out["oldfold"] = dict(out["old"], k0_L_elbow=-100.0, k1_L_elbow=-100.0, k2_L_elbow=-50.0)
+    return out
+
+
 def cmd_search(a):
     xml = resolve_xml(a.xml)
     install_plant(xml)
     P = Plant(xml)
     final = json.loads(a.final_key) if a.final_key else S2P_FINAL
-    names, bounds = s2p_space(P, a.nk)
+    names, bounds = s2p_space(P, a.nk, move=(0.4, a.move_max), hold=(0.2, a.hold_max))
     lo, hi = bounds[:, 0], bounds[:, 1]
-    seed = s2p_seed(a.nk)
-    seeds = {"seed": seed, "mirror": s2p_mirror(seed)}
+    protect = a.score == "protect"
+    if protect:
+        base = s2p_strategies(a.nk)
+        base["seed"] = s2p_seed(a.nk)
+    else:
+        base = {"seed": s2p_seed(a.nk)}
+    seeds = dict(base)
+    for tag, x in base.items():
+        seeds[f"{tag}_mirror"] = s2p_mirror(x)
+    if "seed_mirror" in seeds:
+        seeds["mirror"] = seeds["seed_mirror"]       # the old name
     if a.seed_out:
         for tag, x in seeds.items():
             p = f"{a.seed_out}_{tag}.json"
             json.dump(s2p_keys(x, a.nk, final), open(p, "w"), indent=1)
             print(p)
         return
-    conds = A.SEARCH_CONDS
-    print(f"== search supine -> prone on {xml}: nk {a.nk}, {len(names)} variables, pop {a.pop}, elite {a.elite}, "
-          f"{a.restarts} restarts x {a.iters} iters, {len(conds)} conds (fitness = worst), workers {a.workers}, "
-          f"budget {a.budget_min:g} min\n   score = -front - 0.5|up| - 0.2 min(1, max|root qvel|) - "
-          f"{PEN_W:g}*100*max(0, self-pen - {PEN_FREE*1e3:g} mm); success = front < -0.9, |up| < 0.25, "
-          f"self-pen <= {PEN_FAIL*1e3:g} mm; final key {final}", flush=True)
+    if a.seeds:
+        order = [None if s == "random" else s for s in a.seeds.split(",")]
+        for s in order:                                # a previous search's output: refine from its best
+            if s is not None and s.endswith(".json") and os.path.exists(s):
+                d = json.load(open(s))
+                if d.get("nk") != a.nk or "x" not in d:
+                    raise SystemExit(f"--seeds {s}: not an nk {a.nk} search output")
+                seeds[s] = dict(zip(d["names"], d["x"]))
+        for s in order:
+            if s is not None and s not in seeds:
+                raise SystemExit(f"--seeds: no seed {s!r} (have {', '.join(seeds)}, random)")
+    else:
+        order = ["seed", None, "mirror", None]
+    if protect:
+        conds = protect_conds()
+        evalf, mk_task = _s2p_eval_protect, (lambda ks, c: (ks, c, a.envelope, a.pen_every))
+        what = (f"score = -front - 0.5|up| - 0.2 speed - self-pen (free {PROT_PEN_FREE*1e3:g} mm, fail "
+                f"{PROT_PEN_FAIL*1e3:g} mm) - 0.04 (torso impact - 30 N) - 0.1 (head force - {HEAD_N:g} N) - 8 (sole z - "
+                f"{SOLE_HIGH_M} m); on the 'protect' conds also - 2 (longest >{PROT_LOAD:.0%} - 0.5 s) - 10 (... - "
+                f"{PROT_HARD_S} s) - 0.5 integral(load - {PROT_LOAD}) - 5 [any trip] - lead >{LEAD_A:g} A (1 / 5 "
+                f"past 0.5 / {LEAD_HARD_S} s) - 2 (shoulder error >{ARM_ERR_DEG:g} deg time - {ARM_ERR_S} s) - "
+                f"0.05 (arm floor force - 10 N); getup_ref_overload's plant and servos, envelope {a.envelope}, "
+                f"cutoff ENFORCED (torque reading + over-current)")
+    else:
+        conds = A.SEARCH_CONDS
+        evalf, mk_task = _s2p_eval, (lambda ks, c: (xml, ks, c, a.pen_every))
+        what = (f"score = -front - 0.5|up| - 0.2 min(1, max|root qvel|) - {PEN_W:g}*100*max(0, self-pen - "
+                f"{PEN_FREE*1e3:g} mm); success = front < -0.9, |up| < 0.25, self-pen <= {PEN_FAIL*1e3:g} mm")
+    print(f"== search supine -> prone on {O_XML_NOTE if protect else xml}: nk {a.nk}, {len(names)} variables, pop "
+          f"{a.pop}, elite {a.elite}, {a.restarts} restarts x {a.iters} iters (seeds {order}), {len(conds)} conds "
+          f"(fitness = worst), workers {a.workers}, budget {a.budget_min:g} min\n   {what}; final key {final}",
+          flush=True)
     t0 = time.time()
     best = dict(fit=-np.inf)
-    order = ["seed", None, "mirror", None]
     ctx = mp.get_context("fork")
     with ctx.Pool(a.workers) as pool:
         for r in range(a.restarts):
             rng = np.random.default_rng(a.seed + r)
-            kind = order[r % 4]
+            kind = order[r % len(order)]
             mu = np.clip(np.array([seeds[kind][n] for n in names]), lo, hi) if kind else rng.uniform(lo, hi)
-            sd = (hi - lo) * (0.15 if kind else 0.35)
+            sd = (hi - lo) * (a.seed_sd if kind else 0.35)
             rbest, stale = -np.inf, 0
             for it in range(a.iters):
                 if time.time() - t0 > a.budget_min * 60:
@@ -1662,8 +1908,8 @@ def cmd_search(a):
                 X = np.clip(mu + sd * rng.standard_normal((a.pop, len(names))), lo, hi)
                 X[0] = mu
                 keysets = [s2p_keys(dict(zip(names, x)), a.nk, final) for x in X]
-                tasks = [(xml, ks, c, a.pen_every) for ks in keysets for c in conds]
-                res = pool.map(_s2p_eval, tasks, chunksize=2)
+                tasks = [mk_task(ks, c) for ks in keysets for c in conds]
+                res = pool.map(evalf, tasks, chunksize=2)
                 res = [res[i * len(conds):(i + 1) * len(conds)] for i in range(a.pop)]
                 fit = np.array([min(rr["score"] for rr in rs) for rs in res])
                 succ = [sum(rr["success"] for rr in rs) for rs in res]
@@ -1675,7 +1921,8 @@ def cmd_search(a):
                                 restart=r, iter=it)
                     json.dump(dict(x=[float(v) for v in best["x"]], names=names, keys=best["keys"], score=best["fit"],
                                    successes=best["succ"], per_cond=[dict(cond=c, **rr) for c, rr in zip(conds, res[ib])],
-                                   xml=xml, nk=a.nk, restart=r, iter=it), open(a.out, "w"), indent=1)
+                                   xml=xml, nk=a.nk, restart=r, iter=it, seed=kind or "random", score_kind=a.score,
+                                   envelope=a.envelope if protect else None), open(a.out, "w"), indent=1)
                 if fit[ib] > rbest + 1e-3:
                     rbest, stale = float(fit[ib]), 0
                 else:
@@ -1684,16 +1931,29 @@ def cmd_search(a):
                       f"mean {fit.mean():+.3f} | overall {best['fit']:+.3f} ({best['succ']}/{len(conds)}) "
                       f"{(time.time()-t0)/60:.1f} min", flush=True)
                 if best["succ"] == len(conds) and succ[ib] == len(conds) and stale >= a.patience:
-                    print(f"   restart {r}: 7/7 and no gain for {a.patience} iters, next restart", flush=True)
+                    print(f"   restart {r}: {len(conds)}/{len(conds)} and no gain for {a.patience} iters, next restart",
+                          flush=True)
                     break
             if time.time() - t0 > a.budget_min * 60:
                 break
     print(f"=> best {best['fit']:+.3f} ({best['succ']}/{len(conds)}) from restart {best['restart']} iter "
           f"{best['iter']} -> {a.out}")
     for c, rr in zip(conds, best["per_cond"]):
-        d = {k: v for k, v in c.items() if v != A.NOMINAL.get(k)}
-        print(f"   {str(d or 'nominal'):36s} score {rr['score']:+.3f} {'OK  ' if rr['success'] else 'FAIL'} front "
-              f"{rr['front']:+.2f} up {rr['up']:+.2f} speed {rr['speed']:.2f} self-pen {rr['pen']*1e3:.1f}mm {rr['pair']}")
+        print("   " + _cond_line(c, rr))
+
+
+O_XML_NOTE = "build/v6/sim/bimo_biped_v6ar_meas.xml (getup_ref_overload's plant)"
+
+
+def _cond_line(c, rr):
+    d = {k: v for k, v in c.items() if v != A.NOMINAL.get(k)}
+    s = (f"{str(d or 'nominal'):44s} score {rr['score']:+.3f} {'OK  ' if rr['success'] else 'FAIL'} front "
+         f"{rr['front']:+.2f} up {rr['up']:+.2f} speed {rr['speed']:.2f} self-pen {rr['pen']*1e3:.1f}mm")
+    if "cont80" in rr:
+        s += (f" | >80% {rr['cont80']:.2f}s ({rr.get('cont80_joint', '')}) int {rr['over80']:.2f} trips "
+              f"{rr['trips'] or '-'} lead {rr['lead']:.2f}s ({rr['lead_name']}) torso {rr['torso']:.1f}N head "
+              f"{rr['head']:.1f}N arm {rr['arm']:.1f}N sole z {rr['sole_z']:.2f}m arm-err {rr['arm_err']:.2f}s")
+    return s + (f" {rr['pair']}" if rr["pair"] else "")
 
 
 # =============================================================== main
@@ -1774,6 +2034,20 @@ def main(argv=None):
     sr.add_argument("--final-key", default=None, help='JSON ["label", {offsets}, move_s, hold_s]')
     sr.add_argument("--seed-out", default=None, help="write PREFIX_seed.json / PREFIX_mirror.json (run --keys) and exit")
     sr.add_argument("--out", default="roll_s2p.json")
+    sr.add_argument("--score", default="prone", choices=("prone", "protect"),
+                    help="prone: the roll's outcome on --xml (the 2026-12-18 search); protect: also the STS "
+                         "protection (enforced), lead currents, landing impact and trapped arms, on "
+                         "getup_ref_overload's plant and servo set (--xml is then only the plant the seeds' "
+                         "ranges come from)")
+    sr.add_argument("--envelope", default="11.1V", help="--score protect: getup_ref_overload.ENVELOPES key")
+    sr.add_argument("--seeds", default=None,
+                    help="comma list of restart seeds in order (cycled): seed, mirror, legs, swing, fold, press, "
+                         "old, oldfold and <tag>_mirror for each, random, or a previous search's --out JSON "
+                         "(same --nk) to refine its best")
+    sr.add_argument("--seed-sd", type=float, default=0.15,
+                    help="a seeded restart's initial spread, as a fraction of each variable's range")
+    sr.add_argument("--move-max", type=float, default=2.0, help="s, a key's longest move")
+    sr.add_argument("--hold-max", type=float, default=1.0, help="s, a key's longest hold")
     a = ap.parse_args(argv)
     {"variant": cmd_variant, "handover": cmd_handover, "pose": cmd_pose, "run": cmd_run,
      "search": cmd_search}[a.cmd](a)
