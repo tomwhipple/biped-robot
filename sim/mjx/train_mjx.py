@@ -106,6 +106,7 @@ class BatchedEnv(brax_base.Env):
                     nom_frictionloss=e._nom_frictionloss, jv=(e._jv0, e._jv1),
                     torso_bid=e._torso_bid, torso_mass_range=e.torso_mass_range,
                     torso_com_y=e.torso_com_y, nom_ipos=e._nom_ipos,
+                    torso_com_z=e.torso_com_z, torso_com_x=e.torso_com_x,
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
@@ -917,6 +918,13 @@ def make_parser():
     p.add_argument("--torso-com-y", type=float, default=None,
                    help="lateral torso CoM offset DR +-m (the same weight shift "
                         "balanced ~3 deg better on one stance, hw 2026-10-24)")
+    p.add_argument("--torso-com-z", type=float, default=None,
+                   help="vertical torso CoM offset DR +-m (additive on the torso body_ipos z, per "
+                        "env/episode; #417: the v9 upper body is unweighed and the pack / Pi placement "
+                        "moves its CoM). Default off (bit-identical); config.json records torso_com_z")
+    p.add_argument("--torso-com-x", type=float, default=None,
+                   help="sagittal (fore-aft) torso CoM offset DR +-m (additive on the torso body_ipos "
+                        "x; #417). Default off (bit-identical); config.json records torso_com_x")
     p.add_argument("--imu-mount-deg", type=float, default=None,
                    help="1-sigma IMU mounting misalignment DR, deg (default 2)")
     p.add_argument("--zero-offset-deg", type=float, default=None,
@@ -1288,6 +1296,9 @@ def build_env_kw(args):
         env_kw["torso_mass_range"] = args.torso_mass_range
     if args.torso_com_y is not None:
         env_kw["torso_com_y"] = args.torso_com_y
+    for key in ("torso_com_z", "torso_com_x"):
+        if getattr(args, key, None) is not None:
+            env_kw[key] = getattr(args, key)
     if args.imu_mount_deg is not None:
         env_kw["imu_mount_deg"] = args.imu_mount_deg
     if args.backlash_deg is not None:

@@ -801,6 +801,9 @@ class BimoMJXEnv:
         # scale U(1-r, 1+r) INSTEAD of mass_range for the torso body
         torso_com_y: float = 0.0,     # batch-level lateral torso CoM offset
         # U(-c, +c) m (body_ipos y) -- lateral asymmetry DR
+        torso_com_z: float = 0.0,     # batch-level VERTICAL / SAGITTAL torso CoM offset,
+        torso_com_x: float = 0.0,     # U(-c, +c) m on body_ipos z / x (#417: the unweighed v9
+        # upper body). 0 = off, the batched model and its draws unchanged (walker_env mirror)
         floor_contact_range: tuple | None = None,  # ((k_lo, k_hi), (b_lo, b_hi)): batch-level
         # foot/floor contact DR -- each env draws a stiffness k and a damping b LOG-uniformly
         # and sets solref = (-k, -b) on the floor and every sole pad (MuJoCo direct
@@ -1712,6 +1715,8 @@ class BimoMJXEnv:
             self._fs_pads = jp.asarray(np.array(self._pad_gids), dtype=jp.int32)
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.torso_com_z = float(torso_com_z)
+        self.torso_com_x = float(torso_com_x)
         self.floor_contact_range = (None if floor_contact_range is None else
                                     tuple(tuple(float(v) for v in r) for r in floor_contact_range))
         self._contact_gids = np.array(
@@ -4509,6 +4514,7 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
                      joint_frictionloss_range=None, nom_frictionloss=None,
                      jv=(0, 0), torso_bid=None, torso_mass_range=None,
                      torso_com_y=0.0, nom_ipos=None,
+                     torso_com_z=0.0, torso_com_x=0.0,
                      floor_contact_range=None, contact_gids=None, nom_solref=None,
                      contact_mu_range=None, contact_torsion_range=None):
     """Batch-level model DR (brax randomization_fn style): per-env body
@@ -4556,6 +4562,16 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
             ipos = nom_ipos.at[torso_bid, 1].add(jax.random.uniform(
                 jax.random.fold_in(r_m, 12), minval=-torso_com_y,
                 maxval=torso_com_y))
+        # vertical / sagittal torso CoM (#417): their own fold-in keys, so turning one on
+        # moves no other draw, and 0 leaves the batch bit-identical
+        if torso_com_z > 0.0:
+            ipos = ipos.at[torso_bid, 2].add(jax.random.uniform(
+                jax.random.fold_in(r_m, 14), minval=-torso_com_z,
+                maxval=torso_com_z))
+        if torso_com_x > 0.0:
+            ipos = ipos.at[torso_bid, 0].add(jax.random.uniform(
+                jax.random.fold_in(r_m, 15), minval=-torso_com_x,
+                maxval=torso_com_x))
         mass = nom_mass * mf
         inertia = nom_inertia * mf[:, None]
         ff = jax.random.uniform(r_f, minval=1 - friction_range,
@@ -4606,7 +4622,7 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     if joint_frictionloss_range is not None:
         fields["dof_frictionloss"] = 0
         values["dof_frictionloss"] = frictionloss
-    if torso_com_y > 0.0:
+    if torso_com_y > 0.0 or torso_com_z > 0.0 or torso_com_x > 0.0:
         fields["body_ipos"] = 0
         values["body_ipos"] = ipos
     if floor_contact_range is not None:

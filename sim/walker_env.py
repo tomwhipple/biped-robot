@@ -1261,6 +1261,11 @@ class BimoWalkerEnv(gym.Env):
         # scale U(1-r, 1+r) INSTEAD of the generic mass_range for the torso body
         torso_com_y: float = 0.0,      # per-episode lateral torso CoM offset
         # U(-c, +c) m (body_ipos y of the torso) -- lateral-asymmetry DR
+        torso_com_z: float = 0.0,      # per-episode VERTICAL / SAGITTAL torso CoM offset,
+        torso_com_x: float = 0.0,      # U(-c, +c) m on body_ipos z / x of the torso (#417: the v9
+        # upper body is unweighed and the pack / Pi placement moves its CoM). Drawn after the y
+        # draw, each only when > 0, so 0 (default) leaves the random stream bit-identical.
+        # Mirror of env_mjx.domain_randomize.
         play_deg: float = 0.0,         # FREE TRAVEL between servo shaft and
         # link, peak-to-peak (hw 2026-09-02: L hip roll ~3 deg). Unlike
         # backlash_deg (a deadzone on the servo's error) this is mechanical
@@ -1641,6 +1646,8 @@ class BimoWalkerEnv(gym.Env):
                              "roll_play_deg and roll_series_k are: set one")
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.torso_com_z = float(torso_com_z)
+        self.torso_com_x = float(torso_com_x)
         self.zero_offset_deg = float(zero_offset_deg)
         self._zero_off = None            # (n_servo,) rad, drawn at reset
         self.play_deg = float(play_deg)
@@ -2560,10 +2567,18 @@ class BimoWalkerEnv(gym.Env):
                                               1 + self.torso_mass_range)
         m.body_mass[:] = self._nom_mass * mf
         m.body_inertia[:] = self._nom_inertia * mf[:, None]
-        if self.torso_com_y > 0.0:
+        if self.torso_com_y > 0.0 or self.torso_com_z > 0.0 or self.torso_com_x > 0.0:
             m.body_ipos[:] = self._nom_ipos
+        if self.torso_com_y > 0.0:
             m.body_ipos[self._torso_bid, 1] += rng.uniform(-self.torso_com_y,
                                                            self.torso_com_y)
+        # vertical then sagittal (#417); each draws only when on (mirror of env_mjx)
+        if self.torso_com_z > 0.0:
+            m.body_ipos[self._torso_bid, 2] += rng.uniform(-self.torso_com_z,
+                                                           self.torso_com_z)
+        if self.torso_com_x > 0.0:
+            m.body_ipos[self._torso_bid, 0] += rng.uniform(-self.torso_com_x,
+                                                           self.torso_com_x)
         ff = rng.uniform(1 - self.friction_range, 1 + self.friction_range)
         m.geom_friction[self._floor_gid, 0] = self._nom_friction[self._floor_gid, 0] * ff
         gf = rng.uniform(1 - self.gain_range, 1 + self.gain_range)

@@ -578,6 +578,7 @@ size (`domain_randomize`, the standard MJX pattern):
 
 - body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate);
 - `--torso-com-y c`: the torso's CoM shifted laterally by U(−c, +c) m (±15 mm in the legs-only runs: the same model weight shift balanced ~3° better on one stance foot than the other);
+- `--torso-com-z c` / `--torso-com-x c`: the same, vertically / fore-aft (`body_ipos` z / x; #417, off by default and bit-identical when off). The v9 armed body is unweighed and its pack / Pi placement moves the CoM; the armed walking jobs use z ±15 mm, x ±10 mm with `--torso-mass-range 0.25` on the 1.155 kg torso body ([2026-12-18-walk-v9.md](design-v6/2026-12-18-walk-v9.md));
 - floor friction × U(0.6, 1.4). MuJoCo takes the MAX of a contact's two geom
   frictions, so this alone never takes a foot contact below the sole pads' 1.0.
   `--contact-mu lo,hi` draws the EFFECTIVE sliding μ instead and sets it on the
