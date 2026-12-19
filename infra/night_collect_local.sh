@@ -129,6 +129,12 @@ collect_one() {   # $1 = state file, $2 = OUT name
   local BR SHA
   BR=$(sed -n 's/^BRANCH=//p' "$ST" | head -1)
   SHA=$(sed -n 's/^SHA=//p' "$ST" | head -1)
+  # night_distill.sh's state has SHA= but no BRANCH= (the clone's local branch is
+  # always main): a commit main does not have is a branch run all the same, and
+  # the commit itself is fetchable (2026-12-18 robot_getup_x2k_s128r24an3)
+  if [[ -z "$BR" && -n "$SHA" ]] && ! git -C "$REPO" merge-base --is-ancestor "$SHA" HEAD 2>/dev/null; then
+    BR=$SHA
+  fi
   if [[ -n "$BR" && "$BR" != main && -n "$SHA" ]]; then
     "$PY" "$REPO/sim/mjx/referee_tree.py" mark "$REPO/sim/runs/$OUT" "$BR" "$SHA" \
       || echo "!!! could not mark $OUT as a run of $BR; the referee grades it on main's code"
