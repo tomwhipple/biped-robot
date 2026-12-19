@@ -286,6 +286,17 @@ def make_parser():
                    help="train on the tiled terrain mosaic (2-6 mm carpet-like "
                         "ground, build/v6/sim/terrain_mosaic.npz; per-episode spawn = "
                         "per-episode roughness)")
+    p.add_argument("--world", default=None,
+                   help="train in a lab world (#419): sim/worlds/NAME.json (or a path), its walls, furniture "
+                        "and clutter as static geoms on the plane, the same in both envs (sim/world_geoms.py). "
+                        "One static model for every env; config.json records it as 'world'")
+    p.add_argument("--world-groups", default=None,
+                   help="the world's primitive groups, comma list (default wall,furniture,clutter; add cable for "
+                        "the 7 mm cables, door for a door leaf)")
+    p.add_argument("--world-spawn", action="store_true",
+                   help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
+                        "primitive) with a uniform heading; without it, every episode starts on the home marker, "
+                        "facing +x")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -1208,6 +1219,11 @@ def build_env_kw(args):
         env_kw.update(push_force=args.push_force, push_kick=False)
     if args.terrain:
         env_kw["terrain"] = True
+    if args.world:
+        import world_geoms   # jax-free, shared with both envs
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn)
+    elif args.world_groups or args.world_spawn:
+        raise SystemExit("--world-groups / --world-spawn need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:
