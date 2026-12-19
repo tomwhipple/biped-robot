@@ -30,6 +30,9 @@ the committed plant, which is THE ROBOT AS DRAWN:
     .venv/bin/python sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --write
                        # build/v6/sim/bimo_biped_v6legs_meas_sole.xml: v6legs_meas with the sole friction
                        # measured on the robot 2026-11-04 (gen_plant_v6.measured_sole)
+    .venv/bin/python sim/build_v6_inertia.py --measured-stops --measured-sole --write
+                       # build/v6/sim/bimo_biped_v6ar_meas_sole.xml: the armed (v9) body on the same
+                       # measured sole -- the full robot's walking plant (2026-12-18, #417)
     .venv/bin/python sim/build_v6_inertia.py --hang --asbuilt-legs --write
                        # build/v6/sim/bimo_biped_v6legs_hang.xml: the legs-only body on the test stand
     .venv/bin/python sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write
@@ -552,6 +555,18 @@ def committed_meas_sole_xml():
     """exactly what `build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --write` writes."""
     src, _ = plant_xml(measured_sole(measured_stops(asbuilt_legs())), None, arms=False)
     return dress(src, LEGS_MEAS_SOLE_XML, arms=False, head=False, legcol_r=MEAS_LEGCOL_R)
+
+
+# ---- the armed robot with the measured sole (2026-12-18, #417): bimo_biped_v6ar_meas with the same
+# measured_sole() pads -- the full v9 body on the sole the legs-only walking recipe trains on, so a
+# walking run on the armed plant changes the body and nothing else (docs/design-v6/2026-12-18-walk-v9.md).
+AR_MEAS_SOLE_XML = paths.v6_plant("bimo_biped_v6ar_meas_sole.xml")
+
+
+def committed_ar_meas_sole_xml():
+    """exactly what `build_v6_inertia.py --measured-stops --measured-sole --write` writes."""
+    src, _ = plant_xml(measured_sole(measured_stops()), None)
+    return dress(src, AR_MEAS_SOLE_XML, legcol_r=MEAS_LEGCOL_R)
 
 
 # ---- the hanging plant: the legs-only body with its torso welded to the world HANG_RAISE_M above
