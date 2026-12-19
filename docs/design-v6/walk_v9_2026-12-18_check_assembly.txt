@@ -1,0 +1,294 @@
+# 2026-12-18 20:09, branch sim/walk-v9 at 0bb67f79 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=?). Driver: sim/walk_v9_study.py checkasm /tmp/walkv9_check_assembly.log
+# cad/v6/check_assembly_v6.py (the v6 ROM interference gate, arms on -- the default build), run unchanged on this
+# worktree's CAD (torso v9): `.venv/bin/python cad/v6/check_assembly_v6.py`, one process, 333 s, captured to
+# /tmp/walkv9_check_assembly.log and wrapped here by `sim/walk_v9_study.py checkasm /tmp/walkv9_check_assembly.log`. Old: docs/design-v6/arm_check_assembly.txt
+# (2026-09-19, the torso-v7 pelvis and the first arm, hanging-arm rows only: the REST rows did not exist then).
+== ARM rows (rows naming arm_upper / arm_fore / arm_head_insert / servo_elbow / servo_shoulder / shoulder_cheek)
+arms on (the default build): two 2-DOF get-up arms (cad/v6/arm_v6.py). Swept ROM shoulder (-20.0, 270.0), elbow (-100.0, 10.0); leg rows sweep the leg against the arms HANGING (torque off) and at REST (folded: shoulder -15, elbow -95).
+shoulder     arm_upper_L            frame_v9                      0.00     28.02   -20.0  ok   upper arm vs the torso through the whole sweep, hanging
+shoulder     arm_upper_L            tray_v9                       0.00     39.77    52.5  ok   upper arm vs the battery tray, whole sweep, hanging
+shoulder     arm_upper_L            head                          0.00     67.99   197.5  ok   upper arm vs the head at the fold-up (shoulder 180)
+shoulder     arm_upper_L            shoulder_girdle_v6            0.00      1.50   -20.0  ok   upper arm vs the neck tube at the fold-up (shoulder 180)
+shoulder     arm_upper_L            shoulder_girdle_v6            0.00      1.50   -20.0  ok   upper arm vs the girdle it hangs off, whole sweep
+shoulder     arm_upper_L            servo_shoulder_L              0.00      0.00   -20.0  ok   horn plate seated on the shoulder disc: must not intersect
+shoulder     arm_upper_L            shoulder_cheek_L              0.00      1.50   -20.0  ok   upper arm vs the cheek it turns 0.7 mm off, whole sweep
+shoulder     arm_head_insert_L      arm_upper_L                   0.00      0.00   -20.0  ok   head insert glued in the head's C, lip on the horn plate: must not intersect
+shoulder     arm_head_insert_L      shoulder_cheek_L              0.00      1.90   -20.0  ok   head insert's lip vs the cheek, whole sweep
+shoulder     arm_head_insert_L      servo_shoulder_L              0.00      2.51   197.5  ok   head insert vs the shoulder servo, whole sweep
+shoulder     arm_head_insert_L      shoulder_girdle_v6            0.00      1.90   -20.0  ok   head insert vs the girdle, whole sweep
+shoulder     arm_head_insert_L      frame_v9                      0.00     40.80    52.5  ok   head insert vs the torso, whole sweep
+shoulder     arm_head_insert_L      head                          0.00     71.08    52.5  ok   head insert vs the head at the fold-up
+shoulder     arm_fore_L             shoulder_cheek_L              0.00    105.91   125.0  ok   forearm vs the cheek, FOLDED
+shoulder     arm_fore_L             frame_v9                      0.00     45.64   -20.0  ok   forearm vs the torso through the whole sweep, hanging
+shoulder     arm_fore_L             tray_v9                       0.00     60.05   -20.0  ok   forearm vs the battery tray, whole sweep, hanging
+shoulder     arm_fore_L             head                          0.00     82.99   197.5  ok   forearm vs the head, FOLDED (elbow -90, the sit-up pose)
+shoulder     arm_fore_L             roof_v9                       0.00    108.36    52.5  ok   forearm vs the deck, FOLDED (elbow -90, the sit-up pose)
+shoulder     arm_fore_L             shoulder_girdle_v6            0.00    103.87   125.0  ok   forearm vs the girdle, FOLDED
+shoulder     servo_elbow_L          frame_v9                      0.00     31.20   -20.0  ok   the elbow servo case vs the torso through the sweep
+shoulder     servo_elbow_L          tray_v9                       0.00     42.69    52.5  ok   the elbow servo case vs the battery tray, whole sweep
+elbow        arm_fore_L             arm_upper_L                   0.00      0.70  -100.0  ok   THE ELBOW LIMIT: forearm fork vs the upper arm's grip channel (sets V.ARM_ROM)
+elbow        arm_fore_L             servo_elbow_L                 0.00      0.00  -100.0  ok   forearm fork tines on the elbow servo's discs: seated, must not intersect
+elbow        servo_elbow_L          arm_upper_L                   0.00      0.00  -100.0  ok   upper arm's grip channel on the elbow servo: seated, must not intersect
+hip_pitch    thigh_L                arm_fore_L                    0.00     28.18  -120.0  ok   THE WALK ROW: thigh swept against the hanging forearm
+hip_pitch    thigh_L                arm_upper_L                   0.00     71.65  -120.0  ok   thigh swept against the hanging upper arm / elbow grip
+hip_pitch    thigh_L                servo_elbow_L                 0.00     45.16  -120.0  ok   thigh swept against the hanging elbow servo case
+hip_pitch    servo_hip_pitch_L      arm_fore_L                    0.00     32.90  -120.0  ok   hip pitch servo case vs the hanging forearm
+knee         shin_L                 arm_fore_L                    0.00     29.95   130.0  ok   shin swept against the hanging forearm (the plant's own contact pair)
+knee         servo_knee_L           arm_fore_L                    0.00     33.15   -95.0  ok   knee servo case vs the hanging forearm
+hip_yaw      hip_yoke_L             arm_upper_L                   0.00     41.75    45.0  ok   hip yaw: yoke vs the upper arm, arms at rest (folded)
+hip_yaw      hip_yoke_L             servo_elbow_L                 0.00     32.62    22.5  ok   hip yaw: yoke vs the elbow servo, arms at rest (folded)
+hip_yaw      hip_yoke_L             arm_fore_L                    0.00     32.29    45.0  ok   hip yaw: yoke vs the forearm, arms at rest (folded)
+hip_roll     hip_yoke_L             arm_upper_L                   0.00     36.58    55.0  ok   hip roll: yoke vs the upper arm, arms at rest (folded)
+hip_roll     hip_yoke_L             servo_elbow_L                 0.00     21.86    55.0  ok   hip roll: yoke vs the elbow servo, arms at rest (folded)
+hip_roll     hip_yoke_L             arm_fore_L                    0.00     22.45    55.0  ok   hip roll: yoke vs the forearm, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      arm_upper_L                   0.00     52.14    55.0  ok   hip roll: pitch servo vs the upper arm, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      servo_elbow_L                 0.00     33.70    55.0  ok   hip roll: pitch servo vs the elbow servo, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      arm_fore_L                    0.00     39.43    55.0  ok   hip roll: pitch servo vs the forearm, arms at rest (folded)
+hip_roll     thigh_L                arm_upper_L                   0.00     52.15    55.0  ok   hip roll: thigh vs the upper arm, arms at rest (folded)
+hip_roll     thigh_L                servo_elbow_L                 0.00     37.66    55.0  ok   hip roll: thigh vs the elbow servo, arms at rest (folded)
+hip_roll     thigh_L                arm_fore_L                    0.00     44.89    55.0  ok   hip roll: thigh vs the forearm, arms at rest (folded)
+hip_pitch    thigh_L                arm_upper_L                   0.00     59.92  -120.0  ok   hip pitch: thigh vs the upper arm, arms at rest (folded)
+hip_pitch    thigh_L                servo_elbow_L                 0.00     33.89  -120.0  ok   hip pitch: thigh vs the elbow servo, arms at rest (folded)
+hip_pitch    thigh_L                arm_fore_L                    0.00     25.56  -120.0  ok   hip pitch: thigh vs the forearm, arms at rest (folded)
+hip_pitch    servo_hip_pitch_L      arm_fore_L                    0.00     50.64  -120.0  ok   hip pitch: pitch servo vs the forearm, arms at rest (folded)
+knee         shin_L                 servo_elbow_L                 0.00    143.97   130.0  ok   knee: shin vs the elbow servo, arms at rest (folded)
+knee         shin_L                 arm_fore_L                    0.00    149.05   130.0  ok   knee: shin vs the forearm, arms at rest (folded)
+knee         servo_knee_L           arm_fore_L                    0.00    160.90   130.0  ok   knee: knee servo vs the forearm, arms at rest (folded)
+ankle_pitch  ankle_link_L           arm_fore_L                    0.00    283.80   -40.0  ok   ankle pitch: ankle link vs the forearm, arms at rest (folded)
+hip_yaw      yaw_carrier_L          arm_fore_L                    0.00     14.85   -45.0  ok   hip yaw swings the carrier toward the arm plane
+ankle_pitch  ankle_link_L           arm_fore_L                    0.00    121.86    40.0  ok   ankle link vs the hanging forearm (the arm reaches to z 154)
+shoulder     arm_upper_L            yaw_bearing_housing           0.00     19.47   -20.0  ok   upper arm vs the bearing housing, whole sweep
+shoulder     arm_fore_L             yaw_bearing_housing           0.00     23.25   -20.0  ok   forearm vs the bearing housing, hanging
+shoulder     arm_fore_L             yaw_bearing_housing           0.00     25.20   -20.0  ok   forearm vs the bearing housing, FOLDED
+discscrew    arm_v6                 shoulder_horn            4 x M3x6  stack 4.00  engages 1.60  ok
+discscrew    arm_v6                 elbow_horn               4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    arm_v6                 elbow_idler              4 x M3x6  stack 3.60  engages 2.00  ok
+static       servo_shoulder_L       shoulder_girdle_v6            1.09      0.00          ok   shoulder servo on its inboard wall: the crush pads' bite (designed 1.1 mm3)
+static       servo_shoulder_R       shoulder_girdle_v6            1.09      0.00          ok   shoulder servo on its inboard wall: the crush pads' bite (designed 1.1 mm3)
+static       shoulder_cheek_L       servo_shoulder_L              0.00      0.00          ok   cheek on the case's horn face, over the boss: must not intersect
+static       shoulder_cheek_R       servo_shoulder_R              0.00      0.00          ok   cheek on the case's horn face, over the boss: must not intersect
+static       shoulder_cheek_L       shoulder_girdle_v6            0.00      0.00          ok   cheek in its rebate, on the end lugs: must not intersect
+static       shoulder_cheek_R       shoulder_girdle_v6            0.00      0.00          ok   cheek in its rebate, on the end lugs: must not intersect
+static       shoulder_cheek_L       roof_v9                       0.00     36.52          ok   cheek vs the deck (>= 10.0 mm)
+
+== the full output
+arms on (the default build): two 2-DOF get-up arms (cad/v6/arm_v6.py). Swept ROM shoulder (-20.0, 270.0), elbow (-100.0, 10.0); leg rows sweep the leg against the arms HANGING (torque off) and at REST (folded: shoulder -15, elbow -95).
+joint        A                      B                      overlap mm3  min dist  at deg  verdict
+  [head] vertical fillet: R4.0 did not fit this section's material, used R1.20 instead
+  [roll_u] horn arm root, servo side: 1/1 at R2.00
+  [roll_u] idler arm root, servo side: 1/1 at R0.60
+  [roll_u] fin into the arms: chain of 6 at R0.70
+  [roll_u] flange ends, underside: 2/2 at R1.00
+  [roll_u] flange +y edge, ends: 2/2 at R1.00
+  [pitch_u] horn arm root, servo side: 1/1 at R2.50
+  [pitch_u] idler arm root, servo side: 1/1 at R2.50
+  [pitch_u] horn arm root, front: 2/2 at R2.50
+  [pitch_u] idler arm root, front: 2/2 at R4.00
+  [pitch_u] flange top, idler-side edge: 1/1 at R1.00
+  [roll_u] horn arm root, servo side: 1/1 at R2.00
+  [roll_u] idler arm root, servo side: 1/1 at R0.60
+  [roll_u] fin into the arms: chain of 6 at R0.70
+  [roll_u] flange ends, underside: 2/2 at R1.00
+  [roll_u] flange +y edge, ends: 2/2 at R1.00
+  [pitch_u] horn arm root, servo side: 1/1 at R2.50
+  [pitch_u] idler arm root, servo side: 1/1 at R2.50
+  [pitch_u] horn arm root, front: 2/2 at R2.50
+  [pitch_u] idler arm root, front: 2/2 at R4.00
+  [pitch_u] flange top, idler-side edge: 1/1 at R1.00
+hip_yaw      yaw_carrier_L          pelvis_v9                     0.00      1.80   -45.0  ok   carrier under the cell through +-45
+hip_yaw      yaw_carrier_L          tray_v9                       0.00      1.80   -45.0  ok   carrier vs the battery tray's underside through +-45
+hip_yaw      servo_hip_roll_L       pelvis_v9                     0.00     11.80   -45.0  ok   roll servo in the carrier bay vs the housing floor
+hip_yaw      servo_hip_roll_L       tray_v9                       0.00     11.80   -45.0  ok   roll servo vs the battery tray's underside
+hip_roll     hip_yoke_L             yaw_carrier_L                 0.00      0.30     0.0  ok   yoke vs the bay walls: idler boss rides the bore, volume only
+hip_roll     hip_yoke_L~seats       yaw_carrier_L                 0.00      1.00    27.5  ok   same pair minus the disc seats: arms, pads, both flanges get the full buffer
+hip_roll     hip_yoke_L             servo_hip_roll_L              0.00      0.00   -55.0  ok   yoke on the roll servo discs: seated, must not intersect
+hip_roll     hip_yoke_L~seats       servo_hip_roll_L              0.00      0.58   -55.0  ok   same pair minus the disc seats: arms, pads, both flanges get the full buffer
+hip_pitch    thigh_L                hip_yoke_L                    0.00      0.70  -120.0  ok   thigh grip plates vs the yoke arms, front wall vs the roll flange (0.7 mm v5 rule; sets ROM hip_pitch)
+hip_pitch    servo_hip_pitch_L      hip_yoke_L                    0.00      0.00  -120.0  ok   pitch servo case turning between the yoke's pitch arms, seated on its discs: must not intersect
+hip_pitch    thigh_L                servo_hip_pitch_L             0.00      0.00   -15.0  ok   grip channel vs its own servo: seated, must not intersect
+hip_pitch    thigh_L                yaw_carrier_L                 0.00     17.60  -120.0  ok   thigh top vs the carrier at deep flexion
+hip_pitch    thigh_L                pelvis_v9                     0.00     52.92  -120.0  ok   thigh vs the pelvis at deep flexion
+hip_pitch    thigh_L                front_cover_v9                0.00     82.82  -120.0  ok   thigh vs the front cover at deep flexion
+hip_pitch    thigh_L                tray_v9                       0.00     77.32  -120.0  ok   thigh vs the battery tray, at full extension
+hip_pitch    thigh_L                rear_door_v9                  0.00     81.75    90.0  ok   thigh vs the rear door, at full extension
+hip_pitch    servo_knee_L           rear_door_v9                  0.00     92.90    90.0  ok   knee servo vs the rear door, at full extension
+hip_pitch    thigh_L                servo_hip_roll_L              0.00     13.01  -120.0  ok   thigh grip top vs the roll servo case at -125 (hits at -135)
+knee         shin_L                 thigh_L                       0.00      0.58   130.0  ok   shin grip plates vs the thigh fork; shin vs the thigh's end walls and pocket
+knee         servo_knee_L           thigh_L                       0.00      0.00   -95.0  ok   knee servo case sweeping under the thigh's bottom end wall (r 16 rule)
+knee         shin_L                 rear_door_v9                  0.00    125.28   130.0  ok   shin vs the rear door at deep flexion
+knee         foot_L                 rear_door_v9                  0.00     64.04   130.0  ok   foot vs the rear door at deep flexion
+ankle_pitch  ankle_link_L           shin_L                        0.00      0.70   -40.0  ok   ankle link grip plates vs the shin fork (0.7 mm)
+ankle_pitch  servo_ankle_pitch_L    shin_L                        0.00      0.00   -40.0  ok   ankle pitch servo case vs the shin's fork and bottom end wall
+ankle_pitch  foot_L                 shin_L                        0.00     35.64    40.0  ok   foot tabs / cradle vs the shin tines at +-40
+ankle_roll   foot_L                 ankle_link_L                  0.00      0.50   -25.0  ok   foot tabs vs the ankle link tines (0.7 mm), sole vs the web
+ankle_roll   servo_ankle_roll_L     ankle_link_L                  0.00      0.00   -25.0  ok   THE 54 mm pair: roll servo case sweep under the link
+ankle_roll   servo_ankle_roll_L     servo_ankle_pitch_L           0.00      1.05    25.0  ok   roll case vs the pitch servo hanging above it
+neck         head                   roof_v9                       0.00     35.20   -90.0  ok   head shell vs the deck through +-90
+neck         head                   servo_neck                    0.00      0.00   -90.0  ok   head base vs the neck servo case (rides on its horn)
+neck         head                   shoulder_girdle_v6            0.00      2.10   -90.0  ok   head shell vs the neck-mount top through +-90 (>= 1.5 mm by design)
+neck         head                   neck_floor                    0.00     35.20   -90.0  ok   head vs the neck servo's floor plate through +-90
+hip_yaw      yaw_carrier_L          bearing_outer_L               0.00      4.86   -45.0  ok   turning carrier vs the fixed outer race through +-45
+hip_yaw      servo_hip_roll_L       bearing_outer_L               0.00     10.15    45.0  ok   roll servo (inside the hub) vs the fixed outer race
+hip_yaw      bearing_inner_L        yaw_bearing_housing           0.00      4.00    45.0  ok   turning inner race vs the housing's shoulder (d1)
+hip_yaw      bearing_inner_L        pelvis_v9                     0.00      1.80   -45.0  ok   turning inner race vs the cell block's rim
+hip_yaw      yaw_carrier_L          yaw_bearing_housing           0.00      6.06    45.0  ok   turning carrier vs the housing through +-45
+hip_yaw      servo_hip_roll_L       yaw_bearing_housing           0.00     11.57   -22.5  ok   roll servo vs the housing through +-45
+hip_roll     hip_yoke_L             bearing_inner_L               0.00     21.77    55.0  ok   yoke at full roll vs the inner race
+hip_roll     hip_yoke_L             bearing_outer_L               0.00     21.81    55.0  ok   yoke at full roll vs the outer race
+hip_roll     hip_yoke_L             yaw_bearing_housing           0.00     21.52    55.0  ok   yoke at full roll vs the housing
+hip_roll     servo_hip_pitch_L      bearing_outer_L               0.00     46.05    55.0  ok   pitch servo at full roll vs the outer race
+hip_roll     servo_hip_pitch_L      yaw_bearing_housing           0.00     44.86    55.0  ok   pitch servo at full roll vs the housing
+hip_roll     thigh_L                bearing_inner_L               0.00     59.50    55.0  ok   thigh at full roll vs the inner race
+hip_roll     thigh_L                bearing_outer_L               0.00     57.21    55.0  ok   thigh at full roll vs the outer race
+hip_roll     thigh_L                yaw_bearing_housing           0.00     55.60    55.0  ok   thigh at full roll vs the housing
+hip_pitch    thigh_L                bearing_inner_L               0.00     51.00  -120.0  ok   thigh at deep flexion vs the inner race
+hip_pitch    thigh_L                bearing_outer_L               0.00     48.08  -120.0  ok   thigh at deep flexion vs the outer race
+hip_pitch    thigh_L                yaw_bearing_housing           0.00     46.12  -120.0  ok   thigh at deep flexion vs the housing
+shoulder     arm_upper_L            frame_v9                      0.00     28.02   -20.0  ok   upper arm vs the torso through the whole sweep, hanging
+shoulder     arm_upper_L            tray_v9                       0.00     39.77    52.5  ok   upper arm vs the battery tray, whole sweep, hanging
+shoulder     arm_upper_L            head                          0.00     67.99   197.5  ok   upper arm vs the head at the fold-up (shoulder 180)
+shoulder     arm_upper_L            shoulder_girdle_v6            0.00      1.50   -20.0  ok   upper arm vs the neck tube at the fold-up (shoulder 180)
+shoulder     arm_upper_L            shoulder_girdle_v6            0.00      1.50   -20.0  ok   upper arm vs the girdle it hangs off, whole sweep
+shoulder     arm_upper_L            servo_shoulder_L              0.00      0.00   -20.0  ok   horn plate seated on the shoulder disc: must not intersect
+shoulder     arm_upper_L            shoulder_cheek_L              0.00      1.50   -20.0  ok   upper arm vs the cheek it turns 0.7 mm off, whole sweep
+shoulder     arm_head_insert_L      arm_upper_L                   0.00      0.00   -20.0  ok   head insert glued in the head's C, lip on the horn plate: must not intersect
+shoulder     arm_head_insert_L      shoulder_cheek_L              0.00      1.90   -20.0  ok   head insert's lip vs the cheek, whole sweep
+shoulder     arm_head_insert_L      servo_shoulder_L              0.00      2.51   197.5  ok   head insert vs the shoulder servo, whole sweep
+shoulder     arm_head_insert_L      shoulder_girdle_v6            0.00      1.90   -20.0  ok   head insert vs the girdle, whole sweep
+shoulder     arm_head_insert_L      frame_v9                      0.00     40.80    52.5  ok   head insert vs the torso, whole sweep
+shoulder     arm_head_insert_L      head                          0.00     71.08    52.5  ok   head insert vs the head at the fold-up
+shoulder     arm_fore_L             shoulder_cheek_L              0.00    105.91   125.0  ok   forearm vs the cheek, FOLDED
+shoulder     arm_fore_L             frame_v9                      0.00     45.64   -20.0  ok   forearm vs the torso through the whole sweep, hanging
+shoulder     arm_fore_L             tray_v9                       0.00     60.05   -20.0  ok   forearm vs the battery tray, whole sweep, hanging
+shoulder     arm_fore_L             head                          0.00     82.99   197.5  ok   forearm vs the head, FOLDED (elbow -90, the sit-up pose)
+shoulder     arm_fore_L             roof_v9                       0.00    108.36    52.5  ok   forearm vs the deck, FOLDED (elbow -90, the sit-up pose)
+shoulder     arm_fore_L             shoulder_girdle_v6            0.00    103.87   125.0  ok   forearm vs the girdle, FOLDED
+shoulder     servo_elbow_L          frame_v9                      0.00     31.20   -20.0  ok   the elbow servo case vs the torso through the sweep
+shoulder     servo_elbow_L          tray_v9                       0.00     42.69    52.5  ok   the elbow servo case vs the battery tray, whole sweep
+elbow        arm_fore_L             arm_upper_L                   0.00      0.70  -100.0  ok   THE ELBOW LIMIT: forearm fork vs the upper arm's grip channel (sets V.ARM_ROM)
+elbow        arm_fore_L             servo_elbow_L                 0.00      0.00  -100.0  ok   forearm fork tines on the elbow servo's discs: seated, must not intersect
+elbow        servo_elbow_L          arm_upper_L                   0.00      0.00  -100.0  ok   upper arm's grip channel on the elbow servo: seated, must not intersect
+hip_pitch    thigh_L                arm_fore_L                    0.00     28.18  -120.0  ok   THE WALK ROW: thigh swept against the hanging forearm
+hip_pitch    thigh_L                arm_upper_L                   0.00     71.65  -120.0  ok   thigh swept against the hanging upper arm / elbow grip
+hip_pitch    thigh_L                servo_elbow_L                 0.00     45.16  -120.0  ok   thigh swept against the hanging elbow servo case
+hip_pitch    servo_hip_pitch_L      arm_fore_L                    0.00     32.90  -120.0  ok   hip pitch servo case vs the hanging forearm
+knee         shin_L                 arm_fore_L                    0.00     29.95   130.0  ok   shin swept against the hanging forearm (the plant's own contact pair)
+knee         servo_knee_L           arm_fore_L                    0.00     33.15   -95.0  ok   knee servo case vs the hanging forearm
+hip_yaw      hip_yoke_L             arm_upper_L                   0.00     41.75    45.0  ok   hip yaw: yoke vs the upper arm, arms at rest (folded)
+hip_yaw      hip_yoke_L             servo_elbow_L                 0.00     32.62    22.5  ok   hip yaw: yoke vs the elbow servo, arms at rest (folded)
+hip_yaw      hip_yoke_L             arm_fore_L                    0.00     32.29    45.0  ok   hip yaw: yoke vs the forearm, arms at rest (folded)
+hip_roll     hip_yoke_L             arm_upper_L                   0.00     36.58    55.0  ok   hip roll: yoke vs the upper arm, arms at rest (folded)
+hip_roll     hip_yoke_L             servo_elbow_L                 0.00     21.86    55.0  ok   hip roll: yoke vs the elbow servo, arms at rest (folded)
+hip_roll     hip_yoke_L             arm_fore_L                    0.00     22.45    55.0  ok   hip roll: yoke vs the forearm, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      arm_upper_L                   0.00     52.14    55.0  ok   hip roll: pitch servo vs the upper arm, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      servo_elbow_L                 0.00     33.70    55.0  ok   hip roll: pitch servo vs the elbow servo, arms at rest (folded)
+hip_roll     servo_hip_pitch_L      arm_fore_L                    0.00     39.43    55.0  ok   hip roll: pitch servo vs the forearm, arms at rest (folded)
+hip_roll     thigh_L                arm_upper_L                   0.00     52.15    55.0  ok   hip roll: thigh vs the upper arm, arms at rest (folded)
+hip_roll     thigh_L                servo_elbow_L                 0.00     37.66    55.0  ok   hip roll: thigh vs the elbow servo, arms at rest (folded)
+hip_roll     thigh_L                arm_fore_L                    0.00     44.89    55.0  ok   hip roll: thigh vs the forearm, arms at rest (folded)
+hip_pitch    thigh_L                arm_upper_L                   0.00     59.92  -120.0  ok   hip pitch: thigh vs the upper arm, arms at rest (folded)
+hip_pitch    thigh_L                servo_elbow_L                 0.00     33.89  -120.0  ok   hip pitch: thigh vs the elbow servo, arms at rest (folded)
+hip_pitch    thigh_L                arm_fore_L                    0.00     25.56  -120.0  ok   hip pitch: thigh vs the forearm, arms at rest (folded)
+hip_pitch    servo_hip_pitch_L      arm_fore_L                    0.00     50.64  -120.0  ok   hip pitch: pitch servo vs the forearm, arms at rest (folded)
+knee         shin_L                 servo_elbow_L                 0.00    143.97   130.0  ok   knee: shin vs the elbow servo, arms at rest (folded)
+knee         shin_L                 arm_fore_L                    0.00    149.05   130.0  ok   knee: shin vs the forearm, arms at rest (folded)
+knee         servo_knee_L           arm_fore_L                    0.00    160.90   130.0  ok   knee: knee servo vs the forearm, arms at rest (folded)
+ankle_pitch  ankle_link_L           arm_fore_L                    0.00    283.80   -40.0  ok   ankle pitch: ankle link vs the forearm, arms at rest (folded)
+hip_yaw      yaw_carrier_L          arm_fore_L                    0.00     14.85   -45.0  ok   hip yaw swings the carrier toward the arm plane
+ankle_pitch  ankle_link_L           arm_fore_L                    0.00    121.86    40.0  ok   ankle link vs the hanging forearm (the arm reaches to z 154)
+shoulder     arm_upper_L            yaw_bearing_housing           0.00     19.47   -20.0  ok   upper arm vs the bearing housing, whole sweep
+shoulder     arm_fore_L             yaw_bearing_housing           0.00     23.25   -20.0  ok   forearm vs the bearing housing, hanging
+shoulder     arm_fore_L             yaw_bearing_housing           0.00     25.20   -20.0  ok   forearm vs the bearing housing, FOLDED
+discscrew    leg_link_v6            horn_pad                 4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    leg_link_v6            idler_pad                4 x M3x6  stack 3.60  engages 2.00  ok
+discscrew    ankle_link             tine_horn                4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    ankle_link             tine_idler               4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    hip_yoke_glued         roll_horn                4 x M3x6  stack 4.00  engages 1.60  ok
+discscrew    hip_yoke_glued         roll_idler               4 x M3x8  stack 5.80  engages 1.80  ok
+discscrew    hip_yoke_glued         pitch_horn               4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    hip_yoke_glued         pitch_idler              4 x M3x6  stack 3.60  engages 2.00  ok
+discscrew    yaw_carrier_v6         yaw_horn                 4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    head                   horn                     4 x M3x6  stack 4.00  engages 1.60  ok
+discscrew    arm_v6                 shoulder_horn            4 x M3x6  stack 4.00  engages 1.60  ok
+discscrew    arm_v6                 elbow_horn               4 x M3x5  stack 3.00  engages 1.60  ok
+discscrew    arm_v6                 elbow_idler              4 x M3x6  stack 3.60  engages 2.00  ok
+static       neck_floor             power_board_mock              0.00      1.10          ok   floor over power lite's top edge (>= 1.0 mm)
+static       neck_floor             bms_carrier_v9                0.00      1.10          ok   floor over the carrier's top edge (>= 1.0 mm)
+static       neck_floor             roof_v9                       0.00      0.74          ok   floor in the deck aperture (>= 0.25 mm)
+static       neck_floor             frame_v9                      0.00      1.00          ok   floor over the bulkhead's notch (>= 0.25 mm)
+static       neck_floor             pi4_mock                      0.00     13.60          ok   floor vs the Pi 4B (front bay) (>= 1.0 mm)
+static       neck_floor             gd_mock                       0.00      5.40          ok   floor over the General Driver's tab and its spare socket (>= 1.0 mm)
+static       neck_floor             servo_neck                    0.00      0.00          ok   neck servo seated on the four pads: must not intersect
+static       neck_floor             shoulder_girdle_v6            0.00      0.00          ok   floor lugs screwed up to the tube bosses: must not intersect
+static       servo_neck             shoulder_girdle_v6            0.00      0.30          ok   neck servo in its tube: must not intersect
+static       bearing_inner_L        yaw_carrier_L               261.47      0.00          ok   inner race pressed on the hub (designed 261.5 mm3)
+static       bearing_outer_L        yaw_bearing_housing          28.58      0.00          ok   outer race pressed into the housing's recess, under the shoulder (designed 28.6 mm3)
+static       yaw_bearing_housing    pelvis_v9                     0.00      0.00          ok   housing screwed up against the cell block: must not intersect
+static       yaw_bearing_housing    tray_v9                       0.00      0.00          ok   housing screwed up against the battery tray: must not intersect
+static       pelvis_v9              tray_v9                       0.00      0.00          ok   tray screwed to the pelvis's aft wall: must not intersect
+static       pelvis_v9              frame_v9                      0.00      0.00          ok   frame screwed down on the pelvis's ceiling: must not intersect
+static       tray_v9                frame_v9                      0.00      0.00          ok   tray's front wall screwed to the bulkhead, its sides under the frame's gussets: must not intersect
+static       frame_v9               roof_v9                       0.00      0.00          ok   roof screwed down on the frame: must not intersect
+static       switch_panel_v9        roof_v9                       0.00      0.30          ok   switch panel behind the roof: must not intersect
+static       switch_panel_v9        frame_v9                      0.00      0.00          ok   switch panel screwed down on the frame's gussets: must not intersect
+static       rear_door_v9           tray_v9                       0.00      0.00          ok   rear door's lip in the tray's floor, its tabs inside the tray's sides: must not intersect
+static       rear_door_v9           frame_v9                      0.00      0.00          ok   rear door against the frame's gussets: must not intersect
+static       rear_door_v9           switch_panel_v9               0.00      0.30          ok   rear door on the panel's boss, one thumbscrew: must not intersect
+static       door_screw_mock        rear_door_v9                  0.00      0.00          ok   the thumbscrew through the door: must not intersect
+static       door_screw_mock        switch_panel_v9               0.00      0.55          ok   the thumbscrew in the panel's insert: must not intersect
+static       front_cover_v9         frame_v9                      0.00      0.00          ok   front cover screwed to the frame: must not intersect
+static       front_cover_v9         pelvis_v9                     0.00      0.36          ok   front cover over the pelvis's ceiling (>= 0.15 mm)
+static       sd_door_v9             frame_v9                      0.00      0.14          ok   microSD door screwed into its window: must not intersect
+static       usb_door_v9            frame_v9                      0.00      0.14          ok   USB door screwed into its window: must not intersect
+static       bms_carrier_v9         frame_v9                      0.00      0.00          ok   carrier on the frame's four bosses: must not intersect
+static       power_board_mock       bms_carrier_v9                0.00      0.00          ok   power lite on the carrier's spacers: must not intersect
+static       power_board_mock       rear_door_v9                  0.00      1.66          ok   power lite's parts (K1) vs the rear door (>= 1.5 mm)
+static       power_board_mock       pack_mock                     0.00      1.50          ok   power lite over the pack (>= 1.0 mm)
+static       power_board_mock       switches_mock                 0.00      1.49          ok   power lite's parts (the fuses, J2's plug) vs the switches' terminals (>= 0.5 mm)
+static       power_board_mock       tray_v9                       0.00      1.69          ok   power lite vs the tray's sides (>= 1.0 mm)
+static       bms_mock               bms_carrier_v9                0.00      0.00          ok   the protection board's bare face on the carrier: must not intersect
+static       bms_mock               bms_holder_v9                 0.00      0.10          ok   the protection board in its holder, lips on its bare spans: must not intersect
+static       bms_mock               frame_v9                      0.00      3.50          ok   the protection board's parts vs the bulkhead (its leads lie in this gap) (>= 3.0 mm)
+static       bms_holder_v9          bms_carrier_v9                0.00      0.00          ok   holder screwed to the carrier: must not intersect
+static       bms_holder_v9          frame_v9                      0.00      2.27          ok   holder vs the bulkhead (>= 2.0 mm)
+static       switches_mock          switch_panel_v9               0.00      0.00          ok   the switches in the panel, nuts on top: must not intersect
+static       switches_mock          rear_door_v9                  0.00      2.60          ok   the switches vs the rear door (>= 1.0 mm)
+static       switches_mock          bms_carrier_v9                0.00     15.64          ok   the switches' terminals vs the carrier (>= 1.0 mm)
+static       pack_mock              tray_v9                       0.00      0.00          ok   pack standing on the tray's ribs: must not intersect
+static       pack_mock              frame_v9                      0.00      0.26          ok   pack under the carrier's lower bosses (>= 0.2 mm)
+static       pack_mock              rear_door_v9                  0.00      7.09          ok   pack vs the rear door (>= 1.0 mm)
+static       pi4_mock               frame_v9                      0.00      0.00          ok   Pi 4B on its standoffs: must not intersect
+static       pi4_mock               pelvis_v9                     0.00      9.59          ok   the Pi's port edge over the pelvis's ceiling (the yaw plugs under it) (>= 5.0 mm)
+static       stack_standoffs_mock   pi4_mock                      0.00      0.00          ok   the stack's standoffs on the Pi: must not intersect
+static       gd_mock                frame_v9                      0.00      7.27          ok   General Driver on the Pi as a HAT: must not intersect
+static       gd_mock                front_cover_v9                0.00     12.09          ok   the General Driver's parts vs the front cover (>= 9.0 mm)
+static       gd_mock                roof_v9                       0.00      7.01          ok   the General Driver's tab under the roof (>= 1.0 mm)
+static       servo_hip_yaw_L        pelvis_v9                     0.00      0.00          ok   yaw servo seated, idler case face on the cell ceiling (no idler disc): must not intersect
+static       servo_hip_yaw_L        tray_v9                       0.00      2.90          ok   yaw servo vs the battery tray (>= 0.3 mm)
+static       servo_shoulder_L       shoulder_girdle_v6            1.09      0.00          ok   shoulder servo on its inboard wall: the crush pads' bite (designed 1.1 mm3)
+static       servo_shoulder_R       shoulder_girdle_v6            1.09      0.00          ok   shoulder servo on its inboard wall: the crush pads' bite (designed 1.1 mm3)
+static       shoulder_cheek_L       servo_shoulder_L              0.00      0.00          ok   cheek on the case's horn face, over the boss: must not intersect
+static       shoulder_cheek_R       servo_shoulder_R              0.00      0.00          ok   cheek on the case's horn face, over the boss: must not intersect
+static       shoulder_cheek_L       shoulder_girdle_v6            0.00      0.00          ok   cheek in its rebate, on the end lugs: must not intersect
+static       shoulder_cheek_R       shoulder_girdle_v6            0.00      0.00          ok   cheek in its rebate, on the end lugs: must not intersect
+static       shoulder_cheek_L       roof_v9                       0.00     36.52          ok   cheek vs the deck (>= 10.0 mm)
+static       switches_mock          shoulder_girdle_v6            0.00      3.43          ok   the switches' nuts and levers vs the girdle's aft edge (>= 1.0 mm)
+insert       7a yaw servo up into its cell        no overlap                         approach clearance  0.30 mm (vs pelvis_v9, 1 mm out)  ok
+insert       7b bearing into the housing (bench)  no overlap                         approach clearance  4.13 mm (vs yaw_bearing_housing, 1 mm out)  ok
+insert       7c housing + bearings up under the cells no overlap                         approach clearance  1.00 mm (vs pelvis_v9, 1 mm out)  ok
+insert       7d carrier up through the bearing    no overlap                         approach clearance  1.00 mm (vs servo_hip_yaw_L, 1 mm out)  ok
+insert       7e roll servo up into the bay        no overlap                         approach clearance  0.00 mm (vs yaw_carrier_L, 1 mm out)  ok
+insert       11c shoulder servo in from outboard  no overlap                         approach clearance  6.65 mm (vs roof_v9, 1 mm out)  ok
+insert       11c cheek on over the boss           no overlap                         approach clearance  0.20 mm (vs shoulder_girdle_v6, 1 mm out)  ok
+insert       press fits allowed along the paths: inner race on the hub 261.5 mm3, outer race in the housing 28.6 mm3 (designed)
+access       bearing-housing screws, before the carriers           5 screws, 7 mm driver: no part in the way  ok
+access       carrier horn screws, from inside the empty bay        4 screws, 7 mm driver: no part in the way  ok
+access       roll-servo wall screws, hip fully assembled           8 screws, 7 mm driver: worst 0.1 mm3 (roll_wall_front_8_-10 vs servo_hip_roll_L)  ok
+swap         the rear door tipped out at its top, lifted off its lip vs everything outside the torso, standing, arms hanging:    0.00 mm3  ok
+swap         the pack drawn out the back                      vs everything outside the torso, standing, arms hanging:    0.00 mm3  ok
+interleg     foot_L                 foot_R                        0.00      2.67          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
+interleg     ankle_link_L           ankle_link_R                  0.00     14.50          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
+interleg     shin_L                 shin_R                        0.00     10.90          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
+interleg     thigh_L                thigh_R                       0.00     22.42          ok   at {'L_hip_roll': -3.0, 'R_hip_roll': 3.0, 
+=> ALL CLEAR  (333 s)
