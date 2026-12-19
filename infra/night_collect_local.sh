@@ -123,6 +123,16 @@ collect_one() {   # $1 = state file, $2 = OUT name
   mkdir -p "$REPO/sim/runs/$OUT"
   rsync -aq "$SRC/$OUT/" "$REPO/sim/runs/$OUT/" || {
       echo "!!! rsync failed for $OUT; leaving $ST in place"; return 1; }
+  # a BRANCH= job's plant, reference and scenarios may not be on main: record the
+  # commit it trained on, and the referee re-executes itself in a worktree there
+  # (sim/mjx/referee_tree.py; 2026-12-18 robot_getup_x1k)
+  local BR SHA
+  BR=$(sed -n 's/^BRANCH=//p' "$ST" | head -1)
+  SHA=$(sed -n 's/^SHA=//p' "$ST" | head -1)
+  if [[ -n "$BR" && "$BR" != main && -n "$SHA" ]]; then
+    "$PY" "$REPO/sim/mjx/referee_tree.py" mark "$REPO/sim/runs/$OUT" "$BR" "$SHA" \
+      || echo "!!! could not mark $OUT as a run of $BR; the referee grades it on main's code"
+  fi
   mv -f "$ST" "$NIGHT/state.collected.$OUT" 2>/dev/null \
       || echo "!!! could not rename $ST (ownership?); may re-collect tomorrow"
 

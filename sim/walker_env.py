@@ -1200,6 +1200,11 @@ class BimoWalkerEnv(gym.Env):
         terrain_amplitude_min: float | None = None,  # if set, per-episode bump
         # height is drawn uniform(min, amplitude) -- mixes easy/hard episodes
         # (a built-in curriculum) instead of every episode at max roughness
+        # a lab world (#419, sim/world_geoms.py): {"world": name | path, "groups": [...], "spawn": bool,
+        # "cable_as": "capsule" | "box"} -- its walls, furniture, clutter (and cables) as static geoms on the
+        # plane, the same geoms sim/mjx builds; spawn=True draws each episode's start uniformly over the world's
+        # spawn cells with a uniform heading (else the home marker, yaw 0). None = no world, the model unchanged.
+        world: dict | None = None,
         terrain_mosaic: bool = False,  # loco_v7knee (2026-07-29): load the
         # SHARED static tiled mosaic (build/v6/sim/terrain_mosaic.npz, 0-20 mm tiles)
         # instead of regenerating noise -- per-episode roughness variation
@@ -1256,6 +1261,11 @@ class BimoWalkerEnv(gym.Env):
         # scale U(1-r, 1+r) INSTEAD of the generic mass_range for the torso body
         torso_com_y: float = 0.0,      # per-episode lateral torso CoM offset
         # U(-c, +c) m (body_ipos y of the torso) -- lateral-asymmetry DR
+        torso_com_z: float = 0.0,      # per-episode VERTICAL / SAGITTAL torso CoM offset,
+        torso_com_x: float = 0.0,      # U(-c, +c) m on body_ipos z / x of the torso (#417: the v9
+        # upper body is unweighed and the pack / Pi placement moves its CoM). Drawn after the y
+        # draw, each only when > 0, so 0 (default) leaves the random stream bit-identical.
+        # Mirror of env_mjx.domain_randomize.
         play_deg: float = 0.0,         # FREE TRAVEL between servo shaft and
         # link, peak-to-peak (hw 2026-09-02: L hip roll ~3 deg). Unlike
         # backlash_deg (a deadzone on the servo's error) this is mechanical
@@ -1636,6 +1646,8 @@ class BimoWalkerEnv(gym.Env):
                              "roll_play_deg and roll_series_k are: set one")
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.torso_com_z = float(torso_com_z)
+        self.torso_com_x = float(torso_com_x)
         self.zero_offset_deg = float(zero_offset_deg)
         self._zero_off = None            # (n_servo,) rad, drawn at reset
         self.play_deg = float(play_deg)
@@ -1845,6 +1857,17 @@ class BimoWalkerEnv(gym.Env):
             xml_src = self._payload_xml(
                 xml_src, payload_mass if payload_mass > 0 else _PAYLOAD_REF,
                 payload_cg_z, payload_cg_x)
+        import world_geoms
+        self.world = world_geoms.spec_from(**world) if world else None
+        self._world_spawn = None
+        if self.world:
+            if xml_src is None:
+                with open(xml_path) as f:
+                    xml_src = f.read()
+            xml_src = world_geoms.inject(xml_src, self.world)
+            if self.world["spawn"]:
+                _w = world_geoms.load(self.world["world"])
+                self._world_spawn = (world_geoms.spawn_points(_w), world_geoms.spawn_cell(_w))
         if xml_src is not None:
             # from_xml_string resolves a relative meshdir against the CWD, not
             # the source file -- absolutize it against the XML's own directory
@@ -1857,6 +1880,7 @@ class BimoWalkerEnv(gym.Env):
         else:
             self.model = mujoco.MjModel.from_xml_path(xml_path)
         apply_floor_contacts(self.model, floor_contacts)
+        world_geoms.apply(self.model, self.world)     # the robot geoms that meet the world (#419; env_mjx mirror)
         self.floor_contacts = floor_contacts
         self.sole_in_mm = parse_sole_in(sole_in_mm)
         apply_sole_inset(self.model, self.sole_in_mm)
@@ -2543,10 +2567,18 @@ class BimoWalkerEnv(gym.Env):
                                               1 + self.torso_mass_range)
         m.body_mass[:] = self._nom_mass * mf
         m.body_inertia[:] = self._nom_inertia * mf[:, None]
-        if self.torso_com_y > 0.0:
+        if self.torso_com_y > 0.0 or self.torso_com_z > 0.0 or self.torso_com_x > 0.0:
             m.body_ipos[:] = self._nom_ipos
+        if self.torso_com_y > 0.0:
             m.body_ipos[self._torso_bid, 1] += rng.uniform(-self.torso_com_y,
                                                            self.torso_com_y)
+        # vertical then sagittal (#417); each draws only when on (mirror of env_mjx)
+        if self.torso_com_z > 0.0:
+            m.body_ipos[self._torso_bid, 2] += rng.uniform(-self.torso_com_z,
+                                                           self.torso_com_z)
+        if self.torso_com_x > 0.0:
+            m.body_ipos[self._torso_bid, 0] += rng.uniform(-self.torso_com_x,
+                                                           self.torso_com_x)
         ff = rng.uniform(1 - self.friction_range, 1 + self.friction_range)
         m.geom_friction[self._floor_gid, 0] = self._nom_friction[self._floor_gid, 0] * ff
         gf = rng.uniform(1 - self.gain_range, 1 + self.gain_range)
@@ -3178,6 +3210,16 @@ class BimoWalkerEnv(gym.Env):
                 self.data.qpos[0] += sx
                 self.data.qpos[1] += sy
                 self.data.qpos[2] += self._ground_z(sx, sy)
+            if self._world_spawn is not None:
+                # world spawn (#419; mirrors sim/mjx _world_spawn): a spawn cell, a point in it, a heading
+                pts, cell = self._world_spawn
+                k = int(self.np_random.integers(len(pts)))
+                j = self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=2)
+                yaw = self.np_random.uniform(-np.pi, np.pi)
+                self.data.qpos[0] += pts[k, 0] + j[0]
+                self.data.qpos[1] += pts[k, 1] + j[1]
+                q = self.data.qpos[3:7].copy()
+                mujoco.mju_mulQuat(self.data.qpos[3:7], np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]), q)
             self.data.qvel[:] = self.np_random.uniform(-0.02, 0.02, size=self.model.nv)
             self.data.ctrl[:] = self._sdefault
             mujoco.mj_forward(self.model, self.data)
