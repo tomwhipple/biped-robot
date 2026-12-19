@@ -235,3 +235,45 @@ are new cells.
 | mu 1.4 | (3/8, the old reference via the same pipeline) | **8/8** | 39.8 s |
 | push 15 N @ 2 % (not gated) | 4/8 | **8/8** | 39.8 s |
 | lag 2.65 Hz + 40 ms | 6/8 | **8/8** | 40.0 s |
+
+## The supine reference reworked (2026-12-18, later): a roll the STS protection allows
+
+The old roll (`sim/getup_ref_fwd_roll.json`, first search) pressed the
+straight left arm into the floor from under the body. It held the left
+shoulder at stall for 3.4 s (2.0 s trips it), and the J7 lead drew 3.4 A for
+2.5 s. Under the referee's randomisation it also ended on its side, propped on
+that arm ("roll k3", the failures in the first table). The new roll comes from
+`getup_v9_study.py search --score protect`. It is scored on
+getup_ref_overload's measured plant and servo set, with the overload and
+over-current cutoff enforced. The score also counts the longest stretch above
+80 % load, lead currents over 3 A, the torso and head landing forces, a
+trapped arm, a flung leg and every proxy self-penetration pair.
+
+How the new roll works: the right forearm folds (elbow -72). The right shoulder
+then presses the ELBOW into the floor, a lever about half the straight arm's,
+while the right hip flexes (-55 to -109) and crosses over (yaw +20..+30, roll
++15). The body tips onto its LEFT side. The left (under) arm stays along the
+body (shoulder -6..+36). The right arm swings over the top (shoulder 158, then
+188) and the body lands prone. The roll is 10.5 s including "flatten", and
+the reference is 51.5 s.
+
+`getup_ref_v6ar_fwd_supine.npz` is re-recorded with the new roll and the
+reworked `fwd_getup()`. Scorecards are in `supine_rework/`; the run directory
+recipe is unchanged (`diag_refreplay_fwd`, config.json `rise_ref_npz` the
+supine reference).
+
+| condition | recover_supine_fwd before | after | up in | recover_prone_fwd (supine ref.) before | after | up in |
+|---|---|---|---|---|---|---|
+| `--nominal` (1 episode) | fail (2-seed check) | **1/1** | 48.7 s | fail (2-seed check) | **1/1** | 38.3 s |
+| fl 0.05 | 1/8 | **8/8** | 48.7 s | 4/8 | **8/8** | 38.3 s |
+| fl 0.35 | 3/8 | **8/8** | 48.7 s | 5/8 | **8/8** | 38.3 s |
+| fl 0.5 | 4/8 | **8/8** | 48.7 s | 6/8 | **8/8** | 38.3 s |
+| mu 0.45 | 7/8 | **8/8** | 48.7 s | 6/8 | **8/8** | 38.3 s |
+| mu 0.3 | 8/8 | **8/8** | 48.7 s | 7/8 | **8/8** | 38.3 s |
+| mu 1.4 | - | **8/8** | 48.7 s | - | **8/8** | 38.3 s |
+| push 15 N @ 2 % (not gated) | 5/8 | **7/8** | 48.7 s | 5/8 | **8/8** | 38.3 s |
+| lag 2.65 Hz + 40 ms | 7/8 | **8/8** | 48.9 s | 7/8 | **8/8** | 38.5 s |
+
+No seed fails in the roll. The single push failure (seed 607) stood at
+48.7 s and was then shoved over at "straight" (pelvis 12 cm below the
+reference at 59.0 s).
