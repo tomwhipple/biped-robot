@@ -24,8 +24,10 @@ electrical bus -- the split is a routing choice, not an electrical one.
 
 Modes (issue #77):
 
-  --trace refs      the campaign's get-up references (getup_ref_overload.py:
-                    prone_ikc, supine_ik) on build/v6/sim/bimo_biped_v6ar_meas.xml,
+  --trace refs      the get-up references (getup_ref_overload.py REFS: since
+                    2026-12-18 the forward get-up, prone_fwd and supine_fwd;
+                    the 2026-11-16 log ran the seat push, prone_ikc and
+                    supine_ik) on build/v6/sim/bimo_biped_v6ar_meas.xml,
                     STS3250 hip rolls, kp as built, 11.1 V and the 12 V refit
                     (--all-conds: that study's ten robustness conditions)
   --trace dwell     the track player's dwell walk (experiments/roll-balance:
@@ -396,8 +398,9 @@ def _ref_job(a):
 
 
 def trace_refs(all_conds=False, workers=None):
-    """The campaign's get-up references (sim/getup_ref_overload.py REFS:
-    prone_ikc, the w19k candidate's, and supine_ik) replayed open loop on
+    """The get-up references (sim/getup_ref_overload.py REFS: since
+    2026-12-18 (#417) the forward get-up, prone_fwd and supine_fwd; the
+    2026-11-16 record ran the seat push, prone_ikc and supine_ik) replayed open loop on
     build/v6/sim/bimo_biped_v6ar_meas.xml with STS3250 hip rolls, kp as built, under
     both supply envelopes; the nominal condition, or every robustness
     condition of that study (all_conds)."""

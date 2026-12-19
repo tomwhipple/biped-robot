@@ -339,7 +339,11 @@ get-up scenarios (`recover_supine`, `recover_supine_ph`, `recover_prone`,
 `recover_prone_fall`; `recover_sit` and `recover_fallen` are not applicable to
 the robot), and across joint friction: referee each run also at 0.05 and 0.5
 (`eval_precision.py --run-name <run> --scenarios recover_supine_ph,recover_prone_fall
---joint-frictionloss 0.05`, CPU, at most 12 in parallel). State whether the
+--joint-frictionloss 0.05`, CPU, at most 12 in parallel). A run whose reference is a
+FORWARD get-up (`getup_ref_v6ar_fwd_*.npz`, torso v9, issue #417) is scored on
+`recover_supine_fwd` and `recover_prone_fwd` instead of the four seat-push
+scenarios: use `--scenarios recover_supine_fwd,recover_prone_fwd` for its sweeps,
+and `DISTILL_GATE=recover_supine_fwd,recover_prone_fwd` for its distill. State whether the
 hypothesis held, and write that into the ledger's run table and a dated
 "Night of …" entry. If a run failed to train or to referee, find out why
 (night log, `sim/runs/train.log`, the collection log) and fix the cause before

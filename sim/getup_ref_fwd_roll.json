@@ -1,0 +1,110 @@
+{
+ "keys": [
+  [
+   "lie supine (idle arms)",
+   {
+    "shoulder": 15.0,
+    "elbow": 0.0
+   },
+   0.5,
+   0.8
+  ],
+  [
+   "roll k0",
+   {
+    "L_hip_yaw": 35.58,
+    "L_hip_roll": -17.34,
+    "L_hip_pitch": 2.13,
+    "L_knee": -11.82,
+    "L_ankle": 15.87,
+    "L_shoulder": -4.47,
+    "L_elbow": -4.64,
+    "R_hip_yaw": 7.26,
+    "R_hip_roll": -22.3,
+    "R_hip_pitch": -54.89,
+    "R_knee": -66.61,
+    "R_ankle": -19.33,
+    "R_shoulder": 54.1,
+    "R_elbow": -71.74
+   },
+   1.431,
+   0.246
+  ],
+  [
+   "roll k1",
+   {
+    "L_hip_yaw": 18.62,
+    "L_hip_roll": -15.23,
+    "L_hip_pitch": -5.9,
+    "L_knee": -35.85,
+    "L_ankle": -0.29,
+    "L_shoulder": -5.6,
+    "L_elbow": -8.71,
+    "R_hip_yaw": 20.24,
+    "R_hip_roll": 16.56,
+    "R_hip_pitch": -109.3,
+    "R_knee": -72.23,
+    "R_ankle": 2.49,
+    "R_shoulder": 78.08,
+    "R_elbow": -79.27
+   },
+   1.457,
+   0.299
+  ],
+  [
+   "roll k2",
+   {
+    "L_hip_yaw": -4.74,
+    "L_hip_roll": 16.67,
+    "L_hip_pitch": 35.2,
+    "L_knee": -35.01,
+    "L_ankle": -28.45,
+    "L_shoulder": 26.12,
+    "L_elbow": -2.43,
+    "R_hip_yaw": 30.34,
+    "R_hip_roll": 15.26,
+    "R_hip_pitch": -55.37,
+    "R_knee": -3.2,
+    "R_ankle": -1.44,
+    "R_shoulder": 158.17,
+    "R_elbow": -62.26
+   },
+   1.146,
+   0.293
+  ],
+  [
+   "roll k3",
+   {
+    "L_hip_yaw": -5.51,
+    "L_hip_roll": 15.47,
+    "L_hip_pitch": -6.25,
+    "L_knee": -6.34,
+    "L_ankle": -24.23,
+    "L_shoulder": 36.48,
+    "L_elbow": 8.77,
+    "R_hip_yaw": -27.58,
+    "R_hip_roll": -24.6,
+    "R_hip_pitch": -57.62,
+    "R_knee": -17.78,
+    "R_ankle": 33.15,
+    "R_shoulder": 188.23,
+    "R_elbow": -2.47
+   },
+   1.21,
+   0.668
+  ],
+  [
+   "flatten",
+   {
+    "hip_pitch": 0.0,
+    "knee": 0.0,
+    "ankle": 0.0,
+    "shoulder": 90.0,
+    "elbow": 0.0
+   },
+   1.5,
+   1.0
+  ]
+ ],
+ "source": "getup_v9_study.py search --score protect (CEM, nk 4, worst of 12 conditions): the overload study's 7 full-strength conditions on bimo_biped_v6ar_meas.xml at 11.1V with the STS overload + over-current cutoff enforced, the design-plant nominal (every proxy pair of the collision audit) and 4 robustness-grid corners; seeded from the hand-built 'press' strategy (right forearm folded, the right shoulder presses the elbow into the floor while the right leg crosses over; rolls over the LEFT side), then refined three times (3 mm self-penetration limit, head-force penalty, all proxy pairs); score +0.453, 12/12. 2026-12-18, issue #417. Replaces the earlier 2026-12-18 prone-only search winner, whose left arm stalled under the body for 3.4 s and tripped the protection."
+}

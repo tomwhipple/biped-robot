@@ -1200,7 +1200,19 @@ except `night_summary.html`; movies and clips are never committed.
   IMU, so the start phase is its choice. `recover_supine` (phase 0),
   `recover_supine_ph` (supine at the policy's on-the-back phase),
   `recover_prone` and `recover_prone_fall` grade it; `recover_sit` and
-  `recover_fallen` do not apply to the robot. The joint friction is not
+  `recover_fallen` do not apply to the robot. Torso v9 replaced the seat push
+  with the **forward get-up** (issue #417; `getup_ref_analytic.py`
+  `fwd_getup`: pike onto head and feet, press, rock back, rise). A run whose
+  reference is a forward one (it has a "headpike 1" keyframe:
+  `getup_ref_v6ar_fwd_supine.npz`, `getup_ref_v6ar_fwd_prone.npz`) is graded
+  on `recover_supine_fwd` (the supine reference's first frame, phase 0; 62 s,
+  stand by 56 s) and `recover_prone_fwd` (the prone reference's first frame,
+  at the phase where the run's own reference lies face down, `ref_prone_phase`:
+  0 for the prone one, the end of the roll, ~10.9 s, for the supine-first one;
+  52 s, stand by 46 s) in place of the four seat-push scenarios; a run with an
+  old reference keeps them (`family_scenarios`). The sweeps and the distill
+  gate name the forward pair for a forward run (`--scenarios
+  recover_supine_fwd,recover_prone_fwd`, `DISTILL_GATE=` the same). The joint friction is not
   measured (0.05 BAM … 0.35 assumed), so `--joint-frictionloss-range lo,hi`
   draws it per env in training, and `eval_precision.py --joint-frictionloss`
   grades a run at another value (`scorecard_fl<value>.md`).

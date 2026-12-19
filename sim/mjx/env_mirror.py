@@ -764,7 +764,7 @@ def plant_audit(env, tol=1e-9):
         v = getattr(env, nm, None)
         if v is not None:
             tab(nm, v, False)
-    for nm in ("_sdefault", "_default"):
+    for nm in ("_sdefault", "_default", "_tick_ctr"):
         tab(nm, getattr(env, nm), True)
     # policy ranges: mirrored as (lo, hi) -> (-hi, -lo) on the flipped joints
     lo, hi = np.asarray(env._lo, float), np.asarray(env._hi, float)

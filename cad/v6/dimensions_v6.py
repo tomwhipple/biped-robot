@@ -1383,13 +1383,32 @@ ARM_R16_BUFFER = 1.0             # how far the forearm's fork web stands off the
                                  # crosses that circle is an interference, not a
                                  # clearance question: see arm_v6._elbow_fork.
 
-# Declared ROM. The plant's ranges are shoulder -90..200 and elbow -150..150;
+# Declared ROM. The plant's ranges are shoulder -20..270 and elbow -150..150;
 # the CAD elbow is limited by the forearm's fork meeting the upper arm's grip
-# channel, which cad/v6/check_assembly_v6.py measures. The get-up only ever
-# uses shoulder 90 -> 0 and elbow -90 -> 0, and the fold-up reaches shoulder 180.
-# Sign: + about +Y, so + shoulder swings the arm BACKWARD, 0 = hanging down.
-ARM_ROM = {"shoulder": (-90.0, 200.0), "elbow": (-100.0, 10.0)}
-ARM_ROM_SIM = {"shoulder": (-90.0, 200.0), "elbow": (-150.0, 150.0)}
+# channel, which cad/v6/check_assembly_v6.py measures. The shoulder's range is
+# a declared one, not a measured collision.
+# Sign: + about +Y, so + shoulder swings the arm BACKWARD, 0 = hanging down,
+# 90 = straight back, 180 = up along the torso, 270 = straight forward.
+# 2026-12-18 (issue #417): the shoulder range moves from -90..200 to -20..270,
+# the same 290 deg span shifted forward. The v9 torso put the shoulders 50.6 mm
+# higher and the seat push no longer stands; the forward get-up that replaces
+# it (sim/getup_ref_analytic.py fwd_getup: pike onto head and feet, hands
+# planted ahead of the head, rock back over the soles) needs the shoulder at
+# 255. The sector 180..300 was swept in check_assembly_v6.py --joint shoulder
+# (10 deg steps): all clear. Nothing uses the shoulder below -20 any more (the
+# old rise with the arms 45 deg forward, RISE_ARMS "f", is outside the range).
+# Not yet checked on hardware: the servo lead's wind over the shifted span, and
+# the horn index below.
+ARM_ROM = {"shoulder": (-20.0, 270.0), "elbow": (-100.0, 10.0)}
+ARM_ROM_SIM = {"shoulder": (-20.0, 270.0), "elbow": (-150.0, 150.0)}
+# The joint angle (deg) at each arm servo's mid position, tick 2048 of 4096. An
+# STS servo in position mode cannot cross its 0/4095 seam, so it reaches only
+# +-180 deg about its mid tick: the shoulder's horn is indexed so that tick
+# 2048 sits at 125 deg, the middle of -20..270 (window -55..305). The elbow's
+# range fits about 0. The sims model the same window (walker_env /
+# env_mjx _TICK_CENTER_DEG); the firmware's nominal calibration centres a wide
+# range the same way (sim/sil/harness.py nominal_zero_steps: zero_steps 626).
+ARM_SERVO_CENTER = {"shoulder": 125.0, "elbow": 0.0}
 
 # --- deck interface -------------------------------------------------------
 # The girdle bolts down with M2.5 self-taps into blind pilots in the 5 mm
