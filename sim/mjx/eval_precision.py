@@ -86,6 +86,8 @@ def prefer_mesa_egl(environ=os.environ, vendor_file=MESA_EGL_VENDOR):
 
 if __name__ == "__main__":
     prefer_mesa_egl()
+    import referee_tree
+    referee_tree.delegate(ROOT, sys.argv[1:])   # a branch run: re-exec on the code it trained on
 
 import jax
 from brax.training.acme import running_statistics
@@ -323,8 +325,16 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
                   latency_jitter_ms=0.0, backlash_deg=0.7, backlash_deg_max=None)
     # extra LAST so a caller can pin a plant knob (e.g. sil_twin --backlash-deg
     # on the otherwise nominal plant) -- the nominal/claim blocks are defaults
+    # a run's lab world (#419) is not inherited: the comparable scenarios grade on the open plane; the lab
+    # scenarios put a world in through extra (the run's own, else LAB_WORLD)
+    run_world = kw.pop("world", None)
     if extra:
         kw.update(extra)
+    if kw.get("world"):
+        w = dict(kw["world"])
+        if not w.get("world"):
+            w["world"] = (run_world or {}).get("world") or LAB_WORLD
+        kw["world"] = w
     # hardware-claim pushes are pinned to the HISTORICAL standard (gentle 5 N
     # force shoves @1%) regardless of what the run trained with -- v7/v7b
     # trained with strong velocity kicks and inheriting those into the eval
@@ -577,6 +587,7 @@ class Driver:
     def __init__(self, env, act, seed, record):
         self.env = env
         self.act = act
+        self.seed = seed
         self.record = record
         self.dt = env.control_dt
         obs, _ = env.reset(seed=seed)
@@ -2340,6 +2351,238 @@ def scen_walk_steps(lead, gait_hz=1.5):
     return build, evaluate
 
 
+# =====================================================================
+#  the lab world (#419): wander, a route, cable crossings
+# =====================================================================
+# The three run in the world's static geoms (sim/world_geoms.py; ENV_EXTRA below puts the run's own world, or
+# LAB_WORLD, into their env). They are graded only for a run with a world in its config.json or when asked by
+# name (--scenarios): never part of a family's card, so the comparable totals do not move.
+LAB_WORLD = "lab_2026_12"
+LAB_V = 0.18           # m/s: inside the walking recipe's trained command range (0.05-0.24)
+
+
+def _world_ids(env):
+    """{geom id: primitive id} of the world's geoms in the env's model."""
+    m = env.model
+    if not hasattr(env, "_lab_world_ids"):
+        env._lab_world_ids = {g: m.geom(g).name[len("world_"):] for g in range(m.ngeom)
+                              if (m.geom(g).name or "").startswith("world_")}
+    return env._lab_world_ids
+
+
+def _world_touch(env, ev):
+    """Count this tick's robot-to-world contacts into ev: ticks touching anything, primitives touched."""
+    ids = _world_ids(env)
+    d = env.data
+    hit = set()
+    for i in range(d.ncon):
+        c = d.contact[i]
+        for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
+            if a in ids and b not in ids and b != 0:
+                hit.add(ids[a])
+    if hit:
+        ev["touch_ticks"] = ev.get("touch_ticks", 0) + 1
+        ev.setdefault("touched", set()).update(hit)
+    return hit
+
+
+def _place(env, drv, x, y, yaw):
+    """Move the episode's start (after reset, before the first tick) to (x, y) facing yaw: the free joint's
+    position and heading, the heading integrator and the render marker follow."""
+    d = env.data
+    d.qpos[0], d.qpos[1] = x, y
+    q = np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
+    import mujoco
+    q0 = env.model.qpos0[3:7].copy()
+    mujoco.mju_mulQuat(d.qpos[3:7], q, q0)
+    mujoco.mj_forward(env.model, d)
+    if hasattr(env, "_head_ref"):
+        env._head_ref = float(yaw)
+    env.mark_xy = (float(x), float(y))
+    drv._prev_sole = [d.geom_xpos[g][:2].copy() for g in env._sole_gids]
+
+
+def _lab_world(env):
+    import world_geoms
+    if not hasattr(env, "_lab_world"):
+        env._lab_world = world_geoms.load(env.world["world"])
+    return env._lab_world
+
+
+def _steer(gt, tx, ty, v=LAB_V):
+    """The referee's ground-truth P steering (square_return's): turn in place past 0.5 rad, else walk and turn."""
+    herr = _wrap(math.atan2(ty - gt["y"], tx - gt["x"]) - gt["yaw"])
+    if abs(herr) > 0.5:
+        return (0, 0, float(np.clip(1.2 * herr, -0.6, 0.6)), 1, 0)
+    return (v, 0, float(np.clip(1.5 * herr, -0.5, 0.5)), 1, 0)
+
+
+def scen_lab_wander(secs=30.0, hold=3.0):
+    """30 s in the room from the seed's spawn point (the env's world spawn: a spawn cell and heading per seed),
+    with a new random walking command every `hold` s (vx 0.05-0.24 m/s, vy +-0.05, wz +-0.5 rad/s; the seed's own
+    draw). No steering: the policy cannot see the room. Scored: time upright, falls, ticks touching a primitive,
+    primitives touched. Pass: no fall."""
+
+    def build():
+        ev = {}
+
+        def ctrl(t, gt, ev):
+            env = ev["_env"]
+            _world_touch(env, ev)
+            if "_rng" not in ev:
+                ev["_rng"] = np.random.default_rng(int(env.np_random.integers(1 << 30)))
+            if t < 1.0:
+                return (0, 0, 0, 1, 0)
+            k = int((t - 1.0) // hold)
+            if ev.get("_k") != k:
+                r = ev["_rng"]
+                ev["_k"], ev["_cmd"] = k, (float(r.uniform(0.05, 0.24)), float(r.uniform(-0.05, 0.05)),
+                                           float(r.uniform(-0.5, 0.5)), 1, 0)
+            return ev["_cmd"]
+        return ctrl, ev
+
+    def evaluate(rows, ev, fell, N, shared):
+        t_up = rows[-1]["t"] if rows else 0.0
+        touched = sorted(ev.get("touched", ()))
+        return dict(success=not fell,
+                    metrics=dict(time_upright=t_up, falls=float(fell),
+                                 touch_ticks=float(ev.get("touch_ticks", 0)), touched=float(len(touched))),
+                    headline=f"up {t_up:.0f}s, {len(touched)} touched")
+    return build, evaluate
+
+
+def scen_lab_route(deadline=75.0):
+    """The world's route (world_geoms.lab_route: home -> across the room -> the doorway -> 1 m into the hallway,
+    kept >= 0.3 m from the shapes where the floor allows, never under 0.18 m), driven with the referee's
+    ground-truth P steering at LAB_V. Scored: the fraction of the route's length completed (the furthest point
+    reached, projected on the route), falls, time, primitives touched. Pass: the end reached (within 0.2 m), no
+    fall."""
+
+    def build():
+        ev = {}
+
+        def setup(env, drv):
+            import world_geoms
+            route = world_geoms.lab_route(_lab_world(env))
+            ev["route"] = route
+            d0 = route[1] - route[0]
+            _place(env, drv, float(route[0][0]), float(route[0][1]), math.atan2(d0[1], d0[0]))
+            seg = np.hypot(*np.diff(route, axis=0).T)
+            ev["_cum"] = np.r_[0.0, np.cumsum(seg)]
+            ev["wp"], ev["best"] = 1, 0.0
+        ev["_setup"] = setup
+
+        def ctrl(t, gt, ev):
+            env = ev["_env"]
+            _world_touch(env, ev)
+            route, cum = ev["route"], ev["_cum"]
+            # progress: the furthest arc length whose route point lies within 0.25 m of the robot
+            p = np.array([gt["x"], gt["y"]])
+            for i in range(len(route) - 1):
+                a, b = route[i], route[i + 1]
+                L = max(cum[i + 1] - cum[i], 1e-9)
+                s = float(np.clip(np.dot(p - a, b - a) / L ** 2, 0, 1))
+                if np.hypot(*(a + s * (b - a) - p)) < 0.25:
+                    ev["best"] = max(ev["best"], cum[i] + s * L)
+            if t < 1.0 or ev.get("done_t") is not None:
+                return (0, 0, 0, 1, 0)
+            i = ev["wp"]
+            tx, ty = route[i]
+            if math.hypot(tx - gt["x"], ty - gt["y"]) < (0.20 if i == len(route) - 1 else 0.15):
+                ev["wp"] = i + 1
+                if ev["wp"] >= len(route):
+                    ev["done_t"] = t
+                    ev["best"] = float(cum[-1])
+                    return (0, 0, 0, 1, 0)
+                tx, ty = route[ev["wp"]]
+            return _steer(gt, tx, ty)
+        return ctrl, ev
+
+    def evaluate(rows, ev, fell, N, shared):
+        total = float(ev["_cum"][-1]) if "_cum" in ev else float("nan")
+        frac = ev.get("best", 0.0) / total if total == total and total > 0 else 0.0
+        done = ev.get("done_t") is not None
+        t = (ev["done_t"] - 1.0) if done else float("nan")
+        return dict(success=(not fell) and done,
+                    metrics=dict(route_frac=frac, route_m=total, time=t, falls=float(fell),
+                                 touched=float(len(ev.get("touched", ())))),
+                    headline=f"route {frac*100:.0f}% of {total:.1f}m")
+    return build, evaluate
+
+
+LAB_APPROACH = 0.5     # m: a cable crossing starts this far before the cable
+
+
+def lab_crossings(world, groups=None, approach=LAB_APPROACH, beyond=0.35, clear=0.10):
+    """[(cable id, angle deg, (x0, y0), yaw)] -- for every cable, a straight walk across its middle at 90 and at
+    45 deg, starting `approach` m before it on whichever side has the clearance (the start and the line to
+    `beyond` m past the cable stay `clear` m from every other shape: the pelvis' half-width); crossings with no
+    clear side are left out (lab_2026_12: k1 and k5 at both angles; k2, k3 and k4 lie against furniture)."""
+    import world_geoms
+    groups = groups or ("wall", "furniture", "clutter")
+    grid = world_geoms.clearance_grid(world, groups)
+    out = []
+    for p in world["primitives"]:
+        if p["group"] != "cable":
+            continue
+        cx, cy = p["pos"][:2]
+        for ang in (90, 45):
+            for side in (1, -1):
+                yaw = p["yaw"] + side * math.radians(ang)
+                ux, uy = math.cos(yaw), math.sin(yaw)
+                pts = [(cx + s * ux, cy + s * uy) for s in np.linspace(-approach, beyond, 21)]
+                if min(world_geoms.clearance_at(grid, *q) for q in pts) >= clear:
+                    out.append((p["id"], ang, pts[0], yaw))
+                    break
+    return out
+
+
+def scen_lab_cables():
+    """Walk straight across a cable (seed -> one crossing of lab_crossings: cable k at 90 or 45 deg), at LAB_V
+    with the heading held by the ground-truth steering toward a point 0.5 m past it. Scored: crossed (the torso
+    0.3 m past the cable line) without a fall; a sole touching the cable is recorded. Pass: crossed, no fall."""
+
+    def build():
+        ev = {}
+
+        def setup(env, drv):
+            w = _lab_world(env)
+            xs = lab_crossings(w)
+            if not xs:
+                raise RuntimeError("lab_cables: no cable crossing has a clear approach in this world")
+            # the referee's seeds are 100 i + 7: episode i takes crossing i (mod their count)
+            seed = getattr(drv, "seed", 0)
+            cid, ang, (x0, y0), yaw = xs[(seed // 100) % len(xs)]
+            ev.update(cable=cid, angle=ang, yaw=yaw, start=(x0, y0),
+                      goal=(x0 + 1.0 * math.cos(yaw), y0 + 1.0 * math.sin(yaw)))
+            _place(env, drv, x0, y0, yaw)
+        ev["_setup"] = setup
+
+        def ctrl(t, gt, ev):
+            env = ev["_env"]
+            hit = _world_touch(env, ev)
+            if ev["cable"] in hit:
+                ev["cable_touch"] = ev.get("cable_touch", 0) + 1
+            along = ((gt["x"] - ev["start"][0]) * math.cos(ev["yaw"])
+                     + (gt["y"] - ev["start"][1]) * math.sin(ev["yaw"]))
+            ev["along"] = along
+            if t < 1.0 or along >= LAB_APPROACH + 0.3 or ev.get("crossed_t"):
+                if along >= LAB_APPROACH + 0.3 and not ev.get("crossed_t"):
+                    ev["crossed_t"] = t
+                return (0, 0, 0, 1, 0)
+            return _steer(gt, *ev["goal"])
+        return ctrl, ev
+
+    def evaluate(rows, ev, fell, N, shared):
+        crossed = ev.get("crossed_t") is not None
+        return dict(success=(not fell) and crossed,
+                    metrics=dict(crossed=float(crossed), falls=float(fell), angle=float(ev.get("angle", 0)),
+                                 cable_touch_ticks=float(ev.get("cable_touch", 0)),
+                                 progress=float(ev.get("along", 0.0))),
+                    headline=f"{ev.get('cable')}@{ev.get('angle')}: {'crossed' if crossed else 'no'}")
+    return build, evaluate
+
+
 # name -> (episode_seconds, factory, is_locomotion)
 def _registry(gait_hz=1.5):
     # gait_hz: the graded policy's clock (walker_env.deploy_gait_hz)
@@ -2402,6 +2645,10 @@ def _registry(gait_hz=1.5):
     for s in ("L", "R"):
         reg[f"walk_steps_{s}"] = (WALK_STEPS_T0 + WALK_STEPS_S * 1.5 / gait_hz + 3.2,
                                   scen_walk_steps(s, gait_hz), True)
+    # the lab world (#419): behind --scenarios, or a run with a world in its config.json
+    reg["lab_wander"] = (31.0, scen_lab_wander(), True)
+    reg["lab_route"] = (75.0, scen_lab_route(), True)
+    reg["lab_cables"] = (16.0, scen_lab_cables(), True)
     return reg
 
 
@@ -2428,7 +2675,12 @@ ENV_EXTRA = {
     "line_rough": dict(terrain_mosaic=True),
     # the whole point of the gauntlet: shove it, hard, often
     "push_gauntlet": dict(push_prob=0.08, kick_range=(0.6, 1.4)),
+    # the lab world (#419): make_env fills in the run's own world name (else LAB_WORLD)
+    "lab_wander": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=True)),
+    "lab_route": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=False)),
+    "lab_cables": dict(world=dict(world=None, groups=["wall", "furniture", "clutter", "cable"], spawn=False)),
 }
+LAB_SCENARIOS = ["lab_wander", "lab_route", "lab_cables"]
 
 # specialist-family scenario filters (progress review 2026-07-22): a run
 # whose config records train.family gets scored only on its own scenarios
@@ -2476,7 +2728,7 @@ ORDER = ["balance_L", "balance_R", "circle_air_L", "circle_air_R",
 # runs it -- it needs the robot plant (it starts from getup_ref_v6ar.npz)
 EXTRA_SCENARIOS = ["handover_stand", "recover_supine", "recover_supine_ph", "recover_prone",
                    "recover_prone_fall", "recover_supine_fwd", "recover_prone_fwd",
-                   "walk_steps_L", "walk_steps_R"]
+                   "walk_steps_L", "walk_steps_R"] + LAB_SCENARIOS
 
 # base-name -> (metric key, formatter) for the md headline column, formatted
 # from the across-seed MEAN of that metric
@@ -2514,6 +2766,9 @@ HEADLINE = {
     "stand_10s": ("drift", lambda v: f"drift {v*100:.1f}cm"),
     "stand_off": ("drift", lambda v: f"drift {v*100:.1f}cm"),
     "handover_stand": ("drift", lambda v: f"drift {v*100:.1f}cm"),
+    "lab_wander": ("time_upright", lambda v: f"up {v:.0f}s"),
+    "lab_route": ("route_frac", lambda v: f"route {v*100:.0f}%"),
+    "lab_cables": ("crossed", lambda v: f"crossed {v*100:.0f}%"),
 }
 
 
@@ -2738,6 +2993,10 @@ def main():
         names = names + [n for n in ORDER + EXTRA_SCENARIOS
                          if n in extra_eval and n not in names]
         print(f"[eval_scenarios] + {[n for n in names if n in extra_eval]}")
+    if cfg.get("world") and not args.scenarios:
+        # a run trained in a lab world (#419) is also graded in it, after its card's scenarios
+        names = names + [n for n in LAB_SCENARIOS if n not in names]
+        print(f"[world={cfg['world'].get('world')}] + {LAB_SCENARIOS}")
     if args.scenarios:
         want = [s.strip() for s in args.scenarios.split(",") if s.strip()]
         names = [n for n in ORDER + EXTRA_SCENARIOS if n in want]
