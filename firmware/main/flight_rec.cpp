@@ -466,6 +466,7 @@ void outputText(const char* text, int32_t chan) {
     const char* p = text;
     char* line = pr->scratch->line;   // the producer's own
     constexpr size_t kLineCap = sizeof(Scratch::line);
+    int lines = 0;
     while (*p) {
         size_t n = strcspn(p, "\r\n");
         if (n > 0) {
@@ -473,6 +474,11 @@ void outputText(const char* text, int32_t chan) {
             memcpy(line, p, m);
             line[m] = 0;
             event(Ev::kOut, line, chan);
+            // A held reply comes as one string (`track steps`: 17 lines) and
+            // housekeeping's ring has 16 slots: let the sender drain it.
+            if (++lines % 8 == 0 && pr == &g_prod_house) {
+                vTaskDelay(pdMS_TO_TICKS(kSenderPeriodMs + 1));
+            }
         }
         p += n;
         while (*p == '\r' || *p == '\n') ++p;

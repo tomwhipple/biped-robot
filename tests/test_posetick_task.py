@@ -136,6 +136,8 @@ def test_each_recorder_producer_has_its_own_ring():
     assert "producer()" in ev and "pushEvent(*pr->ring, e);" in ev and "static " not in ev
     out = _code(_body(FREC, "void outputText(const char* text, int32_t chan) {"))
     assert "producer()" in out and "static " not in out
+    # a long reply is let out of housekeeping's 16 slots; the bench loop never sleeps here
+    assert "if (++lines % 8 == 0 && pr == &g_prod_house) {" in out and out.count("vTaskDelay(") == 1
     sender = _code(_body(FREC, "void senderTask(void*) {"))
     assert "drain(*g_ring_bench, sock)" in sender
     assert "flight::bindBenchTask();" in _body(LOOP, "void benchTask(void*) {")
