@@ -15,7 +15,7 @@ canonical 17-wide bus order (the firmware skips non-fitted joints).
 """
 import serial, time, re, csv, math, sys, argparse, subprocess, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('out'); ap.add_argument('--legs', choices=['L','R','both'], required=True)
 ap.add_argument('--thetas', default='10,20,30,40,45,40,30,20,10,0')

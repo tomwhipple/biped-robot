@@ -327,7 +327,6 @@ const char* diagReason(uint8_t diag);
 // before the episode end, because torque held past 45 deg only grinds the
 // servos into the floor (Tom 2026-11-01).
 constexpr float kFallUpZ = 0.4f;
-constexpr float kFallDebounceMs = 200.0f;   // the sim-side debounce; fallguard's policy debounce matches it
 
 struct Command {
     uint32_t seq = 0;

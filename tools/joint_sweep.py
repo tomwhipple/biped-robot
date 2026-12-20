@@ -5,7 +5,7 @@ the asbuilt prototype table is the fallback when `cal show` cannot be parsed.
 """
 import serial, time, re, csv, math, sys, argparse, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('out'); ap.add_argument('--joints', default='L_hip_roll,R_hip_roll,L_hip_pitch,R_hip_pitch,L_ankle,R_ankle,L_knee,R_knee')
 ap.add_argument('--step', type=float, default=0.5); ap.add_argument('--max', type=float, default=4.0)
@@ -20,7 +20,7 @@ TPD = 4096/360.0
 N = int(round(A.max / A.step))
 STEPS = [k*A.step for k in range(0, N+1)] + [k*A.step for k in range(N-1, -N-1, -1)] + [k*A.step for k in range(-N+1, 1)]
 BASE = {kv.split('=')[0]: float(kv.split('=')[1]) for kv in A.base.split(',') if kv}
-LOAD_ABORT = 250; LOAD_FREE = 60; TILT_ABORT_DEG = A.tilt_abort; SPD = A.spd
+LOAD_ABORT = 250; TILT_ABORT_DEG = A.tilt_abort; SPD = A.spd
 def openport():
     for _ in range(60):
         try:

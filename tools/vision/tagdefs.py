@@ -18,8 +18,6 @@ TAGS = {
     13: (25, "left foot top (optional)"),
     14: (25, "right foot top (optional)"),
 }
-BOARD_IDS = (0, 1, 2, 3, 4, 5)
-ROBOT_IDS = (10, 11, 12, 13, 14)
 
 
 def tag_image(tag_id, px):

@@ -7,7 +7,7 @@ bus order.
 """
 import serial, time, re, csv, math, sys, argparse, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--theta', type=float, default=20.0)
 ap.add_argument('--polls', type=int, default=15); ap.add_argument('--smooth-ms', type=int, default=3000)
 A = ap.parse_args()
