@@ -6531,7 +6531,8 @@ test fixes. `grade.py` changed, so I re-graded C 123 d0: identical to yesterday 
 | TR 125 d0 | 0 | 2 | 4 | 4 | 8 |
 | M3 112 d1 (the candidate) | 0 | 0 | 0 | 0 | 23 of 24 |
 
-  IL 126 d2 is the exception (the play alone is enough). Six students, picked to span the range, so this shows a mechanism and not its frequency.
+  Four of the six trip mainly or only with both terms. IL 126 d2 is the exception (the play alone is enough) and TR 127 d1 never trips. Six students, picked to
+  span the range, so this shows a mechanism and not its frequency.
 - Which plant is right is open. D replays the 11-16 robot walks best and the robot's yaw per stride in November was larger than the simulation's. A policy that is clean on both is the safe choice.
 
 **The candidate.** I re-ran the three rule-passing trip-free students and the 12-19 candidate on 24 seeds (`h2h.sh`). The three were picked from 243 on seeds
