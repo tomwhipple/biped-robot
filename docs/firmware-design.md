@@ -52,9 +52,10 @@ The board runs the robot. Every 20 ms (50 Hz) the control task `ctrl`
 Benched, it does only steps 1 and 3 (so the attitude filter has converged by
 the time the loop arms) and touches nothing else.
 
-Non-goals: navigation or odometry (the robot is command-conditioned and has
-no pose estimate), camera processing (the Pi's job), changing the policy
-without a reflash, full-rate logging.
+Non-goals: navigation (the robot is command-conditioned, and no loop steers on
+a pose; the leg odometry, `components/legodom`, is a build option that only
+reports), camera processing (the Pi's job), changing the policy without a
+reflash, full-rate logging.
 
 ## 2. Language and house rules
 
@@ -220,6 +221,7 @@ prints the live values — `us_read`, `us_imu`, `us_obs`, `us_net`,
 | SYNC WRITE | 0.07 ms |
 | mailbox drain + watchdog | 0.07 ms |
 | flight-recorder record (encode + ring push), when `rec` is on | not yet measured on the robot; `rec` prints the worst case ("push cost max ctrl"). It adds no bus traffic: the record is built from the SYNC READ above |
+| leg odometry, `LEG_ODOM=1` images only | not yet measured on the robot; `stat` prints mean and max per loop, `stat odom time` times it on a bare board. No bus traffic either |
 
 About 10 ms of the 20 ms tick is used, with 0 % late ticks on the prototype.
 The SYNC READ covers the fitted servos only; at the measured ~0.28 ms per
@@ -271,6 +273,7 @@ graph LR
 | `components/gaitplay/` | the gait track behind `track`: rolling keyframe queue, interpolation, stop/rest, the phase → support-state map (§5.6) | yes, plus the SIL harness `host/sil_gait.cpp` |
 | `components/fallguard/` | the one fall detector + pick-up rule both paths run (armed: 45 deg / 200 ms; bench: 30 deg / 100 ms; §5.6 "Fall guard") | yes, incl. the armed-to-bench hand-over |
 | `components/flailguard/` | the armed loop's judge of the POLICY: pose / rate / tilt / chatter (§5.6 "Flail guard") | yes, incl. a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`) |
+| `components/legodom/` | the leg odometry: planar pose from joint angles, fused yaw and hip load, the twin of `link/leg_odom.py`. Run by both loops on the servo read they already make, in images built with `LEG_ODOM=1` only (`main/leg_odom.h`; [the record](design-v6/2026-12-20-leg-odometry-on-board.md)) | yes, incl. the firmware's input path (`main/leg_odom_feed.h`) and the SIL walks |
 | `main/` | everything that touches ESP-IDF: tasks, UART/WiFi/NVS/SNTP, the CLI (file list in [firmware/README.md](../firmware/README.md)) | the plain-data halves of `cal_store` and `obs_dump` |
 
 ### 5.1 Observation
