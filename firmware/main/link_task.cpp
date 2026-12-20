@@ -17,6 +17,7 @@
 #include <atomic>
 
 #include "bench_loop.h"
+#include "benchloop/paced_tx.h"
 #include "board.h"
 #include "cli.h"
 #include "flight_rec.h"
@@ -77,24 +78,30 @@ std::atomic<uint32_t> g_tether_tx{0};
 std::atomic<uint32_t> g_tether_tx_ext{0};
 
 // The observation dump's one line buffer (obs_dump.h). File scope rather than
-// on the housekeeping stack: 1.5 KB is most of a small task stack, and there
-// is exactly one writer of this UART anyway.
+// on the housekeeping stack: 1.5 KB is most of a small task stack, and only
+// that task formats records.
 char g_obs_line[kObsDumpLineMax];
 
-// One driver write per text line, however many lines come at once (a `track
-// steps` reply is up to 1.6 KB in one string). The UART driver holds its TX
-// lock for the whole of one write and spins while its 512 B buffer is full. The
-// link task's beacon waits for that lock: meanwhile it reads no command frame
-// and no operator stop, and the writer spins at the link task's priority, above
-// the IMU sampler. Line by line that lasts one line (~10 ms), not ~100 ms.
-void uartSay(const char* s) {
-    while (*s != '\0') {
-        const char* nl = strchr(s, '\n');
-        const size_t n = nl != nullptr ? static_cast<size_t>(nl - s) + 1 : strlen(s);
-        uart_write_bytes(board::kHostUart, s, n);
-        s += n;
+// Text to the tether, from housekeeping only, through benchloop::PacedTx: it
+// sleeps until the UART driver can take the next piece (and a beacon behind it)
+// at once, so it never spins in the driver while it holds the TX lock. That
+// matters most under the bench lock (a `help` passes straight through while
+// idle and overflows the 2 KB hold while armed): see paced_tx.h. A link task
+// beacon can land between two pieces, so inside a text line.
+struct HostUartPort {
+    static size_t room() {
+        size_t n = 0;
+        // No driver: uart_write_bytes refuses by itself, so nothing to wait for.
+        return uart_get_tx_buffer_free_size(board::kHostUart, &n) == ESP_OK ? n : benchloop::kTxRoom;
     }
-}
+    static void write(const char* s, size_t n) { uart_write_bytes(board::kHostUart, s, n); }
+    static void sleepMs() { vTaskDelay(pdMS_TO_TICKS(1)); }
+};
+static_assert(pdMS_TO_TICKS(1) == 1, "PacedTx sleeps in 1 ms ticks");
+static_assert(linkproto::kTlmLenMax <= 75, "paced_tx.h kTxRoom leaves room for a 75 B beacon");
+benchloop::PacedTx<HostUartPort> g_paced_tx;
+
+void uartSay(const char* s) { g_paced_tx.say(s); }
 
 // The sink for a TETHER line's reply: the tether, and -- when the flight
 // recorder is on -- one EVENT per printed line, so every verdict the CLI
@@ -131,8 +138,9 @@ void loopTextSay(const char* s) {
 // housekeeping one, so a long CLI command cannot stall it -- a commander
 // calls the link lost after 500 ms without a beacon. One uart_write_bytes
 // per frame keeps its bytes contiguous on the wire (the driver holds its TX
-// lock for the call), so a frame lands between two writes, never inside one;
-// it can land between two pieces of one text line, so a reader finds frames
+// lock for the call), so a frame lands between two writes, never inside one.
+// The call does not wait for the buffer either: uartSay leaves room for a
+// beacon. It can land between two pieces of one text line, so a reader finds frames
 // by their magic and CRC, never by lines (pi/bipedd's serial transport).
 void tetherBeacon(const linkproto::TetherCommander& cmdr, Beacon& beacon,
                   int64_t& next_us) {
@@ -206,7 +214,8 @@ void linkTask(void*) {
                     break;
                 }
                 case linkproto::Demux::Event::kOverflow:
-                    uartSay("line too long\r\n");
+                    // Not uartSay, which sleeps and is housekeeping's.
+                    uart_write_bytes(board::kHostUart, "line too long\r\n", 15);
                     break;
                 case linkproto::Demux::Event::kNone:
                     break;
@@ -309,10 +318,12 @@ void houseTask(void*) {
 
         // -- observation dump (obs_dump.h) ---------------------------------
         //
-        // Text records on the same tether as the binary telemetry above, but
-        // never interleaved WITHIN a line: both are written from this one
-        // task, so a record reaches the host whole and a host tool can find
-        // it by its "OBS," tag in otherwise mixed console output.
+        // Text records on the same tether as the binary telemetry above,
+        // which this task writes too, so it never lands within a record: a
+        // host tool finds a record by its "OBS," tag. With a commander on
+        // UART0 the link task beacons instead, and a beacon does land inside
+        // a ~1.1 KB record: such a reader must take the frames out first, as
+        // bipedd does (tools/obs_capture.py drops the record and counts it).
         const ObsDumpMode dump = g_obs_dump.mode();
         if (dump == ObsDumpMode::kOff) {
             obs_started = ObsDumpMode::kOff;

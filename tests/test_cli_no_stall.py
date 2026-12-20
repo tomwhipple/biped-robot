@@ -76,11 +76,22 @@ def test_wifi_cli_sends_outside_its_lock():
     assert task.index("unlock();", task.index("g_srv.pump(g_tx, 8);")) < task.index("g_tx.flushOut();")
 
 
-def test_the_tether_is_written_a_line_at_a_time():
+def test_the_tether_text_never_waits_inside_the_uart_driver():
     """The link task beacons UART0's commander (#395) and waits for the driver's TX lock, which one write holds to its
-    end. `track steps` hands 1.6 KB over at once: written whole, it kept that task from its frames and stops ~100 ms."""
-    say = re.sub(r"//[^\n]*", "", _body(HOUSE, "void uartSay(const char* s) {"))
-    assert "strchr(s, '\\n')" in say and "uart_write_bytes(board::kHostUart, s, n);" in say
+    end, spinning while the buffer is full. `track steps` hands 1.6 KB over at once: written whole, it kept that task
+    from its frames and stops ~100 ms. Line by line was not enough under the bench lock (`help`: ~0.3 s), so the text
+    is paced (components/benchloop paced_tx.h, host-tested in test_benchloop.cpp)."""
+    code = re.sub(r"//[^\n]*", "", HOUSE)
+    assert "void uartSay(const char* s) { g_paced_tx.say(s); }" in code
+    assert "uart_get_tx_buffer_free_size(board::kHostUart, &n)" in code
+    # kTxPiece / kTxRoom are worked out for this buffer
+    app = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firmware", "main", "app_main.cpp")).read()
+    assert "uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0)" in app
+    # every other write: PacedTx's own, the two beacons, and the link task's "line too long". The link task must not
+    # sleep in uartSay, and PacedTx is one task's.
+    assert code.count("uart_write_bytes(") == 4
+    link = code[code.index("void linkTask(void*) {"):code.index("void houseTask(void*) {")]
+    assert "uartSay(" not in link
 
 
 # ---- the host parsers against the new reply (same line formats as before)

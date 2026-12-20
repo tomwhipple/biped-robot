@@ -52,7 +52,7 @@ never covers a wait on I/O:
   Without this, housekeeping could still sit 2 s on a stalled client after the release, with a tether `track stop`
   or `release` queued behind it while the track plays. The allowlist refusal, which is sent outside the lock, does
   the same when the loop's last iteration found it busy (`bench::busy()`). The tether has no no-wait path: its wait
-  is bounded by the wire, at ~11.5 B/ms.
+  is bounded by the wire, at ~11.5 B/ms, and by 200 ms if the UART stops sending (then the text is dropped).
   The hold is 2 KB, more than `track steps`' 1632 B buffer (the per-step poll, one write) and `stat` (~1 KB). A reply
   that overflows it is sent under the lock and counted (`stat`: "sent under the lock"). The gate refuses the long
   prints, so the count should stay 0.
@@ -63,8 +63,36 @@ never covers a wait on I/O:
 driver holds its TX lock for the whole of one write and spins while its buffer is full, and a held reply is one string
 of up to 2 KB. Written at once it would keep the link task out for ~130 ms of wire time (2 KB less the 512 B buffer, at
 ~11.5 B/ms). Meanwhile that task reads neither command frames nor an operator stop, and housekeeping spins at its
-inherited priority 5, above the IMU sampler. So `uartSay` writes one line at a time (on PR #355 already, for
-`track steps`), and the link task gets in after the line being written.
+inherited priority 5, above the IMU sampler. PR #355 therefore writes one line at a time. That is enough there, but
+not under the bench lock. FreeRTOS takes an inherited priority back only when the task holds no mutex at all (ESP-IDF
+5.4.4, `tasks.c`, `xTaskPriorityDisinherit`), and housekeeping still holds the bench lock. So it stayed at 5 after the
+first beacon that waited, and took the TX lock again for every line. `help` (~4.4 KB) gets there both ways: it passes
+straight through while idle, and it overflows the 2 KB hold while armed.
+
+So `uartSay` sends pieces of at most 64 B, and before each one it sleeps until the driver reports 228 B free
+(`benchloop::PacedTx`). Then that piece and a 75 B beacon behind it both go in at once, and neither task spins in the
+driver. The reported size alone does not say that a line fits: the ring is no-split, and an empty one reports 484 B
+where 240 B may go in. `firmware/host/test_benchloop.cpp` checks the 64/228 pair in every state of the ring. A beacon
+can now land inside a text line, the observation dump's too; bipedd takes frames out of the text by their CRC.
+
+Modelled on Linux with ESP-IDF's own FreeRTOS kernel and ring buffer, the real `benchloop` code and a 115200-baud UART
+(not measured on the robot). Worst of 8 beacon phases, in ms:
+
+| print | link task silent, before | after | IMU sample gap, before | after | loop waits for the lock, before | after |
+|---|---|---|---|---|---|---|
+| `help`, idle | 376 | 20 | 359 | 4 | 363 | 392 |
+| `help`, armed | 324 | 20 | 307 | 4 | 319 | 364 |
+| `track steps`, 17 lines, held | 38 | 20 | 18 | 4 | 0 | 0 |
+| `track steps`, 17 lines, idle | 124 | 20 | 103 | 4 | 110 | 136 |
+| one 1.5 KB `obsdump` record | 133 | 20 | 116 | 4 | 0 | 0 |
+
+20 ms is the link task's own read timeout and 4 ms the sampler's period. The bench loop still waits for the whole of a
+long reply that is written under the lock, as before: only while nothing plays (idle), or armed, where its ticks have
+no bus.
+
+The recorder had the same kind of burst: a held reply becomes one event per line, and housekeeping's ring has 16
+slots, so a full `track steps` (17 lines) lost one. `flight::outputText` now sleeps 5 ms after every 8 lines of one
+text, on housekeeping only, and the sender (every 4 ms) empties the ring.
 
 What the lock still covers is a command's own work. The #355 gate (`wcli::benchLoopRefusal`) refuses every command
 that can take more than ~10 ms while the loop plays, and it stays. The refusal text now says "this would hold its
@@ -145,7 +173,7 @@ Every piece of state the bench loop touches, who else touches it, and what makes
 | the loop's printed text | the loop / housekeeping | `TextRing`, lock-free; drops are counted and reported on the tether |
 | a line's reply | housekeeping only | `HeldReply` |
 | the Wi-Fi CLI server (`g_srv`) | the wcli task, housekeeping | its own mutex, unchanged. The loop no longer takes it |
-| the tether UART's TX | housekeeping: replies, the classic beacon, the obs dump, the loop's text; the `link` task: its commander's beacon (#395) and "line too long" | the UART driver's TX lock, held for one `uart_write_bytes`. The loop no longer writes it. `uartSay` makes one write per line, so the link task waits for one line at most, never for a whole held reply (below) |
+| the tether UART's TX | housekeeping: replies, the classic beacon, the obs dump, the loop's text; the `link` task: its commander's beacon (#395) and "line too long" | the UART driver's TX lock, held for one `uart_write_bytes`. The loop no longer writes it. `uartSay` sleeps until a piece of at most 64 B, and a beacon after it, fit the buffer, so the link task does not wait for text (above) |
 | `g_telemetry.vbat_mv` | the recorder's bench read, the rail, ctrl | atomic, several writers as before (unchanged) |
 
 Added 2026-12-20, for what `main` gained since:

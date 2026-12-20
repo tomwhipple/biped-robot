@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "benchloop/benchloop.h"
+#include "benchloop/paced_tx.h"
 #include "test_util.h"
 
 namespace {
@@ -358,6 +360,166 @@ void testATetherStopIsNotQueuedBehindAStalledWifiClient() {
     printf("  tether stop behind a stalled Wi-Fi reply: runs after %.1f ms (no-wait) vs %.1f ms\n", quick, blocked);
 }
 
+// -- PacedTx -------------------------------------------------------------------
+// The UART driver's TX ring as ESP-IDF 5.4.4 has it on the ESP32: 512 B, no-split,
+// 4 B alignment, 8 B item headers (esp_ringbuf/ringbuf.c), each write a 12 B
+// descriptor and then its data (uart.c uart_tx_all). Offsets only, no bytes.
+struct TxRing {
+    static constexpr size_t kSize = 512, kHdr = 8, kMaxItem = kSize / 2 - kHdr, kDesc = 12;
+    size_t acq = 0, fre = 0;   // the next byte to fill; the end of the free space
+    bool full = false;
+
+    static size_t align(size_t n) { return (n + 3) & ~static_cast<size_t>(3); }
+    static size_t usable(size_t seg) {
+        return seg <= kHdr ? 0 : std::min((seg - kHdr) & ~static_cast<size_t>(3), kMaxItem);
+    }
+    // xRingbufferGetCurFreeSize: the largest item that fits now
+    size_t curFree() const {
+        if (full) return 0;
+        return usable(acq < fre ? fre - acq : std::max(kSize - acq, fre));
+    }
+    bool put(size_t n) {
+        const size_t t = align(n) + kHdr;
+        if (full) return false;
+        if (acq < fre && t > fre - acq) return false;
+        if (acq > fre && t > kSize - acq && t > fre) return false;
+        if (t > kSize - acq) acq = 0;        // a dummy item to the end: that space is lost
+        acq += t;
+        if (kSize - acq < kHdr) acq = 0;
+        full = acq == fre;
+        return true;
+    }
+    // uart_tx_all; false = it would have waited, holding the TX lock
+    bool write(size_t n) {
+        if (!put(kDesc)) return false;
+        while (n > 0) {
+            const size_t k = std::min(n, curFree());
+            if (k == 0 || !put(k)) return false;
+            n -= k;
+        }
+        return true;
+    }
+    // uart_get_tx_buffer_free_size
+    size_t reported() const {
+        if (curFree() == 0) return 0;
+        const size_t tail = (2 * (kMaxItem + kHdr - 3)) & ~static_cast<size_t>(3);
+        size_t tot = 0;
+        if (acq == fre) {
+            tot = kSize - kHdr;
+        } else if (acq < fre) {
+            tot = usable(fre - acq);
+        } else {
+            tot = (tail > acq ? usable(tail - acq) : 0) + usable(fre);
+        }
+        const size_t cost = kHdr + kDesc;
+        return tot > cost ? tot - cost : 0;
+    }
+};
+
+void testPacedRoomMeansNoWaitInEveryRingState() {
+    constexpr size_t kBeacon = 75;           // linkproto::kTlmLenMax (link_task.cpp asserts it)
+    int states = 0, passed = 0, waits = 0;
+    for (size_t a = 0; a + TxRing::kHdr <= TxRing::kSize; a += 4) {
+        for (size_t f = 0; f < TxRing::kSize; f += 4) {
+            for (int full = 0; full <= (a == f ? 1 : 0); ++full) {
+                TxRing r;
+                r.acq = a;
+                r.fre = f;
+                r.full = full != 0;
+                ++states;
+                if (r.reported() < benchloop::kTxRoom) continue;
+                ++passed;
+                for (size_t n = 1; n <= benchloop::kTxPiece; ++n) {
+                    TxRing w = r;
+                    if (!w.write(n) || !w.write(kBeacon)) ++waits;
+                }
+            }
+        }
+    }
+    CHECK_EQ(waits, 0);
+    CHECK(states > 16000 && passed > 1000);
+    // An empty ring passes wherever its pointers stand: the wait always ends.
+    for (size_t a = 0; a + TxRing::kHdr <= TxRing::kSize; a += 4) {
+        TxRing r;
+        r.acq = r.fre = a;
+        CHECK(r.reported() >= benchloop::kTxRoom);
+    }
+    // Why the reported size itself is no measure: empty, it can be twice what goes in.
+    TxRing mid;
+    mid.acq = mid.fre = 248;
+    CHECK_EQ(mid.reported(), 484);
+    TxRing w = mid;
+    CHECK(w.write(240));
+    w = mid;
+    CHECK(!w.write(241));
+}
+
+// A port with `room` as set; every write is kept.
+struct FakeUart {
+    size_t room = 0;
+    int sleeps = 0;
+    int room_after = -1;                     // room comes back after this many sleeps
+    std::vector<std::string> writes;
+};
+FakeUart g_uart;
+struct FakePort {
+    static size_t room() { return g_uart.room; }
+    static void write(const char* s, size_t n) { g_uart.writes.emplace_back(s, n); }
+    static void sleepMs() {
+        ++g_uart.sleeps;
+        if (g_uart.room_after >= 0 && g_uart.sleeps >= g_uart.room_after) g_uart.room = benchloop::kTxRoom;
+    }
+};
+
+void testPacedPieces() {
+    g_uart = FakeUart{};
+    g_uart.room = benchloop::kTxRoom;
+    benchloop::PacedTx<FakePort> tx;
+    const std::string exact(benchloop::kTxPiece - 1, 'e');
+    const std::string text = "ab\r\n\r\n" + exact + "\n" + std::string(1500, 'o') + "\r\nend";
+    tx.say(text.c_str());
+    std::string all;
+    for (const std::string& w : g_uart.writes) {
+        CHECK(!w.empty() && w.size() <= benchloop::kTxPiece);
+        const size_t nl = w.find('\n');
+        CHECK(nl == std::string::npos || nl + 1 == w.size());
+        all += w;
+    }
+    CHECK(all == text);                      // nothing lost, nothing reordered
+    CHECK(g_uart.writes[0] == "ab\r\n" && g_uart.writes[1] == "\r\n" && g_uart.writes[2] == exact + "\n");
+    CHECK_EQ(g_uart.sleeps, 0);
+    const size_t n = g_uart.writes.size();
+    tx.say("");
+    CHECK_EQ(g_uart.writes.size(), n);
+}
+
+void testPacedWaitsForRoomAndGivesUpOnAStuckUart() {
+    g_uart = FakeUart{};
+    g_uart.room = benchloop::kTxRoom - 1;
+    g_uart.room_after = 30;
+    benchloop::PacedTx<FakePort> tx;
+    tx.say("one\r\n");
+    CHECK_EQ(g_uart.sleeps, 30);             // asleep, not in the driver
+    CHECK_EQ(g_uart.writes.size(), 1);
+
+    g_uart = FakeUart{};                     // the UART stops sending: one bounded wait ...
+    tx.say("lost\r\nlost too\r\n");
+    CHECK_EQ(g_uart.sleeps, static_cast<int>(benchloop::kTxStuckMs));
+    for (int i = 0; i < 80; ++i) tx.say("a line of help\r\n");
+    CHECK_EQ(g_uart.sleeps, static_cast<int>(benchloop::kTxStuckMs));   // ... not one per line
+    CHECK_EQ(g_uart.writes.size(), 0);
+
+    g_uart.room = benchloop::kTxRoom;        // sending again
+    tx.say("back\r\n");
+    CHECK_EQ(g_uart.writes.size(), 1);
+    g_uart.room = 0;                         // and the full wait is back too
+    g_uart.sleeps = 0;
+    g_uart.room_after = 5;
+    tx.say("again\r\n");
+    CHECK_EQ(g_uart.sleeps, 5);
+    CHECK_EQ(g_uart.writes.size(), 2);
+}
+
 void testMaxGauge() {
     benchloop::MaxGauge g;
     CHECK_EQ(g.take(), 0);
@@ -383,6 +545,9 @@ int main() {
     testASlowReplyDoesNotStallTheLoop();
     testHeldLineGoesTheNoWaitWay();
     testATetherStopIsNotQueuedBehindAStalledWifiClient();
+    testPacedRoomMeansNoWaitInEveryRingState();
+    testPacedPieces();
+    testPacedWaitsForRoomAndGivesUpOnAStuckUart();
     testMaxGauge();
     return testutil::report("benchloop");
 }

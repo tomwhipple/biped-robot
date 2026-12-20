@@ -183,6 +183,7 @@ bool initHostUart() {
     cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     cfg.source_clk = UART_SCLK_DEFAULT;
     if (uart_param_config(board::kHostUart, &cfg) != ESP_OK) return false;
+    // TX 512: benchloop/paced_tx.h (the tether text's pacing) is worked out for it.
     return uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0) ==
            ESP_OK;
 }
