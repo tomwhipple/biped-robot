@@ -72,6 +72,19 @@ def test_slew_timing_and_profile():
     assert far.move_ms == 8000
 
 
+def _beacons(peer, n, timeout):
+    """The next beacons, at least `n` of them, however late a loaded machine makes the twin."""
+    got, end = [], time.monotonic() + timeout
+    while len(got) < n:
+        assert time.monotonic() < end, f"{len(got)} of {n} beacons in {timeout} s"
+        got += peer.beacons(0.1)
+    return got
+
+
+def _verdict(b):
+    return P.diag_arm_result(b.diag)
+
+
 def test_home_end_to_end(tmp_path):
     """A HOME edge on the wire: HOME_PENDING with torque on while the pose beacon slews to the home pose
     at the firmware's rate, then DISARMED_HOME, torque released, joints resting at the home pose."""
@@ -90,40 +103,47 @@ def test_home_end_to_end(tmp_path):
             assert time.monotonic() < end and twin.poll() is None
             time.sleep(0.02)
         peer.send(P.FLAG_POSE)
-        assert peer.beacons(0.3)
+        _beacons(peer, 1, 5.0)
         peer.send(P.FLAG_POSE | P.FLAG_HOME)
-        t_home = time.monotonic()
         peer.send(P.FLAG_POSE)
-        seen = []                                     # (s since the HOME, verdict, elbow rad)
-        while time.monotonic() - t_home < 12.0:
-            for b in peer.beacons(0.2):
-                seen.append((time.monotonic() - t_home, P.diag_arm_result(b.diag), b.joints[14]))
-            if seen and seen[-1][1] is P.ArmResult.DISARMED_HOME:
-                break
+        # A beacon the twin sent before it read the edge can still arrive, with no verdict in it (#416).
+        # The home starts with the first HOME_PENDING, which must come soon.
+        seen, end = [], time.monotonic() + 2.0        # (twin's clock s, verdict, elbow rad)
+        while not any(v is P.ArmResult.HOME_PENDING for _, v, _ in seen):
+            assert time.monotonic() < end, f"no HOME_PENDING in 2 s: {seen}"
+            seen += [(b.t_us / 1e6, _verdict(b), b.joints[14]) for b in peer.beacons(0.1)]
+        first = next(i for i, (_, v, _) in enumerate(seen) if v is P.ArmResult.HOME_PENDING)
+        assert all(v is P.ArmResult.NONE for _, v, _ in seen[:first]), seen[:first + 1]
+        seen, end = seen[first:], time.monotonic() + 14.0
+        while seen[-1][1] is not P.ArmResult.DISARMED_HOME:
+            assert time.monotonic() < end, f"no DISARMED_HOME in 14 s: {seen[-3:]}"
             peer.send(P.FLAG_POSE)                    # keep the pose block coming
-        verdicts = [v for _, v, _ in seen]
-        assert verdicts[0] is P.ArmResult.HOME_PENDING, seen[:3]
-        assert verdicts[-1] is P.ArmResult.DISARMED_HOME, seen[-3:]
-        pending = [(t, q) for t, v, q in seen if v is P.ArmResult.HOME_PENDING]
-        t_done = next(t for t, v, _ in seen if v is P.ArmResult.DISARMED_HOME)
+            seen += [(b.t_us / 1e6, _verdict(b), b.joints[14]) for b in peer.beacons(0.2)]
+        done = next(i for i, (_, v, _) in enumerate(seen) if v is P.ArmResult.DISARMED_HOME)
+        assert {v for _, v, _ in seen[:done]} == {P.ArmResult.HOME_PENDING}, seen
         # the elbow folds smoothly and monotonically to -100 deg, not in a jump
-        qs = [q for _, q in pending]
+        qs = [q for _, _, q in seen[:done]]
         assert all(b <= a + 2e-3 for a, b in zip(qs, qs[1:])), qs
         assert any(math.radians(-90) < q < math.radians(-10) for q in qs), qs
         assert abs(qs[-1] - math.radians(-100)) < 2e-3
         # it rests there, released
         peer.send(P.FLAG_POSE)
-        rest = peer.beacons(0.4)
-        assert rest and all(abs(b.joints[14] - math.radians(-100)) < 2e-3 for b in rest)
-        assert all(P.diag_arm_result(b.diag) is P.ArmResult.DISARMED_HOME for b in rest)
-        # the verdict comes when the firmware's would: move (>= 2.5 s) + 0.7 s + 3.4 s of hip take-up
+        rest = _beacons(peer, 4, 5.0)
+        assert all(abs(b.joints[14] - math.radians(-100)) < 2e-3 for b in rest)
+        assert all(_verdict(b) is P.ArmResult.DISARMED_HOME for b in rest)
         m = re.search(r"over (\d+) ms ", open_lines(twin)[0])
         move_ms = int(m.group(1))
         assert 2500 <= move_ms <= 8000
+        log = [json.loads(line) for line in states.read_text().splitlines()]
+        assert [(s["state"], s["torque"]) for s in log] == \
+            [("BENCH", False), ("BENCH", True), ("BENCH", False)], log
+        # the verdict comes when the firmware's would: move (>= 2.5 s) + 0.7 s + 3.4 s of hip take-up.
+        # Both ends are the twin's own stamps, so the wait for it to read the edge, and this process's
+        # for its beacons, are not in the time. The home starts on the tick that turns torque on.
+        t_on = log[1]["t"] + (time.time() - time.monotonic())   # on the beacons' clock
+        t_done = seen[done][0] - t_on
         expect = (move_ms + 700 + 3400) / 1000.0
         assert expect - 0.3 < t_done < expect + 0.6, (t_done, expect)
-        logged = [(s["state"], s["torque"]) for s in map(json.loads, states.read_text().splitlines())]
-        assert logged == [("BENCH", False), ("BENCH", True), ("BENCH", False)], logged
     finally:
         twin.terminate()
         twin.wait(5)
