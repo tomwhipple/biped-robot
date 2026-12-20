@@ -76,6 +76,13 @@ def test_wifi_cli_sends_outside_its_lock():
     assert task.index("unlock();", task.index("g_srv.pump(g_tx, 8);")) < task.index("g_tx.flushOut();")
 
 
+def test_the_tether_is_written_a_line_at_a_time():
+    """The link task beacons UART0's commander (#395) and waits for the driver's TX lock, which one write holds to its
+    end. `track steps` hands 1.6 KB over at once: written whole, it kept that task from its frames and stops ~100 ms."""
+    say = re.sub(r"//[^\n]*", "", _body(HOUSE, "void uartSay(const char* s) {"))
+    assert "strchr(s, '\\n')" in say and "uart_write_bytes(board::kHostUart, s, n);" in say
+
+
 # ---- the host parsers against the new reply (same line formats as before)
 
 STATUS_REPLY = (
