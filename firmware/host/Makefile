@@ -132,7 +132,7 @@ WCLI_TWIN = $(BUILD)/wcli_twin
 # The software-in-the-loop library (docs/sil-harness.md): the same component
 # sources the tests use, plus the C boundary python loads with ctypes.
 SIL_LIB   = $(BUILD)/libctrl_sil.$(SIL_EXT)
-SRC_SIL   = sil_lib.cpp sil_net.cpp sil_gait.cpp
+SRC_SIL   = sil_lib.cpp sil_net.cpp sil_gait.cpp sil_odom.cpp
 SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/policy/mlp.cpp $(COMPONENTS)/policy/q8.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
@@ -281,6 +281,7 @@ TESTFLAGS = $(filter-out -fno-exceptions,$(CXXFLAGS))
 # OLD value -- a false pass this line makes impossible).
 # The selected set's generated headers count as component headers too.
 COMP_HDRS = $(wildcard $(COMPONENTS)/*/include/*/*.h) $(SPEC_H) $(WEIGHTS_H) $(ENV_H)
+ODOM_HDRS = ../main/leg_odom.h ../main/leg_odom_feed.h
 
 $(BUILD)/test_protocol: test_protocol.cpp $(SRC_LINK) \
                         $(PROTO_VEC_H) $(ENV_H) $(ENV_VEC_H) \
@@ -339,8 +340,10 @@ $(BUILD)/test_railguard: test_railguard.cpp $(SRC_RAIL) test_util.h $(COMP_HDRS)
 $(BUILD)/test_cmdslew: test_cmdslew.cpp $(SRC_SLEW) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
-# The leg odometry (header only), pinned to link/leg_odom.golden() (#88)
-$(BUILD)/test_legodom: test_legodom.cpp test_util.h $(COMP_HDRS) | $(BUILD)
+# The leg odometry (header only), pinned to link/leg_odom.golden() (#88); and what
+# the firmware's loops feed it (main/leg_odom_feed.h, IDF-free on purpose).
+$(BUILD)/test_legodom: test_legodom.cpp $(COMPONENTS)/obs/actuation.cpp $(SRC_FUSION) \
+                       $(ODOM_HDRS) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 # The flail guard, replayed against the 2026-11-01 policy-stand failure
@@ -390,7 +393,7 @@ $(BUILD)/test_obsdump: test_obsdump.cpp ../main/obs_dump.cpp \
 # run under -fsanitize=address,undefined even though the shipped dylib below
 # does not. That is the important half of the coverage: the JSON reader and the
 # .silw parser are the only new code that touches untrusted bytes.
-SIL_HDRS = sil.h sil_net.h sil_json.h
+SIL_HDRS = sil.h sil_net.h sil_json.h $(ODOM_HDRS)
 
 $(BUILD)/test_sil: test_sil.cpp $(SRC_SIL) $(SRC_SILDEP) $(SIL_HDRS) \
                    $(SPEC_H) $(WEIGHTS_H) test_util.h $(COMP_HDRS) | $(BUILD)

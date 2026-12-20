@@ -4,10 +4,16 @@
 // through +-pi, tilts and loads the hips. The table is every 5th row of leg_odom.golden(), which Python
 // computes in double; the float32 law must land within kTol of it after 100 ticks of accumulating.
 // tests/test_leg_odom.py asserts the table equals golden(), so drift on either side fails a test.
+//
+// Below that, main/leg_odom_feed.h: what the firmware's loops hand the estimator (a LEG_ODOM=1 image).
 #include "legodom/legodom.h"
 
 #include <math.h>
 
+#include "../main/leg_odom_feed.h"
+#include "flailguard/heading_hold.h"
+#include "imu/fusion.h"
+#include "imu/imu.h"
 #include "test_util.h"
 
 using legodom::LegOdom;
@@ -149,6 +155,7 @@ void testNotANumber() {
             }
             const Pose p = o.step(in.q, in.quat, in.load);
             if (k == 6) CHECK(p.x == was.x && p.y == was.y && p.yaw == was.yaw);
+            CHECK(o.held() == (k == 6));
         }
         const Pose a = o.pose(), b = clean.pose();
         CHECK(a.x == b.x && a.y == b.y && a.yaw == b.yaw && o.share() == clean.share());
@@ -156,9 +163,133 @@ void testNotANumber() {
     }
 }
 
+// ---- the loops' side (main/leg_odom_feed.h)
+
+// The bench SYNC READ's shape: one slot per fitted servo, in bus order. Mixed directions and zeros, as on
+// the robot, so a sign or an offset taken from the wrong place shows.
+struct Wire {
+    obs::Calibration cal;
+    int bus[obs::kNumBusJoints];
+    scsbus::Feedback fb[obs::kNumBusJoints] = {};
+    bool ok[obs::kNumBusJoints];
+    float quat[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    robot::odom::Reading r;
+
+    explicit Wire(int nfit) {
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            bus[b] = b;
+            ok[b] = true;
+            cal.dir[b] = static_cast<int8_t>(b % 3 == 0 ? -1 : 1);
+            cal.zero_steps[b] = 2048 + 13 * b - 70;
+        }
+        r.nfit = nfit;
+        r.fit_bus = bus;
+        r.fb = fb;
+        r.ok = ok;
+        r.cal = &cal;
+        r.quat = quat;
+        r.imu_valid = true;
+    }
+    Wire(const Wire&) = delete;
+    Wire& operator=(const Wire&) = delete;
+
+    void set(const Input& in) {
+        for (int b = 0; b < legodom::kNumJoints; ++b) {
+            fb[b].position = cal.zero_steps[b] + static_cast<int>(lrintf(in.q[b] * 4096.0f / 6.2831853f)) * cal.dir[b];
+            fb[b].load = static_cast<int>(lrintf(in.load[b] * 1000.0f)) * cal.dir[b];
+        }
+        for (int i = 0; i < 4; ++i) quat[i] = in.quat[i];
+    }
+};
+
+// Through ticks, directions and zeros the walk is golden()'s, to the encoder's step (1.5 mrad over a 0.35 m leg).
+void testFeedGolden() {
+    Wire w(obs::kNumBusJoints);                 // the neck and the arms in the read too: ignored
+    for (int b = legodom::kNumJoints; b < obs::kNumBusJoints; ++b) w.fb[b].position = 4000;
+    robot::odom::Feed f;
+    for (int k = 0; k < kTicks; ++k) {
+        w.set(goldenInput(k));
+        const Pose p = f.tick(w.r);
+        if (k % kEvery != kEvery - 1) continue;
+        const float* g = kGolden[k / kEvery];
+        CHECK_NEAR(p.x, g[0], 1.5e-3);
+        CHECK_NEAR(p.y, g[1], 1.5e-3);
+        CHECK_NEAR(p.yaw, g[2], kTol);
+    }
+    CHECK_EQ(f.ticks(), kTicks);
+    CHECK_EQ(f.held(), 0);
+    f.reset();
+    CHECK_EQ(f.ticks(), 0);
+    const Pose p = f.tick(w.r);
+    CHECK(p.x == 0.0f && p.y == 0.0f && p.yaw == 0.0f);
+}
+
+// Whatever makes a reading unusable holds the pose for that tick, and the walk ends where the same walk
+// without that tick ends: a silent servo (its last position is still in the buffer), one that is not
+// fitted, no IMU, and an attitude the sampler stopped refreshing.
+void testFeedHolds() {
+    for (int bad = 0; bad < 5; ++bad) {
+        Wire w(legodom::kNumJoints);
+        robot::odom::Feed f, clean;
+        for (int k = 0; k < 12; ++k) {
+            w.set(goldenInput(k));
+            if (k != 6) clean.tick(w.r);
+            const Pose was = f.odom().pose();
+            if (k == 6) {
+                if (bad == 0) w.ok[3] = false;
+                if (bad == 1) w.ok[11] = false;
+                if (bad == 2) w.r.nfit = legodom::kNumJoints - 1;
+                if (bad == 3) w.r.imu_valid = false;
+                if (bad == 4) w.r.imu_age_us = robot::odom::kImuStaleUs;
+            }
+            const Pose p = f.tick(w.r);
+            if (k == 6) CHECK(p.x == was.x && p.y == was.y && p.yaw == was.yaw);
+            w.ok[3] = w.ok[11] = w.r.imu_valid = true;
+            w.r.nfit = legodom::kNumJoints;
+            w.r.imu_age_us = k % 2 ? 4000 : -4000;      // armed, the sample is younger than the tick's start
+        }
+        const Pose a = f.odom().pose(), b = clean.odom().pose();
+        CHECK(a.x == b.x && a.y == b.y && a.yaw == b.yaw);
+        CHECK(fabsf(a.x) > 0.001f);
+        CHECK_EQ(f.held(), 1);
+        CHECK_EQ(f.ticks(), 12);
+        CHECK_EQ(clean.held(), 0);
+    }
+}
+
+// The yaw's axis and sign, from the gyro on: the driver's own fusion fed a left turn of a level body (+z, up)
+// and a right one. The odometry's yaw turns by the same angle the same way, and agrees with the armed loop's
+// heading hold, which steers on the same quaternion.
+void testFeedYawSign() {
+    Wire w(legodom::kNumJoints);
+    for (int b = 0; b < legodom::kNumJoints; ++b) w.fb[b].position = w.cal.zero_steps[b];
+    const float turns[2] = {0.5f, -0.5f};               // rad/s, 1 s of it
+    for (const float turn : turns) {
+        imu::Fusion fus;
+        const float accel[3] = {0.0f, 0.0f, 9.80665f};
+        const float gyro[3] = {0.0f, 0.0f, turn};
+        fus.alignTo(accel);
+        robot::odom::Feed f;
+        fus.quat(w.quat);
+        const float h0 = flailguard::HeadingHold::yawOf(w.quat);
+        f.tick(w.r);
+        for (int k = 0; k < 250; ++k) {
+            fus.updateRate(gyro, accel, 0.004f);        // the sampler's period
+            if (k % 5 != 4) continue;                   // ... and the loop's
+            fus.quat(w.quat);
+            f.tick(w.r);
+        }
+        CHECK_NEAR(f.odom().pose().yaw, turn, 1e-3);
+        CHECK_NEAR(f.odom().pose().yaw, flailguard::HeadingHold::yawOf(w.quat) - h0, 1e-6);
+    }
+}
+
 }  // namespace
 
 int main() {
+    testFeedGolden();
+    testFeedHolds();
+    testFeedYawSign();
     testGolden();
     testReset();
     testFlex();
