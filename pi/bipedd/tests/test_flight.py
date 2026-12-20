@@ -166,7 +166,13 @@ def test_the_link_twins_records_through_bipedd(make_rig, tmp_path):
     wait_for(lambda: sum(F.decode(m.data).get("source") == F.SRC_CTRL for m in flight(bus, t0)) >= 50, 10,
              "50 ctrl records on the bus")
     got = flight(bus, t0)
-    sent = [bytes.fromhex(line) for line in log.read_text().split()]
+
+    def logged() -> list[bytes]:
+        return [bytes.fromhex(line) for line in log.read_text().rpartition("\n")[0].split()]
+
+    # The twin logs a record once it has sent it, so the newest can be on the bus before it is in the log (#416).
+    wait_for(lambda: got[-1].data in logged(), 5, "the twin's log line for the newest record on the bus")
+    sent = logged()
     # The twin sent from its start; bipedd took them from when it was listening: one unbroken run of them.
     i = sent.index(got[0].data)
     assert [m.data for m in got] == sent[i:i + len(got)]
