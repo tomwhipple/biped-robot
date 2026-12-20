@@ -52,7 +52,27 @@ The flail guard (firmware/components/flailguard, kLimits): rate EMA(|gyro|, 0.2 
 1.5 rad/s; tilt > 20 deg for 200 ms; chatter EMA(mean |d raw target / dt|, 0.1 s) >
 7 rad/s; pose (plain stand, after the ramp) any written target > 15 deg from the stand pose
 for 300 ms. A trip is counted (first one, with its time); the episode runs on, so a fall is
-also reported."""
+also reported.
+
+ARMED PLANTS (#417): a run whose policy drives the 12 leg joints is graded on a 17-joint plant with
+the neck and arms held, through the same probes: a run trained there at its own held_joints, a
+legs-only run put there with GRADE_XML at robot_plant.HOLD_DEG (robot_plant.hold_unpoliced). A
+policy that drives the arms is refused. The joint metrics are over the 12 leg joints; power_w is
+over every servo, the holding arms included. NOTHING below was measured with arms, so an armed
+grade ranks policies on that body under a stated plant and is not a calibrated prediction:
+  carried over   what belongs to the legs, feet and servos: the JF / REFIT / ROBOT_SPEED actuators
+                 (fitted under the 1.5 kg bench robot's load; a heavier body loads them more), the
+                 fitted sole width, left outer edge and floor softness, the L ankle-roll zero error
+  left out       the fit's torso terms (mass x0.702, CoM -6.8 mm: the bench torso's), so the body
+                 weighs what its XML says; the absolute bench masses torso_kg / com_y_abs / pack of
+                 GRADE_PLANT_TERMS are refused
+  plants B-E     roll play, sole inset, foot-off sag (play_*, sole_in_*, sag_*) and the left roll
+                 spring (GRADE_ROLL_SERIES) keep their values, fitted to the bench robot's walks and
+                 clamp tests at its weight: the mechanism is kept, the size is not known here. The
+                 sag value sets a spring's preload, so a heavier body should sag further than it says
+  kicks          are velocities: the same push is more momentum on a heavier body, and the yaw
+                 kicks were sized on the bench robot's steps
+  flail guard    the firmware's limits as they are, tuned on the bench robot"""
 from __future__ import annotations
 import json, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -472,6 +492,20 @@ def roll_plant_opts():
     return out
 
 
+# gate_common terms that set the bench robot's own torso mass, CoM and pack (absolute values)
+BENCH_MASS_TERMS = {"torso_kg", "com_y_abs", "pack"}
+
+
+def policy_targets(env):
+    """action -> joint targets (rad, policy order) of the graded env. On the legs-only plants it is
+    rec.action_to_angles, the deployed firmware's range and map. With joints held it is the env's own
+    map: an armed run may have trained on another range or the legacy action map. Refuses a policy
+    that does not drive exactly the 12 leg joints, the order every servo model here is written in."""
+    if list(env._act_names) != list(rec.POL):
+        raise ValueError(f"grade.py grades a policy over the 12 leg joints; this one drives {list(env._act_names)}")
+    return env._action_to_ctrl if env.held_joints else rec.action_to_angles
+
+
 def roll_plant(env):
     o = roll_plant_opts()
     if "roll_lash_deg" in o:
@@ -479,6 +513,10 @@ def roll_plant(env):
     terms = {k: x for k, x in o.items() if k.startswith("ser_")}
     terms.update({k[5:]: x for k, x in o.items() if k.startswith("gate:")})
     if terms:
+        bad = sorted(set(terms) & BENCH_MASS_TERMS) if env.held_joints else []
+        if bad:
+            raise ValueError(f"plant terms {bad} are the legs-only bench robot's masses; this plant has "
+                             "a neck and arms")
         sys.path.insert(0, os.path.join(HERE, "..", "weight-transfer-gate"))
         import gate_common
         gate_common.apply_terms(env, terms)
@@ -588,6 +626,7 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
     the takeover ramp, as in ctrl_task)."""
     run = v["run"]; settle_s = 1.5
     env, act, zoff = simh.build("fit", run=run, ep_s=run_s + hold_s + settle_s + 1.0)
+    to_targets = policy_targets(env)
     # a slew-trained run: the firmware's slew runs here, in ctrl_task's order (fw_command), so
     # walker_env's own (the command lands a tick later, training's order) is off
     rates = slew_rates(run)
@@ -663,11 +702,12 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
 
     def _rec_step(m_, d_):
         _step0(m_, d_)
-        QV.append(np.array(d_.qvel[env._sqvel])); WZ.append(float(d_.qvel[5]))
+        QV.append(np.array(d_.qvel[env._jqvel])); WZ.append(float(d_.qvel[5]))
     _mj.mj_step = _rec_step
     try:
         res = _episode_loop(env, act, obs, sh, lim, sv, fg, sched, clk, clock, v, hold, cur,
-                            out_gain, push, n, nh, last_tgt, x0, nj, slew=slew, cmd_tgt=cmd0)
+                            out_gain, push, n, nh, last_tgt, x0, nj, slew=slew, cmd_tgt=cmd0,
+                            to_targets=to_targets)
     finally:
         _mj.mj_step = _step0
     GO, GY, PW, TL, SQ, X, fell, ext = res
@@ -675,11 +715,14 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
                          np.array(QV), np.array(WZ), v=v, hz=hz, **ext)
     if v.get("march"):
         m["frozen_cmd"] = sorted(frozen)          # the channels pinned to their trained value
+    if env.held_joints:
+        m["armed_body"] = dict(mass_kg=round(float(env.model.body_mass.sum()), 3), held=env.held_joints)
     return m
 
 
 def _episode_loop(env, act, obs, sh, lim, sv, fg, sched, clk, clock, v, hold, cur,
-                  out_gain, push, n, nh, last_tgt, x0, nj, slew=None, cmd_tgt=None):
+                  out_gain, push, n, nh, last_tgt, x0, nj, slew=None, cmd_tgt=None,
+                  to_targets=rec.action_to_angles):
     import mujoco
     GO, GY, PW, TL, SQ, X, YW, QM, QD, LM, AC = [], [], [], [], [], [], [], [], [], [], []
     Y = []; y0 = float(env.data.qpos[1])
@@ -693,7 +736,7 @@ def _episode_loop(env, act, obs, sh, lim, sv, fg, sched, clk, clock, v, hold, cu
             if out_gain != 1.0:
                 ema = a.copy() if ema is None else ema + (1 - math.exp(-DT / 0.5)) * (a - ema)
                 a_cmd = np.clip(ema + out_gain * (a - ema), -1, 1)
-            raw = rec.action_to_angles(a_cmd)
+            raw = to_targets(a_cmd)
             tgt = sh(raw)
             if i < S.RAMP:
                 tgt = hold + (i + 1) / S.RAMP * (tgt - hold)
@@ -735,7 +778,7 @@ def _episode_loop(env, act, obs, sh, lim, sv, fg, sched, clk, clock, v, hold, cu
         # torso roll, deg, + = left side down (the world-z component of the torso's y axis)
         RL.append(-math.degrees(math.asin(max(-1.0, min(1.0, float(d.xmat[env._torso_bid][7]))))))
         YW.append(body_yaw(d.qpos[3:7])); QM.append(q_meas)
-        QD.append(np.array(d.qvel[env._sqvel])); AC.append(np.array(a, float)); mujoco.mj_subtreeVel(env.model, d)
+        QD.append(np.array(d.qvel[env._jqvel])); AC.append(np.array(a, float)); mujoco.mj_subtreeVel(env.model, d)
         LM.append(np.array(d.subtree_angmom[env._torso_bid]))
         if term:
             fell = True
@@ -1063,6 +1106,23 @@ def table(rows, probes):
     return "\n".join(L)
 
 
+def caveats(episodes):
+    """Markdown lines a reader of the table needs: which variants were graded on an armed body, and
+    which episodes did not run (job() counts one as a fall). Empty for a clean legs-only grade."""
+    L = []
+    armed = {e["variant"]: e["armed_body"] for e in episodes if "armed_body" in e}
+    if armed:
+        L.append("- ARMED body: " + "; ".join(f"{vn} ({b['mass_kg']:g} kg, held {', '.join(b['held'])})"
+                                              for vn, b in armed.items())
+                 + ". The actuator, sole, play, sag and spring numbers were fitted on the 1.5 kg legs-only "
+                 "bench robot: not calibrated here, and not comparable with a legs-only grade.")
+    err = [e for e in episodes if "error" in e]
+    if err:
+        L.append(f"- NOT GRADED: {len(err)} of {len(episodes)} episodes raised an error and are counted as "
+                 f"falls above. First ({err[0]['variant']}, {err[0]['probe']}): {err[0]['error']}")
+    return "\n\n" + "\n".join(L) if L else ""
+
+
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 8
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "grade.json")
@@ -1103,6 +1163,7 @@ def main():
         md += "\n\n" + "\n".join(
             f"- {vn}: {'WALKS' if walks(res, vn) else 'does NOT walk'} "
             f"(walk 0.3 -> stop dx2.5 >= {WALKS_DX} m)" for vn in variants)
+    md += caveats(res)
     open(os.path.splitext(out)[0] + ".md", "w").write(md + "\n")
     print(md)
 
