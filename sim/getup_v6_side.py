@@ -14,7 +14,7 @@ hip_sep (existing param) to put the hip axis outboard of the torso's own side
 wall (deck_w/2 = 59 mm), and with hip_roll_abd (existing param) for a wide
 frog splay. ALL runs here use self_collide=True (2026-09-16, Tom via the
 coordinator: a splayed/raised leg can pass through the torso or the other leg
-if it is off) -- see docs/design-v6-ankle-roll.md and the self_collide commit
+if it is off) -- see docs/design-v6/2026-09-13-design-record.md and the self_collide commit
 (759fe96) for why.
 
 Approximation, stated once: Option 2 of the brief ("horizontal bird torso,

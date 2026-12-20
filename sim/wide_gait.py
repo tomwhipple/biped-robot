@@ -1,7 +1,7 @@
 """Wide-hip gait candidates for the flat "bird" slab body (bird3_round /
 bird3_box, hip_sep 0.18 m vs the stock body's 0.084 m).
 
-Problem (docs/design-v6/study-side-mounted-legs.md R3.4, gateD_bird3.txt):
+Problem (docs/archive/2026-09-16-study-side-mounted-legs.md R3.4, docs/design-v6/gateD_bird3.txt):
 static_gait.walk_timeline's weight-shift moves the pelvis LATERALLY, level,
 until the kinematic CoM sits on the stance sole. For a wide hip_sep the
 "other" (about-to-swing) leg's hip-to-foot vector grows by roughly hip_sep
@@ -25,7 +25,7 @@ translated:
              lateral demand exceeds reach; dropping the pelvis shortens the
              vertical leg vector and buys back reach for the lateral one.
              This alone, at the REAL hip_sep (no narrowing hack), clears
-             all 4 gate cases (see docs/design-v6/study-wide-hip-gait.md).
+             all 4 gate cases (see docs/archive/2026-09-17-study-wide-hip-gait.md).
   WADDLE  -- roll the pelvis about its own forward axis during the shift
              (a Key.roll term) instead of only translating it, so part of
              the CoM's lateral travel comes from tilting the body rather
