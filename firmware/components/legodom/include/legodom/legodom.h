@@ -4,8 +4,9 @@
 // overhead tag tracker: docs/design-v6/2026-12-18-leg-odometry.md. In one line: the loaded sole stands still,
 // so the torso moves by minus the sole's motion as seen from the torso.
 //
-// Pure: no clock, no globals, no heap. float32; 38 sin / cos and 2 atan2 a tick. Header only, and NOT wired
-// into any loop yet. host/test_legodom.cpp pins it to leg_odom.golden().
+// Pure: no clock, no globals, no heap. float32; 38 sin / cos and 2 atan2 a tick. Header only.
+// host/test_legodom.cpp pins it to leg_odom.golden(). The firmware's loops run it through
+// main/leg_odom.h, in a LEG_ODOM=1 image only: the default image does not contain it.
 #pragma once
 #include <math.h>
 
@@ -101,6 +102,7 @@ class LegOdom {
         pose_ = at;
         share_ = 0.5f;
         started_ = false;
+        held_ = false;
     }
 
     // One control tick. q: rad, load: share of the servo's full torque (+-1, the joint's sign), both in bus
@@ -111,6 +113,7 @@ class LegOdom {
         bool ok = isfinite(load[0]) && isfinite(load[4]);
         for (int i = 0; i < kNumJoints; ++i) ok = ok && isfinite(q[i]);
         for (int i = 0; i < 4; ++i) ok = ok && isfinite(quat[i]);
+        held_ = !ok;
         if (!ok) return pose_;
         const float imu_yaw = yawOf(quat);
         const Vec3 left = toHeading(quat, imu_yaw,
@@ -137,6 +140,7 @@ class LegOdom {
 
     const Pose& pose() const { return pose_; }
     float share() const { return share_; }      // the left foot's share of the weight at the last tick
+    bool held() const { return held_; }         // the last tick had a reading that is not a number
 
   private:
     float shareOf(const Vec3& left, const Vec3& right) const {
@@ -154,6 +158,7 @@ class LegOdom {
     float imu_yaw_ = 0.0f;
     float share_ = 0.5f;
     bool started_ = false;
+    bool held_ = false;
 };
 
 }  // namespace legodom

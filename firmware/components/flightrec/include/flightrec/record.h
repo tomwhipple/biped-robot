@@ -83,6 +83,8 @@ enum class Ev : uint8_t {
                       // b = 1 armed / 0 benched; text says
     kWcli = 13,       // Wi-Fi CLI session event (text says): a = peer IPv4, b = peer port
     kRail = 14,       // power-lite servo rail (railguard.h): a = State, b = Fault; text says
+    kOdom = 15,       // leg odometry (main/leg_odom.h, LEG_ODOM=1 images), 10 Hz: a, b = x, y in um;
+                      // text = "yaw_urad <n> share_pm <n> ticks <n> held <n>"
 };
 // kCmd / kOut `a`: which channel the line came in on / went back out on.
 constexpr int32_t kChanTether = 0;

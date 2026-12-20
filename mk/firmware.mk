@@ -83,14 +83,17 @@ export IDF_PYTHON_ENV_PATH ?= $(firstword $(wildcard $(addprefix $(HOME)/.espres
 # POWER_LITE=1 builds it for a robot with the power-lite board (main/power_rail.h);
 # without that board such an image can never arm. Also its own build dir. Empty, 0,
 # OFF and off all mean the default image.
+# LEG_ODOM=1 runs the leg odometry in the loops (main/leg_odom.h). The options combine.
 POWER_LITE_ON = $(filter-out 0 OFF off,$(POWER_LITE))
-FW_BUILD = build/firmware$(if $(POLICY),-$(POLICY))$(if $(POWER_LITE_ON),-powerlite)
-firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (POLICY=<profile>: build/firmware-<profile>; POWER_LITE=1: ...-powerlite)
+LEG_ODOM_ON = $(filter-out 0 OFF off,$(LEG_ODOM))
+FW_BUILD = build/firmware$(if $(POLICY),-$(POLICY))$(if $(POWER_LITE_ON),-powerlite)$(if $(LEG_ODOM_ON),-legodom)
+firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (POLICY=<profile>: build/firmware-<profile>; POWER_LITE=1: ...-powerlite; LEG_ODOM=1: ...-legodom)
 	@if ! command -v idf.py > /dev/null; then \
 	  test -f "$(IDF_PATH)/export.sh" || { echo "no ESP-IDF: put idf.py on PATH or set IDF_PATH" >&2; exit 1; }; \
 	  . "$(IDF_PATH)/export.sh" > /dev/null; \
 	fi; \
-	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) build
+	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) \
+	  -DBIMO_LEG_ODOM=$(if $(LEG_ODOM_ON),ON,OFF) build
 
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
