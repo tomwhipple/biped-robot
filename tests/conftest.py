@@ -19,55 +19,19 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
 
-import random
-import socket
-import time
-
-
-def _port_slice(span=12000, slots=16):
-    """The [lo, hi) probe range of this pytest-xdist worker.
-
-    Each worker (gw0, gw1, ...) draws from its own slice of 20000-32000, so two
-    workers cannot pick the same block between the probe and the bind; a plain
-    run (no xdist) draws from the whole range. Workers past `slots` share
-    slices, which is as likely to collide as the unsliced draw was.
-    """
-    w = os.environ.get("PYTEST_XDIST_WORKER", "")
-    if not (w.startswith("gw") and w[2:].isdigit()):
-        return 20000, 20000 + span
-    width = span // slots
-    lo = 20000 + (int(w[2:]) % slots) * width
-    return lo, lo + width
+import ports
 
 
 def free_udp_ports(n=4):
-    """The first of `n` consecutive UDP ports that are free right now.
+    """The first of `n` consecutive ports that are this process's until it exits.
 
     Tests that spawn a twin and a console need ports they can name up front.
     Fixed ones collide when two pytest runs overlap (the pre-push hook in two
     worktrees at once, #148), and the twins bind with SO_REUSEADDR so a
-    collision splits the packet stream instead of failing. Under pytest-xdist
-    each worker probes its own slice of the range (_port_slice). The probe
-    range is below the kernel's ephemeral range, so a socket bound to port 0
-    elsewhere cannot take one in between.
+    collision splits the packet stream instead of failing. ports.reserve keeps
+    every other test, xdist worker and checkout off them (#416).
     """
-    lo, hi = _port_slice()
-    for _ in range(200):
-        base = random.randrange(lo, hi - n)
-        socks = []
-        try:
-            for k in range(n):
-                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                socks.append(s)
-                s.bind(("127.0.0.1", base + k))
-            return base
-        except OSError:
-            continue
-        finally:
-            for s in socks:
-                s.close()
-    raise RuntimeError("no free UDP port block")
-
+    return ports.reserve(n, 20000, 32000)
 
 
 # --- pytest-xdist: tests that must share one worker (make pytest: --dist loadgroup) ---

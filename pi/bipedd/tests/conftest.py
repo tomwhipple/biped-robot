@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import signal
 import socket
 import subprocess
@@ -29,6 +28,9 @@ import zenoh
 import robo_v1_pb2 as pb
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.append(str(REPO / "tests"))      # last: its conftest.py must not stand in for this one
+import ports  # noqa: E402
+
 BIPEDD_BIN = Path(os.environ.get("BIPEDD_BIN", REPO / "build/bipedd/bipedd"))
 TWIN = REPO / "link" / "link_twin.py"
 # The board's Wi-Fi CLI: firmware/host/wcli_twin.cpp (the firmware's own session logic, a fake CLI), built
@@ -54,35 +56,13 @@ TYPES = {
 }
 
 
-PORT_LO, PORT_HI = 12000, 20000
-
-
-def _worker_slice() -> tuple[int, int]:
-    """Each pytest-xdist worker draws from its own slice of 12000-20000, so two workers cannot pick
-    the same port between the probe and the bind. The range is below the kernel's ephemeral range
-    and below tests/conftest.py's 20000-32000: the pre-push hook runs this suite beside the repo's
-    own, whose twins bind with SO_REUSEADDR (a shared port would split a stream, not fail)."""
-    w = os.environ.get("PYTEST_XDIST_WORKER", "")
-    if w.startswith("gw") and w[2:].isdigit():
-        width = (PORT_HI - PORT_LO) // 16
-        lo = PORT_LO + (int(w[2:]) % 16) * width
-        return lo, lo + width
-    return PORT_LO, PORT_HI
+PORT_LO, PORT_HI = 12000, 20000       # clear of tests/conftest.py's 20000-32000
 
 
 def free_port() -> int:
-    """A loopback port nobody holds right now, as TCP and as UDP."""
-    for _ in range(400):
-        port = random.randrange(*_worker_slice())
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as t, \
-                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
-            try:
-                t.bind(("127.0.0.1", port))
-                u.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-        return port
-    raise RuntimeError("no free loopback port")
+    """A loopback port, free as TCP and as UDP, that is this process's until it exits: never handed
+    out again, here or to another worker or checkout (tests/ports.py, #416)."""
+    return ports.reserve(1, PORT_LO, PORT_HI)
 
 
 def wait_for(pred, timeout: float, what: str, poll: float = 0.02):
@@ -107,8 +87,6 @@ class Twin:
                  uart: Path | None = None) -> None:
         self.port = free_port()
         self.tlm_port = free_port()
-        while self.tlm_port == self.port:
-            self.tlm_port = free_port()
         self.uart = (uart or tmp / f"{name}.pty") if pty else None
         self.record = tmp / f"{name}.jsonl"
         self.state_log = tmp / f"{name}.states.jsonl"
