@@ -342,9 +342,17 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     # inherited 1 m/s kicks vs 0% nominal, found 2026-07-22)
     # (--push-force/--push-prob replace it on purpose: a push-stress grade,
     # written to its own scorecard_push<N>x<p>)
+    # This runs AFTER extra, so a scenario's own push_prob / push_force do not
+    # reach the env (push_gauntlet's never have: see ENV_EXTRA). The one way
+    # past it is an extra that sets push_kick: that scenario IS its kicks
+    # (kick_gauntlet), on the nominal plant too, and --push-force does not add
+    # shoves to them.
     kw.update(push_kick=False,
               push_force=cfg.get("_referee_push_force", 5.0) if not nominal else 0.0,
               push_prob=cfg.get("_referee_push_prob", 0.01) if not nominal else 0.0)
+    if extra and extra.get("push_kick"):
+        kw.update(push_kick=True, push_force=0.0, push_prob=extra["push_prob"],
+                  kick_range=extra["kick_range"])
     env = BimoWalkerEnv(**kw)
     env.rise_ref_npz = cfg.get("rise_ref_npz")   # recover_supine_ph picks its phase from it
     set_contact_friction(env, cfg.get("_referee_contact_mu"), cfg.get("_referee_contact_torsion"))
@@ -1764,10 +1772,13 @@ def scen_turn_180():
 def scen_push_gauntlet():
     """Walk a straight line while being shoved at random gait phase.
 
-    push_prob/kick_range come from ENV_EXTRA, so the shoves land wherever they
-    land -- that is the point. Averaged over 8 seeds this grades whether the
-    IMU-driven recovery actually holds a heading under disturbance, which
-    --push-prob as a training knob never reported on.
+    push_gauntlet and kick_gauntlet share this script; the env gives them
+    different shoves. push_gauntlet gets the referee's standard ones, 5 N for
+    one tick at 1 % per tick, like every other scenario: it has NEVER applied
+    the kicks its ENV_EXTRA entry names (make_env pins the pushes after the
+    extras), so its scores, all of them, are a 13 s line walk at 0.4 m/s under
+    gentle shoves and say nothing about hard pushes. It stays that way so that
+    old and new cards compare. kick_gauntlet gets the kicks.
     """
     def build():
         ev = {}
@@ -2520,6 +2531,8 @@ def _registry(gait_hz=1.5):
     reg["stand_off"] = (9.5, scen_stand_off(), False)
     # dynamic trio (2026-08-06)
     reg["push_gauntlet"] = (14.0, scen_push_gauntlet(), True)
+    # the same walk under real kicks: behind --scenarios only (EXTRA_SCENARIOS)
+    reg["kick_gauntlet"] = (14.0, scen_push_gauntlet(), True)
     reg["speed_ladder"] = (22.0, scen_speed_ladder(), True)
     reg["pursuit"] = (24.0, scen_pursuit(), True)
     # responsiveness + workout drills (2026-08-06, natural/responsive plan)
@@ -2562,8 +2575,13 @@ ENV_EXTRA = {
     # rough-ground claim (loco_v7knee): the line walk on the 0-20 mm tiled
     # mosaic; the spawn draw puts each seed on a different tile
     "line_rough": dict(terrain_mosaic=True),
-    # the whole point of the gauntlet: shove it, hard, often
+    # NOT what push_gauntlet applies: make_env's pin overrides push_prob and leaves push_kick off,
+    # so it runs the standard 5 N shoves at 1 % (kick_range reaches the env and is never read).
+    # Kept as it is: every card was made this way, and the entry gives the scenario its own env
     "push_gauntlet": dict(push_prob=0.08, kick_range=(0.6, 1.4)),
+    # those kicks, really applied: the torso's velocity jumps 0.6-1.4 m/s in a random direction at
+    # 8 % per tick, about four times a second
+    "kick_gauntlet": dict(push_kick=True, push_prob=0.08, kick_range=(0.6, 1.4)),
     # the lab world (#419): make_env fills in the run's own world name (else LAB_WORLD)
     "lab_wander": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=True)),
     "lab_route": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=False)),
@@ -2600,13 +2618,14 @@ ORDER = ["balance_L", "balance_R", "circle_air_L", "circle_air_R",
 # recover_supine: the get-up family scores it (FAMILY_SCENARIOS), nothing else
 # runs it -- it needs the robot plant (it starts from getup_ref_v6ar.npz)
 EXTRA_SCENARIOS = ["handover_stand", "recover_supine", "recover_supine_ph", "recover_prone",
-                   "recover_prone_fall", "walk_steps_L", "walk_steps_R"] + LAB_SCENARIOS
+                   "recover_prone_fall", "walk_steps_L", "walk_steps_R", "kick_gauntlet"] + LAB_SCENARIOS
 
 # base-name -> (metric key, formatter) for the md headline column, formatted
 # from the across-seed MEAN of that metric
 HEADLINE = {
     "goal_home": ("return_err", lambda v: f"home {v*100:.0f}cm"),
     "push_gauntlet": ("distance", lambda v: f"d={v:.1f}m"),
+    "kick_gauntlet": ("distance", lambda v: f"d={v:.1f}m"),
     "speed_ladder": ("speed_mae", lambda v: f"mae {v:.2f}m/s"),
     "pursuit": ("final_gap", lambda v: f"gap {v*100:.0f}cm"),
     "reversal": ("t_reverse", lambda v: f"rev {v:.1f}s"),
