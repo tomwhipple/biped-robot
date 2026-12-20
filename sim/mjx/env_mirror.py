@@ -348,6 +348,7 @@ class EnvMirror:
             rp_h=sc_rows(st.rp_h), rp_off=ang_rows(st.rp_off),
             fs_amp=ang_rows(st.fs_amp), fs_defl=ang_rows(st.fs_defl),
             th_t=sc_rows(st.th_t), th_off=sc_rows(st.th_off),
+            # zone_mu (friction per floor zone) has no side: it stays as it is
         )
 
 

@@ -334,6 +334,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
         w = dict(kw["world"])
         if not w.get("world"):
             w["world"] = (run_world or {}).get("world") or LAB_WORLD
+        if cfg.get("_referee_zone_friction"):      # --zone-friction; never inherited from the run's training
+            w["floor_friction"] = True
         kw["world"] = w
     # hardware-claim pushes are pinned to the HISTORICAL standard (gentle 5 N
     # force shoves @1%) regardless of what the run trained with -- v7/v7b
@@ -2781,6 +2783,13 @@ def main():
     p.add_argument("--contact-torsion", type=float, default=None,
                    help="with --contact-mu: torsional friction (m) on the same geoms "
                         "(plant 0.02; the measured yaw grip is ~0.1 N m)")
+    p.add_argument("--zone-friction", action="store_true",
+                   help="grade the lab scenarios with sliding friction per floor zone (#419): "
+                        "each surface drawn per seed from the range the world's JSON assumes "
+                        "(its middle with --nominal). Off unless asked, also for a run that "
+                        "trained with --world-floor-friction, so lab cards stay comparable. "
+                        "Not with --contact-mu, which sets one value everywhere. Writes "
+                        "scorecard_zf")
     p.add_argument("--overload-column", action="store_true",
                    help="MEASURE the STS3215 overload protection (sim/sts_servo_model.py "
                         "STSProtection: > 80 %% of stall for 2 s drops a servo to 20 %%) on every "
@@ -2809,6 +2818,10 @@ def main():
     if args.contact_mu is not None or args.contact_torsion is not None:
         suffix = (f"{suffix}_mu{'' if args.contact_mu is None else f'{args.contact_mu:g}'}"
                   f"{'' if args.contact_torsion is None else f't{args.contact_torsion:g}'}")
+    if args.zone_friction:
+        if args.contact_mu is not None:
+            raise SystemExit("--zone-friction and --contact-mu: one value everywhere or one per zone, not both")
+        suffix = f"{suffix}_zf"
     if args.rise_ref_hold:
         suffix = f"{suffix}_hold"
     if args.overload_column:
@@ -2847,6 +2860,8 @@ def main():
         cfg["_referee_contact_mu"] = args.contact_mu
     if args.contact_torsion is not None:
         cfg["_referee_contact_torsion"] = args.contact_torsion
+    if args.zone_friction:
+        cfg["_referee_zone_friction"] = True
     if args.rise_ref_hold:
         cfg["rise_ref_hold"] = True
     if args.ref_replay:
@@ -2956,6 +2971,8 @@ def main():
     if args.push_force is not None or args.push_prob is not None:
         cond += (f"; push stress {cfg.get('_referee_push_force', 5.0):g} N "
                  f"@ {cfg.get('_referee_push_prob', 0.01):g}/tick (not the hardware claim)")
+    if args.zone_friction:
+        cond += "; lab scenarios: sliding friction per floor zone (ranges assumed, not measured)"
     if args.ref_replay:
         cond += f"; REFERENCE REPLAY {os.path.basename(args.ref_replay)} (zero action, hold)"
     if args.act_delay_ticks > 0:

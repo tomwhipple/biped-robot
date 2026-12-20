@@ -28,7 +28,10 @@ Choices (the record, docs/design-v6/2026-12-18-lab-world.md, "Simulator integrat
     low boxes instead (a 2r x 2r cross-section) should capsules prove unreliable.
   * FRICTION: world geoms have sliding friction PRIM_FRICTION (0.6) and priority 2, so a robot geom against a
     world geom always gets 0.6, whatever --contact-mu draws for the floor and the pads (MuJoCo takes the higher
-    priority's friction; at equal priority it would be the element-wise max). Floor zones are not used: one plane.
+    priority's friction; at equal priority it would be the element-wise max).
+  * FLOOR ZONES: one plane, by default with one friction. `floor_friction=True` (opt-in) gives each of the world's
+    floor zones its own sliding friction, as a lookup per sole pad (FloorFriction below): the plane stays one
+    geom, with no seam for a foot to catch on and no extra contact.
 """
 from __future__ import annotations
 
@@ -192,11 +195,86 @@ def apply(model, spec):
     return ids
 
 
-def spec_from(world=None, groups=None, spawn=False, cable_as="capsule"):
-    """The one dict both envs and the trainer's config carry; None when no world."""
+def spec_from(world=None, groups=None, spawn=False, cable_as="capsule", floor_friction=False):
+    """The one dict both envs and the trainer's config carry; None when no world. floor_friction is in it only
+    when on, so every spec without it is the dict it was before the option existed."""
     if not world:
         return None
-    return dict(world=str(world), groups=list(parse_groups(groups)), spawn=bool(spawn), cable_as=str(cable_as))
+    out = dict(world=str(world), groups=list(parse_groups(groups)), spawn=bool(spawn), cable_as=str(cable_as))
+    if floor_friction:
+        out["floor_friction"] = True
+    return out
+
+
+class FloorFriction:
+    """Sliding friction per floor zone, for both envs (xp = numpy or jax.numpy). None is measured: each zone of the
+    world JSON states a range, basis "assumed".
+
+    MuJoCo takes the element-wise max of a contact pair's friction (or the higher priority geom's), so a floor
+    cannot go below the sole's. As --contact-mu does, the value is therefore set on the SOLE PADS, and the floor
+    is held at the lowest value in play: the pair then has the pad's value, whichever rule the plant's pads follow.
+    At the start of every control tick each pad gets the friction of the zone under its centre; a pad outside every
+    zone has the friction it has without zones (--contact-mu's draw, or the plant's). The body's other geoms keep
+    their own friction, again as under --contact-mu.
+
+    Zones of the same name are one surface with one value, drawn uniformly from its range per episode; without
+    domain randomisation, the middle of the range. Where zones overlap, the first in the file holds."""
+
+    def __init__(self, world, pad_gids, floor_gid, pad_priority, floor_priority):
+        zones = world.get("floor_zones") or []
+        if not zones:
+            raise ValueError(f"world {world.get('name')!r} has no floor_zones: no friction per zone")
+        self.names, rng, self.group, planes = [], {}, [], []
+        for z in zones:
+            fr = tuple(float(v) for v in z["friction"]["slide"])
+            if len(fr) != 2 or not 0 < fr[0] <= fr[1]:
+                raise ValueError(f"floor zone {z['name']!r}: slide {fr}, expected 0 < lo <= hi")
+            if rng.setdefault(z["name"], fr) != fr:
+                raise ValueError(f"floor zone {z['name']!r}: one surface with two friction ranges")
+            if z["name"] not in self.names:
+                self.names.append(z["name"])
+            self.group.append(self.names.index(z["name"]))
+            planes.append(self._half_planes(z))
+        self.lo = np.array([rng[n][0] for n in self.names])
+        self.hi = np.array([rng[n][1] for n in self.names])
+        e = max(len(p) for p in planes)
+        # (zones, edges, 3): inside where a x + b y <= c for every edge; padding rows (0, 0, 1) always hold
+        self.planes = np.array([p + [(0.0, 0.0, 1.0)] * (e - len(p)) for p in planes])
+        self.group = np.array(self.group, dtype=np.int32)
+        self.pads = np.array([g for side in pad_gids for g in side], dtype=np.int32)
+        self.floor = int(floor_gid)
+        pp = np.array([pad_priority[g] for g in self.pads]) if len(self.pads) else np.array([])
+        if np.any(pp < floor_priority):
+            raise ValueError("floor zones: the floor's contact priority is above the pads'")
+        self.pad_rules = pp > floor_priority      # a pad of higher priority: its own friction, not the pair's max
+
+    @staticmethod
+    def _half_planes(z):
+        p = np.array(z["polygon"], dtype=float)
+        d = np.roll(p, -1, axis=0) - p
+        turn = d[:, 0] * np.roll(d, -1, axis=0)[:, 1] - d[:, 1] * np.roll(d, -1, axis=0)[:, 0]
+        if len(p) < 3 or not np.all(turn > 0):
+            raise ValueError(f"floor zone {z['name']!r}: the polygon must be convex and counter-clockwise")
+        n = np.stack([d[:, 1], -d[:, 0]], axis=1) / np.hypot(*d.T)[:, None]
+        # 1e-6 m of slack: a point on the seam between two zones is in one of them, in float32 too
+        return [(float(a), float(b), float(a * q[0] + b * q[1] + 1e-6)) for (a, b), q in zip(n, p)]
+
+    def outside(self, friction, xp=np):
+        """Per pad, the sliding friction its floor contact has in this friction table without zones."""
+        own = friction[self.pads, 0]
+        return xp.where(xp.asarray(self.pad_rules), own, xp.maximum(own, friction[self.floor, 0]))
+
+    def zone_of(self, xy, xp=np):
+        """(index into names, inside any zone) per point of xy [N, 2]."""
+        pl = xp.asarray(self.planes, dtype=xy.dtype)
+        inside = xp.all(pl[None, :, :, 0] * xy[:, None, None, 0] + pl[None, :, :, 1] * xy[:, None, None, 1]
+                        <= pl[None, :, :, 2], axis=-1)
+        return xp.asarray(self.group)[xp.argmax(inside, axis=-1)], xp.any(inside, axis=-1)
+
+    def slides(self, mu, pad_xy, outside, xp=np):
+        """(per pad, floor) sliding friction, from mu (one per name), the pads' centres and outside()."""
+        k, inside = self.zone_of(pad_xy, xp)
+        return xp.where(inside, mu[k], outside), xp.minimum(xp.min(mu), xp.min(outside))
 
 
 def spawn_points(world):

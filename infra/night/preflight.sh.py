@@ -371,8 +371,10 @@ def check_job(jf, seen_outs, queued=None):
         # the lab world (#419): the env builds its geoms and spawn set from sim/worlds/<name>.json
         env_kw["world"] = {"world": w, "groups": fget("--world-groups", str),
                            "spawn": "--world-spawn" in args}
-    elif "--world-groups" in args or "--world-spawn" in args:
-        e["errors"].append("--world-groups / --world-spawn need --world")
+        if "--world-floor-friction" in args:      # only when asked: a job's older tree does not know the key
+            env_kw["world"]["floor_friction"] = True
+    elif {"--world-groups", "--world-spawn", "--world-floor-friction"} & set(args):
+        e["errors"].append("--world-groups / --world-spawn / --world-floor-friction need --world")
         return e
     payload = {"xml": xml, "servo_3250": fget("--servo-3250", str),
                "robot_arms": "--robot-arms" in args, "env_kw": env_kw}

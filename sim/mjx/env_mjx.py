@@ -370,6 +370,8 @@ class State(NamedTuple):
     th_t: jax.Array           # (n_servo,) servo temperature, degC (sim/servo_thermal.py); (0,) when
                               # servo_thermal is off
     th_off: jax.Array         # (n_servo,) 1 = cut off over temperature (latched); (0,) when off
+    zone_mu: jax.Array        # (n_surfaces,) the episode's sliding friction per floor zone
+                              # (sim/world_geoms.py FloorFriction); (0,) when floor_friction is off
 
 
 def _quat_yaw(q):
@@ -1185,6 +1187,7 @@ class BimoMJXEnv:
         # a lab world (#419, sim/world_geoms.py; walker_env mirror): {"world", "groups", "spawn",
         # "cable_as"}; static geoms on the plane, spawn=True draws the start over the world's spawn cells with a
         # uniform heading (else the home marker, yaw 0). None = no world: the model and the RNG stream unchanged.
+        # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
         world: dict | None = None,
         terrain: bool = False,         # replace the plane with the shared
         # terrain_mosaic.npz heightfield (0-20 mm tiled roughness); every
@@ -1513,6 +1516,12 @@ class BimoMJXEnv:
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
         self._pad_radius = float(m.geom_size[self._pad_gids[0][0], 0])
+        # sliding friction per floor zone (#419, world spec floor_friction; walker_env mirror); None = off
+        self._zone_fr = None
+        if self.world and self.world.get("floor_friction"):
+            self._zone_fr = world_geoms.FloorFriction(
+                world_geoms.load(self.world["world"]), self._pad_gids, m.geom("floor").id,
+                m.geom_priority, m.geom_priority[m.geom("floor").id])
         self._up_adr = m.sensor("torso_up").adr[0]
         self._nominal_h = float(m.body("torso").pos[2])
 
@@ -2730,6 +2739,24 @@ class BimoMJXEnv:
             t = (lo + u * (hi - lo)).astype(jp.float32)
         return t, (t >= self._thk.T_CUTOFF).astype(jp.float32)
 
+    def _draw_zone_mu(self, rng: jax.Array):
+        """Per-episode sliding friction per floor zone (uniform in each zone's range, fold_in 8008 so the other
+        draws keep their streams; the middle of the range without domain_rand). (0,) when off."""
+        zf = self._zone_fr
+        if zf is None:
+            return jp.zeros((0,), dtype=jp.float32)
+        u = jax.random.uniform(jax.random.fold_in(rng, 8008), (len(zf.names),)) if self.domain_rand else 0.5
+        return jp.asarray(zf.lo + u * (zf.hi - zf.lo), dtype=jp.float32)
+
+    def _zone_friction(self, m, state):
+        """The model with the friction of the floor zone under each sole pad, held for the tick (#419;
+        walker_env.step mirror). m carries this env's friction without zones: it is never changed itself."""
+        zf, fr = self._zone_fr, m.geom_friction
+        pads, floor = zf.slides(state.zone_mu.astype(fr.dtype), state.data.geom_xpos[zf.pads, :2],
+                                zf.outside(fr, jp), jp)
+        return m.tree_replace({"geom_friction": fr.at[zf.pads, 0].set(pads.astype(fr.dtype))
+                               .at[zf.floor, 0].set(floor.astype(fr.dtype))})
+
     def _draw_fs(self, rng: jax.Array):
         """Per-episode foot-off sag preload per roll joint (theta uniform per side, fold_in
         8484 so the other draws keep their streams) and relaxed springs. (0,) when off."""
@@ -3181,7 +3208,7 @@ class BimoMJXEnv:
                      ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
                      fs_amp=fs_amp, fs_defl=fs_defl,
                      trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-                     th_t=th_t, th_off=th_off)
+                     th_t=th_t, th_off=th_off, zone_mu=self._draw_zone_mu(r_ep))
 
     def reseed(self, first: State, rng: jax.Array, model=None) -> State:
         """Fresh episode that REUSES the cached first physics state (brax-style
@@ -3279,7 +3306,7 @@ class BimoMJXEnv:
             ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
             fs_amp=fs_amp, fs_defl=fs_defl,
             trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-            th_t=th_t, th_off=th_off, metrics=metrics)
+            th_t=th_t, th_off=th_off, zone_mu=self._draw_zone_mu(r_ep), metrics=metrics)
 
     def _trim0(self, r_ep):
         """The stance trim's state at an episode start: off, with this episode's learned trims."""
@@ -3528,6 +3555,8 @@ class BimoMJXEnv:
         th_on = self._th_on
         if th_on:
             th_cut = state.th_off > 0.5     # cut off over temperature (latched): limp all tick
+        if self._zone_fr is not None:
+            m = self._zone_friction(m, state)
 
         def substep(carry, i):
             d, _, off = carry[:3]
@@ -4461,7 +4490,7 @@ class BimoMJXEnv:
                                else ser_defl),
                      rp_h=state.rp_h, rp_off=rp_off,
                      fs_amp=state.fs_amp, fs_defl=fs_defl, trim=trim, cmd_tgt=cmd_tgt,
-                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off)
+                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off, zone_mu=state.zone_mu)
 
 
 
