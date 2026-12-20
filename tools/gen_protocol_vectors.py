@@ -485,6 +485,21 @@ def main():
     w("    float now_ms; int accepted; const char* state;")
     w("    float out_vx; float out_wz; uint32_t rejected;")
     w("};")
+    # The watchdog clamps to the envelope it was built with: these outputs
+    # are the deployed set's. A policy profile whose run trained another
+    # envelope (a get-up's) checks the outputs only when its compiled
+    # envelope is this one (test_protocol.cpp); its own clamp is pinned by
+    # its set's cmd_envelope_vectors.h.
+    env = P.envelope()
+    vol = tuple(env.volume) or (0.0, 0.0, 0.0)
+    w("// The envelope the outputs below were clamped to: v_fwd_min, v_fwd_max,")
+    w("// v_back_min, v_back_max, w_max; and the volume (fwd, back, lat; 0 = none).")
+    w("inline constexpr float kWdEnvelope[5] = {%s};"
+      % ", ".join(fl(f32(x)) for x in (env.v_fwd_min, env.v_fwd_max,
+                                       env.v_back_min, env.v_back_max,
+                                       env.w_max)))
+    w("inline constexpr float kWdVolume[3] = {%s};"
+      % ", ".join(fl(f32(x)) for x in vol))
     w("inline const WdStep kWatchdog[] = {")
     dog = P.Watchdog()
     for step in WD_SCRIPT:

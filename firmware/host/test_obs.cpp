@@ -5,6 +5,8 @@
 // regenerates, this test is what goes red.
 #include "../main/asbuilt_cal.h"
 #include "../main/cal_store.h"
+#include "../main/home_pose.h"
+#include "../main/mech_envelope.h"
 #include "imu/imu.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
@@ -19,6 +21,8 @@
 
 namespace {
 
+constexpr int kNumLegJoints = 12;   // six per leg (the v6 legs)
+
 // Policy index of the joint called `name`, or -1.
 int jointIndex(const char* name) {
     for (int j = 0; j < obs::kNumJoints; ++j) {
@@ -26,6 +30,9 @@ int jointIndex(const char* name) {
     }
     return -1;
 }
+
+// Does the policy drive the arms (the shoulders and elbows after the legs)?
+bool drivesArms() { return jointIndex("L_shoulder") >= 0; }
 
 // The servo ID of the policy joint called `name`, or 0 when the policy does
 // not drive it.
@@ -40,10 +47,16 @@ void testSpecMatchesVectors() {
     CHECK_EQ(obs::kFrameDim, obs_vectors::kFrameDim);
     CHECK_EQ(obs::kObsDim, obs::kFrameDim * obs::kHistLen);
     // The joint count is the plant's: six per leg on the v6 robot's legs,
-    // hip yaw and ankle roll included.
-    CHECK_EQ(obs::kNumJoints, 12);
+    // hip yaw and ankle roll included, and a run that drives the arms adds
+    // the four arm joints (the neck stays held).
+    const bool arms = drivesArms();
+    CHECK_EQ(obs::kNumJoints, kNumLegJoints + (arms ? 4 : 0));
     CHECK(jointIndex("L_ankle_roll") >= 0);
     CHECK(jointIndex("R_ankle_roll") >= 0);
+    for (const char* a : {"L_shoulder", "L_elbow", "R_shoulder", "R_elbow"}) {
+        CHECK_EQ(jointIndex(a) >= 0, arms);
+    }
+    CHECK(jointIndex("neck_yaw") < 0);
     CHECK(obs::kImuObs);
     // action_map "full" is the only map actionToAngles implements (the
     // generator and the exporter both refuse anything else).
@@ -64,7 +77,8 @@ void testServoIdMapIsAPermutation() {
     // The sim's action order: left leg then right, proximal to distal, hip
     // yaw first.
     CHECK(strcmp(obs::kJointNames[0], "L_hip_yaw") == 0);
-    CHECK(strcmp(obs::kJointNames[obs::kNumJoints / 2], "R_hip_yaw") == 0);
+    // The arms, when the policy drives them, come after both legs.
+    CHECK(strcmp(obs::kJointNames[kNumLegJoints / 2], "R_hip_yaw") == 0);
     CHECK_EQ(servoIdOf("L_hip_yaw"), 9);
     CHECK_EQ(servoIdOf("L_hip_roll"), 51);    // STS3250
     CHECK_EQ(servoIdOf("L_hip_pitch"), 2);
@@ -77,6 +91,12 @@ void testServoIdMapIsAPermutation() {
     CHECK_EQ(servoIdOf("R_ankle"), 8);
     CHECK_EQ(servoIdOf("L_ankle_roll"), 12);
     CHECK_EQ(servoIdOf("R_ankle_roll"), 11);
+    // The arms (0: a legs policy does not drive them).
+    const bool arms = drivesArms();
+    CHECK_EQ(servoIdOf("R_shoulder"), arms ? 14 : 0);
+    CHECK_EQ(servoIdOf("R_elbow"), arms ? 15 : 0);
+    CHECK_EQ(servoIdOf("L_shoulder"), arms ? 16 : 0);
+    CHECK_EQ(servoIdOf("L_elbow"), arms ? 17 : 0);
 }
 
 void testFramesMatchTheSim() {
@@ -341,6 +361,74 @@ void testBusAngleToStepsRaw() {
     CHECK(obs::busAngleToStepsRaw(neck, 0.5f, cal) < 1000);
 }
 
+// The home pose (main/home_pose.h, #368): `home` drives each fitted servo to
+// its home angle in the plant's frame. The legs and the neck stay at their
+// calibrated zero; the elbows fold to -100 deg. The `cal set` rows in
+// docs/servo-map.md 3.2 put the home pose on tick 2048, where the arms were
+// `middle`d, so moving the arms' zero to the plant's 0 leaves home where it was.
+void testHomePose() {
+    obs::Calibration cal;
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        cal.zero_steps[b] = 1500 + 61 * b;           // arbitrary, distinct
+        cal.dir[b] = static_cast<int8_t>((b % 3) ? 1 : -1);
+    }
+    const int r_sh = obs::busIndexOfName("R_shoulder"),
+              r_el = obs::busIndexOfName("R_elbow"),
+              l_sh = obs::busIndexOfName("L_shoulder"),
+              l_el = obs::busIndexOfName("L_elbow");
+    CHECK(r_sh >= 0 && r_el >= 0 && l_sh >= 0 && l_el >= 0);
+    // The legs and the neck: home IS the calibrated zero, as before.
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (b == r_sh || b == r_el || b == l_sh || b == l_el) continue;
+        CHECK_EQ(robot::kHomeDeg[b], 0.0f);
+        CHECK_EQ(robot::homeSteps(b, cal), cal.zero_steps[b]);
+        CHECK_EQ(robot::zeroFromHomeTicks(b, 1234, cal.dir[b]), 1234);
+    }
+    // The elbows: -100 deg, the fold stop, under either sign.
+    CHECK_EQ(robot::kHomeDeg[r_el], -100.0f);
+    CHECK_EQ(robot::kHomeDeg[l_el], -100.0f);
+    CHECK_EQ(robot::homeOffsetSteps(r_el, +1), -1138);
+    CHECK_EQ(robot::homeOffsetSteps(l_el, -1), +1138);
+    // docs/servo-map.md 3.2's plant-frame rows: home lands on 2048.
+    struct Row { int b; int32_t zero; int dir; };
+    const Row rows[] = {
+        {r_el, 3186, +1}, {l_el, 910, -1},     // measured fold: -100
+        {r_sh, 1877, -1}, {l_sh, 2219, +1},    // ESTIMATED home: -15
+    };
+    for (const Row& r : rows) {
+        cal.zero_steps[r.b] = r.zero;
+        cal.dir[r.b] = static_cast<int8_t>(r.dir);
+        CHECK_EQ(robot::homeSteps(r.b, cal), 2048);
+        CHECK_EQ(robot::zeroFromHomeTicks(r.b, 2048, r.dir), r.zero);
+        CHECK_NEAR(obs::busStepsToAngle(r.b, 2048, cal), robot::homeRad(r.b),
+                   1e-3);
+    }
+    CHECK_NEAR(obs::busStepsToAngle(r_el, 2048, cal), -100.0f * robot::kDeg, 1e-3);
+    // The elbow envelope in the plant's frame: -100 (home, the fold stop) ..
+    // +79 (the encoder end from home), the bench's 0 .. +179.
+    CHECK_EQ(robot::kMechLo[r_el], -100.0f * robot::kDeg);
+    CHECK_EQ(robot::kMechHi[r_el], 79.0f * robot::kDeg);
+    CHECK_EQ(robot::kMechLo[l_el], robot::kMechLo[r_el]);
+    CHECK_EQ(robot::kMechHi[l_el], robot::kMechHi[r_el]);
+    CHECK_EQ(obs::busAngleToStepsRaw(r_el, robot::kMechLo[r_el], cal), 2048);
+    CHECK_EQ(obs::busAngleToStepsRaw(r_el, robot::kMechHi[r_el], cal), 4085);
+    CHECK_EQ(obs::busAngleToStepsRaw(l_el, robot::kMechLo[l_el], cal), 2048);
+    CHECK_EQ(obs::busAngleToStepsRaw(l_el, robot::kMechHi[l_el], cal), 11);
+    // Every home angle is inside its envelope row.
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        CHECK(robot::homeRad(b) >= robot::kMechLo[b]);
+        CHECK(robot::homeRad(b) <= robot::kMechHi[b]);
+    }
+    // A policy that drives the arms commands them in the same frame: its
+    // range sits inside the envelope (mech_envelope.h asserts it at compile
+    // time; profile v6ar is the build that has arm joints).
+    for (int j = 0; j < obs::kNumJoints; ++j) {
+        const int b = obs::policyToBus(j);
+        CHECK(robot::kMechLo[b] <= obs::kJointLo[j]);
+        CHECK(robot::kMechHi[b] >= obs::kJointHi[j]);
+    }
+}
+
 // The bus joint set (obs/bus_map.h) against the generated policy spec: the
 // map the telemetry block, the SIL arrays and the calibration all index by.
 void testBusMap() {
@@ -486,7 +574,8 @@ void testImuMaths() {
 // The blob format is plain data, so it is testable here even though the NVS
 // side of cal_store only compiles under ESP-IDF.
 void testCalBlob() {
-    // v3: bus-indexed, every servo on the bus, with the fitted set.
+    // v4: bus-indexed, every servo on the bus, with the fitted set, every
+    // row in the plant's frame.
     obs::Calibration cal;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         cal.zero_steps[b] = 1000 + b * 37;
@@ -495,7 +584,7 @@ void testCalBlob() {
     }
     robot::CalBlob blob{};
     robot::calPack(cal, blob);
-    CHECK_EQ(blob.version, 3);
+    CHECK_EQ(blob.version, 4);
     CHECK_EQ(blob.joints, obs::kNumBusJoints);
 
     obs::Calibration back;
@@ -554,6 +643,94 @@ void testCalBlob() {
     // ... and calPack records the CURRENT bus map, so a fresh cal round-trips.
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         CHECK_EQ(blob.servo_id[b], obs::kBusServoId[b]);
+    }
+
+    // v3 -> v4 (the automatic boot migration, #368): the same layout, the
+    // legs and the neck byte-exact, the arms' rows kept for `cal show` but
+    // NOT FITTED -- they were in the arms' home frame, and `home` now drives
+    // a plant-frame angle (home_pose.h), so a v3 arm row is never driven.
+    {
+        obs::Calibration c3;
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            c3.zero_steps[b] = 1900 + b * 11;
+            c3.dir[b] = (b % 2) ? -1 : 1;
+            c3.fitted[b] = 1;                  // the robot: all 17 fitted
+        }
+        robot::CalBlob v3blob{};
+        robot::calPack(c3, v3blob);
+        v3blob.version = 3;                    // as a v3 build wrote it
+        v3blob.crc = robot::calCrc32(&v3blob, sizeof v3blob - sizeof v3blob.crc);
+        obs::Calibration g3 = guard;
+        CHECK(!robot::calUnpack(v3blob, g3));  // a v4 build never loads v3 as is
+        CHECK(g3.zero_steps[0] == sentinel);
+        obs::Calibration m;
+        CHECK(robot::calUnpackV3(v3blob, m));
+        int arms = 0;
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(m.zero_steps[b], c3.zero_steps[b]);   // every value kept
+            CHECK_EQ(m.dir[b], c3.dir[b]);
+            if (robot::isArmBusJoint(b)) {
+                ++arms;
+                CHECK_EQ(m.fitted[b], 0);                   // arms unfitted
+            } else {
+                CHECK_EQ(m.fitted[b], c3.fitted[b]);        // legs, neck exact
+            }
+        }
+        CHECK_EQ(arms, 4);
+        CHECK(robot::isArmBusJoint(obs::busIndexOfId(14)));
+        CHECK(robot::isArmBusJoint(obs::busIndexOfId(17)));
+        CHECK(!robot::isArmBusJoint(obs::busIndexOfId(13)));   // the neck
+        CHECK(!robot::isArmBusJoint(-1));
+        // Re-saved as v4, the legs and the neck are byte-exact with the v3
+        // blob (zero, dir, fitted, servo id); only the arms' fitted bytes,
+        // the version and the CRC differ.
+        robot::CalBlob v4blob{};
+        robot::calPack(m, v4blob);
+        CHECK_EQ(v4blob.version, 4);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(v4blob.zero_steps[b], v3blob.zero_steps[b]);
+            CHECK_EQ(v4blob.dir[b], v3blob.dir[b]);
+            CHECK_EQ(v4blob.servo_id[b], v3blob.servo_id[b]);
+            CHECK_EQ(v4blob.fitted[b],
+                     robot::isArmBusJoint(b) ? 0 : v3blob.fitted[b]);
+        }
+        obs::Calibration m4;
+        CHECK(robot::calUnpack(v4blob, m4));
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(m4.zero_steps[b], m.zero_steps[b]);
+            CHECK_EQ(m4.fitted[b], m.fitted[b]);
+        }
+        // `cal set` on an arm then fits it, and v4 keeps it fitted.
+        const int r_el = obs::busIndexOfName("R_elbow");
+        m4.zero_steps[r_el] = 3186;
+        m4.dir[r_el] = 1;
+        m4.fitted[r_el] = 1;
+        robot::calPack(m4, v4blob);
+        obs::Calibration m5;
+        CHECK(robot::calUnpack(v4blob, m5));
+        CHECK_EQ(m5.fitted[r_el], 1);
+        CHECK_EQ(m5.zero_steps[r_el], 3186);
+        // A v3 blob is held to every v4 check but its version.
+        robot::CalBlob v3bad = v3blob;
+        v3bad.crc ^= 1u;
+        CHECK(!robot::calUnpackV3(v3bad, g3));           // corrupt
+        v3bad = v3blob;
+        v3bad.servo_id[0] = v3bad.servo_id[1];
+        v3bad.crc = robot::calCrc32(&v3bad, sizeof v3bad - sizeof v3bad.crc);
+        CHECK(!robot::calUnpackV3(v3bad, g3));           // another map
+        CHECK(!robot::calUnpackV3(v4blob, g3));          // a v4 is not a v3
+        CHECK(g3.zero_steps[0] == sentinel);
+    }
+    // The defaults (`cal reset`, an uncalibrated boot): 2048 / +1 is no
+    // plant-frame arm row, so the arms are NOT FITTED; legs and neck fitted.
+    {
+        obs::Calibration d;
+        robot::calUnfitArms(d);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            CHECK_EQ(d.zero_steps[b], 2048);
+            CHECK_EQ(d.dir[b], 1);
+            CHECK_EQ(d.fitted[b], robot::isArmBusJoint(b) ? 0 : 1);
+        }
     }
 
     // v2 -> v3 (the automatic boot migration): a prototype v2 blob, joint-
@@ -971,6 +1148,7 @@ int main() {
     testAngleToSteps();
     testBusAngleToStepsRaw();
     testBusMap();
+    testHomePose();
     testVelocityEstimator();
     testCommandShaper();
     testGoalSpeed();

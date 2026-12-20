@@ -47,9 +47,16 @@ void calPack(const obs::Calibration& cal, CalBlob& out) {
     out.crc = calCrc32(&out, sizeof out - sizeof out.crc);
 }
 
-bool calUnpack(const CalBlob& blob, obs::Calibration& out) {
+void calUnfitArms(obs::Calibration& cal) {
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (isArmBusJoint(b)) cal.fitted[b] = 0;
+    }
+}
+
+namespace {
+bool unpackBus(const CalBlob& blob, uint16_t version, obs::Calibration& out) {
     if (blob.magic != kCalMagic) return false;
-    if (blob.version != kCalVersion) return false;
+    if (blob.version != version) return false;
     if (blob.joints != static_cast<uint16_t>(obs::kNumBusJoints)) return false;
     if (blob.crc != calCrc32(&blob, sizeof blob - sizeof blob.crc)) return false;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
@@ -68,6 +75,19 @@ bool calUnpack(const CalBlob& blob, obs::Calibration& out) {
         out.dir[b] = blob.dir[b];
         out.fitted[b] = blob.fitted[b];
     }
+    return true;
+}
+}  // namespace
+
+bool calUnpack(const CalBlob& blob, obs::Calibration& out) {
+    return unpackBus(blob, kCalVersion, out);
+}
+
+bool calUnpackV3(const CalBlob& blob, obs::Calibration& out) {
+    obs::Calibration c;
+    if (!unpackBus(blob, 3, c)) return false;
+    calUnfitArms(c);       // their rows are in the arms' home frame (#368)
+    out = c;
     return true;
 }
 
@@ -134,7 +154,21 @@ bool calMigrateV1(obs::Calibration& out) {
     if (!calLoadV1(v1)) return false;
     if (!calIsAsBuilt(v1)) return false;   // unknown v1 values: recalibrate
     out = v1;
-    return calSave(out);                   // re-persist as v3, map-bound
+    return calSave(out);                   // re-persist as v4, map-bound
+}
+
+bool calMigrateV3(obs::Calibration& out) {
+    nvs_handle_t h;
+    if (nvs_open(kNs, NVS_READONLY, &h) != ESP_OK) return false;
+    CalBlob blob{};
+    size_t len = sizeof blob;
+    const esp_err_t err = nvs_get_blob(h, kKey, &blob, &len);
+    nvs_close(h);
+    if (err != ESP_OK || len != sizeof blob) return false;
+    obs::Calibration v3;
+    if (!calUnpackV3(blob, v3)) return false;
+    out = v3;
+    return calSave(out);                   // re-persist as v4, same key
 }
 
 bool calMigrateV2(obs::Calibration& out) {
@@ -148,7 +182,7 @@ bool calMigrateV2(obs::Calibration& out) {
     obs::Calibration v2;
     if (!calUnpackV2(blob, v2)) return false;
     out = v2;
-    return calSave(out);                   // re-persist as v3, same key
+    return calSave(out);                   // re-persist as v4, same key
 }
 
 bool calLoadV1(obs::Calibration& out) {

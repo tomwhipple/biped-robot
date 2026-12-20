@@ -2,10 +2,18 @@
 
 namespace linkproto {
 
+bool extFrameSplits(const uint8_t* frame) {
+    Command ignored{};
+    return decodeCommand(frame, kCmdLen, ignored) == Err::kOk;
+}
+
 Demux::Event Demux::push(uint8_t b) {
     if (in_frame_) {
         buf_[n_++] = b;
-        if (n_ == kCmdLen) {
+        // 14 bytes that decode are a 14 B frame; otherwise the frame runs to
+        // 24 (framing.h). decodeCommand() checks the 24 B frame's own CRC.
+        if ((n_ == kCmdLen && extFrameSplits(buf_)) || n_ == kCmdLenExt) {
+            frame_len_ = n_;
             n_ = 0;
             in_frame_ = false;
             return Event::kFrame;

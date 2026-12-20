@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "imu_sampler.h"
+#include "leg_odom.h"
 #include "lwip/sockets.h"
 #include "nvs.h"
 #include "shared.h"
@@ -299,6 +300,19 @@ void start() {
 }
 
 // -- ctrl (core 1) -------------------------------------------------------------
+#if BIMO_LEG_ODOM
+void ctrlEvent(Ev code, const char* text, int32_t a, int32_t b) {
+    if (!enabled()) return;
+    flightrec::Event e;
+    e.code = code;
+    e.src = 1;
+    e.a = a;
+    e.b = b;
+    flightrec::setText(e, text);
+    pushEvent(g_ring_ctrl, e);
+}
+#endif
+
 void recordCtrl(const CtrlView& v) {
     if (!enabled()) return;
     const int64_t t_in = esp_timer_get_time();
@@ -476,6 +490,19 @@ uint32_t recordBench(scsbus::Bus* bus, const BenchView& v) {
         g_bench_read_us.store(spent);
         noteMax(g_bench_read_max, spent);
         g_bench_reads.fetch_add(1, std::memory_order_relaxed);
+        // The leg odometry (leg_odom.h, a build option) on this very reading.
+        if constexpr (odom::kFitted) {
+            odom::Reading r;
+            r.nfit = nfit;
+            r.fit_bus = fit_bus;
+            r.fb = fb;
+            r.ok = ok;
+            r.cal = &calibration();
+            r.quat = t.quat;
+            r.imu_valid = (t.flags & flightrec::kTfImuValid) != 0;
+            r.imu_age_us = t.imu_age_us;
+            odom::tick(odom::Loop::kBench, v.t0_us, r);
+        }
         bool all = true;
         for (int k = 0; k < nfit; ++k) all = all && ok[k];
         // This tick's own pack: the first servo that answered (ctrl_task's

@@ -52,25 +52,27 @@ def test_pose_ticks_lands_on_the_right_servo_id(cal):
     # L_knee is bus joint 6 (servo ID 7). TPD = 4096/360. dir is -1.
     expected = int(round(1581 + (-1) * -30.0 * TICKS_PER_DEG))
     assert ticks[6] == expected
-    # All other joints at their zero (fitted or not).
+    # All other joints at their home angle (fitted or not).
     for b, t in enumerate(ticks):
         if b == 6:
             continue
-        assert t == cal.joints[b].zero_steps, (
+        assert t == cal.joints[b].home_ticks(), (
             f"{cal.joints[b].name} (b={b}) moved without being named"
         )
 
 
-def test_pose_ticks_unfitted_joints_get_their_zero(cal):
+def test_pose_ticks_unfitted_joints_get_their_home(cal):
     """IDs 11..17 are NOT FITTED on the asbuilt prototype, but pose_ticks
-    still fills their slots with their calibrated zero (2048) so the pose
-    frame is 17 wide and the firmware can skip them on the wire.
+    still fills their slots with their home angle (2048 for the ankle rolls
+    and the neck, at zero; the arms folded) so the pose frame is 17 wide and
+    the firmware can skip them on the wire.
     """
     ticks = cal.pose_ticks({})
     for b, j in enumerate(cal.joints):
         if not j.fitted:
-            assert ticks[b] == j.zero_steps == 2048, (
-                f"unfitted {j.name}: ticks[{b}]={ticks[b]}, zero={j.zero_steps}"
+            assert j.zero_steps == 2048
+            assert ticks[b] == j.home_ticks(), (
+                f"unfitted {j.name}: ticks[{b}]={ticks[b]}, home={j.home_ticks()}"
             )
 
 

@@ -75,21 +75,25 @@ deploy: ## put RUN=name's policy into the firmware: its inputs into firmware/dep
 IDF_PATH ?= $(firstword $(wildcard $(HOME)/esp/esp-idf $(HOME)/.espressif/frameworks/esp-idf-v5.4))
 # ESP-IDF 5.4 supports Python 3.9-3.13; export.sh derives its env from whatever
 # python3 is first on PATH, which on a Homebrew Mac moves with every Python
-# release (3.15 has no env). Use an existing supported env when one is there.
-export IDF_PYTHON_ENV_PATH ?= $(firstword $(wildcard $(addprefix $(HOME)/.espressif/python_env/idf5.4_py,3.12_env 3.13_env 3.11_env 3.10_env)))
+# release (3.15 has no env). Use an existing supported env when one is there;
+# 3.14 comes last: not on ESP-IDF's list, but the only env on mira, and it builds.
+export IDF_PYTHON_ENV_PATH ?= $(firstword $(wildcard $(addprefix $(HOME)/.espressif/python_env/idf5.4_py,3.12_env 3.13_env 3.11_env 3.10_env 3.14_env)))
 # POLICY=<profile> builds the image with build/policy/<profile>'s policy
 # instead of the deployed one (tools/policy_profile.py), in its own build dir.
 # POWER_LITE=1 builds it for a robot with the power-lite board (main/power_rail.h);
 # without that board such an image can never arm. Also its own build dir. Empty, 0,
 # OFF and off all mean the default image.
+# LEG_ODOM=1 runs the leg odometry in the loops (main/leg_odom.h). The options combine.
 POWER_LITE_ON = $(filter-out 0 OFF off,$(POWER_LITE))
-FW_BUILD = build/firmware$(if $(POLICY),-$(POLICY))$(if $(POWER_LITE_ON),-powerlite)
-firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (POLICY=<profile>: build/firmware-<profile>; POWER_LITE=1: ...-powerlite)
+LEG_ODOM_ON = $(filter-out 0 OFF off,$(LEG_ODOM))
+FW_BUILD = build/firmware$(if $(POLICY),-$(POLICY))$(if $(POWER_LITE_ON),-powerlite)$(if $(LEG_ODOM_ON),-legodom)
+firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (POLICY=<profile>: build/firmware-<profile>; POWER_LITE=1: ...-powerlite; LEG_ODOM=1: ...-legodom)
 	@if ! command -v idf.py > /dev/null; then \
 	  test -f "$(IDF_PATH)/export.sh" || { echo "no ESP-IDF: put idf.py on PATH or set IDF_PATH" >&2; exit 1; }; \
 	  . "$(IDF_PATH)/export.sh" > /dev/null; \
 	fi; \
-	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) build
+	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) \
+	  -DBIMO_LEG_ODOM=$(if $(LEG_ODOM_ON),ON,OFF) build
 
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
@@ -119,11 +123,12 @@ TIDY_PATH = $(PATH)$(if $(LLVM_BIN),:$(LLVM_BIN))
 TIDY_LIBCXX = $(firstword $(wildcard $(LLVM_BIN)/../include/c++/v1))
 TIDY_EXTRA = $(if $(TIDY_LIBCXX),-extra-arg=-nostdinc++ -extra-arg=-isystem$(TIDY_LIBCXX))
 
-tidy: $(HOST_VECTORS) $(POLICY_DATA) ## clang-tidy over the host firmware (.clang-tidy, WarningsAsErrors)
+tidy: $(HOST_VECTORS) $(POLICY_DATA) ## clang-tidy over the host firmware and pi/bipedd (.clang-tidy, WarningsAsErrors)
 	@PATH="$(TIDY_PATH)"; export PATH; if ! command -v run-clang-tidy > /dev/null; then echo "SKIP: clang-tidy not installed" >&2; exit 0; fi; \
 	if ! command -v cmake > /dev/null; then echo "SKIP: cmake not installed (needed for compile_commands.json)" >&2; exit 0; fi; \
 	cmake -S firmware/host -B build/host-cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > /dev/null && \
 	run-clang-tidy -p build/host-cmake -quiet $(TIDY_EXTRA) '^(?!.*/third_party/)'
+	@$(MAKE) --no-print-directory tidy-bipedd
 
 # clang-tidy-gui.sh reads firmware/host/build/compile_commands.json; a build
 # folder configured here only for it is removed again.

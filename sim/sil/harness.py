@@ -305,6 +305,25 @@ def load_golden(name, golden_dir=GOLDEN_DIR):
 # =====================================================================
 #  calibration
 # =====================================================================
+def nominal_zero_steps(n, lo=None, hi=None):
+    """The nominal zero of each of n policy joints: 2048, unless the joint's
+    policy range [lo, hi] does not fit the encoder's 1..4094 around it -- the
+    shoulders span 290 deg -- when the range is centred. Float32 and C's
+    rounding, as test_sil.cpp's nominalZero computes it."""
+    lo = JOINT_LO if lo is None else lo
+    hi = JOINT_HI if hi is None else hi
+    zero = np.full(n, CENTER_STEPS, dtype=np.int64)
+    if lo is None or hi is None or len(lo) != n:
+        return zero
+    q = np.float32(2.0 * math.pi) / np.float32(STEPS_PER_REV)
+    lo_t = np.rint(np.asarray(lo, np.float32) / q).astype(np.int64)
+    hi_t = np.rint(np.asarray(hi, np.float32) / q).astype(np.int64)
+    wide = (CENTER_STEPS + lo_t < 1) | (CENTER_STEPS + hi_t > MAX_STEPS - 1)
+    mid = np.trunc((lo_t + hi_t) / 2).astype(np.int64)   # C's int division
+    zero[wide] = CENTER_STEPS - mid[wide]
+    return zero
+
+
 @dataclass
 class Calibration:
     """Per-joint {bus_id, zero_steps, dir}, indexed by JOINT index."""
@@ -315,9 +334,12 @@ class Calibration:
     @staticmethod
     def nominal(spec: ObsSpec = SPEC) -> "Calibration":
         """What a freshly 'Set Middle Position'-ed, correctly oriented robot
-        gives you -- identical to obs::Calibration's C++ default."""
+        gives you -- obs::Calibration's C++ default (2048), except for a joint
+        whose policy range does not fit the encoder around 2048 (the
+        shoulders' -90 ... +200 deg): its range is centred instead
+        (nominal_zero_steps; test_sil.cpp nominalZero)."""
         n = spec.num_joints
-        return Calibration(zero_steps=np.full(n, CENTER_STEPS, dtype=np.int64),
+        return Calibration(zero_steps=nominal_zero_steps(n),
                            dir=np.ones(n, dtype=np.int64),
                            bus_id=np.asarray(spec.servo_id, dtype=np.int64))
 
@@ -329,7 +351,7 @@ class Calibration:
         still reachable inside 0..4095."""
         rng = np.random.default_rng(seed)
         n = spec.num_joints
-        zero = rng.integers(CENTER_STEPS - 350, CENTER_STEPS + 350, size=n)
+        zero = nominal_zero_steps(n) + rng.integers(-350, 350, size=n)
         d = np.ones(n, dtype=np.int64)
         if flip_dirs:
             d[rng.random(n) < 0.4] = -1
@@ -649,17 +671,17 @@ class SilLib:
         # restored afterwards; its own math is pinned by the C-side tests.
         shaper = self.shaper_spec() if self.has_shaper else None
         self.set_shaper(0.0)
-        # A distinct tick per slot, well inside 0..4095 and distinguishable
-        # under any calibration.  Everything below is compared in the TICK
-        # domain so a non-uniform calibration cannot masquerade as a
-        # permutation (and vice versa).
-        ticks = np.array([1200 + 150 * i for i in range(n)], dtype=np.int64)
-        vsteps = np.full(n, -137, dtype=np.int64)     # constant: order-blind
+        # A distinct tick per BUS slot, well inside 0..4095 and
+        # distinguishable under any calibration.  Everything below is
+        # compared in the TICK domain so a non-uniform calibration cannot
+        # masquerade as a permutation (and vice versa).  Bus-wide, because a
+        # policy joint can sit at any slot: a run that drives the arms skips
+        # the neck's slot, so its joints reach slot NB - 1.
+        ticks = np.array([1200 + 150 * i for i in range(NB)], dtype=np.int64)
+        vsteps = np.full(NB, -137, dtype=np.int64)    # constant: order-blind
 
         s = SilSensors()
-        for i in range(NB):              # servos no policy joint maps to sit
-            s.pos_ticks[i] = CENTER_STEPS  # at their middle
-        for i in range(n):
+        for i in range(NB):
             s.pos_ticks[i] = int(ticks[i])
             s.vel_ticks[i] = int(vsteps[i])
         s.up[2] = 1.0
@@ -673,7 +695,7 @@ class SilLib:
         # invert stepsToAngle to recover which SLOT each joint read
         seen = np.rint(q_lib / RAD_PER_STEP * self.cal.dir).astype(np.int64) \
             + self.cal.zero_steps
-        e_joint = int(np.max(np.abs(seen - ticks)))
+        e_joint = int(np.max(np.abs(seen - ticks[:n])))
         e_bus = int(np.max(np.abs(seen - ticks[perm])))
         if forced in ("joint", "ascending_id"):
             self.in_order = self.out_order = forced
@@ -691,7 +713,7 @@ class SilLib:
                 "harness thinks.  Override with $SIL_ASSUME_ORDER.")
 
         # velocity encoding: constant fill, so array order cannot confuse it
-        expect_dq = steps_s_to_rad_s(vsteps, self.cal)
+        expect_dq = steps_s_to_rad_s(vsteps[:n], self.cal)
         self.vel_sign_magnitude = bool(
             np.max(np.abs(dq_lib - expect_dq)) > 1e-3)
 

@@ -19,6 +19,7 @@ import threading
 import time
 
 import pytest
+from conftest import free_udp_ports
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "link"))
@@ -99,13 +100,8 @@ class FakeRobot(threading.Thread):
 
 
 def _free_ports():
-    s1, s2 = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(2))
-    s1.bind(("127.0.0.1", 0))
-    s2.bind(("127.0.0.1", 0))
-    p = s1.getsockname()[1], s2.getsockname()[1]
-    s1.close()
-    s2.close()
-    return p
+    base = free_udp_ports(2)
+    return base, base + 1
 
 
 def run_script(home, home_wait=3, stay_armed=False, home_after=0.5):

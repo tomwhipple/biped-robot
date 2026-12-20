@@ -116,9 +116,12 @@ SERVO_KP_PRESETS = {
     # 1.45 at 2x, 2.65 at 1x -- the 4x the model already credited it with.
     # No P is raised: the STS3250 limit-cycles from P 96 and P 64's stiffness
     # is unmeasured (plan-b-bench 2026-10-23), and a value is modelled only
-    # once measured. Leg roles only (a key must match an actuator).
+    # once measured. The neck and arms are STS3215s at the same factory P 32
+    # (servo_gains.h rows 13-17), so 2.8x too; a plant without them (the
+    # legs-only body) takes the rows it has (servo_kp_scale_vector).
     "asbuilt": {"hip_yaw": 2.8, "hip_roll": 4.0, "hip_pitch": 2.8,
-                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8},
+                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8,
+                "neck_yaw": 2.8, "shoulder": 2.8, "elbow": 2.8},
 }
 
 
@@ -136,6 +139,13 @@ def servo_kp_scale_vector(names, spec):
             raise ValueError(f"unknown servo_kp_scale preset {spec!r} "
                              f"(have {sorted(SERVO_KP_PRESETS)})")
         spec = SERVO_KP_PRESETS[spec]
+        # a preset names the robot's servos; a plant without some of them
+        # (the legs-only body: no neck, no arms) takes the ones it has. An
+        # explicit map stays strict: a typo must not silently leave a servo
+        # stock.
+        roles = [joint_role(nm) for nm in names]
+        known = set(names) | {r for r in roles if r is not None}
+        spec = {k: v for k, v in spec.items() if k in known}
     if isinstance(spec, dict):
         roles = [joint_role(nm) for nm in names]
         known = set(names) | {r for r in roles if r is not None}
@@ -457,6 +467,10 @@ def contact_schedule(gait_phase, duty):
     return jp.stack([s < duty, -s < duty])
 
 
+# the lab world on the jax impl: the nearest geom pairs kept per collision function (see _prep_model)
+WORLD_JAX_MAX_GEOM_PAIRS = 24
+
+
 def _terrain_patch(xml: str, spec: dict) -> str:
     """Replace the flat floor plane with the mosaic heightfield (same geom
     name 'floor' so friction handling is untouched). Mirrors the CPU env's
@@ -484,7 +498,9 @@ def _prep_model(xml_path: str, payload: bool, servo_joint_damping: float,
                 mesh_floor: bool = False,
                 payload_cg_z: float = 0.08,
                 payload_cg_x: float = 0.0,
-                terrain_spec: dict | None = None) -> mujoco.MjModel:
+                terrain_spec: dict | None = None,
+                world_spec: dict | None = None,
+                max_geom_pairs: int | None = None) -> mujoco.MjModel:
     """Load the v2 MJCF patched for MJX: absolute meshdir, optional welded
     payload body, MJCF position actuators silenced (torque enters via
     qfrc_applied, exactly like the CPU sts3215 path).
@@ -507,6 +523,20 @@ def _prep_model(xml_path: str, payload: bool, servo_joint_damping: float,
             r'\1contype="0" conaffinity="0"', xml)
     if terrain_spec is not None:
         xml = _terrain_patch(xml, terrain_spec)
+    if world_spec:
+        # the lab world's static geoms (#419): the same text walker_env inserts (sim/world_geoms.py)
+        _sim = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import world_geoms
+        xml = world_geoms.inject(xml, world_spec)
+    if max_geom_pairs:
+        # MJX jax has no broadphase: every geom pair the contype/conaffinity filter admits holds contact slots
+        # every step (the lab world's 43 primitives: 4396 slots an env). max_geom_pairs keeps, per collision
+        # function and condim, only the nearest pairs (mujoco/mjx collision_driver); a numeric is not physics,
+        # so the CPU env needs no mirror. Warp has a broadphase and ignores it.
+        xml = xml.replace("<worldbody>", '<custom><numeric name="max_geom_pairs" data="%d"/></custom>\n  '
+                          '<worldbody>' % int(max_geom_pairs), 1)
     if payload:
         # x matters: the camera bolts to gopro_base at GP_MOUNT_X, not on the
         # torso centreline. Hard-coding x=0 (before 2026-08-06) put 154 g --
@@ -737,7 +767,8 @@ class BimoMJXEnv:
         roll_lash_deg_max: float | None = None,  # per-episode draw uniform(lo, max)
         roll_series_k=None,   # a spring (N m/rad) in series with the hip / ankle roll
         # servos BEYOND the encoder: {"hip": (lo, hi), "ankle": (lo, hi)} or
-        # "hip=LO:HI,ankle=LO:HI", per-episode draw per role; None = rigid
+        # "hip=LO:HI,ankle=LO:HI", per-episode draw per role (per side with "L_hip=",
+        # "R_hip=", "L_ankle=", "R_ankle=" keys); None = rigid
         # (walker_env.parse_roll_series_k; walker_env mirror)
         roll_play_deg=None,   # FREE PLAY (deg peak to peak) inside the hip / ankle roll
         # servos BEYOND the encoder: the shaft is position-controlled and is what the encoder
@@ -1052,6 +1083,7 @@ class BimoMJXEnv:
         # shifts the CG forward). Pays for planted balance; the knee-lift
         # is the cheapest compliant posture.
         com_sigma: float = 0.04,    # CoM-offset kernel width (m)
+        track_w_sigma: float = 0.5,  # yaw-rate tracking kernel width, rad/s: exp(-((wz - cmd_w)/sigma)^2) (0.5 = bit-exact; 12-11: a half-rate turn at 0.4 rad/s earns 85 % of the kernel at 0.5)
         w_heading: float = 0.0,     # integrated-heading kernel: cmd yaw rate
         # integrates into a target FACING; under-turning accumulates error
         # (rate kernels forgave chronic half-authority turns -- the
@@ -1150,6 +1182,10 @@ class BimoMJXEnv:
         action_map: str = "legacy",    # "full" reaches asymmetric limits
         hip_flex_deg: float | None = None,   # widen hip FLEXION (deg)
         # -- terrain mosaic (loco_v7knee, 2026-07-29) ----------------------------
+        # a lab world (#419, sim/world_geoms.py; walker_env mirror): {"world", "groups", "spawn",
+        # "cable_as"}; static geoms on the plane, spawn=True draws the start over the world's spawn cells with a
+        # uniform heading (else the home marker, yaw 0). None = no world: the model and the RNG stream unchanged.
+        world: dict | None = None,
         terrain: bool = False,         # replace the plane with the shared
         # terrain_mosaic.npz heightfield (0-20 mm tiled roughness); every
         # episode spawns at a random spot, so per-episode roughness varies
@@ -1190,6 +1226,17 @@ class BimoMJXEnv:
         # engines must collide meshes with the floor (same rule as getup)
         self._terrain_spec = None
         self._hf_field = None
+        import sys                      # (local to __init__: it imports sys again below)
+        _sim = os.path.dirname(_HERE)
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import world_geoms
+        self.world = world_geoms.spec_from(**world) if world else None
+        self._world_pts = None
+        if self.world and self.world["spawn"]:
+            _w = world_geoms.load(self.world["world"])
+            self._world_pts = jp.asarray(world_geoms.spawn_points(_w), dtype=jp.float32)
+            self._world_cell = world_geoms.spawn_cell(_w)
         if terrain:
             _tm = np.load(paths.V6_TERRAIN)
             self._terrain_spec = {k: float(_tm[k]) for k in
@@ -1201,7 +1248,8 @@ class BimoMJXEnv:
             servo_joint_damping,
             mesh_floor=getup or (ext_cmd and recover_mix > 0),
             payload_cg_z=payload_cg_z, payload_cg_x=payload_cg_x,
-            terrain_spec=self._terrain_spec)
+            terrain_spec=self._terrain_spec, world_spec=self.world,
+            max_geom_pairs=(WORLD_JAX_MAX_GEOM_PAIRS if self.world and mjx_impl == "jax" else None))
         if terrain:
             self.mj_model.hfield_data[:] = (
                 np.asarray(_tm["field"]).ravel() / self._terrain_spec["max_amp"])
@@ -1249,6 +1297,7 @@ class BimoMJXEnv:
             sys.path.insert(0, os.path.dirname(_HERE))
         from walker_env import apply_floor_contacts   # jax-free, shared with the CPU env
         apply_floor_contacts(self.mj_model, floor_contacts)
+        world_geoms.apply(self.mj_model, self.world)  # the robot geoms that meet the world (#419; walker_env mirror)
         self.floor_contacts = floor_contacts
         from walker_env import apply_sole_inset, parse_sole_in   # jax-free, shared with the CPU env
         self.sole_in_mm = parse_sole_in(sole_in_mm)
@@ -1594,16 +1643,19 @@ class BimoMJXEnv:
         self._roll_mask = jp.asarray(np.array(
             [n[2:] in ("hip_roll", "ankle_roll") for n in self._servo_names],
             dtype=np.float32))
-        from walker_env import parse_roll_series_k, roll_series_roles, ROLL_SERIES_ROLES
+        from walker_env import (parse_roll_series_k, roll_series_roles, roll_series_role_names,
+                                ROLL_SERIES_SIDE_ROLES)
         self.roll_series_k = parse_roll_series_k(roll_series_k)
         self._ser_on = self.roll_series_k is not None
         if self._ser_on:
-            # per role (hip, ankle) k bounds; a role left out is rigid (compliance 0)
-            rk = [self.roll_series_k.get(r) for r in ROLL_SERIES_ROLES]
+            # per role (hip, ankle; or per side: L_hip, R_hip, L_ankle, R_ankle) k bounds; a role
+            # left out is rigid (compliance 0)
+            roles = roll_series_role_names(self.roll_series_k)
+            rk = [self.roll_series_k.get(r) for r in roles]
             self._ser_klo = jp.asarray([k[0] if k else 1.0 for k in rk], dtype=jp.float32)
             self._ser_khi = jp.asarray([k[1] if k else 1.0 for k in rk], dtype=jp.float32)
             self._ser_rmask = jp.asarray([1.0 if k else 0.0 for k in rk], dtype=jp.float32)
-            role = roll_series_roles(self._servo_names)
+            role = roll_series_roles(self._servo_names, roles is ROLL_SERIES_SIDE_ROLES)
             self._ser_role = jp.asarray(np.maximum(role, 0), dtype=jp.int32)
             self._ser_smask = jp.asarray((role >= 0).astype(np.float32))
         from walker_env import parse_roll_play_deg, roll_play_bounds
@@ -1805,6 +1857,7 @@ class BimoMJXEnv:
         self.w_foot_under = w_foot_under
         self.w_up_vel = w_up_vel
         self.com_sigma = com_sigma
+        self.track_w_sigma = float(track_w_sigma)
         self.w_heading = w_heading
         self.recover_mix = recover_mix
         if ext_cmd:
@@ -2628,8 +2681,9 @@ class BimoMJXEnv:
         return jp.tile(data.qvel[3:6][None, :], (3, 1))
 
     def _draw_ser(self, rng: jax.Array):
-        """Per-episode roll series compliance 1/k (k uniform per role, L and R share it;
-        fold_in 6262 so the other draws keep their streams) and a zero deflection.
+        """Per-episode roll series compliance 1/k (k uniform per role, L and R share it; a
+        per-side spec draws one per side; fold_in 6262 so the other draws keep their streams)
+        and a zero deflection.
         (0,) arrays when the feature is off."""
         if not self._ser_on:
             z = jp.zeros((0,), dtype=jp.float32)
@@ -2933,6 +2987,22 @@ class BimoMJXEnv:
         return (qpos.at[0].add(sx).at[1].add(sy)
                 .at[2].add(self._gz(sx, sy)))
 
+    def _world_spawn(self, qpos, rng):
+        """World spawn (#419; walker_env mirror): a spawn cell, a point in it, a uniform heading. No-op unless
+        the world's spawn is on, so no-world runs consume the identical random stream."""
+        if self._world_pts is None:
+            return qpos
+        r_k, r_j, r_y = jax.random.split(jax.random.fold_in(rng, 419), 3)
+        k = jax.random.randint(r_k, (), 0, self._world_pts.shape[0])
+        j = jax.random.uniform(r_j, (2,), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
+        yaw = jax.random.uniform(r_y, minval=-jp.pi, maxval=jp.pi)
+        xy = self._world_pts[k] + j
+        qy = jp.array([jp.cos(yaw / 2), 0.0, 0.0, jp.sin(yaw / 2)])
+        q0 = qpos[3:7]
+        q = jp.array([qy[0] * q0[0] - qy[3] * q0[3], qy[0] * q0[1] - qy[3] * q0[2],
+                      qy[0] * q0[2] + qy[3] * q0[1], qy[0] * q0[3] + qy[3] * q0[0]])
+        return qpos.at[0].add(xy[0]).at[1].add(xy[1]).at[3:7].set(q)
+
     # -- api -------------------------------------------------------------------
     def reset(self, rng: jax.Array, model=None) -> State:
         model = self.model if model is None else model
@@ -2952,7 +3022,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._terrain_spawn(qpos, rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             d_up = self._make_data(model)
@@ -2972,7 +3042,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._terrain_spawn(qpos, rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             data = self._make_data(model)
@@ -3718,7 +3788,7 @@ class BimoMJXEnv:
                 v_term = jp.where(sp_cmd > 0.05, v_dense, v_kernel)
             else:
                 v_term = v_kernel
-            w_term = self.w_track_w * jp.exp(-((wz - cmd_w) / 0.5) ** 2)
+            w_term = self.w_track_w * jp.exp(-((wz - cmd_w) / self.track_w_sigma) ** 2)
             # integrated-heading kernel: the rate kernel forgives chronic
             # under-turning (each step's shortfall is graded fresh); the
             # integrator makes facing error accumulate until paid back.
@@ -3776,7 +3846,7 @@ class BimoMJXEnv:
             else:
                 v_term = v_kernel
             primary = v_term + self.w_track_w * jp.exp(
-                -((wz - cmd_w) / 0.5) ** 2)
+                -((wz - cmd_w) / self.track_w_sigma) ** 2)
 
         # posture reference: the commanded crouch height in ext mode
         h_ref = (self._crouch_h_target(state.cmd[3], self._cmd_is_moving(state.cmd)) if self.ext_cmd

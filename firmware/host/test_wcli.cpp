@@ -804,6 +804,8 @@ void testPolicy() {
         {"PING", false, Verdict::kRefuseUnknown},
         // armed: status reads only
         {"stat", true, Verdict::kAllow},
+        {"stat odom reset", true, Verdict::kAllow},     // RAM only (LEG_ODOM=1 images)
+        {"stat odom reset", false, Verdict::kAllow},
         {"help", true, Verdict::kAllow},
         {"wifi", true, Verdict::kAllow},
         {"rec status", true, Verdict::kAllow},

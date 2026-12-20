@@ -286,6 +286,17 @@ def make_parser():
                    help="train on the tiled terrain mosaic (2-6 mm carpet-like "
                         "ground, build/v6/sim/terrain_mosaic.npz; per-episode spawn = "
                         "per-episode roughness)")
+    p.add_argument("--world", default=None,
+                   help="train in a lab world (#419): sim/worlds/NAME.json (or a path), its walls, furniture "
+                        "and clutter as static geoms on the plane, the same in both envs (sim/world_geoms.py). "
+                        "One static model for every env; config.json records it as 'world'")
+    p.add_argument("--world-groups", default=None,
+                   help="the world's primitive groups, comma list (default wall,furniture,clutter; add cable for "
+                        "the 7 mm cables, door for a door leaf)")
+    p.add_argument("--world-spawn", action="store_true",
+                   help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
+                        "primitive) with a uniform heading; without it, every episode starts on the home marker, "
+                        "facing +x")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -330,8 +341,9 @@ def make_parser():
                         "'hip_roll=4,ankle_roll=4,knee=4'. asbuilt = the gains "
                         "the robot arms with (firmware/main/servo_gains.h: "
                         "factory P 32 / D 32, measured at 2.8x the model on "
-                        "the STS3215s and 4x on the STS3250 hip rolls) -- the "
-                        "only preset a deployable legs policy may train on. "
+                        "the STS3215s, neck and arms included, and 4x on the "
+                        "STS3250 hip rolls) -- the only preset a deployable "
+                        "policy may train on. "
                         "config.json records the resolved {actuator: factor}")
     p.add_argument("--mimic-lift", type=float, default=0.0,
                    help="imitation reference: the swing sole rises this high (m, IK "
@@ -577,6 +589,11 @@ def make_parser():
                    # help string" on 3.14 (found while adding --quantize)
                    help="sustained-turn command emphasis (loco_v5t): 85%% of "
                         "forward walks turn, |wz| floored at 0.25 rad/s")
+    p.add_argument("--track-w-sigma", type=float, default=None, metavar="RAD_S",
+                   help="width of the yaw-rate tracking kernel exp(-((wz - cmd_w)/sigma)^2), "
+                        "rad/s (default 0.5). At 0.5 a half-rate turn at 0.4 rad/s still earns "
+                        "85%% of the kernel, so nothing pushes a walking turn to the full rate "
+                        "(12-09 compass analysis); 0.25 pays it 53%%")
     p.add_argument("--w-heading", type=float, default=None,
                    help="integrated-heading kernel weight (turn-to-face "
                         "authority; loco family experiment 2026-07-23)")
@@ -850,7 +867,10 @@ def make_parser():
     p.add_argument("--roll-series-k", default=None,
                    help="a spring in series with the hip / ankle roll servos BEYOND the "
                         "encoder, N m/rad: 'hip=LO:HI,ankle=LO:HI', k drawn per episode "
-                        "per role (one value = fixed; a role left out is rigid). The "
+                        "per role (one value = fixed; a role left out is rigid); per side "
+                        "with L_hip=, R_hip=, L_ankle=, R_ankle= keys (each side its own "
+                        "draw; the flight records' fit: 'L_hip=10.3,R_hip=19.5,L_ankle=11.3,"
+                        "R_ankle=16.5', docs/design-v6/2026-11-28-gear-compliance.md). The "
                         "encoders (q, dq obs) read the servo shaft, the link yields tau/k "
                         "more (hw 2026-11-10 clamp: 9.4 deg tilt, encoders 1.5 / 0.5 deg; "
                         "experiments/policy/weight-transfer-gate Round 3). config.json "
@@ -1199,6 +1219,11 @@ def build_env_kw(args):
         env_kw.update(push_force=args.push_force, push_kick=False)
     if args.terrain:
         env_kw["terrain"] = True
+    if args.world:
+        import world_geoms   # jax-free, shared with both envs
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn)
+    elif args.world_groups or args.world_spawn:
+        raise SystemExit("--world-groups / --world-spawn need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:
@@ -1339,6 +1364,8 @@ def build_env_kw(args):
         env_kw["w_power"] = args.w_power
     if args.w_heading is not None:
         env_kw["w_heading"] = args.w_heading
+    if args.track_w_sigma is not None:
+        env_kw["track_w_sigma"] = args.track_w_sigma
     if args.turn_emph:
         env_kw["turn_emph"] = True
     if args.w_foot_under is not None:

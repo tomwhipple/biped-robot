@@ -6,7 +6,7 @@
     .venv/bin/python tools/gopro_live.py --serve 8647       # http://mira:8647/
 
 The MAX (2019) predates Open GoPro and USB webcam mode -- see
-docs/gopro-vision-input.md. The ONLY live path is the reverse-engineered
+docs/archive/2026-07-11-gopro-vision-input.md. The ONLY live path is the reverse-engineered
 gpControl API on the camera's own access point:
 
   1. camera on, Preferences > Connections > Connect Device > GoPro App

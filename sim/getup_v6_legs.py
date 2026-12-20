@@ -50,7 +50,7 @@ arm this body does not have between its feet and its head.
     .venv/bin/python sim/getup_v6_legs.py search x supine
 """
 from __future__ import annotations
-import sys, os, math, itertools
+import sys, os, math
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))

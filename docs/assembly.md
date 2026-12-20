@@ -1094,7 +1094,7 @@ do not redo it from here.
 Bare board to first arm: [bringup.md](bringup.md).
 
 **The compiled policy drives the v6 legs' 12 joints.** The firmware's
-bus side carries all 17 servos: the bus map, calibration blob v3, and the gain
+bus side carries all 17 servos: the bus map, calibration blob v4, and the gain
 check at boot and before every arm. The 17-servo bench steps and a 17-joint
 policy are open (#81, #86). The procedure:
 

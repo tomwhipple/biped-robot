@@ -2,6 +2,7 @@ idf_component_register(
     SRCS "app_main.cpp" "ctrl_task.cpp" "link_task.cpp" "cli.cpp" "imu_sampler.cpp"
          "scs_port_idf.cpp" "cal_store.cpp" "wifi_link.cpp" "obs_dump.cpp"
          "timesync.cpp" "flight_rec.cpp" "net_bench.cpp" "wifi_cli.cpp" "power_rail.cpp"
+         "beacon.cpp"
          "pack_sense.cpp"
     INCLUDE_DIRS "."
     REQUIRES scsbus linkproto obs policy imu battguard balance gaitplay flightrec fallguard flailguard railguard cmdslew wcli
@@ -13,4 +14,10 @@ idf_component_register(
 # REQUIRES would not work: IDF reads those before this variable exists).
 if(BIMO_POWER_LITE)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::esp_adc)
+endif()
+# The leg odometry (leg_odom.h). Added late for the same reason: a default image
+# must not change. legodom is header only.
+if(BIMO_LEG_ODOM)
+    target_sources(${COMPONENT_LIB} PRIVATE "leg_odom.cpp")
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::legodom)
 endif()

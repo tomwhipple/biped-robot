@@ -79,9 +79,9 @@ few days, storage-charge it to 3.8 V/cell.
 
 ### Protection board
 
-- 3S, ≥ 15 A continuous on the pack lead, over-discharge cut-off about 3.0 V/cell, on the balance leads.
+- 3S, ≥ 15 A continuous on the pack lead, an over-discharge cut-off on each cell, on the balance leads.
 - It is the backstop that does not depend on the firmware, below battguard's 3.3 V/cell landing line ([Battery protection](#battery-protection)).
-- **The board fitted to power lite (ShillehTek) has no under-voltage cut-off** ([bench record, 2026-11-19](design-v6/2026-11-19-power-lite-bms-bench.md)). Until it is replaced (#207), battguard is the pack's only under-voltage protection.
+- **The board fitted to power lite is a BatterySpace PCB-LI3S10A** (#371). It cuts off at about 2.5 V a cell (7.5 V on the pack), each cell watched on its own, and stays off after a cut-off. It comes up off at every power-up, and a link of about a second from B− to P− turns it on: the robot's activation push-button, with 470 Ω in series, does that ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)). Whether it carries the get-up's 12 A is not yet checked.
 - A UART "smart" BMS (JBD/Daly 3S class) in its place would report per-cell voltages. Whether that is wanted is **open**.
 - The torso has no pocket for a separate protection board and buck. It holds power lite in the bay right behind the pelvis, beside the pack, on four standoffs off the aft inner wall (`cad/v6/torso_v8.py`).
 
@@ -130,7 +130,7 @@ This was checked against the schematic and the firmware.
 - **The firmware reads its bus voltage** (`main/pack_sense.cpp`): 10 Hz, in both modes, off the control loop ([firmware-design.md](firmware-design.md#the-pack-sense)). It goes to battguard (below), to `volt` and `batt`, and into the telemetry beacon's power block ([control-channel.md](control-channel.md#the-power-block)). The current is not read.
 - **Below 6.0 V it is no pack**, not a flat one: on USB power `DC_IN` is unpowered and the chip, on the 3V3 rail, reads near 0 V.
 - **Not measured yet:** its reading against a meter at the pack, and how far the logic's load (the Pi's peaks) sags `VIN` below the pack.
-- **Open:** getting pack voltage to the Pi for a low-battery shutdown (#87).
+- **The Pi gets the pack voltage and battguard's level** from the beacon's power block, through `bipedd`, which halts the Pi on a low pack ([Battery protection](#battery-protection)).
 
 ## Current: measured budget (issue #77)
 
@@ -388,7 +388,7 @@ from `dimensions_v6.py` and `docs/design-v6/arms.md` §5.
 
 The pack is protected against over-discharge by:
 
-1. **The protection board**, which should cut off at about 3.0 V/cell, in hardware. **Power lite's BMS has no under-voltage cut-off** ([bench record, 2026-11-19](design-v6/2026-11-19-power-lite-bms-bench.md)); a replacement is open (#207). Until then the two layers below are all there is.
+1. **The protection board**, which cuts off at about 2.5 V/cell (7.5 V on the pack), in hardware, each cell on its own ([bench record, 2026-12-01](design-v6/2026-12-01-power-lite-pcm-bench.md)). It stays off after a cut-off until the activation button is pressed.
 2. **battguard** (`firmware/components/battguard/`) is the firmware supervisor. It is pure, and its behaviour is asserted on the host in `firmware/host/test_battguard.cpp`.
 3. **The operator** lands the robot by 10.5 V. Pack voltage arrives in the 10 Hz telemetry (the power block's `pack_mv` from the INA219, and `vbat` from the servos) and from `volt` on the CLI; the power block also carries battguard's level.
 
@@ -416,6 +416,7 @@ These design points carry load:
 - **No reading is not 0 V.** A tick in which no servo answered and the INA219 has no fresh reading (none for 1 s, a missing chip, or under 6.0 V: USB power) counts as "no data".
 - **It does not share the bus's failure.** Lose the servo bus and the INA219 keeps it guarding.
 - **It guards on the bench too**, on the INA219 alone; nothing moves on a trip, which latches straight to safe (no landing to ride, so no window before the refusals hold): `rail on` and `home` are refused, a hold that comes upright and still is released instead of homed, and an arm goes limp at once. It cannot turn the logic off: the ESP32, the board and the Pi keep drawing about 1 A until the main switch is turned off.
+- **The Pi halts itself** before the power goes: `bipedd` on the Pi, seeing the guard at land or safe for 5 s in the beacon, requests a clean power-off ([pi/bipedd/README.md](../pi/bipedd/README.md#the-pis-low-battery-halt)). A bench trip latches straight to safe, so the Pi halts on the bench too; `pi_halt = off` in the Pi's `/etc/biped.conf` turns that off for bench work on a supply that reads low.
 - **`batt pack off`** (tether, RAM only) takes the INA219 out of the guard until the next boot, should it misread on a robot.
 
 The advisory landing voltage (`board::kLandVoltage3s` = 10.5 V) and `battguard::kWarn3S` (105 dV) are the same number, and they must agree.
