@@ -6466,3 +6466,110 @@ referee against its own bar; I checked the scorecards and did not re-grade. grad
   not, the flag is closed for good. With fewer than four counted pairs it is read on at least three, and 2 of 3 teachers.
 - **(B) b1 replicates** if at least one of b1r and b1r2 has ≥ 2 of 3 students passing the bar written in the b1r job file (two of three seeds
   with b1 itself). Both are reported either way.
+
+### Night of 2026-12-19 (evaluated 2026-12-20)
+
+**The turn reference does not help: over four seeds it holds 64 % of the walk + turn probes against the recipe's 62 % (bar: +10 points), and it
+costs straight walking. (T) is not held and `--mimic-turn-ref` is closed for good. The v9 b1 result does not replicate: no student of
+its two new seeds passes that line's gate. New: five-step walks trip the body-rate guard on plant C because the robot spins about the
+vertical, and that needs the roll play and the inset sole together; the training plant never shows the policy the two together. Tonight
+tests two remedies, and a higher step on v9. The candidate moves to IZ seed 106 d2.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 32 jobs from 22:00 to 06:02, all with scorecards; the eight teachers exited 0; origin verified before every job; no fixer ran. v9 b1r2 was capped
+at 225M of 300M. The extras (IL 124, TR 128, IL 128) did not fit and are held (`queue/held/WHY-1219-extras-124-128.txt`).
+
+**Merged / branched.** Nothing by me. Main gained the leg odometry (#88), floor friction per zone and 45° cables (#419), `grade.py` on an armed plant (#427) and
+test fixes. `grade.py` changed, so I re-graded C 123 d0: identical to yesterday on every probe graded on both days. #425, #421, #418 stay open.
+
+**Grading** as on 12-19, main 38800691, outputs in `/tmp/plan1220/`. New: `steps5 0.3 robot` and `walk 0.3 -> stop robot` on plant C too.
+
+| arm, seed | students passing | turn share | straight | mean G 1.5 | `stride1 0.24 refit` trips D / C (of 24) | misses |
+|---|---|---|---|---|---|---|
+| TR 123 (12-18) | 1 / 3 | 0.72 | 0.96 | 3.0 | 10 / 16 | G 1.25 / dir ×3 |
+| TR 125 (`_turn_s2`) | 0 / 3 | 0.55 | 0.74 | 4.0 | 0 / 4 | compass 13 / 12 / 13; side L short (+0.17 to +0.18) on all three |
+| TR 126 (`_turn_s3`) | 2 / 3 | 0.70 | 0.95 | 2.3 | 0 / 0 | d2: compass 10, side L, WALK |
+| TR 127 (`_turn_s4`) | 3 / 3 | 0.60 | 1.00 | 8.7 | 0 / 0 | — |
+| C 123 (12-18) | 2 / 3 | 0.57 | 0.99 | 14.3 | 0 / 0 | compass ×1 |
+| C 125 (IL `_c125`) | 2 / 3 | 0.63 | 1.00 | 2.7 | 0 / 4 | d1: compass 11 |
+| C 126 (IL `_c126`) | 1 / 3 | 0.68 | 0.93 | 4.3 | 24 / 23 | d0: WALK; d1: compass 13 |
+| C 127 (IL `_c127`) | 2 / 3 | 0.62 | 0.90 | 12.0 | 8 / 14 | d0: compass 11, side L short |
+| **TR, counted** | 6 / 12 | **0.643** | 0.912 | 4.5 | 10 / 20 of 96 | compass 4, WALK 1, x1.5 0, G 1.25 / dir 7 |
+| **C, counted** | 7 / 12 | **0.624** | 0.956 | 8.3 | 32 / 41 of 96 | compass 4, WALK 1, x1.5 0, G 1.25 / dir 1 |
+
+- No falls at x1.5, push 0.4 or `stride1 0.24 refit` on any of the 18 new students.
+
+**Verdicts (pre-committed 12-18 / 12-19).**
+- **(T) Not held.** Turn share +0.02 (bar +0.10); 2 of 4 teachers above 0.64 (bar 3); straight −0.04 (bar −0.03); 7 G 1.25 / dir misses against 1 (bar +1). Passes,
+  x1.5, WALK and G 1.5 meet their bars. With TR 124 in, the turn share is 0.605. **The flag is closed for good, and no further reward or
+  reference variable goes at the turn without robot data** (12-18 decision).
+- **(B) Not held.** The gate of the b1r job file, students only (falls of 8; upright / passes of 8; metres in 10 s at 0.12 / 0.18 / 0.24 m/s):
+
+| student | line_1m | steps L / R | push | lab_wander | lab_route | in range (≥ 0.85 m) | gate |
+|---|---|---|---|---|---|---|---|
+| b1r d0 | 5 | 1 / 1 | 5 | 4 | 7 | 0.73 / 0.76 / 0.75 | no |
+| b1r d1 | 5 | 1 / 1 | 5 | 5 | 6 | 0.85 / 0.92 / 0.96 | no |
+| b1r d2 | 2 | 1 / 1 | 2 | 5 | 7 | 0.79 / 0.84 / 0.88 | no |
+| b1r2 d0 | 2 | 1 / 1 | 2 | 7 | 7 | 0.75 / 0.81 / 0.82 | no (distance only) |
+| b1r2 d1 | 1 | 1 / 1 | 1 | 5 | 7 | 0.63 / 0.71 / 0.76 | no |
+| b1r2 d2 | 1 | 1 / 1 | 1 | 4 | 6 | 0.76 / 0.84 / 0.86 | no |
+
+  Stand 8/8 everywhere. The b1 recipe is at 2 passing students of 9. Pooled over the nine: 128 falls in 576 walking episodes, lab_wander upright 47 / 72,
+  median swing peak 1.3 cm. The training eval length did replicate (311, 307, 324), so the weaker kicks do what they were meant to do; that is not enough for the gate.
+
+**Why five-step walks trip the guard on plant C** (the open point of 12-19).
+- All 243 stored students of 12-11 to 12-20 (81 teachers), `steps5 0.3 robot` + `walk 0.3 -> stop robot` on C, 8 seeds (`c5/ana.py`): **16 have no body-rate
+  trip on steps5, 9 on both probes, and 3 of those also pass the student rule.** It is not one arm's fault: rate trips on steps5 run from 46 % (symmetric sag, 9 students) to 100 % (tw25) of walks, IL 62 %.
+- The rate is about z. Median peak over last night's students on steps5: 1.5–2.0 rad/s about z and 0.5 about x and y on C; 0.7–0.8 about z on D.
+- It takes two causes together. Rate trips of 8, same policies, by plant terms (`fac/`):
+
+| student | D (sag) | play only | inset sole only | sag + inset sole | C (play + inset sole) |
+|---|---|---|---|---|---|
+| IL 125 d0 | 0 | 0 | 0 | 0 | 6 |
+| IL 126 d2 | 0 | 7 | 0 | 0 | 2 |
+| IL 127 d0 | 0 | 1 | 3 | 4 | 7 |
+| TR 127 d1 | 0 | 0 | 0 | 0 | 0 |
+| TR 125 d0 | 0 | 2 | 4 | 4 | 8 |
+| M3 112 d1 (the candidate) | 0 | 0 | 0 | 0 | 23 of 24 |
+
+  IL 126 d2 is the exception (the play alone is enough). Six students, picked to span the range, so this shows a mechanism and not its frequency.
+- Which plant is right is open. D replays the 11-16 robot walks best and the robot's yaw per stride in November was larger than the simulation's. A policy that is clean on both is the safe choice.
+
+**The candidate.** I re-ran the three rule-passing trip-free students and the 12-19 candidate on 24 seeds (`h2h.sh`). The three were picked from 243 on seeds
+0–7, so the 16 new seeds are the fair test. Rate trips / any trip, summed over the four probes (64 walks per cell); no falls:
+
+| student | D | C |
+|---|---|---|
+| **IZ 106 d2** (`robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2`) | **0 / 0** | **4 / 4** |
+| IZ 106 d0 | 0 / 15 | 0 / 8 |
+| MW 113 d0 (`prec120_…_mir10_s2_s128r24`) | 0 / 59 | 2 / 59 |
+| M3 112 d1 (candidate since 12-19) | 0 / 1 | 33 / 33 |
+
+- **The candidate is now IZ 106 d2.** Compass 16, x1.5 0/0, G 1.25 0, G 1.5 11 falls of 56 against M3 112 d1's 3: it has less margin at high gain, and that is the price. Its sibling d1 trips 8 of 8 on C, so this is one
+  student and not a property of its teacher. Nothing is flashed.
+
+**Decision (rule 0 and rule 4, mine).**
+- The turn line ends. `--mimic-volume-cal` and `--mimic-turn-ref` are both closed; the recipe stays IL.
+- **New line: the yaw spin on plant C.** Two remedies run side by side, each one variable on IL: train on the plant that spins (PC), or keep the plant and train with yaw kicks (YK; the flag dates from
+  11-06, and no finished job carries it).
+- PC's known risk: `prec72_walk_ppsi`, an older recipe on this same plant, lost its sidesteps and fell 8/8 at x1.5 on D. The pass rule (graded on D and C) is the guard.
+- **v9 gets its third night with one variable, the reference lift 2 → 3 cm (V3).** Its record says the body topples forward from double support with swings of 1 to 1.5 cm and no catch step, and the 3 cm rule
+  wants the lift anyway. If V3 is not held, flag changes on b1 stop and the catch step gets an analysis first.
+- The control for PC and YK is the 17 stored IL teachers, and for V3 the nine b1 students, so no control night is spent.
+- `fallback.job` stays IL at seed 122. Get-up stays out of my queue.
+
+**Tonight (2026-12-20; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher 300M with three stock distils. About 51 min per legs block and 58 per v9 block: the nine counted blocks end
+near 06:00, the first extra may fit and the rest will not.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1220220101 + | PC | `prec124_walk_ppsi_vol_i86s2_lg145` (+ `_s1`, `_s2`; seeds 129–131; `_s3` extra) | IL | training plant: `--footoff-sag` → `--roll-play-deg L_hip=4:10,R_hip=6:10,L_ankle=2:3,R_ankle=0:2 --sole-in-mm L=8,R=-12` | a policy that meets the spin in training stops it |
+| 1220220105 + | YK | `prec125_walk_sagdr_vol_i86s2_lg145_yk` (+ `_s1`, `_s2`; seeds 129–131; `_s3` extra) | IL | `--yaw-kick-range 0.5,2.5 --yaw-kick-prob 0.03` | a policy that has to catch yaw spins damps them on any plant |
+| 1220220109 + | V3 | `robot_v9_walk_c1_labc` (+ `_s1`, `_s2`; seeds 84–86, as b1; `BRANCH=sim/walk-v9`) | v9 b1 | `--mimic-lift 0.02 --swing-height 0.025` → `0.03` / `0.035` | a higher step gives the body its catch step: higher swings, fewer falls |
+| 1220220145 + | C | IL `_c129` | IL | none (seed 129) | extra, reported, not counted |
+
+**Pre-committed.** "Rate share" = the share of `steps5 0.3 robot` and `walk 0.3 -> stop robot` walks on plant C with a body-rate trip (16 per student). IL: 0.61 pooled, teachers 0.27–1.00, median 0.54, 1 of 17 at or below 0.30.
+- **(P), for PC and YK separately, holds if all of these do:** rate share ≤ 0.40 pooled over its 9 students; ≥ 2 of 3 teachers ≤ 0.30; ≥ 4 of 9 students pass the 11-29 rule (IL 31 of 51); at most one x1.5 miss and one WALK miss;
+  straight share ≥ 0.90; body-rate trips on `steps5 0.3 robot` on D ≤ 0.15 of walks (IL seeds 123 and 125–127: 0.08).
+- An arm that holds is replicated at new seeds before it joins the recipe. If both hold, the lower rate share goes first, and they are not combined until each has replicated. If neither holds, the next step is the mechanism (which contact turns, at which phase), not another flag.
+- **(V3) holds if** the median swing peak is ≥ 2.0 cm on ≥ 2 of 3 teachers' students (b1 1.0–1.5), falls over the eight walking scenarios are ≤ 128 of 576, and ≥ 4 of 9 students pass the b1r gate (b1 2 of 9).
+- With fewer than three seeds of an arm, its verdict waits for the missing seed.
