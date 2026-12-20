@@ -4,7 +4,6 @@ Shell-level tests with a fake clock (NIGHT_NOW) and fake night dir; the real
 night_run.sh and train_mjx.py are never started (NIGHT_RUN_CMD is a stub that
 drops a file) and nothing here touches the GPU."""
 import calendar
-import json
 import os
 import re
 import stat

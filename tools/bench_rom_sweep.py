@@ -34,10 +34,7 @@ from pathlib import Path
 import serial
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import (
-    BusCal, BusCalError, TICKS_PER_DEG,
-    asbuilt_prototype_cal, fetch_cal,
-)
+from bus_cal import TICKS_PER_DEG, fetch_cal
 
 # (joint, servo id, zero ticks, dir, model range deg (lo, hi), sweep cap deg)
 # zero/dir = as-built calibration (docs/servo-map.md). Range = the plant

@@ -16,7 +16,6 @@ import argparse
 import datetime as dt
 import glob
 import json
-import math
 import os
 import re
 import struct

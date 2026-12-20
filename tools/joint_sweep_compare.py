@@ -1,4 +1,4 @@
-import csv, collections, re, sys
+import csv, collections, re
 hw=collections.OrderedDict()
 for r in csv.DictReader(open('hw_sessions/2026-09-02/play_sweep4.csv')): hw.setdefault(r['joint'],[]).append((float(r['cmd_deg']), float(r['tilt_deg'])))
 sim={}

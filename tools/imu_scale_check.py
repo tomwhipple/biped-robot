@@ -9,7 +9,7 @@ asbuilt fallback. Pose strings are 17-wide in bus order.
 """
 import serial, time, re, math, argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap=argparse.ArgumentParser(); ap.add_argument('--leg', choices=['L','R'], required=True, help='clamped (stance) leg'); ap.add_argument('--joint', default='ankle', choices=['ankle','hip_roll','hip_pitch'], help='stance joint to drive'); ap.add_argument('--amp', type=float, default=8.0); ap.add_argument('--ms', type=int, default=2000)
 A=ap.parse_args()
 TPD=4096/360; free='R' if A.leg=='L' else 'L'; ankle=f'{A.leg}_{A.joint}'

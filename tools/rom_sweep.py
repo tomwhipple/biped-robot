@@ -32,7 +32,6 @@ the start if it can, then release that servo.
 import argparse
 import json
 import re
-import sys
 import time
 
 import serial

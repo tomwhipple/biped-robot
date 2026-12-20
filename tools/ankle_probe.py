@@ -14,7 +14,7 @@ bus order.
 """
 import serial, time, re, csv, math, sys, argparse, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('out'); ap.add_argument('--leg', choices=['L','R'], required=True, help='stance (clamped) leg')
 ap.add_argument('--amp', type=float, default=3.0); ap.add_argument('--seg-ms', type=int, default=6000)

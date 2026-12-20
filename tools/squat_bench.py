@@ -17,8 +17,7 @@ BENCH (harmless; the WiFi link re-homes it later with RESET SERVOS).
 import argparse, csv, math, os, re, subprocess, sys, time
 import serial
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import (N_BUS, POLICY_ORDER, TICKS_PER_DEG, BusCal, BusCalError,
-                     asbuilt_prototype_cal, fetch_cal)
+from bus_cal import N_BUS, POLICY_ORDER, TICKS_PER_DEG, fetch_cal
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("out", help="output base (no extension)")

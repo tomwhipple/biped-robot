@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 TICKS_PER_DEG: float = 4096.0 / 360.0  # STS3215: 12-bit encoder on the shaft
@@ -186,9 +186,6 @@ class BusCal:
             if j.servo_id == servo_id:
                 return j
         raise BusCalError(f"no bus joint for servo id {servo_id}")
-
-    def fitted_joints(self) -> List[BusJoint]:
-        return [j for j in self.joints if j.fitted]
 
     def pose_ticks(
         self,
