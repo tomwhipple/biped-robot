@@ -38,7 +38,8 @@ The pytest suite runs on robo-control's reviewed interpreter,
 The suite keeps every test off the lab's bus and off the LAN:
 
 - every test gets its own `ROBO_NS`, scouting off, and a loopback listen endpoint;
-- the twin binds 127.0.0.1 on ports the test reserved.
+- the twin binds 127.0.0.1 on ports the test reserved (`tests/ports.py` at the
+  repo's root: no other test on the machine gets them).
 
 ## Command line
 

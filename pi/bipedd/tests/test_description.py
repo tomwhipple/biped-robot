@@ -42,8 +42,6 @@ def test_launch_recipe_and_what_the_adapter_says(tmp_path):
     def port(m: re.Match) -> str:
         if m.group(1) not in ports:
             ports[m.group(1)] = free_port()
-            while list(ports.values()).count(ports[m.group(1)]) > 1:
-                ports[m.group(1)] = free_port()
         return str(ports[m.group(1)])
 
     subst = {"python": sys.executable, "repo": str(REPO), "run_dir": str(tmp_path),

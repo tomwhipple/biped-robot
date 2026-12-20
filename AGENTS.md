@@ -143,8 +143,9 @@ gates side by side with the night training ran mira out of memory on
 `-n auto`; `PYTEST_WORKERS=0` runs one process) with `--dist loadgroup`. A test
 module that cannot share a process with another (fixed ports, a fixed shared
 path) is listed in `XDIST_GROUPS` in `tests/conftest.py`, which keeps it on one
-worker; a new test takes its ports from `free_udp_ports` (per-worker) or port 0,
-and its files from `tmp_path`. `pytest` is pinned in `requirements.txt`: 9.2.0
+worker; a new test takes its ports from `free_udp_ports` (`free_port` in
+`pi/bipedd/tests`; both reserve them through `tests/ports.py`) or has the process
+that uses one bind port 0 and say which it got, and its files from `tmp_path`. `pytest` is pinned in `requirements.txt`: 9.2.0
 breaks `--dist loadgroup` (pytest-dev/pytest-xdist #1386, #1407).
 
 | gate                                                                   | covers                                                                                                                                                                                                                                       | in the hook                                                     |

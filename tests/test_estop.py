@@ -14,6 +14,7 @@ import threading
 import time
 
 import pytest
+from conftest import free_udp_ports
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "link"))
@@ -21,14 +22,6 @@ sys.path.insert(0, os.path.join(ROOT, "link"))
 import protocol as P  # noqa: E402
 
 ESTOP = os.path.join(ROOT, "tools", "estop.py")
-
-
-def free_port(kind=socket.SOCK_DGRAM) -> int:
-    s = socket.socket(socket.AF_INET, kind)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
 
 
 class Twin(threading.Thread):
@@ -89,7 +82,7 @@ def run_estop(twin_port, tlm_port, *extra, timeout=10):
 
 @pytest.fixture
 def tlm_port():
-    return free_port()
+    return free_udp_ports(1)
 
 
 def test_hard_stop_releases_a_tethered_run(tlm_port):
