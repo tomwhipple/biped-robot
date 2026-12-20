@@ -85,6 +85,17 @@ default image does not touch IO4, IO16 or GPIO34.
 [The power-lite README](../pcb/power-lite/README.md), "The firmware", says what it
 does.
 
+**Leg odometry.** Off by default: `make firmware LEG_ODOM=1` (`idf.py
+-DBIMO_LEG_ODOM=ON`, into `build/firmware-legodom`; it combines with `POLICY=`
+and `POWER_LITE=`) runs `components/legodom` on every servo read the loops make:
+each armed tick, and benched each read of the flight recorder, so there `rec` must
+be on. It reads nothing itself and nothing steers on it. `stat` shows the pose, the
+held ticks and the cost; the flight record gets it at 10 Hz; the link does not carry
+it. Reset it after `imu bias`, `mount` or `reinit`: they restart the yaw it uses. A
+default image contains none of it.
+[The record](../docs/design-v6/2026-12-20-leg-odometry-on-board.md) has the checks and
+the commands for the robot.
+
 ## On-target bring-up
 
 [docs/bringup.md](../docs/bringup.md) is the procedure, from a bare board to
@@ -117,7 +128,7 @@ hardware-touching files are excluded by construction.
 | `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome |
 | `flailguard` | the armed loop's flail guard: pose / rate / tilt / chatter each trips on what it should and not on a short excursion, a walk command (pose), the takeover ramp (pose) or a smooth gait; and a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`): quiet for the clean first 3 s, trips by 3.5 s |
 | `cmdslew` | the operator command's slew limit, bit for bit against `sim/cmd_kernel.golden()` (a literal 120 x 3 table; `tests/test_cmdslew_golden.py` keeps it equal to the Python law), disabled and per-channel zero rate pass through, reset to the stand, a limp period restarts it at the stand (`tests/test_cmdslew_golden.py` pins the reset in `ctrl_task.cpp`'s limp branch) |
-| `legodom` | the leg odometry (not wired into the firmware yet), against `link/leg_odom.golden()` (a literal table; `tests/test_leg_odom.py` keeps it equal to the Python law); the reset, the hip load's share, soles too close together, and a reading that is not a number holding the pose |
+| `legodom` | the leg odometry against `link/leg_odom.golden()` (a literal table; `tests/test_leg_odom.py` keeps it equal to the Python law); the reset, the hip load's share, soles too close together, and a reading that is not a number holding the pose; the firmware's path to it (`main/leg_odom_feed.h`): ticks, directions and load signs, a silent servo, a stale IMU, the yaw's sign through the real fusion |
 | `fusion` | the attitude filter, cross-checked against MuJoCo's `framezaxis` |
 | `obsdump` | the observation dump's double buffer and CSV writer; the mirror-mode pose buffer |
 | `sil` | `libctrl_sil`'s C ABI end to end: tick round trips, the bus permutation, the held bus slots, `.silw` and calibration parsing on adversarial input |
@@ -192,6 +203,8 @@ firmware/
     obs_dump.cpp        the observation dump (`obsdump`)
     net_bench.cpp       `nettime`: the policy forward pass timed every way the image can run it
     flight_rec.cpp      the flight recorder: rings, UDP sender, `rec` config (docs/flight-recorder.md)
+    leg_odom.cpp        the leg odometry (a build option): the live pose, its cost, its flight events;
+                        leg_odom_feed.h, pure: a servo read and an IMU sample -> its inputs
     joint_pose.h        measured pose, core 1 -> the beacon (mirror mode)
     scs_port_idf.cpp    scsbus::Port over UART1 -- the one servo-bus hardware seam
     shared.h            the only cross-core state, and the rules for it
@@ -205,7 +218,7 @@ firmware/
                         sim/cmd_kernel.py (pure, host-tested); envelope_rates.h picks the
                         deployed run's rates: none generated = off
     legodom/            leg odometry, planar pose from joints + IMU + hip load, the twin
-                        of link/leg_odom.py (header only, host-tested, not wired in yet)
+                        of link/leg_odom.py (header only, host-tested; run by main/leg_odom.cpp)
     scsbus/             Feetech SCS/STS protocol: codec, transactions, registers;
                         the guarded gain write and the gain check (gains.h)
     linkproto/          C++ port of link/protocol.py: frames, Watchdog, latches, UART demux;
@@ -320,6 +333,7 @@ because a flash write stalls the control tick.
 | `ntp` | SNTP sync state and server |
 | `rec [status\|<ip>[:port]\|on\|off\|idle <hz>]` | the flight recorder: one record per control tick to the UDP collector on mira ([docs/flight-recorder.md](../docs/flight-recorder.md)); address, on/off and idle rate in NVS |
 | `stat` | tick timing per phase, overruns, worst tick, IMU sampler, policy (`net:` int8/float, layers in RAM, kernel, boot self-test) |
+| `stat odom [reset\|time]` | `LEG_ODOM=1` images: the leg odometry's pose, held ticks and cost per loop; zero them; benched, time 50 ticks of its arithmetic (no servos needed) |
 | `nettime [n]` | benched: time the policy forward pass every way this image can run it (float/int8, flash/RAM, C/MAC16 kernel, per layer, swish), min/median/max µs over n passes on core 1 ([firmware-design.md §6.1](../docs/firmware-design.md)) |
 | `obsdump [on\|off\|once]` | stream the policy observation as CSV (armed only) |
 

@@ -1,8 +1,9 @@
 # Leg odometry from joints, IMU and hip load, against the overhead tracker (2026-12-18)
 
 *A dated record for #88, step 3. The estimator is [`link/leg_odom.py`](../../link/leg_odom.py), its float32
-twin [`firmware/components/legodom`](../../firmware/components/legodom/include/legodom/legodom.h). The twin is
-not wired into the firmware's loops, and nothing sends the pose over the link yet.*
+twin [`firmware/components/legodom`](../../firmware/components/legodom/include/legodom/legodom.h). The firmware's
+loops run the twin behind a build option that is off by default
+([2026-12-20](2026-12-20-leg-odometry-on-board.md)); nothing sends the pose over the link.*
 
 ## Result
 

@@ -211,7 +211,11 @@ in: 0 bench, 1 policy; b = 1 fell, 2 picked up -> autohome, 3 cleared;
 2 the hold's autohome started, 3 a walk trip recovered, 4 the hold released
 because the pack guard latched; `components/flailguard`), 12 stop (an operator
 stop, `linkproto::kFlagStop`: a = 1 hard / 0 soft, b = 1 armed / 0 benched),
-13 Wi-Fi CLI session (a = peer IPv4, b = peer port; text says). On cmd and
+13 Wi-Fi CLI session (a = peer IPv4, b = peer port; text says), 14 rail (power
+lite's servo rail: a = state, b = fault; text says; `components/railguard`),
+15 odom (the leg odometry, `LEG_ODOM=1` images, 10 Hz: a, b = x, y in µm; text =
+`yaw_urad <n> share_pm <n> ticks <n> held <n>`; the pose after the tick record
+that follows it, `experiments/leg-odometry/onboard.py`). On cmd and
 out events `a` is the channel: 0 the tether, 1 the Wi-Fi CLI
 (docs/wifi-cli.md), and a Wi-Fi cmd's `b` is its command seq. Logged command
 text has `wcli key <hex>` and the PSK of `wifi <ssid> <psk>` redacted -- the
