@@ -930,7 +930,8 @@ Pass criteria, in addition to not falling:
 | `square_return` | loco | 1 m square by waypoints (P steering on ground truth) | all 4 waypoints; ends < 0.25 m from start |
 | `circle_return` | loco | vx 0.35, wz 0.7 for one circle | ends < 0.35 m from start; mean radius ≥ 0.3 m |
 | `goal_home` | loco | the circle, then P homing with body-frame creep inside 0.3 m | ends < 0.10 m from start; radius ≥ 0.3 m |
-| `push_gauntlet` | loco | vx 0.4 under 0.6–1.4 m/s kicks at 8 % per tick | ≥ 2.0 m covered; lateral ≤ 0.5 m; heading within 35° |
+| `push_gauntlet` | loco | vx 0.4 for 13 s under the referee's standard shoves (5 N for one tick, 1 % per tick), as in every scenario: not a hard-push test | ≥ 2.0 m covered; lateral ≤ 0.5 m; heading within 35° |
+| `kick_gauntlet` | on request (`--scenarios`) | the same walk under real kicks: the torso's velocity jumps 0.6–1.4 m/s in a random direction at 8 % per tick (about four a second) | as `push_gauntlet` |
 | `speed_ladder` | loco | vx 0.1 → 0.3 → 0.6 → 0.9 → 1.2 m/s, 4 s rungs | speed MAE ≤ 0.20 m/s over each rung's back half |
 | `pursuit` | loco | chase a target moving at 0.18 m/s | final gap ≤ 0.40 m |
 | `reversal` | loco | vx 0.5 → −0.3 → stop | velocity inside the band for 0.5 s within 2 s of each flip |
@@ -949,8 +950,8 @@ Pass criteria, in addition to not falling:
 | `recover_sit` | getup | start seated, command stand | held stand within 5 s; ≥ 85 % height at the end |
 | `recover_fallen` | getup | start from a settled ragdoll | held stand within 6 s; ≥ 85 % height at the end |
 
-(Heights are fractions of the plant's nominal torso height.) `handover_stand`
-and `walk_steps_L/R` exist behind `--scenarios` only, so they never move the comparable totals.
+(Heights are fractions of the plant's nominal torso height.) `handover_stand`,
+`kick_gauntlet` and `walk_steps_L/R` exist behind `--scenarios` only, so they never move the comparable totals.
 A run can ask for extra scenarios on its own default card with `train_mjx.py
 --eval-scenarios walk_steps_L,walk_steps_R` (recorded in `config.json`); the card
 then has more rows than its family's, and its total is not comparable with the
@@ -1281,6 +1282,7 @@ the obs-spec generator rebuild the same robot:
 | reward roles | every policy joint must resolve to a role (`joint_role` in both envs: the six per-leg roles, neck, shoulder, elbow) or the env refuses to build — a joint a plant adds is held or named, never trained unregularized by accident. The posture, dof-limit and imitation terms sum over every policy joint, so the ankle roll is in them; the imitation reference keeps the sole level in pitch and roll (`mimic_sole_level`, §5) |
 | mirror | `mirror.py` maps over the policy joints (`joints=env._act_names`, as `--w-mirror-loss` passes them) and maps an unprefixed joint onto itself |
 | referee | `eval_precision.py` recognises the robot's plant by its ankle rolls and IMU (and the head camera where the plant has a head): no pinned payload; `recover_sit` and `recover_fallen` are n/a (the robot gets up with the scripted arm sequence; legs alone cannot get this body up), `handover_stand` is n/a; every other scenario runs. n/a scenarios are listed in the scorecard and left out of the totals. `eval_ref.py` rebuilds the same world from `config.json` |
+| `grade.py` | runs a policy over the 12 leg joints on an armed plant too, neck and arms held (a legs-only run with `GRADE_XML=<armed plant>` gets the same holds): every probe, the compass and plants A–E. Its actuator, sole, play, sag and spring numbers were fitted on the 1.5 kg legs-only bench robot, so an armed grade ranks policies under a stated plant and is not calibrated; what carries over is in its docstring, and the table marks armed rows |
 | parity | `sim/mjx/parity_test.py` blocks R1–R3 gate the CPU/MJX arithmetic on the robot's plant — `planb` stiffness, the held neck, a 17-servo plant with the arms held, the sole-level reference, quantization, airborne and in stance; `--robot-only` runs just those. `tests/test_robot_plant.py` is the smoke test |
 
 **Open before Gate E:**
