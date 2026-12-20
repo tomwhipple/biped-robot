@@ -104,6 +104,23 @@ def test_the_loop_never_waits_on_the_tether_or_the_wifi_client():
     assert "uartSay(s);" in lts and "wcliAsyncOutput(s);" in lts and "outputText" not in lts
 
 
+def test_the_leg_odometry_ticks_inside_the_lock_and_the_cli_only_asks():
+    """LEG_ODOM=1 (#88): the estimator has one writer at a time. Benched it is the loop, in recordBench (recorderTick,
+    inside the lock); arming needs the lock, so ctrl cannot take over in the middle of a bench tick."""
+    rb = _code(_body(FREC, "uint32_t recordBench(scsbus::Bus* bus, const BenchView& v) {"))
+    assert "odom::tick(odom::Loop::kBench," in rb
+    rec = _code(_body(CLI, "uint32_t recorderTick() {"))
+    armed = rec.index("robot::g_ctrl_owns_bus.load()")
+    assert armed < rec.index("return 0;", armed) < rec.index("robot::flight::recordBench(")
+    for name in sorted(os.listdir(MAIN)):
+        if name.endswith(".cpp") and name not in ("flight_rec.cpp", "ctrl_task.cpp", "leg_odom.cpp"):
+            assert "odom::tick(" not in _code(_read(name)), name
+    reset = _code(_read("leg_odom.cpp"))
+    assert "void requestReset() { g_resets.fetch_add(1); }" in reset
+    ctrl_ev = _code(_body(FREC, "void ctrlEvent(Ev code, const char* text, int32_t a, int32_t b) {"))
+    assert "pushEvent(g_ring_ctrl, e);" in ctrl_ev
+
+
 def test_the_stream_task_takes_the_lock_around_its_bus_transactions():
     task = _code(_body(CLI, "void streamTask(void*) {"))
     lock, unlock = task.index("robot::bench::lock();"), task.index("robot::bench::unlock();")

@@ -59,6 +59,13 @@ never covers a wait on I/O:
 - The loop never touches the tether UART or the Wi-Fi CLI's mutex. It writes its text to the recorder (lock-free) and
   to the text ring (lock-free, drops and counts when full). `housekeeping` drains the ring every iteration.
 
+**A held reply and the tether's beacon (2026-12-20).** The `link` task beacons a commander on UART0 (#395). The UART
+driver holds its TX lock for the whole of one write and spins while its buffer is full, and a held reply is one string
+of up to 2 KB. Written at once it would keep the link task out for ~130 ms of wire time (2 KB less the 512 B buffer, at
+~11.5 B/ms). Meanwhile that task reads neither command frames nor an operator stop, and housekeeping spins at its
+inherited priority 5, above the IMU sampler. So `uartSay` writes one line at a time (on PR #355 already, for
+`track steps`), and the link task gets in after the line being written.
+
 What the lock still covers is a command's own work. The #355 gate (`wcli::benchLoopRefusal`) refuses every command
 that can take more than ~10 ms while the loop plays, and it stays. The refusal text now says "this would hold its
 lock past a tick" instead of "on this task". The `imu` form of the refusal was 138 B, past `say()`'s 128 B line buffer,
@@ -138,8 +145,21 @@ Every piece of state the bench loop touches, who else touches it, and what makes
 | the loop's printed text | the loop / housekeeping | `TextRing`, lock-free; drops are counted and reported on the tether |
 | a line's reply | housekeeping only | `HeldReply` |
 | the Wi-Fi CLI server (`g_srv`) | the wcli task, housekeeping | its own mutex, unchanged. The loop no longer takes it |
-| the tether UART's TX | housekeeping only: replies, the beacon, the obs dump, the loop's text | one writer (the loop no longer writes it) |
+| the tether UART's TX | housekeeping: replies, the classic beacon, the obs dump, the loop's text; the `link` task: its commander's beacon (#395) and "line too long" | the UART driver's TX lock, held for one `uart_write_bytes`. The loop no longer writes it. `uartSay` makes one write per line, so the link task waits for one line at most, never for a whole held reply (below) |
 | `g_telemetry.vbat_mv` | the recorder's bench read, the rail, ctrl | atomic, several writers as before (unchanged) |
+
+Added 2026-12-20, for what `main` gained since:
+
+| state | writers / readers | protection |
+|---|---|---|
+| the UART0 commander (`g_tether_*`, #395) | the `link` task writes / housekeeping (the classic beacon's rule, `tether`) | atomics, one writer. `TetherCommander`, `Beacon` and its schedule are the link task's locals |
+| what a beacon reads (`g_pack_mv`, `g_pack_reads`, `g_telemetry`, the joint pose, `battGuard().level()`, the rail's snapshot) | the loop (`packSenseTick`, the recorder's bench read), ctrl, the rail / `link` and `wifi_link` | as on `main`: atomics, the sequence-counted pose buffer, single loads. `g_pack_*`'s one writer moved from housekeeping to the loop |
+| the home pose and the arms' fitted flags (#368) | `cal` writes / `home`, `move`, the fall/flail autohome | bench lock, with the rest of the calibration. The v3 → v4 migration runs at boot, before the tasks |
+| the leg odometry's estimator (`g_feed`, its cost sums; `LEG_ODOM=1`) | the loop, in `recordBench`; ctrl, in `recordFlight` while armed | one at a time by the bus handover. The loop ticks it inside the bench lock and only with the mode at bench and the bus not ctrl's. Arming needs the lock, so ctrl cannot start in the middle of a bench tick, and ctrl gives the bus up only at the start of a later tick than its last `recordFlight` |
+| its published pose, counters and costs | the ticking loop writes / `stat`, `stat odom` on housekeeping | atomics; fields may tear against each other, as on `main` |
+| its reset (`stat odom reset`) | housekeeping counts a request up / the ticking loop applies it at its next tick | two atomics, one writer each. Housekeeping never touches the estimator |
+| its timing (`stat odom time`) | housekeeping, on an estimator of its own on the stack | no shared state. It computes for some ms with the bench lock held, so the gate refuses it while the loop plays |
+| its 10 Hz `odom` events | the loop through `flight::event`, ctrl through `flight::ctrlEvent` | each into its own task's ring: the bench ring (`src` 2), ctrl's ring (`src` 1) |
 
 Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. The house task's banner prints only.
 
