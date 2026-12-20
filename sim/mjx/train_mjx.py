@@ -297,6 +297,11 @@ def make_parser():
                    help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
                         "primitive) with a uniform heading; without it, every episode starts on the home marker, "
                         "facing +x")
+    p.add_argument("--world-floor-friction", action="store_true",
+                   help="sliding friction per floor zone of the world (lab carpet, doorway, hallway): each surface "
+                        "draws its own value per episode from its range in the world's JSON (assumed, not "
+                        "measured), set under each sole pad from the zone it is in. Outside the zones --contact-mu "
+                        "(or the plant's friction) holds, inside them the zone's value replaces it")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -1221,9 +1226,10 @@ def build_env_kw(args):
         env_kw["terrain"] = True
     if args.world:
         import world_geoms   # jax-free, shared with both envs
-        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn)
-    elif args.world_groups or args.world_spawn:
-        raise SystemExit("--world-groups / --world-spawn need --world")
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn,
+                                                floor_friction=args.world_floor_friction)
+    elif args.world_groups or args.world_spawn or args.world_floor_friction:
+        raise SystemExit("--world-groups / --world-spawn / --world-floor-friction need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:

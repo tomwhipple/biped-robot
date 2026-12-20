@@ -1184,6 +1184,7 @@ class BimoWalkerEnv(gym.Env):
         # "cable_as": "capsule" | "box"} -- its walls, furniture, clutter (and cables) as static geoms on the
         # plane, the same geoms sim/mjx builds; spawn=True draws each episode's start uniformly over the world's
         # spawn cells with a uniform heading (else the home marker, yaw 0). None = no world, the model unchanged.
+        # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
         world: dict | None = None,
         terrain_mosaic: bool = False,  # loco_v7knee (2026-07-29): load the
         # SHARED static tiled mosaic (build/v6/sim/terrain_mosaic.npz, 0-20 mm tiles)
@@ -2097,6 +2098,12 @@ class BimoWalkerEnv(gym.Env):
                       or "").startswith(f"{side}_pad")) or (sole,)
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
+        # sliding friction per floor zone (#419, world spec floor_friction; env_mjx mirror); None = off
+        self._zone_fr = self._zone_mu = None
+        if self.world and self.world.get("floor_friction"):
+            self._zone_fr = world_geoms.FloorFriction(
+                world_geoms.load(self.world["world"]), self._pad_gids, self._floor_gid,
+                self.model.geom_priority, self.model.geom_priority[self._floor_gid])
 
         # Terrain bookkeeping: cached (nrow, ncol) height grid in [0,1] for the
         # ground-height lookup, and a dirty flag so render() re-uploads the
@@ -3035,8 +3042,19 @@ class BimoWalkerEnv(gym.Env):
         # a released state (and its raised frictionloss) from a prior episode.
         if not self._torque_on:
             self.set_torque_enabled(True)
+        if self._zone_fr is not None:
+            # the last episode's zone friction off the pads and the floor, before the dynamics draw
+            g = np.append(self._zone_fr.pads, self._floor_gid)
+            self.model.geom_friction[g, 0] = self._nom_friction[g, 0]
         if self.domain_rand:
             self._randomize_dynamics()
+        if self._zone_fr is not None:
+            # this episode's friction per floor zone (step() puts it under the pads); the fall and settle of a
+            # recovery start still run on the friction without zones, as in env_mjx
+            zf = self._zone_fr
+            self._zone_mu = (self.np_random.uniform(zf.lo, zf.hi) if self.domain_rand
+                             else 0.5 * (zf.lo + zf.hi))
+            self._zone_out = zf.outside(self.model.geom_friction)
         if self._payload_bid is not None and self.payload_max:
             # per-episode payload draw (after DR, which rewrites all body
             # masses from nominal): uniform 0..payload_max, inertia scaled
@@ -3472,6 +3490,11 @@ class BimoWalkerEnv(gym.Env):
             # foot-off sag: this tick's spring rest angles from the feet's load shares now
             self._fs_shift = footoff_sag_shift(self._fs_theta, self._footoff_share(),
                                                self._fs_side, self._fs_sign, self._fs_part)
+        if self._zone_fr is not None:
+            # the friction of the floor zone under each sole pad, held for the tick (#419)
+            zf, fr = self._zone_fr, self.model.geom_friction
+            fr[zf.pads, 0], fr[self._floor_gid, 0] = zf.slides(
+                self._zone_mu, self.data.geom_xpos[zf.pads, :2], self._zone_out)
         for i in range(self.n_substeps):
             cur = self._last_target if i < lat_k else target
             if self._servo is not None:
