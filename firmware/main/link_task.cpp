@@ -78,8 +78,19 @@ std::atomic<uint32_t> g_tether_tx_ext{0};
 // is exactly one writer of this UART anyway.
 char g_obs_line[kObsDumpLineMax];
 
+// One driver write per text line, however many lines come at once (a `track
+// steps` reply is up to 1.6 KB in one string). The UART driver holds its TX
+// lock for the whole of one write and spins while its 512 B buffer is full. The
+// link task's beacon waits for that lock: meanwhile it reads no command frame
+// and no operator stop, and the writer spins at the link task's priority, above
+// the IMU sampler. Line by line that lasts one line (~10 ms), not ~100 ms.
 void uartSay(const char* s) {
-    uart_write_bytes(board::kHostUart, s, strlen(s));
+    while (*s != '\0') {
+        const char* nl = strchr(s, '\n');
+        const size_t n = nl != nullptr ? static_cast<size_t>(nl - s) + 1 : strlen(s);
+        uart_write_bytes(board::kHostUart, s, n);
+        s += n;
+    }
 }
 
 // The sink for a TETHER line's reply: the tether, and -- when the flight
