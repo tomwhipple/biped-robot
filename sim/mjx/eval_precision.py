@@ -2580,7 +2580,8 @@ ENV_EXTRA = {
     # Kept as it is: every card was made this way, and the entry gives the scenario its own env
     "push_gauntlet": dict(push_prob=0.08, kick_range=(0.6, 1.4)),
     # those kicks, really applied: the torso's velocity jumps 0.6-1.4 m/s in a random direction at
-    # 8 % per tick, about four times a second
+    # 8 % per tick, about four times a second. Too hard to rank today's walkers: the two graded on
+    # 2026-12-20 (a legs-only student, the torso-v9 candidate) fell 8 of 8, all within 1.7 s
     "kick_gauntlet": dict(push_kick=True, push_prob=0.08, kick_range=(0.6, 1.4)),
     # the lab world (#419): make_env fills in the run's own world name (else LAB_WORLD)
     "lab_wander": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=True)),
