@@ -193,6 +193,13 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
   - The default image is `0x11cb40` B, up 2.5 KB from `0x11c150` (63 % of the app partition free). Static DRAM is
     177 952 B (98.5 %, 2.8 KB left; it was 176 792 B). IRAM is unchanged.
   - The power-lite image is `0x1206c0` B. Static DRAM is 178 128 B (98.6 %, 2.6 KB left).
+- Builds on the main of 2026-12-20 (the link task's stack alone grew by 1 KB there, #395):
+
+  | image | PR #355: bytes, static DRAM left | this branch: bytes, static DRAM left |
+  |---|---|---|
+  | `make firmware` | `0x11cd90`, 2 888 B | `0x11d790`, 1 728 B (99.0 % used) |
+  | `POWER_LITE=1` | `0x120920`, 2 712 B | `0x121300`, 1 552 B (99.1 %) |
+  | `LEG_ODOM=1` | `0x11e2b0`, 2 728 B | `0x11eca0`, 1 568 B (99.1 %) |
 
 ## Bench check (next robot session, after PR #355's own step; one change per run)
 
