@@ -23,6 +23,7 @@
 #include "freertos/task.h"
 #include "gaitplay/track.h"
 #include "imu_sampler.h"
+#include "leg_odom.h"
 #include "linkproto/watchdog.h"
 #include "cmdslew/envelope_rates.h"
 #include "mech_envelope.h"
@@ -325,9 +326,25 @@ void publish(linkproto::LinkState st, uint32_t faults, const float up[3],
 // what this tick already holds -- the SYNC READ above is the feedback, so the
 // recorder adds no bus traffic. Off, it is one relaxed load; on, an encode
 // into a lock-free ring (max cost: `rec` status, max push ctrl).
+//
+// Every armed tick passes here exactly once, limp ones included, with its goals
+// already on the wire: so the leg odometry (leg_odom.h, a build option) ticks
+// here too, on the same reading and whether or not the recorder is on.
 void recordFlight(int64_t t0, int64_t t_read0, int64_t t_read1,
                   linkproto::LinkState st, const imu::Sample& s, int nwr,
                   const obs::Inputs* in, uint8_t vbat_dv) {
+    if constexpr (odom::kFitted) {
+        odom::Reading r;
+        r.nfit = g_nfit;
+        r.fit_bus = g_fit_bus;
+        r.fb = g_fit_fb;
+        r.ok = g_fit_ok;
+        r.cal = &g_cal;
+        r.quat = s.quat;
+        r.imu_valid = s.valid;
+        r.imu_age_us = t0 - static_cast<int64_t>(s.t_us);
+        odom::tick(odom::Loop::kCtrl, t0, r);
+    }
     if (!flight::enabled()) return;
     flight::CtrlView v;
     v.t0_us = t0;

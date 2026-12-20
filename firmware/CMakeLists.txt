@@ -62,6 +62,15 @@ if(BIMO_POWER_LITE)
     message(STATUS "bimo: power lite")
 endif()
 
+# The leg odometry in the control loop (main/leg_odom.h, #88). OFF unless asked for
+# (`make firmware LEG_ODOM=1`): its cost on the ESP32 is not measured yet. Off, the
+# image is the same as one without it. Its own -B, like the two above.
+option(BIMO_LEG_ODOM "run the leg odometry on every servo read" OFF)
+if(BIMO_LEG_ODOM)
+    idf_build_set_property(COMPILE_DEFINITIONS "BIMO_LEG_ODOM=1" APPEND)
+    message(STATUS "bimo: leg odometry")
+endif()
+
 project(bimo_firmware)
 
 if(BIMO_POWER_LITE)

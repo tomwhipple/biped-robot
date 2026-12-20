@@ -28,6 +28,7 @@
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
+#include "leg_odom.h"
 #include "link_task.h"
 #include "home_pose.h"
 #include "mech_envelope.h"
@@ -3254,6 +3255,60 @@ void cmdRail(Sink out, int argc, char** argv) {
 }
 #endif
 
+#if BIMO_LEG_ODOM
+// The leg odometry's lines in `stat`, and `stat odom [reset|time]` (leg_odom.h). Forms of `stat` and not
+// a word of their own: `stat` is already allowed over Wi-Fi, benched and armed, and these touch RAM only.
+void odomStatus(Sink out) {
+    robot::odom::Status s;
+    robot::odom::getStatus(s);
+    say(out, "leg odom: x %.4f  y %.4f m  yaw %.2f deg  left share %.2f%s\r\n",
+        static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.yaw) * 57.29578,
+        static_cast<double>(s.share), s.reset_pending ? "  (reset waits for the next tick)" : "");
+    say(out, "  ticks %lu, held %lu (a reading missing or not a number)\r\n",
+        static_cast<unsigned long>(s.ticks), static_cast<unsigned long>(s.held));
+    static const char* const kLoop[robot::odom::kLoops] = {"armed", "bench"};
+    for (int i = 0; i < robot::odom::kLoops; ++i) {
+        say(out, "  cost %s: mean %.1f  max %lu us  over %lu ticks\r\n", kLoop[i],
+            static_cast<double>(s.cost[i].mean_us), static_cast<unsigned long>(s.cost[i].max_us),
+            static_cast<unsigned long>(s.cost[i].n));
+    }
+    if (robot::g_mode_request.load() == robot::Mode::kBench && !robot::flight::enabled()) {
+        out("  benched with `rec` off: nothing reads the servos, so the pose stands still\r\n");
+    }
+}
+
+void cmdStatOdom(Sink out, int argc, char** argv) {
+    if (argc == 2) {
+        odomStatus(out);
+        return;
+    }
+    if (argc == 3 && !strcmp(argv[2], "reset")) {
+        robot::odom::requestReset();
+        out("leg odom: pose, counters and costs to zero at the next tick\r\n");
+        return;
+    }
+    if (argc == 3 && !strcmp(argv[2], "time")) {
+        // A few ms of arithmetic on this task: not under a moving robot.
+        if (robot::g_mode_request.load() != robot::Mode::kBench || robot::g_ctrl_owns_bus.load() ||
+            s_traj_active || s_track_on || s_trace_on) {
+            out("busy: armed, or the bench loop is playing\r\n");
+            return;
+        }
+        constexpr int kPasses = 50;
+        const robot::odom::Cost c = robot::odom::timeTicks(kPasses);
+        if (c.n == 0) {
+            out("leg odom: the timing walk held a tick -- no number\r\n");
+            return;
+        }
+        say(out, "leg odom: one tick's arithmetic mean %.1f  max %lu us over %lu ticks (core %d)\r\n",
+            static_cast<double>(c.mean_us), static_cast<unsigned long>(c.max_us),
+            static_cast<unsigned long>(c.n), static_cast<int>(xPortGetCoreID()));
+        return;
+    }
+    out("usage: stat odom [reset|time]\r\n");
+}
+#endif
+
 void cmdStat(Sink out) {
     say(out, "ticks %lu  late %lu (%u%%)  worst %lu us  state %u  "
              "servo_err 0x%04X\r\n",
@@ -3271,6 +3326,9 @@ void cmdStat(Sink out) {
         static_cast<unsigned long>(robot::g_telemetry.us_net.load()),
         static_cast<unsigned long>(robot::g_telemetry.us_write.load()),
         static_cast<unsigned long>(robot::g_telemetry.us_other.load()));
+#if BIMO_LEG_ODOM
+    odomStatus(out);
+#endif
     say(out, "  imu sampler: %lu samples, %lu failures (%d ms period, tick-averaged gyro)\r\n",
         static_cast<unsigned long>(robot::imuSampleTotal()),
         static_cast<unsigned long>(robot::imuSampleFailures()), robot::kImuPeriodMs);
@@ -5393,6 +5451,9 @@ void banner(Sink out) {
     out("  ntp                  wall clock: SNTP sync state (server from DHCP)\r\n");
     out("  rec [status|<ip>[:port]|on|off|idle <hz>]   flight recorder -> UDP collector\r\n");
     out("  stat                 tick timing and fault counters\r\n");
+#if BIMO_LEG_ODOM
+    out("  stat odom [reset|time]   the leg odometry: pose, held ticks, cost; zero it; time one tick\r\n");
+#endif
     out("  nettime [n]          time the policy forward pass every way this image\r\n"
         "                       can run it (benched; n passes, default 20)\r\n");
     out("  obsdump [on|off|once]   stream the policy's observation as CSV\r\n");
@@ -5477,6 +5538,12 @@ void execute(const char* line, Sink out, bool remote) {
 #if BIMO_POWER_LITE
     if (!strcmp(c, "rail")) {
         cmdRail(out, argc, argv);
+        return;
+    }
+#endif
+#if BIMO_LEG_ODOM
+    if (!strcmp(c, "stat") && argc >= 2 && !strcmp(argv[1], "odom")) {
+        cmdStatOdom(out, argc, argv);
         return;
     }
 #endif

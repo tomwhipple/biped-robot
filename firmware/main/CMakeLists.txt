@@ -15,3 +15,9 @@ idf_component_register(
 if(BIMO_POWER_LITE)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::esp_adc)
 endif()
+# The leg odometry (leg_odom.h). Added late for the same reason: a default image
+# must not change. legodom is header only.
+if(BIMO_LEG_ODOM)
+    target_sources(${COMPONENT_LIB} PRIVATE "leg_odom.cpp")
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::legodom)
+endif()
