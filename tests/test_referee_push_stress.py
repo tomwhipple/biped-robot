@@ -17,13 +17,48 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("MUJOCO_GL", "disabled")
 
 
-def _env(cfg_extra, nominal=False):
+def _env(cfg_extra, nominal=False, scenario=None):
     import eval_precision as ep
     import robot_plant
     kw = robot_plant.robot_env_kwargs()
     cfg = dict(kw, precision=True, action_map="full", push_force=40.0, push_prob=0.5,
                **cfg_extra)
-    return ep.make_env(cfg, 10.0, nominal, kw["xml_path"])
+    return ep.make_env(cfg, 10.0, nominal, kw["xml_path"], extra=ep.ENV_EXTRA.get(scenario))
+
+
+def test_push_gauntlet_still_gets_the_pinned_pushes():
+    """Its ENV_EXTRA entry asks for 0.6-1.4 m/s kicks at 8 %; it has always run the standard 5 N
+    shoves, and every card's push_gauntlet row was made that way."""
+    import eval_precision as ep
+    assert ep.ENV_EXTRA["push_gauntlet"] == dict(push_prob=0.08, kick_range=(0.6, 1.4))
+    env = _env({"push_kick": True, "kick_range": [0.1, 1.0]}, scenario="push_gauntlet")
+    assert (env.push_kick, env.push_force, env.push_prob) == (False, 5.0, 0.01)
+    assert "push_gauntlet" in ep.ORDER and "push_gauntlet" in ep.FAMILY_SCENARIOS["loco"]
+
+
+def test_kick_gauntlet_gets_the_kicks_its_settings_ask_for():
+    import numpy as np
+    want = (True, 0.0, 0.08, (0.6, 1.4))
+    for cfg, nominal in (({}, False), ({}, True), ({"kick_range": [0.1, 1.0]}, False),
+                         ({"_referee_push_force": 15.0, "_referee_push_prob": 0.02}, False)):
+        env = _env(cfg, nominal, scenario="kick_gauntlet")
+        assert (env.push_kick, env.push_force, env.push_prob, tuple(env.kick_range)) == want
+    # and they land: a tick that draws a kick moves the torso 0.6-1.4 m/s off the same tick without
+    a, b = (_env({}, nominal=True, scenario="kick_gauntlet") for _ in range(2))
+    a.push_prob, b.push_prob = 1.0, 0.0
+    for e in (a, b):
+        e.reset(seed=3)
+        e.step(np.zeros(e.action_space.shape[0], np.float32))
+    dv = float(np.hypot(*(a.data.qvel[:2] - b.data.qvel[:2])))
+    assert 0.3 < dv < 1.6
+
+
+def test_kick_gauntlet_is_opt_in():
+    import eval_precision as ep
+    assert "kick_gauntlet" in ep._registry() and "kick_gauntlet" in ep.EXTRA_SCENARIOS
+    assert "kick_gauntlet" not in ep.ORDER + ep.LAB_SCENARIOS
+    assert not any("kick_gauntlet" in v for v in ep.FAMILY_SCENARIOS.values())
+    assert ep._headline("kick_gauntlet", {"distance": {"mean": 1.0}}) == "d=1.0m"
 
 
 def test_referee_pins_the_hardware_claim_pushes_whatever_the_run_trained_with():
