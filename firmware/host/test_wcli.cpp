@@ -804,6 +804,8 @@ void testPolicy() {
         {"PING", false, Verdict::kRefuseUnknown},
         // armed: status reads only
         {"stat", true, Verdict::kAllow},
+        {"stat odom reset", true, Verdict::kAllow},     // RAM only (LEG_ODOM=1 images)
+        {"stat odom reset", false, Verdict::kAllow},
         {"help", true, Verdict::kAllow},
         {"wifi", true, Verdict::kAllow},
         {"rec status", true, Verdict::kAllow},
@@ -907,7 +909,9 @@ void testBenchLoopGate() {
         "heading", "stat", "ntp", "shape 8", "limit", "standclock", "obsfreeze none",
         "reg 3 56", "pos 3", "ping 3", "torque", "move 3 2048", "stream status", "imu ring", "imu avg on", "imu gscale",
         "imu mount", "imu bias online", "imu bias online off", "batt", "rec",
-        "rec status", "obsdump off", "wifi", "wcli", "", "   "};
+        "rec status", "obsdump off", "wifi", "wcli",
+        // atomics and a short print: the UART0 link's counters, the leg odometry's pose and its reset request
+        "tether", "stat odom", "stat odom reset", "", "   "};
     for (const char* line : kRuns) {
         const char* why = wcli::benchLoopRefusal(line);
         if (why) fprintf(stderr, "  benchLoopRefusal(\"%s\") = \"%s\", want run\n", line, why);
@@ -921,7 +925,7 @@ void testBenchLoopGate() {
         "id 1 2", "middle 3", "regw 3 41 0", "stream 3", "stream dump",
         "sweep", "balance log", "batt reset", "rec 10.0.0.2", "rec on", "rec off",
         "rec idle 5", "obsdump on", "wifi ssid psk",
-        "wcli key clear", "rail on", "frobnicate"};
+        "wcli key clear", "rail on", "stat odom time", "frobnicate"};
     for (const char* line : kRefused) {
         const char* why = wcli::benchLoopRefusal(line);
         if (!why) fprintf(stderr, "  benchLoopRefusal(\"%s\") = run, want refused\n", line);

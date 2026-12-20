@@ -5,7 +5,16 @@
 # The hook diffs the pushed refs and runs only the gates the change can
 # affect. Inert files -- anything under docs/, *.md, images, PDFs, HTML
 # reports, .github/ and .claude/ -- are read by no gate, so they trigger
-# none: a push of only those runs nothing.
+# none: a push of only those runs nothing. The exception: an inert file that a
+# test reads is NOT inert (2026-11-25: PR #353 changed the port column of
+# docs/servo-map.md, tests/test_current_budget_ports.py parses it, the docs-only
+# push skipped the gates and main went red). A file counts as read when a
+# tests/*.py at the pushed sha names its basename (git grep -F); a generic
+# basename -- README.md, index.md, NOTES.md, or one that more than one tracked
+# file carries -- must also be named together with its parent directory (a
+# root-level generic file: its quoted name). Such a file turns the Python gates
+# on and the hook says which test reads it. Any other doc stays inert, so
+# Tom's rule (2026-10-08) holds: updating an .md file does not trigger the gates.
 # The C/C++ gates ([1], [4]-[9]) run only when the push changes C/C++: a
 # source or header anywhere, anything else under firmware/, or the root
 # .clang-tidy (Tom, 2026-10-06: "the C++ checks should only fire when there
@@ -14,36 +23,48 @@
 # python/sil tests"); the suites read sim/, cad/, tools/, link/, firmware/
 # and experiments/, so any non-inert file triggers them. Without C/C++
 # changes [1] just builds the SIL suite's library. PREPUSH_ALL=1 forces
-# every gate, and so does a push the hook cannot diff (run by hand, a remote
+# every gate (PREPUSH_CLASSIFY_ONLY=1 stops after printing the ON/SKIP lines,
+# for tests/test_prepush_classify.py), and so does a push the hook cannot diff (run by hand, a remote
 # tip it does not have, no merge base with origin/main).
 #
 # Per Tom (2026-09-16): "disable all CI on this project and make it run as a
 # pre-push hook instead." ALL gates the old CI ran execute here, each as a
 # make target, so `make <target>` runs a gate the same way by hand:
-#   [0/9] generated       make generated  (first, alone: the plant, the policy
+#   [0/10] generated      make generated  (first, alone: the plant, the policy
 #                         sets and the test vectors every later gate reads)
-#   [1/9] host check      make host       (hard; C/C++ pushes, else make sil-lib
-#                         when [3/9] runs)
-#   [2/9] link-tests      make pytest     (hard; non-inert pushes)
-#   [3/9] sil-suite       make sil-suite  (hard; non-inert pushes; the tests
+#   [1/10] host check     make host       (hard; C/C++ pushes, else make sil-lib
+#                         when [3/10] runs)
+#   [2/10] link-tests     make pytest     (hard; non-inert pushes)
+#   [3/10] sil-suite      make sil-suite  (hard; non-inert pushes; the tests
 #                         that need the deployed run's gitignored artifacts
 #                         SKIP with a reason on a machine without them)
-#   [4/9] cmake-ctest     make cmake-check (C/C++ pushes; SKIP without cmake)
-#   [5/9] clang-tidy      make tidy        (SKIP without clang-tidy)
-#   [6/9] clang-tidy-gui  make tidy-gui    (SKIP without clang-tidy; runs make deps)
-#   [7/9] cppcheck        make cppcheck    (SKIP without cppcheck)
-#   [8-9/9] esp32-build   make firmware, then make firmware-powerlite (the
+#   [4/10] cmake-ctest    make cmake-check (C/C++ pushes; SKIP without cmake)
+#   [5/10] clang-tidy     make tidy        (SKIP without clang-tidy)
+#   [6/10] clang-tidy-gui make tidy-gui    (SKIP without clang-tidy; runs make deps)
+#   [7/10] cppcheck       make cppcheck    (SKIP without cppcheck)
+#   [8-9/10] esp32-build  make firmware, then make firmware-powerlite (the
 #                         build option off and on, so neither image can rot)
 #                         (idf.py on PATH, else $IDF_PATH/export.sh,
 #                         else ~/esp/esp-idf or ~/.espressif/frameworks/esp-idf-v5.4;
 #                         no ESP-IDF fails the push unless SKIP_ESP32=1)
+#   [10/10] bipedd        make bipedd-gate (pushes that change pi/bipedd/, pi/cross/,
+#                         link/, firmware/components/linkproto/, firmware/components/wcli/,
+#                         firmware/host/wcli_twin.cpp, robo/, mk/bipedd.mk
+#                         or mk/cross.mk: the Pi's daemon against link/link_twin.py
+#                         on loopback; without robo-control, its venv or zenoh-cpp
+#                         it fails, saying what is missing, unless SKIP_BIPEDD=1,
+#                         which host mira ignores), then make cross-gate (bipedd
+#                         cross-built for the Pi in the pinned image and its
+#                         binary checked; "skipped: no cross image" where the
+#                         image is not on the machine)
 # Static-analysis gates fail on findings (same pass/fail semantics as the old
 # CI jobs: run-clang-tidy honours WarningsAsErrors from .clang-tidy;
 # cppcheck.sh fails on ANY finding).
 #
 # The gates run concurrently where they share nothing (#329): [1] host starts
 # with [4]+[5] (cmake-check, then tidy: both use build/host-cmake), [7] and
-# [8-9] (firmware, then firmware-powerlite: both use firmware/sdkconfig); [2]
+# [8-9] (firmware, then firmware-powerlite: both use firmware/sdkconfig) and [10]
+# (bipedd builds in build/bipedd, tidy's bipedd half in build/bipedd-tidy); [2]
 # and [3] start when [1] is done (they read what it built in
 # firmware/host/build) and run side by side; [6] starts when [1], [2] and [3] are
 # done (it may delete firmware/host/build). [2] runs pytest-xdist workers
@@ -55,8 +76,13 @@
 # Pushes that run gates queue on one lock per user per machine (flock;
 # PREPUSH_NOLOCK=1 skips it), so two worktrees' gates never run side by side.
 #
-# Enable once per clone:
-#   git config core.hooksPath .githooks
+# Before any of that, on every push (docs only included), the hook checks that
+# AGENTS.md's common rules are the ones the three robot repos share
+# (tools/check_common_rules.sh, `make common-rules`; robo-control#33). Then,
+# when the Python gates are on, that the venv's GPU stack matches its wheel
+# RECORDs (`make venv-check`, about 2 s; biped-robot#409).
+#
+# Enable once per clone: `make hooks` (git config core.hooksPath .githooks).
 
 set -u
 
@@ -92,9 +118,38 @@ is_inert() {
   esac
   return 1
 }
+# doc_readers <sha> <file> <tree>: the tests/*.py at <sha> that read the inert
+# <file> (<tree> = the tracked paths at <sha>), one per line; empty = none.
+doc_readers() {
+  _base="${2##*/}"
+  case "$2" in */*) _dir="${2%/*}"; _dir="${_dir##*/}" ;; *) _dir="" ;; esac
+  _generic=""
+  case "$_base" in README.md|index.md|NOTES.md) _generic=1 ;; esac
+  if [ -z "$_generic" ] && [ "$(printf '%s\n' "$3" | awk -v b="$_base" \
+       '{ n = split($0, a, "/"); if (a[n] == b) c++ } END { print c + 0 }')" -gt 1 ]; then
+    _generic=1
+  fi
+  if [ -z "$_generic" ]; then
+    git grep -l -F -e "$_base" "$1" -- 'tests/*.py' 2>/dev/null
+  elif [ -n "$_dir" ]; then
+    git grep -l --all-match -F -e "$_base" -e "$_dir" "$1" -- 'tests/*.py' 2>/dev/null
+  else
+    git grep -l -F -e "\"$_base\"" "$1" -- 'tests/*.py' 2>/dev/null
+  fi | sed 's/^[^:]*://' | head -3
+}
 is_cpp() {
   case "$1" in
     *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.ino|firmware/*|.clang-tidy) return 0 ;;
+  esac
+  return 1
+}
+# What the bipedd gate [10] reads: the daemon, the link it speaks and the twin it is tested
+# against, the codecs it is built from (the link's and the Wi-Fi CLI's, whose twin it is also tested
+# against), the robot description, its cross-build, their make files.
+is_bipedd() {
+  case "$1" in
+    pi/bipedd/*|pi/cross/*|link/*|firmware/components/linkproto/*|firmware/components/wcli/*|\
+    firmware/host/wcli_twin.cpp|robo/*|mk/bipedd.mk|mk/cross.mk) return 0 ;;
   esac
   return 1
 }
@@ -102,6 +157,7 @@ is_cpp() {
 force=""
 cpp_files=""
 py_files=""
+bipedd_files=""
 if [ "${PREPUSH_ALL:-0}" != "0" ]; then
   force="PREPUSH_ALL=$PREPUSH_ALL"
 elif [ -t 0 ]; then
@@ -127,17 +183,30 @@ else
       force="cannot diff $lsha against the remote"
       continue
     fi
+    tree="$(git ls-tree -r --name-only "$lsha" 2>/dev/null)"
     live="$(printf '%s\n' "$names" |
       while IFS= read -r f; do
-        if [ -n "$f" ] && ! is_inert "$f"; then printf '%s\n' "$f"; fi
+        [ -n "$f" ] || continue
+        if ! is_inert "$f"; then printf '%s\n' "$f"; continue; fi
+        readers="$(doc_readers "$lsha" "$f" "$tree" | tr '\n' ' ')"
+        if [ -n "$readers" ]; then
+          echo "pre-push: $f is read by $readers-- Python gates needed" >&2
+          printf '%s\n' "$f"
+        fi
       done)"
     [ -n "$live" ] || continue
     py_files="$py_files$live
 "
     hits="$(printf '%s\n' "$live" |
-      while IFS= read -r f; do if is_cpp "$f"; then printf '%s\n' "$f"; fi; done)"
+      while IFS= read -r f; do if ! is_inert "$f" && is_cpp "$f"; then printf '%s\n' "$f"; fi; done)"
     if [ -n "$hits" ]; then
       cpp_files="$cpp_files$hits
+"
+    fi
+    hits="$(printf '%s\n' "$live" |
+      while IFS= read -r f; do if is_bipedd "$f"; then printf '%s\n' "$f"; fi; done)"
+    if [ -n "$hits" ]; then
+      bipedd_files="$bipedd_files$hits
 "
     fi
   done
@@ -155,11 +224,14 @@ changed() {
 if [ -n "$force" ]; then
   cpp="$force"
   py="$force"
+  bipedd="$force"
 else
   cpp=""
   py=""
+  bipedd=""
   if [ -n "$cpp_files" ]; then cpp="$(changed "$cpp_files" C/C++)"; fi
   if [ -n "$py_files" ]; then py="$(changed "$py_files" non-doc)"; fi
+  if [ -n "$bipedd_files" ]; then bipedd="$(changed "$bipedd_files" bipedd)"; fi
 fi
 if [ -n "$cpp" ]; then
   echo "C/C++ gates: ON ($cpp)"
@@ -171,6 +243,29 @@ if [ -n "$py" ]; then
 else
   echo "Python gates: SKIP -- this push changes only docs/, *.md, images, PDFs, HTML, .github/ or .claude/ (PREPUSH_ALL=1 forces them)"
 fi
+if [ -n "$bipedd" ]; then
+  echo "bipedd gate: ON ($bipedd)"
+else
+  echo "bipedd gate: SKIP -- this push changes nothing under pi/bipedd/, pi/cross/, link/, firmware/components/linkproto/, firmware/components/wcli/, firmware/host/wcli_twin.cpp, robo/, mk/bipedd.mk or mk/cross.mk (PREPUSH_ALL=1 forces it)"
+fi
+
+[ "${PREPUSH_CLASSIFY_ONLY:-0}" = "0" ] || exit 0
+
+# Every push: the common rules at the top of AGENTS.md (a few ms, no build).
+if ! sh "$ROOT/tools/check_common_rules.sh"; then
+  echo "Pre-push gate FAILED: AGENTS.md's common rules (make common-rules). Push blocked." >&2
+  exit 1
+fi
+
+# Python gates only: the GPU stack in the venv matches its wheel RECORDs (about
+# 2 s, read-only; biped-robot#409). It checks the environment those gates run
+# in, so a docs-only push skips it; PREPUSH_ALL=1 turns the Python gates on.
+if [ -n "$py" ]; then
+  if ! make -C "$ROOT" PY="$PY" venv-check; then
+    echo "Pre-push gate FAILED: the venv's GPU stack differs from its wheel RECORDs (make venv-check; see biped-robot#409). Push blocked." >&2
+    exit 1
+  fi
+fi
 
 echo "== pre-push: making sure everything compiles, links and passes =="
 
@@ -181,7 +276,7 @@ echo "== pre-push: making sure everything compiles, links and passes =="
 # take it. Without flock (macOS) or with PREPUSH_NOLOCK=1 there is no lock. The
 # wait gives up after PREPUSH_LOCK_WAIT seconds (default 3600) and runs anyway,
 # so a stray process holding the lock cannot block pushes forever.
-if [ -n "$cpp$py" ] && [ "${PREPUSH_NOLOCK:-0}" = "0" ] && command -v flock >/dev/null 2>&1; then
+if [ -n "$cpp$py$bipedd" ] && [ "${PREPUSH_NOLOCK:-0}" = "0" ] && command -v flock >/dev/null 2>&1; then
   PLOCK="${TMPDIR:-/tmp}/biped-robot-prepush-$(id -u).lock"
   if exec 9>>"$PLOCK"; then
     if ! flock -n 9; then
@@ -301,12 +396,12 @@ await() {
   done
 }
 
-# [0/9] what the gates build from, once, before they run side by side: the
+# [0/10] what the gates build from, once, before they run side by side: the
 # plant, the policy sets of firmware/deployed/ and the test vectors (`make
 # generated`). Every gate below depends on some of it; built here first, it is
 # up to date for all of them, and no two gates write it at once.
 if [ -n "$cpp" ] || [ -n "$py" ]; then
-  launch "0/9 generated" generated
+  launch "0/10 generated" generated
   await generated
   if [ "$(cat "$GDIR/generated.rc")" != 0 ]; then
     echo "FAIL: the generated inputs did not build; no other gate ran" >&2
@@ -314,21 +409,32 @@ if [ -n "$cpp" ] || [ -n "$py" ]; then
   fi
 fi
 
-# [1/9] the host checks (the mjpeg.cpp lesson) and the consoles; without C/C++
-# changes only the SIL library that [3/9] loads.
+# [1/10] the host checks (the mjpeg.cpp lesson) and the consoles; without C/C++
+# changes only the SIL library that [3/10] loads.
 if [ -n "$cpp" ]; then
-  launch "1/9 host" host
+  launch "1/10 host" host
 elif [ -n "$py" ]; then
-  launch "1/9 sil-lib" sil-lib
+  launch "1/10 sil-lib" sil-lib
+fi
+
+# [10/10] bipedd: its own build directory, its own loopback ports and bus namespaces; it
+# shares nothing with the gates above. Then the cross-build of the same sources for the Pi
+# (build/pi-gate, in the pinned image with no network; a SKIP line and a pass where the image
+# is not on this machine), after it, so the two builds never run side by side.
+if [ -n "$bipedd" ]; then
+  launch "10/10 bipedd" bipedd-gate "10/10 bipedd cross" cross-gate
+else
+  echo "" >&2
+  echo "SKIP: bipedd (nothing it reads changed)" >&2
 fi
 
 if [ -n "$cpp" ]; then
-  launch "4/9 cmake-ctest" cmake-check "5/9 clang-tidy" tidy
-  launch "7/9 cppcheck" cppcheck
+  launch "4/10 cmake-ctest" cmake-check "5/10 clang-tidy" tidy
+  launch "7/10 cppcheck" cppcheck
   if [ "${SKIP_ESP32:-0}" != "0" ]; then
     echo "SKIP: esp32-build (SKIP_ESP32=$SKIP_ESP32 in env)" >&2
   else
-    launch "8-9/9 esp32-build" firmware "8-9/9 esp32-build power lite" firmware-powerlite
+    launch "8-9/10 esp32-build" firmware "8-9/10 esp32-build power lite" firmware-powerlite
   fi
 else
   echo "" >&2
@@ -340,8 +446,8 @@ if [ -n "$py" ]; then
   # Tests that need the deployed run's gitignored artifacts skip with a reason
   # where they are absent (issue #89). make pytest runs xdist workers
   # (PYTEST_WORKERS, default 8; 0 = one process).
-  launch "2/9 link-tests" pytest
-  launch "3/9 sil-suite" sil-suite
+  launch "2/10 link-tests" pytest
+  launch "3/10 sil-suite" sil-suite
   await pytest sil-suite
 else
   echo "SKIP: host-check, sil-lib, link-tests, sil-suite (only docs, images and the like changed)" >&2
@@ -351,7 +457,7 @@ if [ -n "$cpp" ]; then
   # without Python changes nothing above waited for [1]; tidy-gui must not
   # touch firmware/host/build while host is still building it
   await host
-  launch "6/9 clang-tidy-gui" tidy-gui
+  launch "6/10 clang-tidy-gui" tidy-gui
 fi
 await $STARTED
 wait

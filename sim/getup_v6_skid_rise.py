@@ -16,7 +16,6 @@ Run: .venv/bin/python sim/getup_v6_skid_rise.py [--render out.mp4] [--skid-h ..]
 import sys, os, math, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
-import dataclasses as dc
 import numpy as np
 from gen_plant_v6 import DesignParams, build_xml
 import getup_v6 as G

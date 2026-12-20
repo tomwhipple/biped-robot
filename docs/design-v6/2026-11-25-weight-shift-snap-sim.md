@@ -281,6 +281,9 @@ into a 6.4 KB ring (`wcli.h` `kRing`). It waits only when the client's window is
 | `stream stop`, `stream status`, `sweep stop` | RAM | < 1 ms | runs |
 | `trim ...`, `liftgate ...`, `heading ...`, `stat`, `ntp`, `shape`, `limit`, `standclock`, `obsfreeze` | RAM settings and status | < 1 ms of work | runs |
 | `batt`, `batt pack on\|off`, `rec`, `rec status`, `wifi`, `wcli`, `obsdump off` | RAM | < 1 ms | runs |
+| `tether` (added 2026-12-20) | the link task's atomics, ~160 B of text | < 1 ms | runs |
+| `stat odom`, `stat odom reset` (`LEG_ODOM=1` images, added 2026-12-20) | atomics, ~300 B of text; `reset` only counts up a request the odometry's own tick applies | < 1 ms | runs |
+| `stat odom time` (`LEG_ODOM=1` images, added 2026-12-20) | 50 odometry ticks back to back | some ms, not measured | refused |
 | `imu time` | 51 IMU reads | ~115 ms | refused (first pass) |
 | `imu raw <n>` (n > 1), `imu ae`, `imu bias` (calibration) | 100 ms between samples; seconds of sampling | 0.1-2 s | refused (first pass) |
 | `imu scan` | probes 127 I2C addresses | tens of ms or more | refused |
@@ -355,8 +358,8 @@ noise; 50 ms is 0.9 %.
   - that the socket sends are outside the lock;
   - that the reply still parses with the host tools.
 - On the old source, 4 of these 6 fail. `cli.cpp` builds only under ESP-IDF, so a SIL timing test cannot reach it.
-- `firmware/host/test_wcli.cpp` allows `imu time` over Wi-Fi. Its `testBenchLoopGate` checks 57 lines that must run
-  and 43 that must be refused while the loop plays.
+- `firmware/host/test_wcli.cpp` allows `imu time` over Wi-Fi. Its `testBenchLoopGate` checks the lines that must run
+  and those that must be refused while the loop plays.
 - The second pass adds three source checks to `tests/test_cli_no_stall.py`:
   - every line passes the gate before it is dispatched;
   - every command word `execute` dispatches is named in the rule;

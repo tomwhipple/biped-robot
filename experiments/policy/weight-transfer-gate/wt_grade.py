@@ -35,7 +35,14 @@ PROBES3 = ["stride1 0.3 robot", "steps5 0.3 robot", "march5 robot"]
 VARIANTS3 = {"grade as is": {},
              "MASS_SYM": {"GRADE_PLANT_TERMS": GC.MASS_SYM},
              "REFIT3": {"GRADE_PLANT_TERMS": GC.REFIT3}}
-ENV_KEYS = ("GRADE_ROLL_LASH", "GRADE_ROLL_SERIES", "GRADE_PLANT_TERMS")
+# the mass split of #364 (docs/design-v6/2026-11-29-mass-split.md): `--round 364` grades MASS_SYM against
+# the split plant (GRADE_XML=the split XML, GC.SPLIT terms), both 1621 g, and REFIT3's springs on each
+VARIANTS364 = {"MASS_SYM": {"GRADE_PLANT_TERMS": GC.MASS_SYM},
+               "SPLIT": {"GRADE_XML": GC.SPLIT_XML_NAME, "GRADE_PLANT_TERMS": GC.SPLIT},
+               "REFIT3": {"GRADE_PLANT_TERMS": GC.REFIT3},
+               "SPLIT + REFIT3 springs": {"GRADE_XML": GC.SPLIT_XML_NAME,
+                                          "GRADE_PLANT_TERMS": GC.SPLIT + ",ser_ankle=17.75,ser_hip=11.0"}}
+ENV_KEYS = ("GRADE_ROLL_LASH", "GRADE_ROLL_SERIES", "GRADE_PLANT_TERMS", "GRADE_XML")
 _FT = []
 
 
@@ -44,6 +51,7 @@ def _install():
     import simh
     if getattr(simh, "_wt_wrapped", False):
         return G
+    simh._wt_xml0 = simh.ESA._xml      # the run's own plant (grade was imported without GRADE_XML)
     b0 = simh.build
 
     def build(*a, **k):
@@ -89,8 +97,13 @@ def job(args):
     run, vname, probe, seed = args
     for k in ENV_KEYS:
         os.environ.pop(k, None)
-    os.environ.update(dict(VARIANTS, **VARIANTS3)[vname])
     G = _install()
+    import simh
+    import paths
+    os.environ.update({**VARIANTS, **VARIANTS3, **VARIANTS364}[vname])
+    # grade.py reads GRADE_XML once, at import: set this job's plant here
+    gx = os.environ.get("GRADE_XML")
+    simh.ESA._xml = (lambda cfg: paths.resolve_plant(gx)) if gx else simh._wt_xml0
     p = G.PROBES[probe]
     spec = dict(run=run, shaper_hz=GC.SHAPER_HZ, stand_phase=np.pi / 2, clock="coast")
     spec.update({k: x for k, x in p.items() if k not in ("run_s", "hold_s")})
@@ -141,9 +154,10 @@ def main(argv=None):
     ap.add_argument("--md", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--workers", type=int, default=int(os.environ.get("WORKERS", "24")))
-    ap.add_argument("--round", type=int, default=2, help="2: round 2's variants/probes; 3: VARIANTS3 x PROBES3")
+    ap.add_argument("--round", type=int, default=2,
+                    help="2: round 2's variants/probes; 3: VARIANTS3 x PROBES3; 364: VARIANTS364 x PROBES3")
     a = ap.parse_args(argv)
-    variants, probes = (VARIANTS3, PROBES3) if a.round == 3 else (VARIANTS, PROBES)
+    variants, probes = {3: (VARIANTS3, PROBES3), 364: (VARIANTS364, PROBES3)}.get(a.round, (VARIANTS, PROBES))
     runs = [r for r in RUNS if os.path.exists(os.path.join(GC.run_dir(r), "params.pkl"))]
     jobs = [(r, v, p, s) for r in runs for v in variants for p in probes for s in range(a.seeds)]
     with ProcessPoolExecutor(max_workers=a.workers) as ex:

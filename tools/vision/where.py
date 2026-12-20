@@ -29,7 +29,7 @@ between start and end cannot come closer to an edge than the nearer of its two e
 walk that wanders or steers is not covered: plan its extreme point, or the sum of the steps past the turn.
 
 Library:  from where import where;  r = where(gray, cfg, direction="forward", min_margin=250)
-Host tool: before the track starts, in tools/track_host.py:
+Host tool: before the track starts, in experiments/roll-balance/track_host.py:
     import subprocess; rc = subprocess.run([sys.executable, "tools/vision/where.py",
         "--camd-dir", CAMD_DIR, "--direction", "forward", "--min-margin", "300"]).returncode
     if rc not in (0,): abort / ask  (rc 2 = tags not visible, treat as "unknown", not "safe")
@@ -43,7 +43,6 @@ import sys
 import time
 
 import cv2
-import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)

@@ -14,3 +14,4 @@
 deployed    robot_legs_walk16_act_s128r24   float
 v6legs      robot_legs_walk16_act_s128r24   float
 v6legs256   robot_legs_walk16_act_s256r24   int8
+v6ar        v6ar_getup_testnet              float

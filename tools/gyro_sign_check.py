@@ -14,7 +14,7 @@ asbuilt fallback. Pose strings are 17-wide in bus order.
 """
 import serial, time, re, argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap=argparse.ArgumentParser(); ap.add_argument('--joint', default='ankle', choices=['ankle','hip_roll','hip_pitch','knee']); ap.add_argument('--amp', type=float, default=6.0); ap.add_argument('--ms', type=int, default=2000); ap.add_argument('--no-release', action='store_true')
 A=ap.parse_args()
 TPD=4096/360

@@ -434,9 +434,241 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-19 card: night 59 -- the turn test is unfinished (one full pair); v9 b1 walks; trips on stride1 0.24 were not reported.
+fig_1219 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2', ['circle_return'],
+                 'robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2_circle_return',
+                 'turning reference, seed 123, student d2, asked to walk a circle (the referee scores the circle 0 of 8)'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c123_s128r24d2', ['circle_return'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c123_s128r24d2_circle_return',
+                 'the recipe at the same seed, same task (0 of 8)'),
+    video_figure('robot_v9_walk_b1_labc_s128r24', ['lab_route'],
+                 'robot_v9_walk_b1_labc_s128r24_lab_route',
+                 'the torso v9 body walking the 5.3 m lab route (7 of 8 takes pass)'),
+] if f)
+# 2026-12-18 card: night 58 -- the calibrated volume reference (--mimic-volume-cal) does not raise the sideways speed; the lever closes.
+# The recipe loses the compass on walking + turning. Tonight: --mimic-turn-ref on the recipe, against IL.
+fig_1218 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c118_s128r24', ['circle_return'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c118_s128r24_circle_return',
+                 'the recipe, seed 118, stock student, walking a circle (the weak spot: on the compass test it turns left at 0.32 of the commanded rate while walking forward)'),
+    video_figure('robot_legs_prec122_walk_sagdr_vol_i86s2_lg145_vcal_s1_s128r24', ['sidestep_L'],
+                 'robot_legs_prec122_walk_sagdr_vol_i86s2_lg145_vcal_s1_s128r24_sidestep_L',
+                 'calibrated stride, seed 117, stock student, stepping left: 0.82 of the commanded sideways speed on the compass test, against 0.75 for the typical student'),
+] if f)
+# 2026-12-17 card: night 57 -- the mirror loss at 10 / 3 does not remove the forward yaw (neither arm holds); the bias line closes.
+# Tonight: the volume line's waiting lever, --mimic-volume-cal (#348), against IL.
+fig_1217 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c111_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c111_s128r24_line_1m',
+                 'the recipe (mirror weight 1), seed 111, stock student: passes every test, nearly straight (-0.06 rad/s)'),
+    video_figure('robot_legs_prec120_walk_sagdr_vol_i86s2_lg145_mir10_s2_s128r24', ['line_1m'],
+                 'robot_legs_prec120_walk_sagdr_vol_i86s2_lg145_mir10_s2_s128r24_line_1m',
+                 'mirror weight 10, seed 113, stock student: passes, but drifts right (-0.20 rad/s) and turns left at 0.09 of the command'),
+] if f)
+# 2026-12-16 card: night 56 -- IL's lead replicates (7/9 students vs the control's 2/9; 13/18 vs 5/18 over two nights): LG warm-started
+# from prec86 seed 2 becomes the recipe. #413: the env is mirror-exact. Tonight, the bias line's last night: mirror loss 10 / 3 vs 1.
+fig_1216 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4_s128r24_line_1m',
+                 'the new recipe (started from prec86 seed 2), seed 107, stock student: passes every test; still drifts right (-0.19 rad/s)'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s25_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s25_s128r24_line_1m',
+                 'the old recipe, same seed: drifts right (-0.21 rad/s) and misses the left turns'),
+] if f)
+# 2026-12-15 card: night 55 -- the forward yaw bias is not inherited: LG from the left-yawing prec86 seed 2 still yaws right
+# (-0.11), LG from seed 3 -0.17, LG -0.18. The recipe trains it; the env mirror test (#413) comes before another bias night.
+# Tonight: the same three arms replicated at new seeds (IL passed 6/9 students, IZ 4/9, C 3/9).
+fig_1215 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s128r24_line_1m',
+                 'started from the left-drifting checkpoint, seed 103, stock student: it drifts RIGHT after training (-0.14 rad/s)'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s21_s128r24_line_1m',
+                 'the control (usual start), same seed: it drifts right too (-0.23 rad/s)'),
+] if f)
+# 2026-12-14 card: night 54 -- a symmetric sag DR leaves the forward yaw bias (SH -0.17, HL -0.16, C -0.15); HL does not replicate.
+# The bias follows the init: prec16 (root) +0.00, prec86 seeds -0.21 / +0.11 / +0.16 / -0.06, every teacher since inits from seed 0.
+# Tonight: LG warm-started from the left-biased prec86 seed 2 and the least-biased seed 3, vs LG.
+fig_1214 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05_s128r24', ['line_1m'],
+                 'robot_legs_prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05_s128r24_line_1m',
+                 'symmetric foot-off sag, seed 98, stock student: still yaws right at 0.27 rad/s walking straight'),
+    video_figure('robot_legs_prec86_walk_sagdr_s2_s128r24', ['line_1m'],
+                 'robot_legs_prec86_walk_sagdr_s2_s128r24_line_1m',
+                 'prec86 seed 2 (11-17), the same recipe as the init every teacher uses, another seed: it drifts LEFT (+0.16 rad/s)'),
+] if f)
+# 2026-12-13 card: night 53 -- selection on LG finds no teacher that turns (0 of 9 >= 0.65), but the measure was biased: the compass
+# turn probes turn LEFT only and every teacher yaws RIGHT walking straight forward; the right turns reach 0.51-1.12. Tonight: is the
+# asymmetric sag DR the cause (on HL), HL replicated, LG control.
+fig_1213 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s9_s128r24', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s9_s128r24_line_1m',
+                 'wide gain, seed 90, stock student: passes every check, but yaws right at 0.23 rad/s walking straight'),
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s8_s128r24d1', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s8_s128r24d1_line_1m',
+                 'wide gain, seed 89, student d1: the smallest yaw bias of the night (0.05 rad/s), turns left and right alike'),
+] if f)
+# 2026-12-12 card: night 52 -- the narrow yaw-rate kernel (--track-w-sigma 0.25) does not raise the turn either (fwd+turn ratio K 0.49,
+# KL 0.30, C 0.49); on LG it costs the turn (8/9 compass misses); the compass reward line parks; tonight selection: nine more LG seeds.
+fig_1212 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25_s1_s128r24', ['turn_180'],
+                 'robot_legs_prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25_s1_s128r24_turn_180',
+                 'narrow yaw-rate reward, seed 87, stock student: the one teacher of nine that turns (0.85 of the command while walking)'),
+    video_figure('robot_legs_prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25_s128r24d1', ['turn_180'],
+                 'robot_legs_prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25_s128r24d1_turn_180',
+                 'wide gain + narrow yaw-rate reward, seed 86, student d1: turns 0.08 of the command while walking, misses the compass'),
+] if f)
+# 2026-12-11 card: night 51 -- the heading kernel (--w-heading 0.5) does not fix the compass (fwd+turn ratio H 0.35, HL 0.49, C 0.57);
+# the turn is a teacher property (0.1-1.0 within an arm); HL seed 84 passes on all three students (mean G 1.5 5.3), its d1 is the
+# candidate; tonight --track-w-sigma 0.25 (a narrower yaw-rate kernel) on X2 and LG vs X2.
+fig_1211 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1', ['turn_180'],
+                 'robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1_turn_180',
+                 'loop gain 1.0-1.45 + heading reward, seed 84, student d1: the new candidate (3 falls of 56 at 1.5x, turns 0.71 of the command while walking)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24', ['turn_180'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s69_s128r24_turn_180',
+                 'the control (X2), seed 83, stock student: turns 0.38 of the command while walking, misses the compass'),
+] if f)
+# 2026-12-10 card: night 50 -- LG (loop gain 1.0-1.45) not adopted: 8/18 students over six seeds (bar 13), control 4/18; LG seed 82 passes on all
+# three students (mean G 1.5 8.0) and its d2 student is the candidate; the compass misses are under-turning; tonight --w-heading 0.5.
+fig_1210 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2_line_1m',
+                 'loop gain 1.0-1.45, seed 82, student d2: the new candidate (3 falls of 56 at 1.5x loop gain)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24', ['line_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s66_s128r24_line_1m',
+                 'the control (X2), seed 80, stock student: 48 falls of 56 at 1.5x, misses the compass and the step back at 1.25x'),
+] if f)
+# 2026-12-09 card: night 49 -- the teacher-recipe test: LG (loop gain 1.0-1.45) 6/9 students, W (warm start) 5/9, C (X2) 2/9; LG mean G 1.5
+# 9.0 vs C 34.4; LG seed 75 passes on all three students (mean 10.7) and its d1 student is the candidate; tonight LG vs C at three new seeds.
+fig_1209 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1', ['line_1m'],
+                 'robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1_line_1m',
+                 'loop gain 1.0-1.45, seed 75, student d1: the new candidate (9 falls of 56 at 1.5x loop gain, no miss on any check)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s62_s128r24', ['line_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s62_s128r24_line_1m',
+                 'the control (X2, loop gain 1.0-1.3), seed 76, stock student: 36 falls of 56 at 1.5x, misses on the compass'),
+] if f)
+# 2026-12-08 card: night 48 -- 14 replicate teachers x three students: 21/39 pass; four teachers pass on all three; the fallback teacher
+# fb1206s2 (seed 102, mean G 1.5 22.7) displaces X2 41; X2 seed 67 lost the step right; tonight warm start (W) and loop gain 1.45 (LG) vs X2.
+fig_1208 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24_backward_1m',
+                 'fallback teacher seed 102, stock student: the new candidate (its three students all pass, mean 22.7 falls of 56 at 1.5x)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s53_s128r24', ['sidestep_R'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s53_s128r24_sidestep_R',
+                 'X2 seed 67, stock student: a broken teacher, it has lost the step to the right again'),
+] if f)
+# 2026-12-07 card: nights 45-47 -- eleven new X2 seeds x three students: 17/33 pass; only X2 60 (_s46) passes on all three (mean G 1.5 28.0),
+# not below X2 41's 25.6, so the candidate stays X2 41; X2 65 d2 has the lowest G 1.5 yet (9) but its sibling fails x1.5.
+fig_1207 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s46_s128r24_backward_1m',
+                 'X2 seed 60, stock student: the one new teacher whose three students all pass'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s51_s128r24d2_backward_1m',
+                 'X2 seed 65, distil seed 2: 9 falls of 56 at 1.5x gain, the best yet, but its sibling fails at x1.5'),
+] if f)
+# 2026-12-04 card: night 44 -- neither a (256,256) student nor a 4M buffer shrinks the distil-seed spread (agree 25/34 and 19/34,
+# pass 35/68 and 37/68 vs 42/68); distil variables stop; candidate X2 41 (_s27) seed-0 student (all 8 of its students pass); runner-up X2 29.
+fig_1204 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24_backward_1m',
+                 'X2 seed 41, stock student: the new candidate (all eight of its students pass)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s37_s256r24_backward_1m',
+                 'X2 seed 51, a (256,256) student: wider, and no better (50 falls of 56 at 1.5x gain)'),
+] if f)
+# 2026-12-03 card: night 43 -- 48 distil rounds do not shrink the distil-seed spread (agree 22/34, pass 40/68); 9 teachers pass on
+# all four students; candidate stays X2 29 (_s15) d1, runner-up X2 41; tonight capacity (256,256) and a 4M buffer, two arms.
+fig_1203 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r48_backward_1m',
+                 'X2 seed 41, 48-round student: the runner-up teacher (all four of its students pass)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s28_s128r48', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s28_s128r48_backward_1m',
+                 'X2 seed 42, 48-round student: misses on backward steps at 1.25x gain, so X2 42 drops out'),
+] if f)
+# 2026-12-02 card: night 42 -- the two distils of a teacher agree on only 20 of 34 deploy verdicts (59 %); a teacher now counts only
+# when both students pass; candidate X2 29 (_s15) d1; tonight --rounds 48 distils on the same 34 teachers.
+fig_1202 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1_backward_1m',
+                 'X2 seed 29, seed-1 distil: the candidate (both of its students pass)'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1', ['backward_1m'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s31_s128r24d1_backward_1m',
+                 'X2 seed 45, seed-1 distil: its seed-0 sibling passes, this one falls on dir probes at 1.25x gain'),
+] if f)
+# 2026-12-01 card: night 41 -- the distil seed alone flips the deploy verdict on 4 of 8 teachers (threshold noise at gain 1.25);
+# every finalist is now distilled twice; 6 new candidates from X2 seeds 35-44; tonight second distils + replicates.
+fig_1201 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24', ['backward_1m'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_backward_1m',
+                 'B seed 14, seed-0 distil: the candidate'),
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1', ['backward_1m'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24d1_backward_1m',
+                 'the same teacher, seed-1 distil: misses the bar on backward steps at 1.25x gain'),
+] if f)
+# 2026-11-30 card: night 40 -- DART distillation kills walking (killed); the stride1 0.6 misses were outside the firmware's command
+# envelope: at the clamped 0.24 m/s every teacher and stock student is 0/8; the candidate pool grows to 12; tonight replicates only.
+fig_1130 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24', ['sidestep_L'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24_sidestep_L',
+                 'X2 seed 26, stock student: steps to the left as its teacher does'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3', ['sidestep_L'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s12_s128r24an3_sidestep_L',
+                 'the same teacher distilled with DART noise 0.3: the student barely leaves the spot'),
+] if f)
+# 2026-11-29 card: night 39 -- the left-spring training arm (S) and the band at new seeds (B') both fail their tests; the stride1 0.6
+# misses are a distillation gap (teachers 0/8, students fall); tonight DART distils of the existing teachers + X2 replicates.
+fig_1129 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24', ['sidestep_L'],
+                 'robot_legs_prec110_walk_lser_vol_i86_vref_lg13_mir_s128r24_sidestep_L',
+                 'S seed 14 (X2 trained on the left roll spring): its step to the left on the soft-left plant is still short (+0.20 m)'),
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24', ['sidestep_R'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s7_s128r24_sidestep_R',
+                 'B\' seed 21 (X2 + stand band): steps right where X2 at the same seed did not, but falls more at 1.5x than the test asked'),
+] if f)
+# 2026-11-28 card: night 38 -- deploy-readiness of X2: the stand band does not hold; 5 deploy candidates (B seed 14 wins);
+# the new left-spring plant (E, #358) takes away the step and turn to the left; tonight X2 trained on that spring + the band at new seeds.
+fig_1128 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24', ['sidestep_L'],
+                 'robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24_sidestep_L',
+                 'B seed 14 (X2 + stand band): today\'s deploy candidate, 15 falls of 56 walking at 1.5x'),
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s7_s128r24', ['sidestep_R'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s7_s128r24_sidestep_R',
+                 'X2 seed 21: the one X2 seed of 11 that does not step right'),
+] if f)
+# 2026-11-27 card: night 37 -- x1.5 margin line night 3: the mirror loss restores the step to the right on 11/11 seeds (X2 L2+mirror,
+# X1 L1+mirror); neither meets the bar (WALKS / g* / compass); line parked at X2; tonight the stand band on X2 + X2 replicates.
+fig_1127 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24', ['sidestep_R'],
+                 'robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s128r24_sidestep_R',
+                 'X2 seed 14 (L2 + mirror loss): steps right again, the recipe from today'),
+    video_figure('robot_legs_prec108_walk_sagdr_vol_i86_vref_lg16_mir_s1_s128r24', ['sidestep_R'],
+                 'robot_legs_prec108_walk_sagdr_vol_i86_vref_lg16_mir_s1_s128r24_sidestep_R',
+                 'X1 seed 15 (L1 + mirror loss): steps right and keeps L1\'s margin (0 falls of 56 walking at 1.5x)'),
+    video_figure('robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24', ['sidestep_R'],
+                 'robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R',
+                 'the control, L1 seed 15 without the mirror loss: braces and does not step right'),
+] if f)
+# 2026-11-26 card: night 36 -- x1.5 margin line night 2: D1 (dose 1.45), W2 (L1 warm from L2), W1 (L1 warm from M1) all lose
+# the sidestep right; L2 (1.3) is the margin recipe at the G 1.25 bar; tonight the mirror loss on L2 and L1.
+fig_1126 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24', ['sidestep_R'],
+                 'robot_legs_prec104_walk_sagdr_vol_i86_vref_lg145_s128r24_sidestep_R',
+                 'D1 seed 14, gain randomised over 1.0-1.45: the one seed of nine that still steps right'),
+    video_figure('robot_legs_prec105_walk_sagdr_vol_i86_vref_lg16_il2_s128r24', ['sidestep_R'],
+                 'robot_legs_prec105_walk_sagdr_vol_i86_vref_lg16_il2_s128r24_sidestep_R',
+                 'W2 seed 14: L1 started from the L2 policy, which steps right; after training under 1.0-1.6 it no longer does'),
+    video_figure('robot_legs_prec106_walk_sagdr_vol_i86_vref_lg16_im1_s1_s128r24', ['sidestep_R'],
+                 'robot_legs_prec106_walk_sagdr_vol_i86_vref_lg16_im1_s1_s128r24_sidestep_R',
+                 'W1 seed 15: L1 started from M1, the cleanest under the gain while walking (1-2 falls of 56 at 1.5x), short of the right-step bar'),
+] if f)
 # 2026-11-25 card: night 35 -- x1.5 margin line night 1: loop-gain DR moves the margin (L1 g* 2.0, L2 1.75-2.0), the stand
 # pull does not; under gain 1.5 while walking M1 falls 56/56, L1 0-6/56, but L1 never sidesteps right.
-fig_1125 = "\\n    ".join(f for f in [
+fig_1125 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24', ['sidestep_R'],
                  'robot_legs_prec101_walk_sagdr_vol_i86_vref_lg16_s1_s128r24_sidestep_R',
                  'L1 seed 15, trained with the loop gain randomised over 1.0-1.6: it stands to 2x the gain and walks under 1.5x, '
@@ -451,7 +683,7 @@ fig_1125 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-24 card: night 34 -- #263 night 3: the turn reference (T) 0 of 3 and the command slew (S) 1 of 3; the volume line
 # pauses on M1; tonight night 1 of the x1.5 margin line (loop-gain DR, stand pull).
-fig_1124 = "\\n    ".join(f for f in [
+fig_1124 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24', ['turn_180'],
                  'robot_legs_prec99_walk_sagdr_vol_i86_vref_turn_s128r24_turn_180',
                  'T seed 14, the reference that turns with the hip yaws: 10 of 18 compass headings and 8/8 falls at x1.5 '
@@ -466,7 +698,7 @@ fig_1124 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-23 card: night 33 -- #263 night 2: the foot-placement reference and the stand band each meet the bar on 1 of 3 seeds;
 # tonight the volume line's last night: the turn reference and the command slew.
-fig_1123 = "\\n    ".join(f for f in [
+fig_1123 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24', ['square_return'],
                  'robot_legs_prec97_walk_sagdr_vol_i86_vref_s1_s128r24_square_return',
                  'M1 seed 15, the volume with the new foot placement: all 18 compass headings held and 0/8 falls at x1.5 '
@@ -480,7 +712,7 @@ fig_1123 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-22 card: night 32 -- the first command-volume arms (#263): none meets the bar, the volume widens the follower;
 # tonight the reference's foot placement (--mimic-volume-ref) and the stand band on the best arm.
-fig_1122 = "\\n    ".join(f for f in [
+fig_1122 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24', ['square_return'],
                  'robot_legs_prec96_walk_sagdr_vol_i86_s1_s128r24_square_return',
                  'VW seed 15, trained on the whole command volume with a warm start from the parent walk: 17 of 18 compass '
@@ -494,7 +726,7 @@ fig_1122 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-21 card: night 31 -- replicates of the dwell / sway / GD arms (seeds 18 - 21): the dwell's shift gain was seed noise;
 # tonight the first command-volume arms (#263) as a sim learnability test.
-fig_1121 = "\\n    ".join(f for f in [
+fig_1121 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec91_walk_sagdr_dw_s5_s128r24', ['walk_steps_L'],
                  'robot_legs_prec91_walk_sagdr_dw_s5_s128r24_walk_steps_L',
                  'prec91 seed 19, the walk with the double-support pause: the biggest shift of the night on the right-foot lift '
@@ -508,7 +740,7 @@ fig_1121 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-20 card: night 30 -- the stepper-shaped reference (a double-support dwell) on the walk and the march: neither
 # holds; the clock-reference RL line is finished; tonight replicates only.
-fig_1120 = "\\n    ".join(f for f in [
+fig_1120 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec91_walk_sagdr_dw_s128r24', ['walk_steps_L'],
                  'robot_legs_prec91_walk_sagdr_dw_s128r24_walk_steps_L',
                  'prec91 seed 14, the walk with a double-support pause in its reference: the only seed whose weight shift reaches '
@@ -522,7 +754,7 @@ fig_1120 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-19 card: night 29 -- the march on the foot-off sag plant (three arms x three seeds + extras): all 12 students
 # march on the right foot only; the march parks again; tonight a reference with a double-support dwell.
-fig_1119 = "\\n    ".join(f for f in [
+fig_1119 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec88_march_both_sagdr_s1_s128r24', ['walk_steps_L'],
                  'robot_legs_prec88_march_both_sagdr_s1_s128r24_walk_steps_L',
                  'prec88 seed 15, the march recipe trained on the randomised foot-off sag: it still walks; asked to march, it lifts '
@@ -536,7 +768,7 @@ fig_1119 = "\\n    ".join(f for f in [
 ] if f)
 # 2026-11-18 card: night 28 -- the walk on the foot-off sag plant (three arms x three seeds + extras): the weight shift
 # does not move on any of 16 seeds; the prec16-lineage RL walk parks; tonight the march re-opens on the sag plant.
-fig_1118 = "\\n    ".join(f for f in [
+fig_1118 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec86_walk_sagdr_s5_s128r24', ['walk_steps_R'],
                  'robot_legs_prec86_walk_sagdr_s5_s128r24_walk_steps_R',
                  'prec86 seed 19, the walk trained on the randomised foot-off sag, on its own plant: the nearest any student came '
@@ -1297,6 +1529,353 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·19 · night 59: turn test unfinished, the v9 body walks</span></p>
+    <p><b>The turning test has one full pair of seeds out of four.</b> Work on the new torso took most of the night. On that pair the turning
+    reference held 72 % of the turns while walking, against 57 % for the recipe. One seed decides nothing, so the test continues tonight.</p>
+    <p><b>The torso v9 body walks in simulation.</b> Two of three students of one training run pass that line's bar. They are slow, about
+    0.1 m/s, and lift the feet 1.4 cm, under the 3 cm rule. Two repeats with new seeds run tonight.</p>
+    <p><b>Correction.</b> Since 12-11 this campaign reported the single-stride check as clean when it had counted only falls. The safety guard often
+    trips there. The old candidate (heading recipe, seed 84) tripped it on 50 of 72 strides on one of the two grading plants. The
+    candidate is now the mirror-weight-3 policy, seed 112, student d1. Its teacher's three students tripped on none of 72 there and on 3 of 72 on
+    the other plant. It turns less well. On the first plant neither walks five steps without a trip.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1219}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·18 · night 58: stride calibration makes no difference</span></p>
+    <p><b>Matching the reference's stride to the command does not make the sideways steps longer.</b> With and without the calibration the
+    policies reach three quarters of a sideways command, and 4 of 9 students pass either way. The setting is closed and the recipe stays
+    as it was.</p>
+    <p><b>Where the recipe falls short is turning while walking.</b> Over four nights its students held 88 to 100 % of the straight
+    headings, but only 17 to 56 % of the left turns while walking forward or sideways. They do not fall; they turn at less than half the
+    commanded rate. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> tests one cause: the walking reference holds the hip yaw joints still, so the policy is paid against using them to
+    turn. The turning reference built in November goes on the recipe, four seeds against four. Simulation only. The robot is waiting on the
+    power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1218}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·17 · night 57: the drift line closes</span></p>
+    <p><b>A stronger mirror-symmetry term does not straighten the walk.</b> At 10x the policies drifted right more than the control
+    and turned right well but left poorly; at 3x they were as straight as the control and passed the most students (8 of 9, the
+    control 6 of 9), but not by the margin set in advance. The control itself was the straightest so far this night, so the drift
+    moves with the training seed more than with any setting tried. After three nights the drift line stops; the symmetry weight stays
+    where it was, and the rest of the drift is left to the robot's ankle calibration. The new starting point keeps passing (19 of 27
+    students over three nights). The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> picks up the command-volume line: the walking reference's stride length is calibrated to the command (it asked
+    for 1.2x forward and 1.4x sideways), against the recipe. This morning's policies reach only about three quarters of a sideways
+    command. Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1217}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·16 · night 56: the new starting point holds up</span></p>
+    <p><b>Starting from the checkpoint that drifts left gives better walkers, and that held on a second night.</b> Seven of its nine
+    students passed every test, against two of nine for the usual start (13 of 18 against 5 of 18 over both nights), so it becomes the
+    recipe's starting point. It still drifts right, so that is not why it is better. The straightest-start arm's extra margin did not
+    repeat. The CPU symmetry test (#413) found the simulated walker exactly left/right symmetric. The drift comes from two places: the
+    policy is only nearly mirror-symmetric, and the test plant has the robot's left ankle-roll zero 2.1° off, just outside what training
+    varies. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> is the last night on the drift: two arms make the mirror-symmetry term 10x and 3x stronger, against the new
+    recipe. (Removing the 2.1° ankle offset from the test plant moved this morning's policies only a little, so that is left to the
+    robot's calibration.) Simulation only. The robot is waiting on the power board. Ledger:
+    docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1216}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·15 · night 55: the drift is trained, not inherited</span></p>
+    <p><b>Starting from the checkpoint that drifts left did not make the new policies drift left.</b> After training, all three of
+    those teachers drift right (0.07–0.14 rad/s), as do the ones started from the straightest checkpoint (0.12–0.27) and the usual
+    start (0.09–0.25). So the training recipe itself pushes every policy to the right. Before another night goes into this, a CPU
+    test today checks whether the simulated walker is exactly left/right symmetric (issue #413). The left-start arm did pass the
+    most students on the full test set (6 of 9, against 3 of 9 for the usual start), and the straightest-start arm kept the most
+    margin when the control loop gain is raised 1.5x. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> repeats the same three arms at new seeds, with nothing changed, to see whether those two leads are real.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1215}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·14 · night 54: the drift comes with the starting checkpoint</span></p>
+    <p><b>Making the foot-off sag symmetric did not stop the rightward drift</b> (0.17 rad/s, the same as with the robot's lopsided
+    sag). The heading-reward recipe did not repeat its good turning either (1 of 3 new teachers, against 3 of 3 on 12-10). Overnight
+    the reference gait was checked open-loop: it is exactly mirror-symmetric and does not drift. A plant with the legs' masses
+    mirrored made no difference. What does line up is the starting checkpoint. The original policy (prec16) walks straight. The four
+    policies trained from it with today's recipe in November drift both ways (−0.21, +0.11, +0.16, −0.06 rad/s). Every teacher since
+    then starts from the first of them, the one that drifts right. The candidate (heading recipe, seed 84, student d1) stays.</p>
+    <p><b>Tonight</b> starts the standard recipe from the left-drifting November checkpoint and from the one that drifts least, at three
+    seeds each, against the usual start. If the drift flips with the start, it was inherited. Simulation only. The robot is waiting on
+    the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1214}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·13 · night 53: the turn problem is mostly a yaw bias</span></p>
+    <p><b>None of the nine new teachers turned well while walking. But the turning test was lopsided.</b> It only asks for left turns,
+    and every policy since mid-November drifts to the right when it walks straight ahead (up to 0.4 rad/s). Asked to turn right, the
+    same students reach 0.5–1.1 of the commanded rate. With left and right averaged, the teachers sit at 0.5–0.8, and the spread
+    between teachers is mostly the size of the drift. Re-scored this way, the heading-reward recipe from 12-10 has the best turning
+    (all three of its teachers at 0.65 or above), and the candidate (that recipe, seed 84, student d1) stays. Seed 92 passes every
+    check on all three students with the best margin yet (0 to 1 falls of 56 at 1.5x loop gain), but turns weakly.</p>
+    <p><b>Tonight</b> tests the likely cause of the drift: the training plant sags more on the left foot than the right (the robot's
+    measured asymmetry). One arm makes that symmetric, on the heading-reward recipe. A second arm repeats the heading-reward recipe at
+    new seeds, and the wide-gain recipe is the control. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1213}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·12 · night 52: a narrower turn reward does not help either; selection next</span></p>
+    <p><b>Making the yaw-rate reward stricter did not make the students turn more while walking.</b> The standard recipe with it turned
+    at 0.49 of the commanded rate, the control at 0.49, and the wide-gain recipe with it at only 0.30 (the bar was 0.65). Just one of
+    the six new teachers turns well (seed 87, 0.6–0.85); the others turn 0.1–0.4. With the wide gain the stricter reward cost the turn
+    outright: 8 of 9 students miss the compass test. Two nights of reward changes have not moved turning, so that line is parked. The
+    candidate is unchanged (wide gain + heading reward, seed 84, student d1).</p>
+    <p><b>Tonight</b> trains nine more teachers of the wide-gain recipe (the one with the best margin, four nights running) at new seeds,
+    three students each, and picks any that both turn and keep the margin. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1212}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·11 · night 51: the heading reward does not fix turning; a new candidate</span></p>
+    <p><b>The reward on accumulated heading error did not make the students turn more while walking.</b> With it, the standard recipe
+    turned at 0.35 of the commanded rate and the wide-gain recipe at 0.49; the control turned at 0.57 (the bar was 0.65). Pass counts:
+    4, 5 and 4 of 9 students. How well a policy turns is decided by its teacher: the three students of one teacher agree, and teachers of
+    the same recipe range from 0.1 to 1.0. One wide-gain teacher (seed 84) passes with all three students, turns 0.7–0.8 of the command and
+    has the best margin so far (5 falls of 56 at 1.5x on average); one of its students is the new candidate.</p>
+    <p><b>Tonight</b> narrows the yaw-rate reward instead (<code>--track-w-sigma 0.25</code>, new flag): a half-speed turn now earns about
+    half the reward instead of 85 %. It runs on the standard and the wide-gain recipe, against the standard recipe at the same three seeds.
+    Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1211}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·10 · night 50: the wider gain range is not adopted; next, turning while walking</span></p>
+    <p><b>The repeat at three new seeds did not confirm the wider loop-gain range (LG).</b> Over six seeds it passed 8 of 18 students
+    and 1 of 6 teachers, against a bar of 13 and 3; the control passed 4 and 0. LG's students still fall far less when the servo loop
+    is stiffer than nominal (6 falls of 56 at 1.5x on average, against 37), but they fail the same compass check as the control. One
+    LG teacher (seed 82) passes with all three students and the best margin so far, and one of its students is the new candidate.</p>
+    <p><b>Why the compass fails:</b> while walking and turning, the students turn at about 0.44 of the commanded rate (the check needs
+    0.5). The training reward barely charges a half-speed turn. <b>Tonight</b> adds a reward on the accumulated heading error
+    (<code>--w-heading 0.5</code>) to the standard recipe and to LG, against the standard recipe at the same three seeds. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1210}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·09 · night 49: a wider loop-gain range cuts the falls under gain</span></p>
+    <p><b>Last night tested two changes to the teacher recipe against plain X2 seeds.</b> Widening the loop-gain randomisation to
+    1.0–1.45 (LG) gave 6 of 9 passing students and students that fall far less when the servo loop is stiffer than nominal (9 falls of 56
+    at 1.5x on average, against 34 for the control). Continuing training from the best teacher (W) gave 5 of 9 and cost margin. The
+    control gave 2 of 9. Neither change met the bar set in advance (7 of 9 students, 2 of 3 teachers), LG by one student and one teacher.
+    One LG teacher passes with all three students, by far the best margin so far, and one of its students is the new candidate.</p>
+    <p><b>Tonight</b> repeats LG against the control at three new seeds. LG becomes the recipe if, over six seeds, at least 13 of 18
+    students and 3 of 6 teachers pass, more than the control. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1209}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·08 · night 48: a better teacher, and a test of the recipe</span></p>
+    <p><b>Fourteen more teachers now have three students each, and 21 of their 39 students pass the deploy check.</b> Four teachers pass
+    with all three students, against one of eleven before. One of them, a fallback teacher trained at seed 102, has the best margin of
+    any reliable teacher (23 falls of 56 on average at 1.5x loop gain, against 26 for X2 seed 41), so its first student is the new
+    candidate. X2 seed 41 stays the runner-up, because eight of its students pass and this one has only three. One teacher (X2 seed 67)
+    lost the step to the right that the mirror loss had brought back.</p>
+    <p><b>Tonight</b> tests whether the training recipe, not more seeds, can raise the pass rate: one arm continues training from X2 seed
+    41's teacher (W), one widens the loop-gain randomisation to 1.0–1.45 (LG), and three plain X2 seeds are the control. Three seeds
+    per arm, three students per teacher. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1208}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·07 · nights 45–47: eleven more teachers, one more reliable one</span></p>
+    <p><b>Over three nights, eleven new X2 teachers trained, and each was distilled three times.</b> Half of the 33 students pass the deploy
+    check (17), a little below the earlier rate. Only one teacher, X2 seed 60, passes with all three of its students. Its margin (28 falls
+    of 56 on average at 1.5x loop gain) is not better than the current candidate's (X2 seed 41, 26), so the candidate stays. One student,
+    X2 seed 65's third, set the best margin yet (9 of 56), but its sibling fails, so that teacher does not count.</p>
+    <p>Two morning plans were skipped (usage limits), so one night ran only five fallback teachers with no students. The safety net now
+    distils every fallback teacher and fills a whole night when no plan was made.</p>
+    <p><b>Tonight</b> distils those five teachers, then trains up to nine more X2 seeds with three students each. If none of them beats the
+    candidate, the seed search stops there. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1207}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·04 · night 44: a bigger student and a bigger buffer, the same lottery</span></p>
+    <p><b>Last night distilled the same 34 teachers two new ways, two seeds each: a student network twice as wide (256x256), and a
+    training buffer that keeps every sample.</b> Neither makes the result less of a lottery. The wide students agree with their sibling
+    a bit more often (74 %, the bar was 75 %) but pass less often (35 of 68, against 42 for the standard recipe) and are less robust at 1.5x
+    loop gain. The bigger buffer changes almost nothing (37 of 68). So the spread comes from the teacher, not the distillation recipe, and
+    the recipe stays as it is.</p>
+    <p>Each teacher now has eight students. Four teachers pass with all eight. X2 seed 41 is one of them and has the best margin
+    (26 falls of 56 on average), so its standard student becomes the candidate; X2 seed 29 (seven of eight) is the runner-up.</p>
+    <p><b>Tonight</b> trains eleven more X2 seeds and distils each three times, to find more teachers that distil reliably. Simulation only.
+    The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1204}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·03 · night 43: twice the distillation rounds, the same lottery</span></p>
+    <p><b>Last night re-distilled the same 34 teachers with 48 DAgger rounds instead of 24, two seeds each.</b> The two students of a teacher
+    still get different deploy verdicts on 12 of 34 (agreement 65 %, the bar was 75 %), they pass slightly less often (40 of 68 against 42),
+    and their margin at 1.5x loop gain is the same (32.8 against 32.3 falls of 56). So the round count is not the lever, and the recipe
+    stays at 24 rounds.</p>
+    <p>Each of these teachers now has four students. Nine teachers pass on all four, and that spread is wider than chance, so some
+    teachers are easier to distil than others. The candidate stays X2 seed 29 (all four pass, 23 falls of 56 on average). X2 seed 41
+    is the runner-up. X2 seed 42 drops out because one of its four students misses.</p>
+    <p><b>Tonight</b> tests the two remaining explanations side by side on the same teachers: a wider student (256x256, the width the
+    int8 firmware build already runs), and a distillation buffer that keeps every sample. Simulation only. The robot is waiting on the
+    power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1203}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·02 · night 42: a teacher counts only if both of its students pass</span></p>
+    <p><b>34 teachers now have two distilled students each (same teacher, different distillation seed).</b> The two students get the
+    same deploy verdict on only 20 of them (59 %). The students fit their teacher equally well, and every one of the 68 keeps all six
+    directions and takes the clamped stride without a fall. They differ by a few falls of 56 on the margin probes. So, as decided in
+    advance, a teacher now counts only when both of its students pass. 14 do.</p>
+    <p>The candidate is now X2 seed 29's second student (18 falls of 56 at 1.5x gain; its sibling 22). The runner-up is X2 seed 42.
+    B seed 14 drops out: its second student misses on backward steps.</p>
+    <p><b>Tonight</b> tests one variable aimed at that spread: twice as many distillation rounds (48), two seeds each, on the same 34
+    teachers. A re-grade of all 68 students with twice the seeds rules out the other explanation, grading noise: a student
+    falls in the same places on new seeds, and its sibling does not. The students really differ. Simulation only. The robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1202}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·01 · night 41: which student you get depends on the distillation seed</span></p>
+    <p><b>Last night distilled 8 teachers a second time (same teacher, different distil seed) and trained 10 more X2 seeds.</b>
+    The second student's deploy verdict differs from the first's on 4 of the 8 teachers. Two of the top three candidates lose it, and
+    one near miss gains it. Every flip is small: 1 to 4 falls of 8 on one walking-direction probe at 1.25x loop gain, or one compass
+    point. So the pass/fail bar sits inside the noise of distillation. From tonight every finalist teacher is distilled at least twice.</p>
+    <p>The 10 new X2 seeds are healthy: all six directions on all 10, no stride falls, and 6 of them pass the deploy bar. The candidate
+    stays B seed 14's first student (15 falls of 56 at 1.5x gain). The runner-up is X2 seed 29, the only strong teacher whose two
+    students both pass (18 and 22).</p>
+    <p><b>Tonight</b> adds no training variable (the robot is down, waiting on the power board). It gives 17 more teachers their second
+    distil, and trains 11 more X2 seeds with two distils each. If the two students still disagree on more than a quarter of the teachers,
+    a teacher will count only when both of its students pass, and the next night tests longer distillation (48 rounds).
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1201}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·30 · night 40: DART distillation stops the walk; the stride misses were outside the robot's command range</span></p>
+    <p><b>Last night re-distilled 22 existing teachers with DART noise (0.3, and 0.6 on 10 of them) and trained 8 more X2 seeds.</b>
+    DART is out. All 40 noisy students stop walking: they step sideways about 0.05 m where the normal students step 0.4 m, and they
+    turn about 10° where the normal students turn 90°. With noise in the data the rollouts fall three times as often, and the small
+    student learns the stand.</p>
+    <p><b>The finding of the morning:</b> the one-stride probe (stride1 0.6), which most students failed, asks for 0.6 m/s. The firmware
+    clamps every command to the range the policy was trained on, which is 0.24 m/s for this line. So on the robot that stride arrives
+    at 0.24 m/s. At 0.24 m/s, <b>all 30 teachers and all 30 normal students are 0 of 8</b> on both lateral plants. There was no
+    distillation gap; the grader was asking for a command the robot can never send. With the corrected probe, 12 students
+    pass the deploy bar (it was 5). The candidate stays B seed 14 (15 falls of 56 at 1.5x gain), and the runner-up is the new X2
+    seed 28 (18).</p>
+    <p><b>Tonight</b> adds no new training variable, because the robot is down (power board). It distils 8 teachers a second time
+    with a different seed, to see how much the distil alone changes a verdict, and it trains 12 more X2 seeds for the pool.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1130}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·29 · night 39: the soft-left training and the band both fail; the stride misses come from distillation</span></p>
+    <p><b>Last night trained X2 on the soft left leg (S, 6 seeds) and re-tested the stand band at new seeds (B', 5 seeds).</b>
+    S does not hold: on the soft-left grading plant its step to the left is +0.20 / +0.21 / +0.29 m on the counted seeds (X2 +0.13 /
+    +0.20 / +0.31), so it misses the +0.25 m bar, and it costs margin on the inset sole. It is parked. A new offline record (#361)
+    also finds that the soft-left plant does not have the robot's mechanism in a closed loop. B' does not hold either: walking at
+    1.5x gain it falls 42 / 32 / 31 times of 56 against X2's 45 / 39 / 22. The band is out for good. No new deploy candidate; the
+    candidate stays B seed 14.</p>
+    <p><b>The finding of the morning:</b> the most common reason a student misses the deploy bar is that it falls on the one-stride
+    probe (stride1 0.6 refit). That is 16 of 28 students. <b>Every teacher I graded is 0 of 8 there</b>, while 7 of their students
+    fall 3-16 of 16. So the gap is in distillation. The legs line has never used DART (noise on the student's actions while it collects
+    data), which the get-up line's deployable students all used.</p>
+    <p><b>Tonight</b> re-distils 22 existing teachers with action noise 0.3, each paired with its stock student. It also runs 10 at
+    0.6 to see the effect of more noise, and then trains 8 more X2 seeds, each with a stock and a DART student. Simulation only; the
+    robot is still down. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1129}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·28 · night 38: five deploy candidates; a softer left leg in the grader takes away the step to the left</span></p>
+    <p><b>Last night tested a stiller stand (the stand band) on the X2 recipe, plus five more X2 seeds.</b> The band does not
+    make the stand stiller: the jitter goes up on 4 of 6 paired seeds, so it stays out of the recipe. It did fall less often
+    walking at 1.5x gain (mean 30 of 56 against X2's 42), which was not the question, so tonight tests that on fresh seeds.</p>
+    <p><b>Five students now pass the whole deploy-candidate bar</b> (all six directions, the margin probes, the stride, the
+    compass and the walk start). By the pre-committed tie-break the candidate is <b>B seed 14</b>. Nothing is flashed: the robot
+    is still down.</p>
+    <p><b>A new grading plant</b> came in overnight (PR #358). It models the left leg's roll chain as about twice as soft as
+    the right, as the flight records show. On it, every X2 and B student steps left only 0.1-0.3 m (0.34-0.50 m on the sag
+    plant) and turns left less. <b>Tonight</b> trains X2 on that left spring instead of the foot-off sag (3 counted seeds and 3 extras),
+    plus the band at 3 new seeds and 2 extras. Simulation only.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1128}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·27 · night 37: a symmetry term brings back the step to the right; the margin line is parked</span></p>
+    <p><b>Last night tested why the step to the right kept dying.</b> The policies have always led sidesteps with the left foot. Two
+    arms added a mirror-symmetry loss: X2 on L2 (gain range 1.0-1.3) and X1 on L1 (1.0-1.6). <b>It worked on every seed:</b>
+    all 11 students step right again, 0.29-0.47 m in 4 s, where L1 and last night's arms managed 0.04-0.11 m.</p>
+    <p><b>Neither arm passes the whole bar, though.</b> X2 keeps all six directions and 14-17 compass headings. It misses the
+    walk-start test by 1 cm on two seeds, and on two seeds its stand margin drops to 1.6x. X1 keeps L1's margin (0 falls of
+    56 walking at 1.25x, 0-8 at 1.5x), but it starts walking too slowly at 1.0x and holds only 12-14 headings. After three nights
+    the margin line is parked. The recipe is now <b>X2 = L2 + the mirror loss</b>, because a lost direction rules a policy out
+    and margin above the 1.5x bar does not.</p>
+    <p><b>Tonight</b> adds the stand band (a stiller stand at zero command) to X2 at the same seeds, with six more X2 seeds to
+    widen the pool of candidates for when the robot is back. This is simulation only; the robot is still down. Two harness
+    faults were fixed this morning: a 26-hour referee hang that blocked the collection, and a grader path bug.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1127}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·11·26 · night 36: the step to the right does not survive a gain range above 1.3; tonight a symmetry term</span></p>
+    <p><b>Last night tried to keep L1's margin and win back the step to the right</b>, with three arms of three seeds plus an extra.
+    The first used a smaller gain range (1.0-1.45). The second and third trained L1's range starting from the L2 and M1 policies, both of
+    which step right. <b>None passes.</b> All three still stand at 1.5x on every plant and every seed. But only one seed of nine
+    steps right, and none holds more than 12 of the 18 compass headings. The warm starts show that a gain range above about 1.3
+    does not just fail to learn the step to the right: it <b>trains it away</b>, even from a policy that had it.</p>
+    <p><b>A day measurement moves the bar.</b> Replaying 293 robot walks shows that, while walking, the robot's joints answer the
+    policy like the simulation does (gain about 1.0). The 1.5x came from a stand. Walking probes are now graded at 1.25x as the bar
+    and 1.5x as the margin. Every arm and L2 (range 1.0-1.3) are clean at 1.25x, so <b>L2 becomes the margin recipe</b>, and
+    the range stops growing.</p>
+    <p><b>Tonight</b> (night 3, the line's last unless this works) tests why the right step is the one that dies. The policy family
+    has always led sidesteps with the left foot. Two arms add a mirror-symmetry loss, one on L2 (the candidate) and one on L1 (the
+    test of the cause). This is simulation only; the robot is still down. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1126}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·11·25 · night 35: randomising the loop gain buys the margin; the cost is the step to the right</span></p>
     <p><b>Last night started the margin line</b> on the foot-placement walk (M1), three arms of three seeds plus an extra. The first two

@@ -25,7 +25,7 @@ getup_v6 runner so it inherits the deploy servo model and adversarials.
     .venv/bin/python sim/getup_v6_noappendage.py --seq kip --render out.mp4
 """
 from __future__ import annotations
-import argparse, itertools, math, os, sys
+import argparse, itertools, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 import numpy as np  # noqa: E402

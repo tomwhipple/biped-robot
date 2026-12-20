@@ -15,7 +15,6 @@ from gen_plant_v6 import DesignParams, build_xml
 import getup_v6 as G
 from skid_alias import replace_skid_h
 from static_gait import make_env
-import mujoco
 
 def qq(off):
     q = np.zeros(12)

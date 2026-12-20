@@ -532,7 +532,7 @@ def stride3(seeds=8, workers=24, closed=None):
             rows.append((n, agg))
         for n, f in jt.items():
             rows.append((n, f.result()))
-    L = [("Round 6: later plants on" if closed else "Round 3:") + " the 2026-11-10 stride (`flight_snapshot_0035Z`), torso tilt = acos(up_z) deg; up = the torso z "
+    L = [("Closed loop on the given plants" if closed else "Round 3:") + f" ({GC.XML_NAME}), the 2026-11-10 stride (`flight_snapshot_0035Z`), torso tilt = acos(up_z) deg; up = the torso z "
          "axis in the world, yaw stripped (the record's own `up`); foot times s from the walk command: `end up` = "
          "the sole's highest pad 3 mm off the floor, `off` = every pad 1 mm off; tilt then = the sole's angle from "
          "level (deg). Closed loop: mean [min, max] over seeds (n = seeds where it happened).", "",

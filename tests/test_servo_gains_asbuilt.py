@@ -7,7 +7,7 @@ sim's units (kSimKpScale). The trainer's `--servo-kp-scale asbuilt`
 be exactly those factors, joint for joint, or a policy trained "as built"
 would not build against the table (servo_gains.h static_asserts it) -- or
 worse, would build against a table it never trained on. Pure text + numpy:
-no jax, no plant physics.
+no jax (but the mirror check), no plant physics.
 """
 import os
 import paths  # noqa: E402  (the repo root is on sys.path via tests/conftest.py)
@@ -16,6 +16,7 @@ import sys
 
 import mujoco
 import numpy as np
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -27,6 +28,7 @@ import walker_env as W  # noqa: E402
 GAINS_H = os.path.join(ROOT, "firmware", "main", "servo_gains.h")
 BUS_H = os.path.join(ROOT, "firmware", "components", "obs", "include", "obs", "bus_map.h")
 LEGS_XML = paths.v6_plant("bimo_biped_v6legs.xml")
+ARMS_XML = paths.v6_plant("bimo_biped_v6ar_meas.xml")   # the get-up's: neck and arms
 
 
 def _table():
@@ -56,16 +58,33 @@ def test_table_rows_are_row_for_row():
     assert set(_bus().values()) == set(factors)
 
 
-def test_asbuilt_preset_is_the_firmware_table():
+def _names(xml):
+    m = mujoco.MjModel.from_xml_path(xml)
+    return [m.joint(int(j)).name for j in m.actuator_trnid[:, 0]]
+
+
+@pytest.mark.parametrize("xml,n", [(LEGS_XML, 12), (ARMS_XML, 17)])
+def test_asbuilt_preset_is_the_firmware_table(xml, n):
+    """Every actuator of the legs-only plant and of the plant with the neck
+    and arms (a run driving the arms deploys only if its arms trained at the
+    table's stiffness too)."""
     factors, _ = _table()
     bus = _bus()
-    m = mujoco.MjModel.from_xml_path(LEGS_XML)
-    names = [m.joint(int(j)).name for j in m.actuator_trnid[:, 0]]
-    assert len(names) == 12
-    v = W.servo_kp_scale_vector(names, "asbuilt")
-    for n, f in zip(names, v):
-        # the firmware compares float32 to float32 (obs_spec.h vs this table)
-        assert np.float32(f) == np.float32(factors[bus[n]]), (n, f, factors[bus[n]])
+    names = _names(xml)
+    assert len(names) == n
+    import env_mjx as M   # the trainer's copy (jax): the same factors
+    for mod in (W, M):
+        v = mod.servo_kp_scale_vector(names, "asbuilt")
+        for nm, f in zip(names, v):
+            # the firmware compares float32 to float32 (obs_spec.h vs this table)
+            assert np.float32(f) == np.float32(factors[bus[nm]]), (nm, f, factors[bus[nm]])
+
+
+def test_an_explicit_map_stays_strict():
+    """A preset takes the servos a plant has; an explicit map naming a servo
+    the plant lacks is still an error (a typo must not leave a servo stock)."""
+    with pytest.raises(ValueError):
+        W.servo_kp_scale_vector(_names(LEGS_XML), {"shoulder": 2.8})
 
 
 def test_asbuilt_is_the_factory_table_today():

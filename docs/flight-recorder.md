@@ -10,6 +10,18 @@ Firmware: `firmware/main/flight_rec.{h,cpp}`, wire format
 (start/stop), `tools/flight_reader.py` (summary, CSV, video/serial alignment,
 plot). Data stays on mira; nothing here uploads anywhere.
 
+**On the bus.** With the Pi on the robot, `rec <the Pi's address>` sends the
+records to `bipedd` instead, which puts each one on the lab's bus raw
+(`robot/biped/flight`) and the lab's logger records it with the session;
+`tools/flight_export.py <session>` writes the `.frec` files this collector
+would have written for the same datagrams, byte for byte
+([pi/bipedd/README.md](../pi/bipedd/README.md), "Flight records on the bus";
+robo-control#134). The collector stays until that path has been used on the
+robot. In the simulated stack the link twin (`link/link_twin.py --flight`)
+plays the recorder, packets encoded by `tools/flightrec.py`, and the sim
+launch sends them to bipedd on loopback, so a console session against the
+twin records flight data too.
+
 ## Running it
 
 On mira, around a session:
@@ -199,7 +211,11 @@ in: 0 bench, 1 policy; b = 1 fell, 2 picked up -> autohome, 3 cleared;
 2 the hold's autohome started, 3 a walk trip recovered, 4 the hold released
 because the pack guard latched; `components/flailguard`), 12 stop (an operator
 stop, `linkproto::kFlagStop`: a = 1 hard / 0 soft, b = 1 armed / 0 benched),
-13 Wi-Fi CLI session (a = peer IPv4, b = peer port; text says). On cmd and
+13 Wi-Fi CLI session (a = peer IPv4, b = peer port; text says), 14 rail (power
+lite's servo rail: a = state, b = fault; text says; `components/railguard`),
+15 odom (the leg odometry, `LEG_ODOM=1` images, 10 Hz: a, b = x, y in µm; text =
+`yaw_urad <n> share_pm <n> ticks <n> held <n>`; the pose after the tick record
+that follows it, `experiments/leg-odometry/onboard.py`). On cmd and
 out events `a` is the channel: 0 the tether, 1 the Wi-Fi CLI
 (docs/wifi-cli.md), and a Wi-Fi cmd's `b` is its command seq. Logged command
 text has `wcli key <hex>` and the PSK of `wifi <ssid> <psk>` redacted -- the

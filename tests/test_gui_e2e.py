@@ -92,13 +92,13 @@ def _ext_lines(log):
     return [ln for ln in log.splitlines() if "crouch" in ln]
 
 
-def _run(script, twin_args=(), gui_args=()):
+def _run(script, twin_args=(), gui_args=(), timeout=15):
     cmd_port, tlm_port = _ports()
     twin = _twin(cmd_port, tlm_port, twin_args)
     time.sleep(0.5)
     gui = _gui(script, cmd_port, tlm_port, gui_args)
     try:
-        out = gui.communicate(timeout=15)[0]
+        out = gui.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         gui.kill()
         out = gui.communicate()[0]
@@ -298,28 +298,32 @@ def test_reset_servos_works_with_the_estop_latched():
     in when it is on the floor: ARM is refused, every motion key is refused,
     and the console is correctly sending nothing but the latch. `home` is the
     way out -- it needs no arm, it reaches the robot through the E-stop, and
-    the robot benches, slews to the standing pose and then releases torque
-    (cli.cpp homeVerify), leaving gear friction to hold the stand.
+    the robot benches, slews to the standing pose with torque on and then
+    releases torque (cli.cpp homeAll, homeVerify), leaving gear friction to
+    hold the stand. The twin times the home as the firmware does (at most
+    8 s of move + 4.1 s), so the console stays until it has ended.
     """
     out, log, rc = _run([
         (1.0, "arm"),
         (1.2, "press forward"),
         (0.5, "estop"),
         (0.5, "home"),
-        (0.8, "quit"),
+        (9.5, "quit"),
         (0.5, ""),
-    ], gui_args=["--no-record"])
+    ], gui_args=["--no-record"], timeout=30)
 
     seq = _states(log)
     kinds = [s[0] for s in seq]
     assert "estop" in kinds, log
     assert _home_lines(log), "the robot never saw the request\n" + log
 
-    # After the reset: benched (the run is over) with torque released, as
-    # the robot's home ends.
+    # After the reset: benched (the run is over), torque on while the joints
+    # slew, then released, as the robot's home ends.
     i = max(k for k, s in enumerate(seq) if s[0] == "estop")
     after = seq[i + 1:]
-    assert after and all(s[0] == "bench" and s[3] == "off" for s in after), log
+    assert after and all(s[0] == "bench" for s in after), log
+    assert after[0][3] == "on" and after[-1][3] == "off", log
+    assert "readback: all 17 joints at the home pose, torque released" in log, log
     assert "servos reset to the standing pose" in log, log
     assert "then torque RELEASED" in log, log
 

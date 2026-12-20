@@ -325,8 +325,10 @@ void testColumnCountMatchesTheSpec() {
     CHECK_EQ(robot::kObsDumpCols,
              1 + 2 * obs::kNumJoints + 3 + 3 + 1 + obs::kNumCmd +
                  obs::kFrameDim);
-    // 12 joints, 7 cmd, a 55-wide frame (the v6 legs)
-    CHECK_EQ(robot::kObsDumpCols, 94);
+    // 12 joints, 7 cmd, a 55-wide frame: 94 (the v6 legs); five more per
+    // joint (q, dq and the frame's q, dq, prev_action): 114 for a run that
+    // drives the arms (16 joints)
+    CHECK_EQ(robot::kObsDumpCols, 94 + 5 * (obs::kNumJoints - 12));
     CHECK_EQ(robot::kObsDumpPeriodMs, 200);
 }
 

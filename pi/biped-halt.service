@@ -1,0 +1,11 @@
+# Powers the biped's Pi off when bipedd has asked for it: started by biped-halt.path when
+# /run/bipedd/halt-request appears. Installed as /etc/systemd/system/biped-halt.service by `make pi-deploy`.
+# It writes the request's line to the journal (journalctl -u biped-halt), then asks for the power-off
+# without waiting for it (this unit is stopped as part of it).
+[Unit]
+Description=Power the biped's Pi off: bipedd's low-battery halt request
+
+[Service]
+Type=oneshot
+SyslogIdentifier=biped-halt
+ExecStart=/bin/sh -c 'line=$$(head -c 300 /run/bipedd/halt-request 2>/dev/null | tr -cd "[:print:]"); echo "bipedd asked for a halt: $${line:-the request was already gone}; powering off"; exec systemctl --no-block poweroff'

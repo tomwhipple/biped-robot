@@ -14,6 +14,7 @@ persist (calibration, IDs, credentials, the key itself).
 | one command / interactive / pipe | `tools/wcli.py` |
 | the drop-in replacement for the tether FIFO bridge | `tools/wcli_bridge.py` |
 | the robot half on a localhost socket (no robot needed) | `firmware/host/wcli_twin.cpp` |
+| the bus's `cli` topic for a board on UDP (bipedd on the Pi) | `pi/bipedd/src/wcli_client.cpp`, [pi/bipedd/README.md](../pi/bipedd/README.md#over-udp-the-wi-fi-cli) |
 | tests | `firmware/host/test_wcli.cpp`, `tests/test_wcli.py` |
 
 ## Provisioning (once, over the tether)
@@ -121,6 +122,13 @@ ctrl still holding the bus) only status reads are allowed -- `help`, `stat`,
 `cal` (or `cal show`), `balance`, `wcli`; everything else is refused with
 "the control loop is armed and the Wi-Fi CLI is bench-only". Arming and
 disarming stay with the commander (the ARM edge) and the tether.
+
+bipedd applies these two rules, through this same `wcli::classify`, to the
+lines it relays to the tether's CLI over the header UART, which the CLI
+cannot tell from tether lines: never `run`, and while the robot runs only
+these status reads (`pi/bipedd/src/cli_rules.cpp`,
+[pi/bipedd/README.md](../pi/bipedd/README.md#the-boards-command-line-on-the-bus)).
+Benched, the UART relay takes the tether's other lines, all but the secrets.
 
 Benched, the allowlist is **default-deny**: a command word not on it is
 refused, so a CLI command added later is tether-only until someone adds it on

@@ -6,7 +6,7 @@ only; the JSON they came from is in `data/` and `predictions*.json`.
 
 ## 1. Setup
 
-- Plant: `sim/bimo_biped_v6legs_meas_sole.xml` in `walker_env.BimoWalkerEnv`, built from the config.json of
+- Plant: `build/v6/sim/bimo_biped_v6legs_meas_sole.xml` in `walker_env.BimoWalkerEnv`, built from the config.json of
   `robot_legs_prec45_ws1_only` the way the referee builds it (`eval_precision.make_env`): per-servo stiffness
   map (hip rolls x4, the rest x2.8), `act_lag_scale sts2026` (hip roll pole x4), `fw_shaper_hz 8`, integer goal
   ticks, `floor_contacts all`.

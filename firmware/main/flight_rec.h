@@ -78,6 +78,8 @@ struct CtrlView {
     const obs::Calibration* cal = nullptr;
 };
 void recordCtrl(const CtrlView& v);
+// An event from the control loop, on its own ring (LEG_ODOM=1 images only: leg_odom.cpp).
+void ctrlEvent(flightrec::Ev code, const char* text, int32_t a, int32_t b);
 
 // -- housekeeping (core 0) and the bench loop (core 1) -----------------------
 // Bind the housekeeping task as the house ring's one producer, and the bench

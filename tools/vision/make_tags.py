@@ -10,7 +10,6 @@ hw_sessions/2026-11-16/vision). Needs only OpenCV + PIL.
 import argparse
 import os
 
-import cv2
 from PIL import Image, ImageDraw, ImageFont
 from PIL import JpegImagePlugin  # noqa: F401  (the PDF writer embeds JPEG)
 

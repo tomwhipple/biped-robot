@@ -41,6 +41,13 @@ Per single support n (k >= 2 on its side; a tip_causes.py row):
           D). The stall moves with the shift.
   Drt     the shift D later with the record's ticks (and so its stall) kept at their real time up to the lift-off:
           the --td-pause counterfactual (on the robot the stall stays 0.2-0.5 s after the touchdown with the pause).
+  ss      the --polls-in-ss arm on the old firmware: every stall filled as in `fill`, then a stall of SS_STALL_S in
+          every single support, SS_STALL_AFTER_S after its lift-off (the goals held through it).
+  cF, cFfill   the trim's correction (goal - nominal) scaled by F everywhere, as recorded / with the stalls filled.
+          On a right stance the double support carries the fade of the previous left stance's large correction
+          (2026-11-27 record); c0 takes it out.
+  cF@J[+J2], cFfill@J   the same on the named LEG joints only (e.g. c0.5@L_hip_roll: the left hip roll's trim
+          reaches the joint at half its size, the right's in full; the trim writes only the hip rolls).
   In both D variants the previous stance's trim correction (goal - nominal) and the trim's state keep their real time
   over the double support (the fade starts at the touchdown, as on the robot's --td-pause runs). Only the goals
   change; the plant replays them.
@@ -49,6 +56,11 @@ Study terms (CPU replay only, none is a plant default; on top of footoff_sag.spl
   x_dead50=<ms>, x_tau50=<ms>    the hip rolls' (STS3250) dead time and first-order lag in grade's TypedServo
   x_dead15=<ms>, x_tau15=<ms>    the same for the STS3215s (every other joint, the ankle rolls included)
   x_db50=<deg>, x_db15=<deg>     set-point hysteresis (TypedServo db) on those servos
+  x_ser_L_hip=<k>, x_ser_R_hip=, x_ser_L_ank=, x_ser_R_ank=<N m/rad>   a spring in series with that one roll servo,
+          beyond its encoder (walker_env's live roll series spring, set per joint): a torque-proportional angle loss
+          tau / k (gear, horn, printed part); the encoder reads the shaft. Not with the sag (it replaces the spring).
+          grade's hip-roll servo is kp 44 N m/rad, so k 44 halves the hip roll's stiffness (2026-11-27 compliance
+          record).
 Results: results/snap_replay/<name>.csv (one row per single support, plant and variant; not committed).
 """
 from __future__ import annotations
@@ -78,8 +90,11 @@ PLAY = "grade+play_L_hip=6,play_R_hip=8,play_L_ankle=3,play_R_ankle=0"
 PLANTS = {"grade": "grade", "play_fit": PLAY, "sag": "grade+sag_L=6.4,sag_R=2.9",
           "sag_fric": "grade+sag_L=5.4,sag_R=2.9,fric_hroll=0.10,fric_aroll=0.10"}
 PLACE_S, PLACE_TD_S, HOLD_S, END_S = 2.5, 0.4, 1.0, 0.3
+SS_STALL_AFTER_S, SS_STALL_S = 0.06, 0.115     # variant 'ss': --polls-in-ss's earliest poll, the stall's median length
 ROLLS = ("L_hip_roll", "L_ankle_roll", "R_hip_roll", "R_ankle_roll")
 CHAIN_KEYS = ("x_dead50", "x_tau50", "x_dead15", "x_tau15", "x_db50", "x_db15")
+SER_KEYS = {"x_ser_L_hip": "L_hip_roll", "x_ser_R_hip": "R_hip_roll", "x_ser_L_ank": "L_ankle_roll",
+            "x_ser_R_ank": "R_ankle_roll"}
 BAL = slice(1, 7)          # the record's balance block: state, side, ref, err, integral, u
 
 
@@ -188,13 +203,50 @@ def fill_gaps(a, max_dt=0.05, dt=0.04):
     return np.concatenate(parts)
 
 
+def scale_correction(a, f, joints=None):
+    """A copy of `a` with the trim's correction (goal - nominal) scaled by f everywhere, on every LEG joint or on
+    `joints` (names) only."""
+    b = a.copy()
+    for n in (TC.LEG if joints is None else joints):
+        cg, cn = TC.col(n, "goal"), TC.col(n, "nominal")
+        b[:, cg] = a[:, cn] + f * (a[:, cg] - a[:, cn])
+    return b
+
+
+def stall_in_ss(a, after_s=SS_STALL_AFTER_S, length_s=SS_STALL_S):
+    """The --polls-in-ss arm on the old firmware: fill_gaps(a) (no stall in any double support), then a stall of
+    length_s in every single support, after_s after its lift-off (the rows there are dropped, so the replay holds the
+    goal through it and the goal jumps after it, as at a recorded stall)."""
+    b = fill_gaps(a)
+    t = b[:, 0]
+    drop = np.zeros(len(b), bool)
+    for i0, _, _ in ST.chains(b[:, 1]):
+        drop |= (t > t[i0] + after_s) & (t < t[i0] + after_s + length_s)
+    return b[~drop]
+
+
 def variant(a, i_td, i_lift, v):
     """The goals a step is replayed under: '0' as recorded; '<D>' the shift D s later with everything after the
     touchdown moved (delay_shift); '<D>rt' the shift D s later with the stall at its real time (delay_shift_rt);
-    'fill' as recorded with the stalls filled (fill_gaps)."""
+    'fill' as recorded with the stalls filled (fill_gaps); 'ss' the stalls moved from the double supports into the
+    single supports (stall_in_ss); 'c<F>' / 'c<F>fill' the trim's correction scaled by F (scale_correction), as
+    recorded / with the stalls filled."""
     v = str(v)
     if v == "fill":
         return fill_gaps(a)
+    if v == "ss":
+        return stall_in_ss(a)
+    if v.startswith("c"):
+        v, _, js = v.partition("@")
+        joints = None
+        if js:
+            joints = js.split("+")
+            bad = [j for j in joints if j not in TC.LEG]
+            if bad:
+                raise ValueError(f"variant c..@: unknown joints {bad}")
+        fill = v.endswith("fill")
+        b = scale_correction(a, float(v[1:-4] if fill else v[1:]), joints)
+        return fill_gaps(b) if fill else b
     if v.endswith("rt"):
         return delay_shift_rt(a, i_td, i_lift, float(v[:-2]))[0]
     d = float(v)
@@ -225,16 +277,39 @@ def split_chain(spec):
     keep, study = [], {}
     for tok in terms.split(","):
         k, _, v = tok.partition("=")
-        if k.strip() in CHAIN_KEYS:
+        if k.strip() in CHAIN_KEYS or k.strip() in SER_KEYS:
             study[k.strip()] = float(v)
         elif tok.strip():
             keep.append(tok.strip())
     return name + (("+" + ",".join(keep)) if keep else ""), study
 
 
+def series_compliance(names, study):
+    """Per servo (names): the x_ser_* springs' compliance 1 / k (rad / N m), 0 where there is none; None if no
+    x_ser_* term is set."""
+    ks = {SER_KEYS[k]: float(v) for k, v in study.items() if k in SER_KEYS}
+    if not ks:
+        return None
+    if any(k <= 0 for k in ks.values()):
+        raise ValueError("x_ser_*: k must be > 0 (N m/rad)")
+    return np.array([1.0 / ks[n] if n in ks else 0.0 for n in names])
+
+
 def apply_chain(env, study):
     if not study:
         return
+    c = series_compliance(env._servo_names, study)
+    if c is not None:
+        if getattr(env, "_fs_theta", None) is not None:
+            raise ValueError("x_ser_* with the foot-off sag: the env takes one beyond-encoder spring")
+        # walker_env's quasi-static roll series spring, live (no reset follows): the link sees the PD in series with
+        # k; the encoder reads link + tau / k
+        env._ser_c = c
+        env._ser_defl = np.zeros(env._n_servo)
+        env._ser_dq = np.zeros(env._n_servo)
+        study = {k: v for k, v in study.items() if k not in SER_KEYS}
+        if not study:
+            return
     import simh
     sv = env._gate_chain.sv
     is50 = simh.IS3250
@@ -366,7 +441,11 @@ def job(args):
             if sim is None:
                 continue
             c, fell = splice(b, zero, dir_, sim), sim[5]
-        r = rows_for(c, zero, dir_, st, n)
+        try:
+            r = rows_for(c, zero, dir_, st, n)
+        except ValueError as ex:     # the sim fell before this step's lift-off: nothing of the step to read
+            print(f"{st} n {n} {label} {delay}: skipped ({ex})", file=sys.stderr)
+            continue
         if r is None:
             continue
         tb = c[:, 0]

@@ -53,6 +53,11 @@ make test                                  # the firmware's pure modules under A
                                            # pytest tests/ (~4 min) and the SIL suite
 ```
 
+On mira torch must be CPU-only (`torch==2.15.0+cpu` from `https://download.pytorch.org/whl/cpu`):
+`jax[cuda12]` owns the `nvidia/cudnn`, nccl and nvshmem directories, and a CUDA torch's `nvidia-*-cu13`
+wheels overwrite them (biped-robot#409). `make venv-check` verifies the installed files against
+their wheel RECORDs and reports two distributions that own the same path.
+
 The console drives a simulated robot over the real command protocol, and
 `make console ARGS="--host <robot-ip>"` drives a real one:
 
@@ -90,6 +95,7 @@ cad/        shared CAD library (cad/common/), slicing and checks
 sim/        the plants, design gates, open-loop gait and get-up; the CPU env (referee); sim/mjx/ (GPU training); sim/sil/
 firmware/   the ESP32 target: the 50 Hz control loop, and its host test build
 link/       the command channel: wire protocol, consoles, bench probes
+pi/         the robot's Raspberry Pi set up from the repo: header UART, journal, clock, bus libraries (pi/README.md)
 tools/      sim <-> firmware exporters, and instruments that measure servos and the IMU
 infra/      nightly training on the GPU box, burst compute
 docs/       build, electrical, software and design records

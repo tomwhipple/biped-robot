@@ -12,6 +12,9 @@ sh experiments/policy/weight-transfer-gate/run_all.sh        # every table here,
 .venv/bin/python experiments/policy/weight-transfer-gate/check2_replay.py [--plants ...] [--terms ...] [--fk-trace]
 ```
 
+`GATE_XML=<plant xml>` runs every script's plants on that plant XML instead of the measured-sole one (Round 9:
+the mass-split plant, `run_split364.sh`).
+
 Recordings and the prec16 run are read from the main checkout (`GATE_MAIN`, default
 `/home/claw/code/robot`): `hw_sessions/2026-10-24/stand/floorR2_serial.log`,
 `hw_sessions/2026-10-25/{clrR,clrL,latR,latL}_serial.log`,
@@ -778,12 +781,68 @@ hardware data.
   - For #297 the arm that settles the mechanism on the robot is no pause with those two host commands moved out of
     the double support.
 
+## Round 8 (2026-11-27): the left hip under the trim, one term for both signatures?
+
+Record: [docs/design-v6/2026-11-27-left-hip-trim-compliance.md](../../../docs/design-v6/2026-11-27-left-hip-trim-compliance.md),
+after [the right-stance snaps record](../../../docs/design-v6/2026-11-27-right-stance-snaps.md). Tools:
+`../../roll-balance/snap_replay.py` (new opt-in `c<F>@<joint>` variant and `x_ser_{L,R}_{hip,ank}` springs) and
+`../../roll-balance/trim_compliance.py`. No new hardware data.
+
+- **No single plant term gives both signatures.** The right-stance roll rising with the previous left hike (robot
+  +0.48 deg per deg) and the absence of false left tips cannot both be met.
+- **Left hip only.** Any spring on the right hip, or on both, kills the left stall response (0-1.3 % left snaps).
+- **A low trim authority on the left hip is the candidate.** Either a series spring of k 11-22 N m/rad (`grade`'s
+  hip-roll servo is 44) or the correction reaching the joint at 0.25-0.5 of its size.
+  - It keeps the left as `grade` has it: increment +1.96 to +2.17 (robot +1.97), 48-52 % snaps, r 0.93, 0 false
+    tips.
+  - It moves the left-stance lean toward the robot's (`grade` 1.33 deg, k 11 3.01, robot 3.69): item 1.
+  - It brings the right stall steps within 0.2-0.3 deg on both session sets (held out: replication).
+  - It takes the slope only to about 0.
+- **Only the foot-off sag gets the slope** (+0.27 to +0.32). It does so where it halves the left stall response
+  and tips on 36-245 clean steps.
+- **Why (inferred).** The replicated part of the robot's slope rides on the trim's answer to the lean at the left
+  touchdown: +0.61 / +0.76 deg per deg of hike − T L, against +0.37 / +0.04 for the learned T L. That is a
+  closed-loop coupling. Open loop, a plant can show it only by leaning more under more trim, which is what makes the
+  sag's false tips.
+- **Which form of give, and how much, is not identifiable here.** The frozen-trim arm of #297 (ki 0, T L held at
+  5.2 and 6.8) measures it. The left touchdown error moves about −1 deg per deg of T L on `grade` and about 0 on a
+  low-authority left hip, 4-6 SE apart at the planned walk counts. The left hip carried the old 35 %-infill yoke,
+  which broke on 11-16 (#326), so re-measure after the repair.
+- No plant term, training default or grading default changed.
+
+## Round 9 (2026-11-29): the mass split (#364)
+
+Record: [docs/design-v6/2026-11-29-mass-split.md](../../../docs/design-v6/2026-11-29-mass-split.md). Plant:
+`bimo_biped_v6legs_meas_sole_split.xml` (`build_v6_inertia.py --mass-split`, opt-in). It is a best estimate, nothing
+weighed but the whole: torso 505 g, one leg from the yaw carrier down 558 g, one foot 136 g, 1621 g in all. Against
+`MASS_SYM` (the same 1621 g) it moves 63 g from the torso into the legs and lowers the whole-body CoM by 29 mm. Tool:
+`run_split364.sh` (`GATE_XML` puts every script on the split XML; `gate_common.SPLIT` are its terms on `grade`;
+`wt_grade.py --round 364`). Tables: `results/split364/`, `MASS_SYM` against the split:
+
+| | `MASS_SYM` | split | robot |
+|---|---|---|---|
+| check 1, 30 mm tip at 62 / 80.6 R / 80.6 L mm: train / grade | −1.23 / −1.68 / +1.47; −1.56 / −1.36 / +2.74 | −1.26 / −1.71 / +1.48; −1.59 / −1.41 / +2.70 | −5.21 / −3.17 / +4.05 |
+| check 1, train:lash2.0 at 80.6 mm R | falls | −2.31 | −3.17 |
+| check 2, closed grade record: R lift mm, yaw +2 s | 20.2, +6.3 | 19.9, +4.5 | FK 13.0, −45.0 |
+| check 2, joints imposed: yaw +2 s | +45.5 (as is) | +45.5 | −45.0 |
+| ladder rms: grade + mass / + Round 3 springs | 0.017 / 0.043 | 0.022 / 0.031 | |
+| 11-10 stride, tilt +0.6 s | 8.4 | 8.3 | 14.4 |
+| prec16 stride1 0.3 robot, shift_when_up | −0.56 / +0.29 | −0.37 / +0.22 | |
+| prec37 stride1 0.3 robot, shift_when_up | −0.73 / +0.60 | −0.54 / +0.43 | |
+
+- **The split is not the missing term.** Checks 1 and 2 move by 0.1 deg or less. The yaw sign and the stride's late
+  tilt are unchanged.
+- **shift_when_up is sensitive to it.** It is 0.15-0.45 smaller on every student and probe (the swing leg carries more
+  of the CoM), so the |shift| ≥ 0.6 bar depends on an unweighed split. The lifts, tilts and falls are unchanged.
+- No plant term, training default or grading default changed.
+
 ## What is still unmeasured
 
 1. **The R foot's height on a stride.** On 2026-11-10 the foot comes off tilted from about +0.42 s
    and wholly at about +0.59 s (video), with no height in mm: 640x480 and no scale in frame.
-2. **The mass split**: a leg (or a foot and a shank) weighed against the CAD numbers. Only the
-   total is measured (1621 g with the pack, 1538 g without), and the pack's place is the CAD's.
+2. **The mass split**: a leg (or a foot and a shank) weighed. Only the total is measured (1621 g with the
+   pack, 1538 g without), and the pack's place is the CAD's. Round 9's estimate (leg 558 ± 20 g, foot 136 ± 5,
+   torso 505 ± 40) is not a measurement, and grade.py's shift_when_up moves 0.15-0.45 with it.
 3. **Where the tilt beyond the encoders lives in a stride.** The clamp stills split it (foot →
    shank 5.6, shank → thigh 2.0, thigh → torso 2.1 deg, one side, +-1 deg). But the springs fitted to
    them do not reproduce the both-feet-down ladder or the stride's 14 deg tilt, so a static clamp

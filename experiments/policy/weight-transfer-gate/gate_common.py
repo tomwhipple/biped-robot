@@ -37,6 +37,10 @@ Probe terms (opt-in, `terms=`; none of them is a default anywhere):
               servo angle, not the link (set_series_view: the quasi-static form; walker_env cannot
               take an extra joint inside the leg chain). The bare-plant joints replay uses a real
               sprung joint (add_series_joint)
+  ser_L_hip=, ser_R_hip=, ser_L_ankle=, ser_R_ankle=<k>   the same for one side's joint,
+              overriding ser_hip / ser_ankle there (the flight records' per-side fit:
+              ser_L_hip=10.3,ser_R_hip=19.5,ser_L_ankle=11.3,ser_R_ankle=16.5;
+              docs/design-v6/2026-11-28-gear-compliance.md)
   play_hip=<deg>, play_ankle=<deg>   free play (peak to peak) inside each hip roll / ankle roll
               servo BEYOND its encoder: walker_env roll_play_deg (the shaft is position-controlled
               and is what the encoder reads; the link floats inside +/-play/2 of it), fixed values,
@@ -85,7 +89,9 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 MAIN = os.environ.get("GATE_MAIN", "/home/claw/code/robot")      # hw_sessions + sim/runs live here
 HW = os.path.join(MAIN, "hw_sessions")
 RUN = "robot_legs_prec16_f075_js20_s128r24"
-XML_NAME = "bimo_biped_v6legs_meas_sole.xml"
+# GATE_XML=<plant xml name> runs every plant of the gate on that plant XML instead (both `train`
+# and `grade`; e.g. bimo_biped_v6legs_meas_sole_split.xml, the mass split of #364). Unset: as before
+XML_NAME = os.environ.get("GATE_XML") or "bimo_biped_v6legs_meas_sole.xml"
 XML = paths.v6_plant(XML_NAME)
 SHAPER_HZ = 8.0                     # grade's SHAPE_HZ for the prec students (the deploy's C2 shaper)
 
@@ -254,11 +260,17 @@ def apply_terms(env, terms):
         env._gate_zoff_La = float(terms["zoff_La"])
         if env._zero_off is not None:
             env._zero_off[env._servo_names.index("L_ankle_roll")] = math.radians(float(terms["zoff_La"]))
-    if "roll_k" in terms or "ser_hip" in terms or "ser_ankle" in terms:
+    if any(k in terms for k in ("roll_k", "ser_hip", "ser_ankle", "ser_L_hip", "ser_R_hip",
+                                "ser_L_ankle", "ser_R_ankle")):
         s = _role_vec(env, lambda n: float(terms.get("roll_k", 1.0)) if "roll" in n else 1.0)
         kp_abs = float(env._servo[0]) * nom["kp"] * s          # the servo's own stiffness, N m/rad
-        ks = _role_vec(env, lambda n: float(terms.get("ser_hip", np.inf)) if n.endswith("hip_roll") else
-                       float(terms.get("ser_ankle", np.inf)) if n.endswith("ankle_roll") else np.inf)
+
+        def _ser_k(n):     # ser_<side>_<role> wins over ser_<role> on that side
+            for r in ("hip", "ankle"):
+                if n.endswith(r + "_roll"):
+                    return float(terms.get(f"ser_{n[0]}_{r}", terms.get("ser_" + r, np.inf)))
+            return np.inf
+        ks = _role_vec(env, _ser_k)
         x = np.where(np.isfinite(ks), ks / (kp_abs + np.where(np.isfinite(ks), ks, 0.0)), 1.0)
         env._kp_prof = nom["kp"] * s * x
         env._kd_prof = nom["kd"] * s * x
@@ -386,6 +398,13 @@ MASS_SYM = "torso_kg=0.4855,pack=0.083,zoff_La=0"
 # round 3's refit: MASS_SYM plus the series roll springs fitted to the 2026-11-10 clamp signature
 # (fit_clamp3.py: ankle rolls 17.75, hip rolls 11.0 N m/rad; the shank -> thigh slop lumped at the hip)
 REFIT3 = MASS_SYM + ",ser_ankle=17.75,ser_hip=11.0"
+# the mass split of #364 (docs/design-v6/2026-11-29-mass-split.md), on GATE_XML=SPLIT_XML_NAME: that
+# XML already carries the 1621 g and the pack, so on grade's plant this only puts the torso back to
+# the XML's (grade's fit scales it x0.702) and zeroes the L ankle-roll zero error, as MASS_SYM does.
+# grade's torso CoM offset (-6.8 mm) is kept, as in MASS_SYM
+SPLIT_XML_NAME = "bimo_biped_v6legs_meas_sole_split.xml"
+SPLIT_TORSO_KG = 0.5051
+SPLIT = f"torso_kg={SPLIT_TORSO_KG},zoff_La=0"
 
 
 def add_box_to_body(m, b, mass, pos, half):
@@ -463,7 +482,7 @@ def set_series_view(env, alpha):
                 d = env.data
                 ql = np.asarray(d.qpos[env._sqpos], float)
                 tgt = np.asarray(env._last_target if env._last_target is not None else ql, float)
-                o[0:nj] = o[0:nj] + (a * (tgt - ql))[:nj]
+                o[0:nj] = o[0:nj] + env._p(a * (tgt - ql))      # servos -> policy joints
             return o
         env._obs = obs
 
@@ -565,6 +584,8 @@ def grade_env(xml=None, ep_s=120.0, terms=None, run=RUN):
     import grade as G
     import simh
     xml0 = simh.ESA._xml
+    if xml is None and os.environ.get("GATE_XML"):
+        xml = XML
     if xml:     # this plant XML instead of the run's (grade.py's GRADE_XML, applied here)
         simh.ESA._xml = lambda cfg: xml
     try:

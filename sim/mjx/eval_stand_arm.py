@@ -118,10 +118,14 @@ def apply_fitted_plant(env, pl):
                                      * outer / (0.5 * pl["sole_w"]))
     for g in pads + [m.geom("floor").id]:
         m.geom_solref[g] = [pl["floor_tc"], 1.0]
-    b = env._torso_bid
-    m.body_mass[b] *= pl["torso_scale"]
-    m.body_inertia[b] *= pl["torso_scale"]
-    m.body_ipos[b][1] += pl["torso_com_y"]
+    if not any(n.endswith("shoulder") for n in env._servo_names):
+        # the fit's torso terms are the legs-only bench body's torso (2026-10: no head, arms or
+        # pack). On an armed plant they would take 30 % off a torso the fit never saw, so there
+        # the torso stays as the plant has it
+        b = env._torso_bid
+        m.body_mass[b] *= pl["torso_scale"]
+        m.body_inertia[b] *= pl["torso_scale"]
+        m.body_ipos[b][1] += pl["torso_com_y"]
     zoff = np.zeros(env._n_servo)
     zoff[env._servo_names.index("L_ankle_roll")] = math.radians(pl["zoff_La"])
     return zoff
@@ -156,6 +160,8 @@ def _setup(run, plant, lag_hz, ep_s):
     run_dir = os.path.join(RUNS, run)
     cfg = json.load(open(os.path.join(run_dir, "config.json")))
     xml = _xml(cfg)
+    import robot_plant
+    cfg = robot_plant.hold_unpoliced(cfg, xml)      # a legs run on an armed plant: neck and arms held
     if plant == "train":
         env = EP.make_env(cfg, ep_s, nominal=False, xml=xml, act_lag_hz=lag_hz)
         env.push_prob_claim = env.push_prob
@@ -185,8 +191,9 @@ def _place_and_hold(env, q_pol, settle_s):
     env.step's own actuator path (latency, lag, quantization, play)."""
     import mujoco
     m, d = env.model, env.data
-    phys = q_pol + (env._zero_off if env._zero_off is not None else 0.0)
-    d.qpos[:] = m.qpos0
+    # _zero_off is per servo, q_pol per policy joint: they differ when the plant holds joints
+    phys = q_pol + (env._p(env._zero_off) if env._zero_off is not None else 0.0)
+    d.qpos[:] = m.qpos0                 # held joints start at their hold
     d.qpos[env._jqpos] = phys
     d.qpos[3:7] = [1, 0, 0, 0]
     d.qvel[:] = 0.0

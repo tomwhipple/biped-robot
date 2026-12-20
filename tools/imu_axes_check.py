@@ -5,7 +5,7 @@ asbuilt fallback. Pose strings are 17-wide in bus order.
 """
 import serial, time, re, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 TPD=4096/360
 s=serial.Serial('/dev/ttyUSB0',115200,timeout=0.15); time.sleep(1.5); s.read(65536); s.write(b'\r\n'); time.sleep(0.4); s.read(65536)
 def cmd(c, until, timeout=3.0, tries=3):

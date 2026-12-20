@@ -1,0 +1,10 @@
+# The Pi packages the *.verdef.txt beside this file were read from (`readelf -V -W` of each library),
+# copied unchanged from rover-bot pi/cross/pi-verdef/: they come from the rover's Pi, which runs the
+# same Debian 13 release (Raspberry Pi OS Lite) as the biped's. The symbol versions a library defines
+# do not change within a Debian stable release. `make pi-deploy` confirms them on the biped's own Pi: its
+# installer runs ldd on the program before it installs or starts anything.
+libc6 2.41-12+rpt1+deb13u4 arm64
+libgcc-s1 14.2.0-19 arm64
+libprotobuf32t64 3.21.12-11+deb13u1 arm64
+libstdc++6 14.2.0-19 arm64
+libzenohc 1.10.2 arm64
