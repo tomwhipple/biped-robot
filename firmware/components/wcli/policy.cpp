@@ -247,12 +247,18 @@ const char* benchLoopRefusal(const char* line) {
         return "`balance log` prints the whole balance log (one line per 40 ms sample)";
     }
     if (is(c, "pose") || is(c, "balance")) return nullptr;
+    // A LEG_ODOM=1 image (main/leg_odom.h): `stat odom` and `stat odom reset`
+    // read atomics and bump a counter; `time` computes.
+    if (is(c, "stat") && is(sub, "odom") && argc >= 3 && is(t.argv[2], "time")) {
+        return "`stat odom time` runs 50 odometry ticks back to back (some ms, not measured)";
+    }
     // `trim off` / `balance off` fade; every `trim` form is RAM.
     // RAM settings and status prints with no bus, I2C or NVS: well under 1 ms
     // of work, the print queued (Wi-Fi ring 6.4 KB; tether 512 B buffer).
+    // `tether` has no forms: the link task's atomics in two or three lines.
     static const char* const kRam[] = {"trim", "liftgate", "heading", "stat", "ntp",
                                        "shape", "limit", "standclock", "obsfreeze",
-                                       nullptr};
+                                       "tether", nullptr};
     if (oneOf(c, kRam)) return nullptr;
     // One or two bus transactions: <= 3 ms each (the bus's reply timeout).
     // `torque` is one (broadcast) write; `move` a torque check and one write.
