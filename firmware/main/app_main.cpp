@@ -6,6 +6,7 @@
 // told it not to.
 #include <string.h>
 
+#include "bench_loop.h"
 #include "board.h"
 #include "cli.h"
 #include "ctrl_task.h"
@@ -182,6 +183,7 @@ bool initHostUart() {
     cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     cfg.source_clk = UART_SCLK_DEFAULT;
     if (uart_param_config(board::kHostUart, &cfg) != ESP_OK) return false;
+    // TX 512: benchloop/paced_tx.h (the tether text's pacing) is worked out for it.
     return uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0) ==
            ESP_OK;
 }
@@ -329,6 +331,9 @@ extern "C" void app_main(void) {
     // Producers check enabled() themselves, so the order against the tasks
     // below does not matter; it only has to follow the WiFi bring-up.
     flight::start();
+    // The bench loop's lock, stack and buffers (bench_loop.h), from the heap
+    // before the policy takes what it may: the bench loop needs ~12 KB.
+    bench::init();
 
     // The policy's boot half (policy/mlp.h init): an int8 net copies what it
     // can into internal RAM -- every byte there is a byte the 32 KB flash
@@ -355,6 +360,8 @@ extern "C" void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
 
     startHousekeepingTask();
+    // poseTick and the bench guards, off the CLI's task (#297).
+    bench::startTask();
     startImuSampler(*g_imu);
     startCtrlTask(*g_imu);
 }

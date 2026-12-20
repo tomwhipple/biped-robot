@@ -1,6 +1,7 @@
 """#297 (2026-11-25): no per-step CLI poll may stall the bench loop. The track player, `pose` streams and `balance`
-run in cli::poseTick on the housekeeping task (firmware/main/link_task.cpp houseTask), the same task that executes
-every CLI line, tether or Wi-Fi. A command that blocks there blocks the walking loop for as long as it runs: the old
+run in cli::poseTick. Until 2026-11-29 that ran on the housekeeping task, the same task that executes every CLI line;
+now it has its own task (firmware/main/bench_loop.h), but every CLI line, tether or Wi-Fi, runs with the bench lock
+the loop needs each iteration. A command that blocks still blocks the walking loop for as long as it runs: the old
 plain `imu` read the IMU 51 times to time the read, ~115 ms at every step (docs/design-v6/
 2026-11-25-weight-shift-snap-sim.md). cli.cpp only builds under ESP-IDF, so these are source-level guards, plus the
 host parsers against the reply the firmware now prints."""
@@ -29,10 +30,12 @@ STATUS = IMU[IMU.index("// Default: status."):]
 STATUS_CODE = re.sub(r"//[^\n]*", "", STATUS)          # the comments may tell the history
 
 
-def test_the_premise_cli_lines_and_the_bench_loop_share_one_task():
+def test_the_premise_a_cli_line_holds_the_bench_loops_lock():
+    """Since 2026-11-29 the loop has its own task (tests/test_posetick_task.py), but every CLI line still runs with
+    the bench lock the loop needs each iteration, so a line that BLOCKS still stalls the walk: the gate stays."""
     house = _body(HOUSE, "void houseTask(void*) {")
-    assert "wcliExecute(line.text, line.seq)" in house and "cli::execute(line.text, &tetherSay)" in house
-    assert "cli::poseTick(&houseSay)" in house
+    assert "wcliExecute(line.text, line.seq)" in house and "bench::runLine(line.text, &tetherSay" in house
+    assert "bench::runLine(line, &wifiSay, /*remote=*/true, &wifiSayNoWait)" in WCLI
     pose = _body(CLI, "void poseTick(Sink out) {")
     assert "trackTick(now, el, out)" in pose and "balTick(now, out)" in pose
 
@@ -73,11 +76,22 @@ def test_wifi_cli_sends_outside_its_lock():
     assert task.index("unlock();", task.index("g_srv.pump(g_tx, 8);")) < task.index("g_tx.flushOut();")
 
 
-def test_the_tether_is_written_a_line_at_a_time():
+def test_the_tether_text_never_waits_inside_the_uart_driver():
     """The link task beacons UART0's commander (#395) and waits for the driver's TX lock, which one write holds to its
-    end. `track steps` hands 1.6 KB over at once: written whole, it kept that task from its frames and stops ~100 ms."""
-    say = re.sub(r"//[^\n]*", "", _body(HOUSE, "void uartSay(const char* s) {"))
-    assert "strchr(s, '\\n')" in say and "uart_write_bytes(board::kHostUart, s, n);" in say
+    end, spinning while the buffer is full. `track steps` hands 1.6 KB over at once: written whole, it kept that task
+    from its frames and stops ~100 ms. Line by line was not enough under the bench lock (`help`: ~0.3 s), so the text
+    is paced (components/benchloop paced_tx.h, host-tested in test_benchloop.cpp)."""
+    code = re.sub(r"//[^\n]*", "", HOUSE)
+    assert "void uartSay(const char* s) { g_paced_tx.say(s); }" in code
+    assert "uart_get_tx_buffer_free_size(board::kHostUart, &n)" in code
+    # kTxPiece / kTxRoom are worked out for this buffer
+    app = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firmware", "main", "app_main.cpp")).read()
+    assert "uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0)" in app
+    # every other write: PacedTx's own, the two beacons, and the link task's "line too long". The link task must not
+    # sleep in uartSay, and PacedTx is one task's.
+    assert code.count("uart_write_bytes(") == 4
+    link = code[code.index("void linkTask(void*) {"):code.index("void houseTask(void*) {")]
+    assert "uartSay(" not in link
 
 
 # ---- the host parsers against the new reply (same line formats as before)

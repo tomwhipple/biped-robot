@@ -144,9 +144,10 @@ size_t formatRefusal(const Decision& d, const char* line, char* out, size_t cap)
 // -- the bench-loop gate (#297) ----------------------------------------------
 //
 // The bench pose stream, `balance` and the gait-track player run in
-// cli::poseTick on the housekeeping task -- the task that also executes every
-// CLI line, tether or Wi-Fi, to completion. While that loop plays, a line that
-// blocks the task freezes the walk for as long as it runs. nullptr = the line
+// cli::poseTick on the bench loop's own task (main/bench_loop.h). The
+// housekeeping task executes every CLI line, tether or Wi-Fi, to completion
+// with the bench lock held, and each loop iteration needs that lock: while the
+// loop plays, a long line freezes the walk for as long as it runs. nullptr = the line
 // may run while the loop plays: it returns within ~10 ms (half a 20 ms tick),
 // or it is one of the loop's own commands (`track ...`), a stop / disarm /
 // safety path (`release`, `bench`, `fall`, `flail`, `rail off|panic`, `home`,

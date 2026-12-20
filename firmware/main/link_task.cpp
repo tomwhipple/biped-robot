@@ -1,4 +1,6 @@
-// Core-0 tasks: the tethered command link and housekeeping.
+// Core-0 tasks: the tethered command link and housekeeping. The bench loop
+// (poseTick and the bench guards) has its own task since 2026-11-29:
+// bench_loop.h.
 //
 // v1 carries the protocol over UART0 (the USB tether, and the 40-pin
 // header's P_TX/P_RX, which the Pi uses: issue #395). That is the must-have
@@ -14,10 +16,11 @@
 
 #include <atomic>
 
+#include "bench_loop.h"
+#include "benchloop/paced_tx.h"
 #include "board.h"
 #include "cli.h"
 #include "flight_rec.h"
-#include "pack_sense.h"
 #include "wcli/wcli.h"
 #include "wifi_cli.h"
 #include "driver/uart.h"
@@ -27,7 +30,6 @@
 #include "freertos/task.h"
 #include "linkproto/framing.h"
 #include "linkproto/protocol.h"
-#include "power_rail.h"
 #include "shared.h"
 
 namespace robot {
@@ -37,7 +39,7 @@ namespace {
 // commander's beacon (#395): a Telemetry, a 75 B frame and 17 joint angles
 // on top of the CLI line it already held.
 constexpr int kLinkStackWords = 4096;
-constexpr int kHouseStackWords = 8192;   // bytes on ESP-IDF; 4096 left 1264 B free once the flight recorder encoded from here (10-30)
+constexpr int kHouseStackWords = 8192;   // bytes on ESP-IDF; 4096 left 1264 B free once the flight recorder encoded from here (10-30); `stat` reports it
 constexpr size_t kCliLineMax = linkproto::kMaxCliLine + 1;
 constexpr int kCliQueueLen = 4;
 
@@ -47,7 +49,9 @@ StackType_t g_house_stack[kHouseStackWords];
 StaticTask_t g_house_tcb;
 
 // Static queue storage: no heap after init. One queue for both channels, so
-// tether and Wi-Fi lines run one at a time, in arrival order, on one task.
+// tether and Wi-Fi lines run one at a time, in arrival order, on one task --
+// each with the bench lock held (bench_loop.h), so never inside a bench loop
+// iteration either.
 enum class CliSrc : uint8_t { kTether = 0, kWifi = 1 };
 struct CliLine {
     char text[kCliLineMax];
@@ -74,24 +78,30 @@ std::atomic<uint32_t> g_tether_tx{0};
 std::atomic<uint32_t> g_tether_tx_ext{0};
 
 // The observation dump's one line buffer (obs_dump.h). File scope rather than
-// on the housekeeping stack: 1.5 KB is most of a small task stack, and there
-// is exactly one writer of this UART anyway.
+// on the housekeeping stack: 1.5 KB is most of a small task stack, and only
+// that task formats records.
 char g_obs_line[kObsDumpLineMax];
 
-// One driver write per text line, however many lines come at once (a `track
-// steps` reply is up to 1.6 KB in one string). The UART driver holds its TX
-// lock for the whole of one write and spins while its 512 B buffer is full. The
-// link task's beacon waits for that lock: meanwhile it reads no command frame
-// and no operator stop, and the writer spins at the link task's priority, above
-// the IMU sampler. Line by line that lasts one line (~10 ms), not ~100 ms.
-void uartSay(const char* s) {
-    while (*s != '\0') {
-        const char* nl = strchr(s, '\n');
-        const size_t n = nl != nullptr ? static_cast<size_t>(nl - s) + 1 : strlen(s);
-        uart_write_bytes(board::kHostUart, s, n);
-        s += n;
+// Text to the tether, from housekeeping only, through benchloop::PacedTx: it
+// sleeps until the UART driver can take the next piece (and a beacon behind it)
+// at once, so it never spins in the driver while it holds the TX lock. That
+// matters most under the bench lock (a `help` passes straight through while
+// idle and overflows the 2 KB hold while armed): see paced_tx.h. A link task
+// beacon can land between two pieces, so inside a text line.
+struct HostUartPort {
+    static size_t room() {
+        size_t n = 0;
+        // No driver: uart_write_bytes refuses by itself, so nothing to wait for.
+        return uart_get_tx_buffer_free_size(board::kHostUart, &n) == ESP_OK ? n : benchloop::kTxRoom;
     }
-}
+    static void write(const char* s, size_t n) { uart_write_bytes(board::kHostUart, s, n); }
+    static void sleepMs() { vTaskDelay(pdMS_TO_TICKS(1)); }
+};
+static_assert(pdMS_TO_TICKS(1) == 1, "PacedTx sleeps in 1 ms ticks");
+static_assert(linkproto::kTlmLenMax <= 75, "paced_tx.h kTxRoom leaves room for a 75 B beacon");
+benchloop::PacedTx<HostUartPort> g_paced_tx;
+
+void uartSay(const char* s) { g_paced_tx.say(s); }
 
 // The sink for a TETHER line's reply: the tether, and -- when the flight
 // recorder is on -- one EVENT per printed line, so every verdict the CLI
@@ -103,13 +113,22 @@ void tetherSay(const char* s) {
 }
 
 // The housekeeping loop's own sink, for what it prints OUTSIDE any command
-// line (balance ON/ARMED/ABORT/landed from poseTick, home readbacks, link
-// arm/home edges): the tether and the recorder as above, and the Wi-Fi CLI
-// client if one is listening -- these verdicts are robot state, whichever
-// channel started the motion. A tether line's own reply is not copied to
-// the Wi-Fi client (tetherSay), nor a Wi-Fi reply to the tether.
+// line (link arm/home edges and their home readbacks): the tether and the
+// recorder as above, and the Wi-Fi CLI client if one is listening -- these
+// verdicts are robot state, whichever channel started the motion. A tether
+// line's own reply is not copied to the Wi-Fi client (tetherSay), nor a Wi-Fi
+// reply to the tether.
 void houseSay(const char* s) {
     tetherSay(s);
+    wcliAsyncOutput(s);
+}
+
+// What the bench loop printed (balance ON/ARMED/ABORT/landed, pose and track
+// verdicts, TS lines, home readbacks; bench_loop.h drainOutput): the same
+// places as houseSay, less the recorder -- the loop recorded each line itself,
+// when it printed it.
+void loopTextSay(const char* s) {
+    uartSay(s);
     wcliAsyncOutput(s);
 }
 
@@ -119,8 +138,9 @@ void houseSay(const char* s) {
 // housekeeping one, so a long CLI command cannot stall it -- a commander
 // calls the link lost after 500 ms without a beacon. One uart_write_bytes
 // per frame keeps its bytes contiguous on the wire (the driver holds its TX
-// lock for the call), so a frame lands between two writes, never inside one;
-// it can land between two pieces of one text line, so a reader finds frames
+// lock for the call), so a frame lands between two writes, never inside one.
+// The call does not wait for the buffer either: uartSay leaves room for a
+// beacon. It can land between two pieces of one text line, so a reader finds frames
 // by their magic and CRC, never by lines (pi/bipedd's serial transport).
 void tetherBeacon(const linkproto::TetherCommander& cmdr, Beacon& beacon,
                   int64_t& next_us) {
@@ -194,7 +214,8 @@ void linkTask(void*) {
                     break;
                 }
                 case linkproto::Demux::Event::kOverflow:
-                    uartSay("line too long\r\n");
+                    // Not uartSay, which sleeps and is housekeeping's.
+                    uart_write_bytes(board::kHostUart, "line too long\r\n", 15);
                     break;
                 case linkproto::Demux::Event::kNone:
                     break;
@@ -227,48 +248,37 @@ void houseTask(void*) {
             static char logged[kCliLineMax];   // housekeeping only
             wcli::redactForLog(line.text, logged, sizeof logged);
             flight::event(flightrec::Ev::kCmd, logged, flightrec::kChanTether);
-            cli::execute(line.text, &tetherSay);
+            // Under the bench lock; the reply after it while the loop plays.
+            bench::runLine(line.text, &tetherSay, /*remote=*/false);
         }
 
         // Wireless arm/disarm (shared.h g_link_arm_*): consumed here, between
-        // CLI lines, so the mode keeps one writer and a WiFi arm can never
-        // land inside a bench-mode bus command. Same gate as `run`.
+        // CLI lines and under the bench lock, so the mode keeps one writer and
+        // a WiFi arm can never land inside a bench-mode bus command or a bench
+        // loop iteration. Same gate as `run`.
         const uint32_t edges = g_link_arm_edges.load();
         if (edges != arm_edges_seen) {
             arm_edges_seen = edges;
             flight::event(flightrec::Ev::kArmEdge, nullptr,
                           g_link_arm_level.load() ? 1 : 0);
-            cli::linkMode(g_link_arm_level.load(), &houseSay);
+            bench::runLinkMode(g_link_arm_level.load(), &houseSay);
         }
 
         // Wireless "reset the servos" (shared.h g_link_home_edges). Consumed
-        // in the same place and for the same reason as the arm edge: this is
-        // the only task allowed to drive the bus while benched. It benches
+        // in the same place and for the same reason as the arm edge: only the
+        // bench lock's holder may drive the bus while benched. It benches
         // the loop itself, so it is honoured from ANY state -- benched,
         // fallen, or E-stopped, which is the entire point of the request.
         const uint32_t homes = g_link_home_edges.load();
         if (homes != home_edges_seen) {
             home_edges_seen = homes;
             flight::event(flightrec::Ev::kHomeEdge, nullptr);
-            cli::linkHome(&houseSay);
+            bench::runLinkHome(&houseSay);
         }
-        // The home's readback, once its slew deadline has passed (typed
-        // `home` and the wireless request both arm it). Stores the verdict
-        // the beacon actually means: at the zeros, or not.
-        if constexpr (rail::kFitted) cli::railTick(&houseSay);
-        cli::fallTick(&houseSay);
-        cli::servoRamTick(&houseSay);
-        cli::benchVbatTick();
-        // The INA219's pack voltage (pack_sense.h): 10 Hz, self-scheduled, bounded.
-        packSenseTick();
-        cli::flailTick(&houseSay);
-        cli::homeVerify(&houseSay);
-        cli::poseTick(&houseSay);
-        // The flight recorder's bench half (flight_rec.h). What it spends on
-        // the bus comes back out of this iteration's sleep below, so the
-        // stream's tick phase -- and the bench balance loop riding on it --
-        // is the same with the recorder on as off.
-        const uint32_t rec_us = cli::recorderTick();
+        // The bench ticks -- rail, fall and flail guards, the home's readback,
+        // poseTick (pose stream, balance, trim, track) and the recorder's bench
+        // half -- run on the bench loop task (bench_loop.h), not here: a line
+        // that waits here no longer stops them.
 
         // 10 Hz telemetry, back up the same tether the commands came down:
         // the CLASSIC beacon, for a tether with no commander on it.
@@ -308,10 +318,12 @@ void houseTask(void*) {
 
         // -- observation dump (obs_dump.h) ---------------------------------
         //
-        // Text records on the same tether as the binary telemetry above, but
-        // never interleaved WITHIN a line: both are written from this one
-        // task, so a record reaches the host whole and a host tool can find
-        // it by its "OBS," tag in otherwise mixed console output.
+        // Text records on the same tether as the binary telemetry above,
+        // which this task writes too, so it never lands within a record: a
+        // host tool finds a record by its "OBS," tag. With a commander on
+        // UART0 the link task beacons instead, and a beacon does land inside
+        // a ~1.1 KB record: such a reader must take the frames out first, as
+        // bipedd does (tools/obs_capture.py drops the record and counts it).
         const ObsDumpMode dump = g_obs_dump.mode();
         if (dump == ObsDumpMode::kOff) {
             obs_started = ObsDumpMode::kOff;
@@ -355,12 +367,13 @@ void houseTask(void*) {
                 }
             }
         }
+        // What the bench loop printed since the last iteration, to the
+        // tether and the Wi-Fi client.
+        bench::drainOutput(&loopTextSay);
         // Async output printed this iteration becomes sendable to the
         // Wi-Fi CLI client now, not when a chunk fills.
         wcliHouseTick();
-        const TickType_t sleep = pdMS_TO_TICKS(10);
-        const TickType_t give_back = pdMS_TO_TICKS(rec_us / 1000u);
-        vTaskDelay(give_back < sleep ? sleep - give_back : 1);
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 

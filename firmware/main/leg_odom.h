@@ -8,11 +8,13 @@
 //
 // WHO CALLS IT. Whoever has just read the servos, once per read:
 //   ctrl (core 1), armed     every tick, after the goals went out (ctrl_task.cpp recordFlight)
-//   the bench, benched       every flight-recorder read (flight_rec.cpp recordBench): each tick of a
-//                            `pose` or `track` stream, else the idle samples. So benched it needs `rec` on.
+//   benchloop (core 1),      every flight-recorder read (flight_rec.cpp recordBench): each tick of a
+//   benched                  `pose` or `track` stream, else the idle samples. So benched it needs `rec` on.
 // It starts no bus or I2C traffic of its own. The two never run at once: ctrl ticks it only while it
-// owns the bus, the bench only while ctrl does not (shared.h g_ctrl_owns_bus), so the estimator has one
-// writer at a time and one pose that carries over from the bench to a run and back.
+// owns the bus, the bench loop only while ctrl does not (shared.h g_ctrl_owns_bus), so the estimator has
+// one writer at a time and one pose that carries over from the bench to a run and back. The bench loop
+// ticks it with the bench lock held, and only a holder of that lock arms (cmdMode), so ctrl cannot take
+// the bus in the middle of a bench tick. ctrl itself never takes the lock (bench_loop.h).
 //
 // A TICK IT CANNOT USE HOLDS THE POSE, and the next good one takes up the motion in between: a leg
 // servo that did not answer, no IMU sample, or one older than kImuStaleUs.
@@ -57,7 +59,7 @@ struct Reading {
 
 void tick(Loop loop, int64_t t0_us, const Reading& r);
 
-// -- the CLI (housekeeping) ----------------------------------------------------
+// -- the CLI (housekeeping, core 0): atomics, read and written while a loop on core 1 ticks ----
 struct Cost {
     uint32_t n = 0;
     uint32_t max_us = 0;

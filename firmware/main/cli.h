@@ -8,6 +8,12 @@
 // It runs on core 0 at low priority and may only touch the servo bus while the
 // control loop has handed it over (shared.h: Mode::kBench). Every bus command
 // checks that.
+//
+// THREADING (bench_loop.h). Two tasks call in here: housekeeping (execute,
+// linkMode, linkHome) and the bench loop (the *Tick functions, homeVerify,
+// recorderTick). Each call is made with the BENCH LOCK held, so the state this
+// file keeps "housekeeping task only" has one task in it at a time, and the
+// servo bus one driver while benched. bootGainCheck runs before either task.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -54,7 +60,7 @@ void linkHome(Sink out);
 void homeVerify(Sink out);
 // Smooth-pose streamer (`pose ... s<ms>`): a minimum-jerk profile from the
 // positions at the command to the targets, streamed as per-servo sync writes
-// from the housekeeping loop at ~50 Hz. Zero velocity and acceleration at
+// from the bench loop task (bench_loop.h) at ~50 Hz. Zero velocity and acceleration at
 // both ends, so nothing rings (Tom 2026-09-03: unison constant-speed moves
 // made the crouch oscillation WORSE). No-op when idle.
 void poseTick(Sink out);
@@ -72,8 +78,19 @@ void benchVbatTick();
 // (shared.h g_armed_holds) and homes it once upright and still; stops bench
 // motion on an operator stop (shared.h g_op_stops).
 void flailTick(Sink out);
+// True while the bench loop plays: a pose stream (which a `balance` or `trim`
+// hold keeps alive), a track, or a trace tail -- the state in which the
+// bench-loop gate refuses slow lines and a line's reply is held until the
+// bench lock is released (bench_loop.h). Call with the bench lock held.
+bool benchLoopPlaying();
+// True while a line's reply must not wait on I/O with the bench lock held:
+// benchLoopPlaying(), or a home's take-up/readback pending, or a flail/stop
+// hold waiting to autohome, or a latched fall waiting for its pick-up, or the
+// loop armed -- every state in which a bench tick (pose, home, flail, fall,
+// rail) must run on time. Call with the bench lock held.
+bool benchHoldsReplies();
 // Flight recorder, bench side (main/flight_rec.h): call right after poseTick
-// every housekeeping iteration. Records the stream tick that just ran (one
+// every bench loop iteration. Records the stream tick that just ran (one
 // SYNC READ of the fitted servos, after the goal write), or an idle sample
 // when nothing streams, and publishes mode-handover events. Returns the
 // microseconds it spent, which the caller takes back out of its sleep so the

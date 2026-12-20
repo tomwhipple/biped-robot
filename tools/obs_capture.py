@@ -39,10 +39,11 @@ NOTES
 * The robot must be ARMED (`run`). Benched, the control task returns before
   the servos are read, so there is no observation to dump and the firmware
   says so rather than streaming zeros.
-* Records share the tether with the 10 Hz binary telemetry frames. Both are
-  written by the same firmware task, so a record is never split by one -- but
-  binary bytes DO land between records, which is why every line is located by
-  its `OBS,` tag rather than by position.
+* Records share the tether with the 10 Hz binary telemetry frames. Binary bytes
+  land between records, which is why every line is located by its `OBS,` tag
+  rather than by position. With a commander on UART0 (bipedd on the header)
+  they also land INSIDE records: such a record is dropped and counted, so
+  capture with no commander connected.
 * Column names come from the `OBSHDR` line the firmware emits when the dump is
   enabled, i.e. from the generated obs spec. This tool keeps no second copy of
   the joint order; a capture with no header is refused rather than guessed at.
