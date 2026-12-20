@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-20 card: night 60 -- the turn reference and the v9 b1 replicate both fail; five-step walks spin on plant C; new candidate IZ 106 d2.
+fig_1220 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2', ['circle_return'],
+                 'robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2_circle_return',
+                 'the new candidate (seed 106, student d2), asked to walk a circle'),
+    video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s4_s128r24d1', ['circle_return'],
+                 'robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s4_s128r24d1_circle_return',
+                 'the closed turning reference, seed 127, student d1, same task'),
+    video_figure('robot_v9_walk_b1r2_labc_s128r24', ['lab_wander'],
+                 'robot_v9_walk_b1r2_labc_s128r24_lab_wander',
+                 'the torso v9 body wandering in the simulated lab'),
+] if f)
 # 2026-12-19 card: night 59 -- the turn test is unfinished (one full pair); v9 b1 walks; trips on stride1 0.24 were not reported.
 fig_1219 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2', ['circle_return'],
@@ -1529,6 +1541,21 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·20 · night 60: two ideas closed, and why five-step walks trip the guard</span></p>
+    <p><b>The turning reference does not help.</b> Over four seeds it held 64 % of the turns while walking, against 62 % for the recipe, and it
+    walked straight less reliably. It is closed.</p>
+    <p><b>The torso v9 walk did not repeat.</b> None of six students from two new seeds passes that line's bar, so the result stands at two of nine. The
+    feet still lift only 1.0 to 1.5 cm.</p>
+    <p><b>Five-step walks trip the safety guard because the robot spins on its stance foot.</b> In most cases checked the spin needs both play in the
+    roll joints and a narrow sole. Training never shows the policy the two together. Tonight tests two remedies for that, and a higher step for v9.</p>
+    <p><b>New candidate:</b> seed 106, student d2, of the recipe with a different starting policy. On fresh seeds it tripped the body-rate guard on 4 of 64
+    walks on the harder grading plant, where the old candidate tripped on 33 of 64. It has less margin when the loop gain is high.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1220}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·19 · night 59: turn test unfinished, the v9 body walks</span></p>
     <p><b>The turning test has one full pair of seeds out of four.</b> Work on the new torso took most of the night. On that pair the turning
