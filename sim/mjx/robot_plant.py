@@ -28,6 +28,7 @@ value explicitly (the kp map as {actuator: factor}, the holds as
 Pure python + mujoco (no jax), so the CPU side imports it without the MJX
 stack.
 """
+import functools
 import os
 import sys
 
@@ -102,6 +103,34 @@ def _role(name):
         if name.startswith(side):
             return name[2:]
     return name
+
+
+@functools.lru_cache(maxsize=None)
+def actuated_joints(path):
+    """The plant's actuated joint names, in actuator order."""
+    m = mujoco.MjModel.from_xml_path(path)
+    return tuple(m.joint(int(j)).name for j in m.actuator_trnid[:, 0])
+
+
+def hold_unpoliced(cfg, xml):
+    """A run's config for grading on plant `xml`: the neck and arm servos the run knows nothing of
+    (a legs-only run, held_joints empty, put on an armed plant) are held at HOLD_DEG. A run that
+    records its own holds keeps them, and on a plant without neck and arms nothing is added: cfg
+    comes back as it is.
+
+    A held servo gets the stiffness factor of the run's own hip yaw: both are STS3215s at the
+    factory P, and every preset gives them one factor (walker_env.SERVO_KP_PRESETS)."""
+    if cfg.get("held_joints"):
+        return cfg
+    held = {n: HOLD_DEG[_role(n)] for n in actuated_joints(xml) if _role(n) in HOLD_DEG}
+    if not held:
+        return cfg
+    cfg = dict(cfg, held_joints=held)
+    kp = cfg.get("servo_kp_scale")
+    if isinstance(kp, dict):
+        yaw = kp.get("L_hip_yaw", kp.get("hip_yaw", 1.0))
+        cfg["servo_kp_scale"] = {**{n: yaw for n in held}, **kp}
+    return cfg
 
 
 def is_robot_model(m):

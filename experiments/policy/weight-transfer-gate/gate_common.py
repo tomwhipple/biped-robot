@@ -482,7 +482,7 @@ def set_series_view(env, alpha):
                 d = env.data
                 ql = np.asarray(d.qpos[env._sqpos], float)
                 tgt = np.asarray(env._last_target if env._last_target is not None else ql, float)
-                o[0:nj] = o[0:nj] + (a * (tgt - ql))[:nj]
+                o[0:nj] = o[0:nj] + env._p(a * (tgt - ql))      # servos -> policy joints
             return o
         env._obs = obs
 
