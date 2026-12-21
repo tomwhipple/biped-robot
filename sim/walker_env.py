@@ -2113,6 +2113,10 @@ class BimoWalkerEnv(gym.Env):
                                                    lambda n: self.model.geom(n).id)
             g = self._room.gids
             self._room_nom = tuple(a[g].copy() for a in self._room_fields())
+            # CPU MuJoCo's midphase culls with the world body's bounding-volume tree (m.bvh_aabb), built at compile
+            # time and never updated: a moved or grown room geom would lose its contacts outside its literal
+            # footprint. Off with the varied room only (MJX has no midphase)
+            self.model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_MIDPHASE
 
         # Terrain bookkeeping: cached (nrow, ncol) height grid in [0,1] for the
         # ground-height lookup, and a dirty flag so render() re-uploads the
