@@ -1185,6 +1185,7 @@ class BimoWalkerEnv(gym.Env):
         # plane, the same geoms sim/mjx builds; spawn=True draws each episode's start uniformly over the world's
         # spawn cells with a uniform heading (else the home marker, yaw 0). None = no world, the model unchanged.
         # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
+        # "room_variation": True = a varied room per episode (world_geoms.RoomVariation, with domain_rand); absent = off
         world: dict | None = None,
         terrain_mosaic: bool = False,  # loco_v7knee (2026-07-29): load the
         # SHARED static tiled mosaic (build/v6/sim/terrain_mosaic.npz, 0-20 mm tiles)
@@ -2104,6 +2105,14 @@ class BimoWalkerEnv(gym.Env):
             self._zone_fr = world_geoms.FloorFriction(
                 world_geoms.load(self.world["world"]), self._pad_gids, self._floor_gid,
                 self.model.geom_priority, self.model.geom_priority[self._floor_gid])
+        # a varied room (#419, world spec room_variation; env_mjx mirror): with domain_rand, one per episode, each
+        # drawn from the literal room's tables; None = off
+        self._room = None
+        if self.world and self.world.get("room_variation"):
+            self._room = world_geoms.RoomVariation(world_geoms.load(self.world["world"]), self.world,
+                                                   lambda n: self.model.geom(n).id)
+            g = self._room.gids
+            self._room_nom = tuple(a[g].copy() for a in self._room_fields())
 
         # Terrain bookkeeping: cached (nrow, ncol) height grid in [0,1] for the
         # ground-height lookup, and a dirty flag so render() re-uploads the
@@ -2517,6 +2526,11 @@ class BimoWalkerEnv(gym.Env):
         g2 = self.data.contact.geom2[:n]
         return tuple(bool(np.any(np.isin(g1, gids) | np.isin(g2, gids)))
                      for gids in self._pad_gids)
+
+    def _room_fields(self):
+        """The model's geom tables a varied room rewrites (#419), in RoomVariation.tables()' order."""
+        m = self.model
+        return m.geom_pos, m.geom_quat, m.geom_size, m.geom_rbound, m.geom_aabb
 
     def _randomize_dynamics(self):
         """Re-sample mass/inertia, floor friction, and actuator gain from nominal.
@@ -3064,6 +3078,13 @@ class BimoWalkerEnv(gym.Env):
             self.model.body_mass[self._payload_bid] = mp
             self.model.body_inertia[self._payload_bid] = \
                 self._nom_inertia[self._payload_bid] * (mp / _PAYLOAD_REF)
+        if self._room is not None:
+            # this episode's room (#419; env_mjx draws one per env in domain_randomize): the literal one without
+            # domain_rand
+            vals = (self._room.draw(self.np_random.uniform(size=(self._room.n_obj, self._room.N_U)))
+                    if self.domain_rand else self._room_nom)
+            for a, v in zip(self._room_fields(), vals):
+                a[self._room.gids] = v.reshape((-1,) + a.shape[1:])
         if self.terrain_amplitude > 0 and self._mosaic is None:
             self._generate_terrain()   # before mj_resetData; CPU collisions read it live
         mujoco.mj_resetData(self.model, self.data)
@@ -3182,8 +3203,17 @@ class BimoWalkerEnv(gym.Env):
                 k = int(self.np_random.integers(len(pts)))
                 j = self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=2)
                 yaw = self.np_random.uniform(-np.pi, np.pi)
-                self.data.qpos[0] += pts[k, 0] + j[0]
-                self.data.qpos[1] += pts[k, 1] + j[1]
+                xy = pts[k] + j
+                if self._room is not None and self.domain_rand:
+                    # a varied room: the first of the tries that keeps ROOM_CLEAR from it (env_mjx mirror)
+                    n = self._room.TRIES - 1
+                    cand = np.concatenate([xy[None], pts[self.np_random.integers(len(pts), size=n)]
+                                           + self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=(n, 2))])
+                    m = self.model
+                    xy = cand[int(self._room.pick(self._room.clearance(cand, m.geom_pos, m.geom_quat,
+                                                                       m.geom_size)))]
+                self.data.qpos[0] += xy[0]
+                self.data.qpos[1] += xy[1]
                 q = self.data.qpos[3:7].copy()
                 mujoco.mju_mulQuat(self.data.qpos[3:7], np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]), q)
             self.data.qvel[:] = self.np_random.uniform(-0.02, 0.02, size=self.model.nv)

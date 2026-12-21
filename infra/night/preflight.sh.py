@@ -373,8 +373,11 @@ def check_job(jf, seen_outs, queued=None):
                            "spawn": "--world-spawn" in args}
         if "--world-floor-friction" in args:      # only when asked: a job's older tree does not know the key
             env_kw["world"]["floor_friction"] = True
-    elif {"--world-groups", "--world-spawn", "--world-floor-friction"} & set(args):
-        e["errors"].append("--world-groups / --world-spawn / --world-floor-friction need --world")
+        if "--world-room-variation" in args:      # the same: only when asked
+            env_kw["world"]["room_variation"] = True
+    elif {"--world-groups", "--world-spawn", "--world-floor-friction", "--world-room-variation"} & set(args):
+        e["errors"].append("--world-groups / --world-spawn / --world-floor-friction / --world-room-variation "
+                           "need --world")
         return e
     payload = {"xml": xml, "servo_3250": fget("--servo-3250", str),
                "robot_arms": "--robot-arms" in args, "env_kw": env_kw}
