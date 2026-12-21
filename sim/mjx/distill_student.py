@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import inspect
 import json
 import os
 import sys
@@ -115,6 +116,13 @@ def env_kwargs(cfg, mjx_impl=None, num_envs=None):
     return kw
 
 
+def env_params():
+    """BimoMJXEnv's constructor parameters: the keys --env-set may add to a teacher's config.json
+    (which records only the kwargs its trainer set; e.g. a foot-off-sag teacher has no
+    roll_play_deg / sole_in_mm keys, and they ran at the env's default None)."""
+    return set(inspect.signature(BimoMJXEnv.__init__).parameters) - {"self"}
+
+
 def _atomic_write(path, data, mode="wb"):
     tmp = path + ".tmp"
     with open(tmp, mode) as f:
@@ -173,7 +181,8 @@ def main():
                         "dead time 'act_delay_types={\"sts3215\":[0,2],\"sts3250\":[0,1]}'. "
                         "The student's config.json carries the overridden value (so the "
                         "referee grades it on that plant) and distill.env_overrides "
-                        "records the teacher's original")
+                        "records the teacher's original. A BimoMJXEnv parameter the teacher's "
+                        "config.json leaves out (it ran at the default) may be set too")
     args = p.parse_args()
 
     t_dir = os.path.join(RUNS, args.teacher)
@@ -191,9 +200,12 @@ def main():
         key, sep, val = item.partition("=")
         if not sep or key in _NOT_ENV:
             raise SystemExit(f"--env-set wants KEY=JSON with an env key, got {item!r}")
-        if key not in cfg:
-            raise SystemExit(f"--env-set {key}: not a key of the teacher's config.json")
-        env_overrides[key] = {"teacher": cfg[key], "distill": json.loads(val)}
+        if key not in cfg and key not in env_params():
+            raise SystemExit(f"--env-set {key}: neither a key of the teacher's config.json "
+                             "nor a BimoMJXEnv parameter")
+        # a key the teacher's config.json leaves out ran at the env's default (config.json
+        # records only what the trainer set): "teacher" is then None, the default's value
+        env_overrides[key] = {"teacher": cfg.get(key), "distill": json.loads(val)}
         cfg[key] = env_overrides[key]["distill"]
         print(f"env override {key}: {env_overrides[key]['teacher']!r} -> {cfg[key]!r}", flush=True)
     t_hidden = hidden_sizes(t_params[1], (512, 256, 128))
