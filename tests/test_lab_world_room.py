@@ -207,6 +207,28 @@ def test_cpu_episodes_draw_rooms_and_start_clear(cpu):
     assert min(np.abs(a - b).max() for i, a in enumerate(seen) for b in seen[:i]) > 0.01
 
 
+def test_cpu_contacts_follow_a_moved_object():
+    # CPU MuJoCo's midphase culls with the world body's bounding-volume tree, built at compile time: with it on, an
+    # object moved onto the robot touches nothing. The varied room turns it off
+    env = _cpu(world=VARY, domain_rand=True)
+    m, d = env.model, env.data
+    assert m.opt.disableflags & mujoco.mjtDisableBit.mjDSBL_MIDPHASE
+    env.reset(seed=0)
+    room = set(env._room.gids.tolist())
+    g = m.geom("world_f1").id
+    m.geom_pos[g, :2] = d.qpos[:2]             # the box under the robot's feet, far from its literal place
+
+    def touching():
+        mujoco.mj_forward(m, d)
+        return {m.body(m.geom_bodyid[c.geom2 if c.geom1 == g else c.geom1]).name
+                for c in d.contact[:d.ncon] if g in (c.geom1, c.geom2) and (c.geom1 in room) != (c.geom2 in room)}
+
+    hit = touching()
+    assert {"L_shin", "R_shin", "L_foot", "R_foot"} <= hit, hit
+    m.opt.disableflags &= ~int(mujoco.mjtDisableBit.mjDSBL_MIDPHASE)
+    assert touching() == set()                 # the bug the flag fixes: the stale tree drops every contact
+
+
 def test_the_batch_has_a_room_per_env_and_nothing_else_moves():
     import jax
     import jax.numpy as jp
@@ -259,7 +281,9 @@ def test_off_is_absent():
     assert WG.spec_from(**WG.spec_from(**VARY)) == WG.spec_from(**VARY)
     assert WG.spec_from(**VARY)["room_variation"] is True
     for w in (None, WORLD):
-        assert _cpu(world=w)._room is None
+        env = _cpu(world=w)
+        assert env._room is None
+        assert not env.model.opt.disableflags & mujoco.mjtDisableBit.mjDSBL_MIDPHASE    # midphase stays on
 
 
 def test_the_trainer_flag():
