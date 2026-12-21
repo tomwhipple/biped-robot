@@ -104,6 +104,37 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·21 · night 61: three ideas closed, and the spin is in the teacher</span></p>
+    <p><b>Training on the plant that spins does not work.</b> On that plant the policy learns to stand still. It never trips the guard because it never walks.</p>
+    <p><b>Random yaw kicks in training do not stop the spin.</b> One seed of three spun less; the other two spun on most walks.</p>
+    <p><b>A higher reference step on the torso v9 body does not raise the feet.</b> Swings stay near 1.4 cm and falls went up, so flag changes on v9 stop
+    until the missing catch step is analysed.</p>
+    <p><b>New finding:</b> the trained teachers spin on the harder plant as often as their students, and how much depends on the training seed (from none to
+    every walk). Tonight re-distils the five teachers that do not spin, with the student practising on the harder plant, to see whether their students
+    stop spinning too.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24_line_1m.jpg" src="_clips/robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24</b> · trained on the plant that spins (PC, seed 129): asked to walk 1 m, it stands<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec125_walk_sagdr_vol_i86s2_lg145_yk_s2_s128r24_line_1m.jpg" src="_clips/robot_legs_prec125_walk_sagdr_vol_i86s2_lg145_yk_s2_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec125_walk_sagdr_vol_i86s2_lg145_yk_s2_s128r24</b> · trained with yaw kicks (YK, seed 131): walks, and still spins on the harder plant<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_v9_walk_c1_labc_s128r24_line_1m.jpg" src="_clips/robot_v9_walk_c1_labc_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_v9_walk_c1_labc_s128r24</b> · torso v9 with a 3 cm reference step: the feet still lift about 1.4 cm<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 3s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·20 · night 60: two ideas closed, and why five-step walks trip the guard</span></p>
     <p><b>The turning reference does not help.</b> Over four seeds it held 64 % of the turns while walking, against 62 % for the recipe, and it
     walked straight less reliably. It is closed.</p>

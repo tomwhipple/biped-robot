@@ -6574,3 +6574,81 @@ near 06:00, the first extra may fit and the rest will not.
 - An arm that holds is replicated at new seeds before it joins the recipe. If both hold, the lower rate share goes first, and they are not combined until each has replicated. If neither holds, the next step is the mechanism (which contact turns, at which phase), not another flag.
 - **(V3) holds if** the median swing peak is ≥ 2.0 cm on ≥ 2 of 3 teachers' students (b1 1.0–1.5), falls over the eight walking scenarios are ≤ 128 of 576, and ≥ 4 of 9 students pass the b1r gate (b1 2 of 9).
 - With fewer than three seeds of an arm, its verdict waits for the missing seed.
+
+### Night of 2026-12-20 (evaluated 2026-12-21)
+
+**Neither remedy for the yaw spin holds, and the higher v9 step does nothing. Training on plant C (PC) makes the recipe stand still: its zero trips
+come from a policy that does not walk. Yaw kicks (YK) leave the rate share where it was. The reference lift of 3 cm (V3) does not raise the
+swing, not even in the teachers. New this morning: the IL teachers spin on plant C as often as their students do (0.59 against 0.60, 23
+teachers), and teacher seeds of one recipe span 0.00 to 1.00. Tonight tests whether the five clean teachers pass that to students distilled
+on plant C.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs from 22:00 to 06:08, all with scorecards; the nine teachers exited 0; origin verified before every job; no fixer ran. V3 seed 86
+(`robot_v9_walk_c1_labc_s2`) was capped at 200M of 300M. The extras PC 132 and YK 132 did not fit; I moved them to `queue/held/`
+(`WHY-1221-pc-yk-s3.txt`) because neither arm continues. IL 129 stays queued.
+
+**Merged / branched.** Main gained the varied lab room per training environment and its CPU midphase fix (#419). Neither touches `grade.py`; the control
+C 123 d0 re-grades identically to 12-20 on every C probe (x1.5 0/0, stride1 0.6 3/8, 0.24 0/0, steps5 0/5, walk → stop 0/8). Mine: PR "Distil: --env-set
+may set a BimoMJXEnv parameter the teacher's config.json leaves out" (below; tonight's DC jobs need it).
+
+**Grading** as on 12-20, main 13f3e485, outputs in `/tmp/plan1221/` (`run.sh`, `cand.py`, `verdictP.py`, `tch.sh`, `v9gate.py`).
+
+| arm, seed | students passing | rate share on C (of 16 per student) | D steps5 rate trips | straight | fwd / side L / turn L in 4 s (d0) | misses |
+|---|---|---|---|---|---|---|
+| PC 129 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.03 m / +0.00 m / +25° | dirs, compass 0, WALK ×3 |
+| PC 130 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.02 / +0.03 / +40° | dirs, compass 0, WALK ×3 |
+| PC 131 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.02 / +0.03 / +38° | dirs, compass 0, WALK ×3, x1.5 ×1 |
+| YK 129 | 3 / 3 | 4 / 5 / 6 | 0 | 1.00 | +0.48 / +0.34 / +73° | — |
+| YK 130 | 0 / 3 | 16 / 11 / 12 | 0 | 1.00 | +0.59 / +0.36 / +50° | compass 13 ×3 |
+| YK 131 | 1 / 3 | 16 / 16 / 16 | 1 of 24 | 1.00 | +0.54 / +0.39 / +55° | compass 13 / 12 |
+| C 123 d0 (control) | — | 8 | 0 | — | +0.45 / +0.33 / +62° | — |
+
+- **PC's teachers stand too**: `line_1m` 0/8, `sidestep_L` 0/8, `walk_steps` min peak 0.0 cm, stand 8/8 (scorecards). The training swing clearance falls from 1.1–1.5 to 0.8–1.0
+  over the run. Peak yaw rate on C 0.06–0.16 rad/s (IL 1.5). The plant that spins teaches this recipe to stop stepping, not to step without spinning.
+
+**Verdicts (pre-committed 12-20).**
+- **(P) PC: not held.** Rate share 0.00 and D trips 0.00 meet their bars, but 0 of 9 students pass (bar 4), 9 WALK misses (bar 1), straight 0.00 (bar 0.90).
+- **(P) YK: not held.** Rate share 0.71 (bar 0.40; IL 0.61); teachers 0.31 / 0.81 / 1.00 (bar: 2 of 3 ≤ 0.30); passes 4 of 9, WALK 0, x1.5 0, straight 1.00, D 0.01 meet theirs.
+  Seed 129 alone looks like a remedy; 130 and 131 are as bad as the worst IL teachers.
+- **(V3): not held.** From the collector's scorecards (8 seeds, 8 walking scenarios, same counting as 12-20; b1 + b1r + b1r2 recount to 128 of 576):
+
+| | median swing peak, students (teachers' 3) | falls, 8 walking scenarios | students passing the b1r gate |
+|---|---|---|---|
+| b1 (2 cm), seeds 84–86 | 1.0–1.5 cm | 128 / 576 | 2 / 9 |
+| **V3 (3 cm)**, seeds 84–86 | 1.42 / 1.15 / 1.24 cm (bar ≥ 2.0 on 2 of 3) | **165 / 576** (bar ≤ 128) | **0 / 9** on the scorecard terms alone (bar 4) |
+
+  The teachers do not lift higher either (median peak 1.42 / 1.38 / 1.28 cm, b1's teacher 1.44); both flags reached their config.json. I did not run the in-range speed probe: the gate already fails on
+  the scorecard terms. As pre-committed, **flag changes on v9 b1 stop**; the missing catch step gets an analysis first (#417).
+
+**Mechanism: is the spin in the teacher or in the distil?** The 23 stored IL and IZ teachers, `steps5 0.3 robot` + `walk 0.3 -> stop robot` on C, 8 seeds (`tch.sh`):
+- Teachers' rate share 0.59 pooled (median 0.75); their students' 0.60. Teacher vs the mean of its three students: correlation 0.65. **The spin is mostly the teacher's.**
+- It is a seed lottery inside one recipe: 0.00 (IL s2), 0.06 (IZ 106, IZ s4), 0.12 (IL c113, IL s5) up to 1.00 (IL base, IL c117).
+- Students of the five clean teachers still average 0.45 (15 students; 8 pass the 11-29 rule), from 0.00 to 1.00 under one teacher (IL s5: 0.00 / 0.94 / 0.62).
+  So the distil loses part of what a clean teacher has. The distil never sees plant C: its student rollouts run on the teacher's sag plant.
+
+**Decision (rule 0 and rule 4, mine).**
+- PC and YK close. The yaw-spin line has had one night; I do not add another teacher flag to it. The pre-committed next step is the mechanism, and this morning's part of
+  it (teacher vs student) points to the distil as the cheapest lever to test.
+- **DC (distil on C):** re-distil the five clean teachers with the student's rollouts on plant C (`--env-set footoff_sag=null roll_play_deg=… sole_in_mm=…`; the teacher
+  labels every state as before). It needs no new training and no teacher flag; each student pairs with a stock student at the same distil seed. distill_student refused keys the
+  teacher's config.json leaves out, so I extended `--env-set` to any BimoMJXEnv parameter (opt-in; test in `tests/test_distill_student.py`; merged to main before the queue).
+  Caveat: the student's config.json records plant C, so its collector scorecard is on C; grade.py is unaffected (its plant is set by GRADE_PLANT_TERMS).
+- **Contrast:** the same for two teachers that trip on C (IL c112, c119: 0.94; their stock students 1.00). If they come out clean, the distil plant matters even for a spinning teacher.
+- The rest of the night is IL at new seeds (129–135): candidate pool, controls at new seeds, and each teacher gets three plant-C distils besides its stock three (the DC test out of sample).
+- v9: no job tonight. The catch-step analysis is daytime work on #417.
+- `fallback.job` stays IL (seed 122). Get-up stays out of my queue.
+
+**Tonight (2026-12-21; 70 jobs; preflight PASSED 0 bad of 70).** About 3.5 min per distil and 63 min per IL block with six distils: DC ends near 23:15, five or six of the seven IL blocks fit.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1220215001–015 | DC | `<teacher>_s128r24pc`, `pcd1`, `pcd2` of IL c113, IL s2, IL s5, IZ 106, IZ s4 | the stored teacher | distil rollouts on plant C (stock: the teacher's sag plant) | a student that sees plant C states keeps its clean teacher's C behaviour |
+| 1220215016–021 | DC contrast | same, of IL c112, IL c119 | the stored teacher | as DC | reported, not counted: a spinning teacher's labels should not fix the spin |
+| 1220220145 + | C | IL `_c129` with 3 stock + 3 plant-C distils | IL | none (seed 129) | extra; DC out of sample |
+| 1220220152 + | C | IL `_c130` … `_c135`, same | IL | none (seeds 130–135) | extra; DC out of sample |
+
+**Pre-committed (DC).** Counted: the 15 plant-C students of the five clean teachers, against their 15 stock students (C rate share 0.45 pooled, 8 of 15 pass the 11-29 rule).
+- **(DC) holds if all of these do:** C rate share ≤ 0.20 pooled; ≥ 4 of 5 teachers' plant-C triplets at or below the stock triplet; ≥ 6 of 15 pass the 11-29 rule (graded on D and C as always);
+  at most one x1.5 miss; straight share ≥ 0.90; D `steps5 0.3 robot` rate trips ≤ 0.15 of walks.
+- If it holds: plant-C distils of C-clean teachers become the candidate pipeline (grade teachers on C first), and the out-of-sample IL 129–135 rows say how often a fresh teacher qualifies.
+- If it does not: the distil plant is not the lever; the next step is where the spin starts in the clean teachers' own walks (contact, phase), by day.
