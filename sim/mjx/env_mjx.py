@@ -1188,6 +1188,7 @@ class BimoMJXEnv:
         # "cable_as"}; static geoms on the plane, spawn=True draws the start over the world's spawn cells with a
         # uniform heading (else the home marker, yaw 0). None = no world: the model and the RNG stream unchanged.
         # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
+        # "room_variation": True = a varied room per env (world_geoms.RoomVariation, with domain_rand); absent = off
         world: dict | None = None,
         terrain: bool = False,         # replace the plane with the shared
         # terrain_mosaic.npz heightfield (0-20 mm tiled roughness); every
@@ -1522,6 +1523,12 @@ class BimoMJXEnv:
             self._zone_fr = world_geoms.FloorFriction(
                 world_geoms.load(self.world["world"]), self._pad_gids, m.geom("floor").id,
                 m.geom_priority, m.geom_priority[m.geom("floor").id])
+        # a varied room per env (#419, world spec room_variation; walker_env mirror): drawn into the batched model
+        # by domain_randomize (room=), with domain_rand only; None = off
+        self._room = None
+        if self.world and self.world.get("room_variation"):
+            self._room = world_geoms.RoomVariation(world_geoms.load(self.world["world"]), self.world,
+                                                   lambda n: m.geom(n).id)
         self._up_adr = m.sensor("torso_up").adr[0]
         self._nominal_h = float(m.body("torso").pos[2])
 
@@ -2451,9 +2458,19 @@ class BimoMJXEnv:
         """mjx.make_data for the env's backend. Warp sizes its buffers from the
         host model (shapes only, so a batched/traced `model` needs nothing)."""
         if self.mjx_impl == "warp":
-            return mjx.make_data(self.mj_model, impl="warp",
-                                 naconmax=self._warp_naconmax, njmax=self._warp_njmax)
-        return mjx.make_data(model)
+            d = mjx.make_data(self.mj_model, impl="warp",
+                              naconmax=self._warp_naconmax, njmax=self._warp_njmax)
+        else:
+            d = mjx.make_data(model)
+        if getattr(self, "_room", None) is not None and getattr(self, "domain_rand", False):
+            # a varied room (#419): Warp computes the world body's geom poses once, here, from the HOST model and
+            # never again, so this env's own room goes in by hand (the jax impl recomputes the same each step)
+            from mujoco.mjx._src import math as _mjm
+            g = self._room.all_gids
+            d = d.replace(geom_xpos=d.geom_xpos.at[g].set(model.geom_pos[g].astype(d.geom_xpos.dtype)),
+                          geom_xmat=d.geom_xmat.at[g].set(
+                              jax.vmap(_mjm.quat_to_mat)(model.geom_quat[g]).astype(d.geom_xmat.dtype)))
+        return d
 
     def _foot_contacts(self, data) -> jax.Array:
         """(2,) bool: sole-in-contact flags from the MJX contact set. Under
@@ -3014,9 +3031,11 @@ class BimoMJXEnv:
         return (qpos.at[0].add(sx).at[1].add(sy)
                 .at[2].add(self._gz(sx, sy)))
 
-    def _world_spawn(self, qpos, rng):
+    def _world_spawn(self, qpos, rng, model=None):
         """World spawn (#419; walker_env mirror): a spawn cell, a point in it, a uniform heading. No-op unless
-        the world's spawn is on, so no-world runs consume the identical random stream."""
+        the world's spawn is on, so no-world runs consume the identical random stream. In a varied room (room
+        variation with domain_rand) the start is the first of ROOM_SPAWN_TRIES that keeps ROOM_CLEAR from this
+        env's own room (`model`); the first try is the draw made without it."""
         if self._world_pts is None:
             return qpos
         r_k, r_j, r_y = jax.random.split(jax.random.fold_in(rng, 419), 3)
@@ -3024,6 +3043,15 @@ class BimoMJXEnv:
         j = jax.random.uniform(r_j, (2,), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
         yaw = jax.random.uniform(r_y, minval=-jp.pi, maxval=jp.pi)
         xy = self._world_pts[k] + j
+        if self._room is not None and self.domain_rand:
+            model = self.model if model is None else model
+            n = self._room.TRIES - 1
+            r_k2, r_j2 = jax.random.split(jax.random.fold_in(rng, 4191))
+            k2 = jax.random.randint(r_k2, (n,), 0, self._world_pts.shape[0])
+            j2 = jax.random.uniform(r_j2, (n, 2), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
+            cand = jp.concatenate([xy[None], self._world_pts[k2] + j2]).astype(model.geom_pos.dtype)
+            clear = self._room.clearance(cand, model.geom_pos, model.geom_quat, model.geom_size, jp)
+            xy = cand[self._room.pick(clear, jp)].astype(self._world_pts.dtype)
         qy = jp.array([jp.cos(yaw / 2), 0.0, 0.0, jp.sin(yaw / 2)])
         q0 = qpos[3:7]
         q = jp.array([qy[0] * q0[0] - qy[3] * q0[3], qy[0] * q0[1] - qy[3] * q0[2],
@@ -3049,7 +3077,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng, model)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             d_up = self._make_data(model)
@@ -3069,7 +3097,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng, model)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             data = self._make_data(model)
@@ -4504,7 +4532,7 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
                      jv=(0, 0), torso_bid=None, torso_mass_range=None,
                      torso_com_y=0.0, nom_ipos=None,
                      floor_contact_range=None, contact_gids=None, nom_solref=None,
-                     contact_mu_range=None, contact_torsion_range=None):
+                     contact_mu_range=None, contact_torsion_range=None, room=None):
     """Batch-level model DR (brax randomization_fn style): per-env body
     mass/inertia scale, floor friction scale, payload mass draw, and --
     when tilt_max_deg > 0 -- a per-env GRAVITY TILT. Returns
@@ -4530,7 +4558,10 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     sliding / torsional friction, ONE draw each set on the floor and every pad (contact_gids):
     the pair friction is the elementwise max of the two geoms, so only setting both reaches
     below the pads' nominal (experiments/policy/friction-dr). contact_mu_range replaces the
-    floor-only friction_range draw."""
+    floor-only friction_range draw.
+
+    room (a world_geoms.RoomVariation, world spec room_variation): per-env furniture, clutter and cables of the
+    lab world, moved, turned, resized and dropped (geom_pos / quat / size / rbound / aabb of those geoms)."""
     nbody = model.body_mass.shape[0]
     g0 = model.opt.gravity[2]           # -9.81 nominal; stays a jax scalar
     # (float() here breaks under jit: domain_randomize is traced inside
@@ -4606,6 +4637,24 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     if floor_contact_range is not None:
         fields["geom_solref"] = 0
         values["geom_solref"] = solref
+    if room is not None:
+        # a varied room per env (#419, sim/world_geoms.py RoomVariation): a key of its own (fold_in 4190), so
+        # no other draw moves; the geoms' bounds follow their sizes for the broadphase
+        g = room.gids
+
+        def put(a, v):
+            return a.at[g].set(v.reshape((-1,) + a.shape[1:]).astype(a.dtype))
+
+        @jax.vmap
+        def rand_room(rng):
+            u = jax.random.uniform(jax.random.fold_in(rng, 4190), (room.n_obj, room.N_U))
+            pos, quat, size, rbound, aabb = room.draw(u, jp)
+            return (put(model.geom_pos, pos), put(model.geom_quat, quat), put(model.geom_size, size),
+                    put(model.geom_rbound, rbound), put(model.geom_aabb, aabb))
+
+        for k, v in zip(("geom_pos", "geom_quat", "geom_size", "geom_rbound", "geom_aabb"), rand_room(rng)):
+            fields[k] = 0
+            values[k] = v
     in_axes = in_axes.tree_replace(fields)
     model = model.tree_replace(values)
     return model, in_axes

@@ -326,7 +326,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     # extra LAST so a caller can pin a plant knob (e.g. sil_twin --backlash-deg
     # on the otherwise nominal plant) -- the nominal/claim blocks are defaults
     # a run's lab world (#419) is not inherited: the comparable scenarios grade on the open plane; the lab
-    # scenarios put a world in through extra (the run's own, else LAB_WORLD)
+    # scenarios put a world in through extra (the run's own, else LAB_WORLD); the literal room, also for a run
+    # trained with room_variation, so lab cards stay comparable
     run_world = kw.pop("world", None)
     if extra:
         kw.update(extra)
