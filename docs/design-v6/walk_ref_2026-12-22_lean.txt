@@ -1,0 +1,22 @@
+# walk_ref_analytic lean  (2026-12-22; params defaults)
+static: CoM ahead of the sole centre (mm, soles flat; the pads span -61 .. +61 mm about it)
+walk: 0.12 m/s for 10 s on the clean plant with only this offset
+zero offset (both legs)      stand  crouch           walk 0.12
+ankle -2 deg                   9.5     8.9              1.02 m
+ankle +2 deg                  -9.5    -8.9              1.05 m
+hip_pitch -2 deg               3.5     3.5              1.06 m
+hip_pitch +2 deg              -3.5    -3.5              1.06 m
+knee -2 deg                   -6.4    -6.1              1.06 m
+knee +2 deg                    6.4     6.2              1.05 m
+all pitch -2 deg               6.6     6.2              1.03 m
+all pitch +2 deg              -6.6    -6.3              1.08 m
+
+zero offset (both legs)      stand  crouch           walk 0.12
+ankle -2 deg                   9.5     8.9              1.06 m
+ankle +2 deg                  -9.5    -8.9              1.05 m
+hip_pitch -2 deg               3.5     3.5              1.08 m
+hip_pitch +2 deg              -3.5    -3.5              1.07 m
+knee -2 deg                   -6.4    -6.1              1.05 m
+knee +2 deg                    6.4     6.2              1.08 m
+all pitch -2 deg               6.6     6.2              1.06 m
+all pitch +2 deg              -6.6    -6.3              1.08 m
