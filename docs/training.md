@@ -576,7 +576,7 @@ robust to something the robot does not do and fragile to what it does.
 **Batch level** — one randomized model per parallel env, drawn once per batch
 size (`domain_randomize`, the standard MJX pattern):
 
-- body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate);
+- body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate). `body_subtreemass`, which Warp and the CPU engine divide by for the CoM, follows the draw; `body_invweight0` / `dof_invweight0` keep the nominal masses in every engine. `--stale-subtree-mass` repeats a Warp run from before that ([record](design-v6/2026-12-22-subtree-com.md));
 - `--torso-com-y c`: the torso's CoM shifted laterally by U(−c, +c) m (±15 mm in the legs-only runs: the same model weight shift balanced ~3° better on one stance foot than the other);
 - floor friction × U(0.6, 1.4). MuJoCo takes the MAX of a contact's two geom
   frictions, so this alone never takes a foot contact below the sole pads' 1.0.

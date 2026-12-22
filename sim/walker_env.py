@@ -785,6 +785,19 @@ def march_both_update(cur, last, s, swing_r, on, xp=np):
     return cur, last, on * xp.minimum(last[0], last[1])
 
 
+def refresh_subtree_mass(model):
+    """model.body_subtreemass from the model's CURRENT body_mass; call it after any edit of the masses.
+    The compiler derives that field once. MuJoCo and Warp divide by it for data.subtree_com, so a stale
+    one scales the CoM about the WORLD ORIGIN by (actual / compiled mass): 6 cm at 1 m on the median DR
+    draw (docs/design-v6/2026-12-22-subtree-com.md). qacc does not depend on it (subtree_com is only the
+    point cdof / cvel / cinert are taken about). The masses an XML compiles to come back bit for bit.
+    body_invweight0 / dof_invweight0 (constraint softness) stay at the compiled masses, in every engine."""
+    s = model.body_mass.copy()
+    for i in range(model.nbody - 1, 0, -1):
+        s[model.body_parentid[i]] += s[i]
+    model.body_subtreemass[:] = s
+
+
 def apply_floor_contacts(model, floor_contacts):
     """Training-only collision set. "all" (default): the plant as drawn.
     "feet": only the sole pads (contype 1) touch the floor -- the servo
@@ -3082,6 +3095,8 @@ class BimoWalkerEnv(gym.Env):
             self.model.body_mass[self._payload_bid] = mp
             self.model.body_inertia[self._payload_bid] = \
                 self._nom_inertia[self._payload_bid] * (mp / _PAYLOAD_REF)
+        # the masses are final: this reset's draws, or a caller's edits of the built env (the card's robot plant)
+        refresh_subtree_mass(self.model)
         if self._room is not None:
             # this episode's room (#419; env_mjx draws one per env in domain_randomize): the literal one without
             # domain_rand
