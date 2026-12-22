@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-22 card: night 62 -- DC (distil on plant C) not held; the yaw spin is the right foot dragging in its swing; tonight 2x2 slow clock x 3 cm reference.
+fig_1222 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c134_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c134_s128r24_line_1m',
+                 'seed 134, a student that spins in every five-step walk on the harder plant (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c133_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c133_s128r24d2_line_1m',
+                 'seed 133, student d2: no spin trip in 16 walks on the harder plant'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s5_s128r24pcd2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s5_s128r24pcd2_line_1m',
+                 'practised on the harder plant during distillation (DC), filmed on that plant: the clip ends early in a fall (4 falls in 8 tries)'),
+] if f)
 # 2026-12-21 card: night 61 -- PC (train on plant C) stands still, YK (yaw kicks) does not hold, V3 (3 cm lift) does not lift; teachers spin as their students do.
 fig_1221 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24', ['line_1m'],
@@ -1553,6 +1565,20 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·22 · night 62: the spin is a dragging right foot</span></p>
+    <p><b>Practising on the harder plant during distillation does not stop the spin.</b> The students spin as often as the ones trained the usual way
+    (45 % of walks), and only 1 of 15 passes our checks.</p>
+    <p><b>We now know what turns the body.</b> On the harder plant the feet barely leave the floor, and the right foot drags while it swings forward. When we made
+    only that foot slippery in the simulator, the spin trips went from 21 of 24 walks to none, and the robot walked further. Doing the same to the left foot
+    changed nothing.</p>
+    <p><b>Why the feet stay low:</b> by our calculation, today's training pays best for a 13 mm step. A higher target step alone moves that to 17 mm. A higher target
+    with a slower rhythm moves it to 26 mm at almost the same joint speed. Tonight trains each change alone and both together, three seeds each.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1222}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·21 · night 61: three ideas closed, and the spin is in the teacher</span></p>
     <p><b>Training on the plant that spins does not work.</b> On that plant the policy learns to stand still. It never trips the guard because it never walks.</p>
