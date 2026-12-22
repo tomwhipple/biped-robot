@@ -804,6 +804,8 @@ class BimoMJXEnv:
         torso_com_z: float = 0.0,     # batch-level VERTICAL / SAGITTAL torso CoM offset,
         torso_com_x: float = 0.0,     # U(-c, +c) m on body_ipos z / x (#417: the unweighed v9
         # upper body). 0 = off, the batched model and its draws unchanged (walker_env mirror)
+        dr_subtree_mass: bool = True,  # body_subtreemass follows the drawn masses, so Warp's
+        # subtree_com is the CoM (domain_randomize); False = the runs before 2026-12-22
         floor_contact_range: tuple | None = None,  # ((k_lo, k_hi), (b_lo, b_hi)): batch-level
         # foot/floor contact DR -- each env draws a stiffness k and a damping b LOG-uniformly
         # and sets solref = (-k, -b) on the floor and every sole pad (MuJoCo direct
@@ -1315,7 +1317,9 @@ class BimoMJXEnv:
         import sys
         if os.path.dirname(_HERE) not in sys.path:
             sys.path.insert(0, os.path.dirname(_HERE))
-        from walker_env import apply_floor_contacts   # jax-free, shared with the CPU env
+        from walker_env import apply_floor_contacts, refresh_subtree_mass   # jax-free, shared with the CPU env
+        if payload_mass > 0:
+            refresh_subtree_mass(self.mj_model)
         apply_floor_contacts(self.mj_model, floor_contacts)
         world_geoms.apply(self.mj_model, self.world)  # the robot geoms that meet the world (#419; walker_env mirror)
         self.floor_contacts = floor_contacts
@@ -1717,6 +1721,7 @@ class BimoMJXEnv:
         self.torso_com_y = float(torso_com_y)
         self.torso_com_z = float(torso_com_z)
         self.torso_com_x = float(torso_com_x)
+        self.dr_subtree_mass = bool(dr_subtree_mass)
         self.floor_contact_range = (None if floor_contact_range is None else
                                     tuple(tuple(float(v) for v in r) for r in floor_contact_range))
         self._contact_gids = np.array(
@@ -4516,11 +4521,16 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
                      torso_com_y=0.0, nom_ipos=None,
                      torso_com_z=0.0, torso_com_x=0.0,
                      floor_contact_range=None, contact_gids=None, nom_solref=None,
-                     contact_mu_range=None, contact_torsion_range=None):
+                     contact_mu_range=None, contact_torsion_range=None,
+                     subtree_mass=True):
     """Batch-level model DR (brax randomization_fn style): per-env body
     mass/inertia scale, floor friction scale, payload mass draw, and --
     when tilt_max_deg > 0 -- a per-env GRAVITY TILT. Returns
     (batched_model, in_axes) for vmapped training.
+
+    subtree_mass: body_subtreemass follows the drawn masses. Warp divides by it for subtree_com
+    (MJX's jax pipeline sums body_mass itself), so without it the CoM is scaled about the world
+    origin. False = the model of every Warp run before 2026-12-22 (walker_env.refresh_subtree_mass).
 
     The tilt is the un-level real world (user 2026-09-01: "the floor isn't
     even perfectly level" -- the bench desk measures ~3.5 deg off): rotating
@@ -4616,6 +4626,13 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     fields = {"body_mass": 0, "body_inertia": 0, "geom_friction": 0}
     values = {"body_mass": mass, "body_inertia": inertia,
               "geom_friction": friction}
+    if subtree_mass:
+        parent = np.asarray(model.body_parentid)
+        sub = mass
+        for i in range(nbody - 1, 0, -1):
+            sub = sub.at[:, parent[i]].add(sub[:, i])
+        fields["body_subtreemass"] = 0
+        values["body_subtreemass"] = sub.astype(model.body_subtreemass.dtype)
     if tilt_max_deg > 0.0:
         fields["opt.gravity"] = 0
         values["opt.gravity"] = gravity

@@ -110,7 +110,8 @@ class BatchedEnv(brax_base.Env):
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
-                    contact_torsion_range=e.contact_torsion_range)
+                    contact_torsion_range=e.contact_torsion_range,
+                    subtree_mass=e.dr_subtree_mass)
         return self._dr_cache[n]
 
     @property
@@ -925,6 +926,10 @@ def make_parser():
     p.add_argument("--torso-com-x", type=float, default=None,
                    help="sagittal (fore-aft) torso CoM offset DR +-m (additive on the torso body_ipos "
                         "x; #417). Default off (bit-identical); config.json records torso_com_x")
+    p.add_argument("--stale-subtree-mass", action="store_true",
+                   help="repeat a Warp run from before 2026-12-22: the CoM (data.subtree_com) keeps the "
+                        "compiled masses under mass DR, scaled about the world origin. It moves w_feet_slip, "
+                        "the CoM terms and walk_shift_err, not the dynamics (docs/design-v6/2026-12-22-subtree-com.md)")
     p.add_argument("--imu-mount-deg", type=float, default=None,
                    help="1-sigma IMU mounting misalignment DR, deg (default 2)")
     p.add_argument("--zero-offset-deg", type=float, default=None,
@@ -1299,6 +1304,8 @@ def build_env_kw(args):
     for key in ("torso_com_z", "torso_com_x"):
         if getattr(args, key, None) is not None:
             env_kw[key] = getattr(args, key)
+    if args.stale_subtree_mass:
+        env_kw["dr_subtree_mass"] = False
     if args.imu_mount_deg is not None:
         env_kw["imu_mount_deg"] = args.imu_mount_deg
     if args.backlash_deg is not None:
