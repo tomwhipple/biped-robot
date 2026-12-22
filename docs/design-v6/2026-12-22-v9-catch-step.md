@@ -23,7 +23,8 @@ single episodes of 2.0–3.8 s ran, to instrument one fall and to test the probe
 5. **The low swing is not the cause of the falls.** The legs recipe has the same reference and the same penalty.
 
 The evidence singles out the lean as what separates falls from walks. It does not yet show that removing the lean
-removes the falls. The day probe (section 6) tests that, and it comes before the night arm.
+removes the falls. The day probe (section 6) ran the same morning: **removing the joint zero offsets removes 94 % of the
+falls and 2.4° of the lean; scripted catch steps save at most 9 %.** The night arm V4 (section 7) may run.
 
 ## 2. The falls (measured)
 
@@ -135,7 +136,7 @@ zero (one episode each, 0.24 m/s).
 - A body for which no catch step exists (computed, linear pendulum).
 
 **Not determined**
-- Whether removing the lean removes the falls, and which draw drives it.
+- Whether removing the lean alone removes the falls. (Which draw drives it: the joint zero offsets, section 6.)
 - Whether the legs body leans less on the same draws: no legs traces are stored.
 - The falls in the room. They are on other seeds, some after contact, and this analysis does not cover them.
 - Whether the robot has ankle zero errors of this size. The ±2° is a training assumption.
@@ -164,6 +165,38 @@ v9 teachers together, and the legs teacher alone.
 The causes do not exclude each other: a fall that starts with a lean may still be saved by a good step. If the step arms
 save nothing, that does not prove a catch step impossible: it is one simple step, not the best one.
 Its base fall rate over 64 draws is also a better number than the referee's eight seeds.
+
+### Result (2026-12-22, 08:16; `probe`, 64 draws × 4 teachers, 56 s on 4 processes)
+
+**By the rule in section 7 the probe gives cause 1, so V4 may run.** Causes 2 and 3 fail their own predictions.
+
+| | v9, three teachers pooled | b1 | b1r | b1r2 | legs |
+|---|---|---|---|---|---|
+| base falls | 34 of 192 (18 %), on 18 of the 64 draws | 10 of 64 | 13 | 11 | 1 of 64 |
+| lean, fallers minus the rest (bar ≥ 2°) | **2.7°** (8.1 against 5.4), 95 % bootstrap over draws 1.1–3.2° | 2.3° | 3.0° | 2.1° | one fall only |
+
+| arm, on the 34 falling v9 episodes | saved | median change of the lean |
+|---|---|---|
+| `zero0` (all joint zero offsets off) | **32 (94 %)** | −2.4° |
+| `ankle0` (ankle offsets only) | **24 (71 %)** | −1.5° |
+| `mass0` | 18 (53 %) | −0.2° |
+| `kp0` | 15 (44 %) | +0.1° |
+| `imu0` | 7 (21 %) | +0.1° |
+| `clock` (bar for cause 3: ≥ 50 %) | 4 (12 %) | acts after the window |
+| `step60` / `step100` / `step140` (bar for cause 2: ≥ 50 %) | 3 / 0 / 0 (9 / 0 / 0 %) | acts after the window |
+
+- **The draw that makes the lean is the joint zero offset**, the ankle's above all: rank correlation −0.57 with the lean
+  and −0.43 with falling. Torso mass and servo gain do not correlate with the lean (+0.04, −0.13); that lead from the
+  eight seeds (section 5) is gone.
+- Falls rise with the lean on v9: 0 of 33 below 4°, 5 of 66 at 4–6°, 11 of 60 at 6–8°, 17 of 32 at 8–10°.
+- The 56 draws that were not in the eight referee seeds say the same: gap 2.3°, `zero0` 29 of 31, `ankle0` 21 of 31 (68 %).
+
+**What it does not show**
+- The lean is not sufficient by itself. The legs teacher leans more (median 8.1°) and falls once in 64.
+- Nor is it the only way out: `mass0` saves half of the falls and leaves the lean as it was. The arms remove a draw, not
+  the lean, so an effect of the offset that bypasses the lean is not excluded. V4 is the test of the lean itself.
+- The gap clears its bar on every teacher, but the interval reaches below 2°.
+- That the scripted steps save nothing does not prove a catch step impossible (above).
 
 ## 7. The next experiment (pre-committed)
 
