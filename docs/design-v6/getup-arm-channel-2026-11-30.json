@@ -1,0 +1,266 @@
+{
+ "ref": "sim/getup_ref_v6ar_ik.npz",
+ "cal": "nvs",
+ "motions": [
+  "lie",
+  "sit up",
+  "fold",
+  "brace",
+  "tuck",
+  "push",
+  "crouch hold",
+  "ik rise 0",
+  "ik rise 1",
+  "ik rise 2",
+  "ik rise 3",
+  "ik rise 4",
+  "ik rise 5",
+  "ik rise 6",
+  "ik rise 7",
+  "ik rise 8",
+  "straight"
+ ],
+ "duration_s": 28.32,
+ "frames": 124,
+ "lines": 44,
+ "tol_deg": 0.6,
+ "fit_err_deg": 0.527,
+ "envelope_clamps": [],
+ "firmware_clamps": 0,
+ "arms_not_played": {
+  "R_shoulder": [
+   0.0,
+   180.0
+  ],
+  "R_elbow": [
+   -60.0,
+   0.0
+  ],
+  "L_shoulder": [
+   0.0,
+   180.0
+  ],
+  "L_elbow": [
+   -60.0,
+   0.0
+  ]
+ },
+ "arms_encoder_reach": {
+  "R_shoulder": [
+   -97.5,
+   262.4
+  ],
+  "R_elbow": [
+   -190.0,
+   169.9
+  ],
+  "L_shoulder": [
+   -97.5,
+   262.4
+  ],
+  "L_elbow": [
+   -190.0,
+   169.9
+  ]
+ },
+ "arm_start": {
+  "R_shoulder": {
+   "first_deg": 180.0,
+   "home_deg": -15.0,
+   "swing_deg": 195.0,
+   "through_plus90": true,
+   "refused_from_home": true
+  },
+  "R_elbow": {
+   "first_deg": 0.0,
+   "home_deg": -100.0,
+   "swing_deg": 100.0,
+   "through_plus90": false,
+   "refused_from_home": true
+  },
+  "L_shoulder": {
+   "first_deg": 180.0,
+   "home_deg": -15.0,
+   "swing_deg": 195.0,
+   "through_plus90": true,
+   "refused_from_home": true
+  },
+  "L_elbow": {
+   "first_deg": 0.0,
+   "home_deg": -100.0,
+   "swing_deg": 100.0,
+   "through_plus90": false,
+   "refused_from_home": true
+  }
+ },
+ "arm_tol_deg": 2.0,
+ "arm_fit_err_deg": 1.758,
+ "firmware_play": {
+  "max_deg": 1.758,
+  "rms_deg": 0.12,
+  "max_vs_unclamped_deg": 1.758,
+  "per_joint": {
+   "L_hip_pitch": {
+    "max_deg": 0.527,
+    "at_ms": 3060,
+    "rms_deg": 0.109,
+    "max_vs_unclamped_deg": 0.527
+   },
+   "L_knee": {
+    "max_deg": 0.527,
+    "at_ms": 8300,
+    "rms_deg": 0.103,
+    "max_vs_unclamped_deg": 0.527
+   },
+   "L_ankle": {
+    "max_deg": 0.352,
+    "at_ms": 11000,
+    "rms_deg": 0.06,
+    "max_vs_unclamped_deg": 0.352
+   },
+   "R_hip_pitch": {
+    "max_deg": 0.527,
+    "at_ms": 3060,
+    "rms_deg": 0.109,
+    "max_vs_unclamped_deg": 0.527
+   },
+   "R_knee": {
+    "max_deg": 0.527,
+    "at_ms": 8300,
+    "rms_deg": 0.103,
+    "max_vs_unclamped_deg": 0.527
+   },
+   "R_ankle": {
+    "max_deg": 0.352,
+    "at_ms": 11000,
+    "rms_deg": 0.06,
+    "max_vs_unclamped_deg": 0.352
+   },
+   "R_shoulder": {
+    "max_deg": 1.758,
+    "at_ms": 13640,
+    "rms_deg": 0.28,
+    "max_vs_unclamped_deg": 1.758
+   },
+   "R_elbow": {
+    "max_deg": 0.879,
+    "at_ms": 11060,
+    "rms_deg": 0.102,
+    "max_vs_unclamped_deg": 0.879
+   },
+   "L_shoulder": {
+    "max_deg": 1.758,
+    "at_ms": 13640,
+    "rms_deg": 0.28,
+    "max_vs_unclamped_deg": 1.758
+   },
+   "L_elbow": {
+    "max_deg": 0.879,
+    "at_ms": 11060,
+    "rms_deg": 0.102,
+    "max_vs_unclamped_deg": 0.879
+   }
+  },
+  "motion_end_err_deg": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "lag_ms": 0,
+  "after_end_holds": true
+ },
+ "plant": {
+  "summary": {
+   "design/ref": {
+    "stood": 144,
+    "of": 216,
+    "by_fric": {
+     "0.05": "24/72",
+     "0.35": "60/72",
+     "0.5": "60/72"
+    },
+    "stood_t_median": 24.02
+   },
+   "design/track+arms": {
+    "stood": 144,
+    "of": 216,
+    "by_fric": {
+     "0.05": "24/72",
+     "0.35": "60/72",
+     "0.5": "60/72"
+    },
+    "stood_t_median": 24.02
+   },
+   "design/track": {
+    "stood": 0,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "0/72",
+     "0.5": "0/72"
+    },
+    "stood_t_median": null
+   },
+   "asbuilt/ref": {
+    "stood": 60,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "24/72",
+     "0.5": "36/72"
+    },
+    "stood_t_median": 23.12
+   },
+   "asbuilt/track+arms": {
+    "stood": 61,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "24/72",
+     "0.5": "37/72"
+    },
+    "stood_t_median": 23.12
+   },
+   "asbuilt/track": {
+    "stood": 0,
+    "of": 216,
+    "by_fric": {
+     "0.05": "0/72",
+     "0.35": "0/72",
+     "0.5": "0/72"
+    },
+    "stood_t_median": null
+   }
+  },
+  "disagree": [
+   {
+    "servos": "asbuilt",
+    "cond": {
+     "fric": 0.5,
+     "mu": 0.5,
+     "play": 4.0,
+     "stall_k": 0.85,
+     "mass_k": 1.1,
+     "tilt": 10.0
+    },
+    "ref": false,
+    "track_arms": true
+   }
+  ],
+  "n_conds": 216
+ }
+}

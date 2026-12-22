@@ -36,33 +36,43 @@ constexpr int kJoints = 12;
 inline constexpr const char* kLegJoints[kJoints] = {
     "L_hip_yaw", "L_hip_roll", "L_hip_pitch", "L_knee", "L_ankle", "L_ankle_roll",
     "R_hip_yaw", "R_hip_roll", "R_hip_pitch", "R_knee", "R_ankle", "R_ankle_roll"};
+// The arm channel (#84 step 2, opt-in): an ARM frame carries these 4 goals after the 12 legs (q[12..15]);
+// the neck is never in a track. A track is all leg frames or all arm frames (add() refuses a mix), so a
+// leg track is exactly what it was: 12 goals, interpolated, sampled and clamped as before.
+constexpr int kArmJoints = 4;
+constexpr int kMaxJoints = kJoints + kArmJoints;
+inline constexpr const char* kArmJointNames[kArmJoints] = {"R_shoulder", "R_elbow", "L_shoulder", "L_elbow"};
+constexpr int kHexLegs = 42;    // a leg frame's hex digits
+constexpr int kHexArms = 54;    // an arm frame's: + 4 x qqq
 // Queued frames: 12.8 s at 10 Hz keyframes (the host stays ~2 steps ahead: 80 frames at 4 s a step).
-// 36 bytes a frame; the CLI allocates the Track from the heap at its first `track` command (2026-11-12:
-// a static 256-frame queue took the image to 99.8 % of static DRAM).
+// 44 bytes a frame (36 before the arm channel); the CLI allocates the Track from the heap at its first
+// `track` command (2026-11-12: a static 256-frame queue took the image to 99.8 % of static DRAM).
 constexpr int kCap = 128;
 
 enum Flags : uint8_t { kLift = 1, kStepEnd = 2, kRest = 4, kGate = 8 };
 
 struct Frame {
     uint32_t t_ms = 0;
-    int16_t q[kJoints] = {};
+    int16_t q[kMaxJoints] = {};     // the 12 legs (kLegJoints), then the arms (kArmJointNames) when `arms`
     float phi = 0.0f;               // rad, 0..2pi
     uint8_t flags = 0;
+    bool arms = false;              // an arm frame (54 hex digits)
 };
 
 // One frame from its compact text form (the CLI's `track add`), 42 hex digits:
 //   ddd pp f qqq x12      ddd = ms after the previous frame (0x000..0xFFF), pp = phi * 256 / 2pi,
 //                         f = flags, qqq = goal ticks 0..4095 per joint (kLegJoints order)
+// or 54 (an arm frame): the same 42, then qqq x4, the arms' goal ticks in kArmJointNames order.
 // `prev_t` is the previous frame's time (the first frame of a track: its ddd is its own time).
 // false on a malformed token.
 bool parseFrame(const char* hex, uint32_t prev_t, Frame* out);
-// The inverse (for tests and the host twin): writes 42 chars + NUL.
-void formatFrame(const Frame& f, uint32_t prev_t, char* out43);
+// The inverse (for tests and the host twin): writes 42 chars + NUL (54 + NUL for an arm frame).
+void formatFrame(const Frame& f, uint32_t prev_t, char* out55);
 
 enum class State : uint8_t { kIdle = 0, kPlaying, kStopping, kResting, kDone };
 
 struct Sample {
-    int32_t q[kJoints];
+    int32_t q[kMaxJoints];  // q[12..15]: the arms, set on an arm track only
     float phi;          // rad, unwrapped within the bracket, then wrapped to 0..2pi
     bool lift;          // the bracketing frames' kLift (the earlier one's)
     bool step_end;      // a kStepEnd frame was passed since the last sample
@@ -71,8 +81,13 @@ struct Sample {
 class Track {
   public:
     void clear();
-    // Append (to a playing track too). false: full, out of order (t <= the last queued), or after a stop.
+    // Append (to a playing track too). false: full, out of order (t <= the last queued), after a stop, or
+    // a leg frame on an arm track / an arm frame on a leg track (mixes()). The first frame added (rest
+    // frames included) decides which the track is.
     bool add(const Frame& f);
+    bool mixes(const Frame& f) const { return kind_set_ && f.arms != arms_; }
+    bool arms() const { return kind_set_ && arms_; }      // an arm track
+    int joints() const { return arms() ? kMaxJoints : kJoints; }
     int queued() const { return n_; }
     // The k-th queued frame on the timeline (0 = the next / current bracket start), nullptr past the end.
     const Frame* peek(int k) const { return (k >= 0 && k < n_) ? &at(k) : nullptr; }
@@ -115,8 +130,9 @@ class Track {
     Frame rest_{};
     bool have_rest_ = false;
     uint32_t rest_ms_ = 1000, rest_t0_ = 0, t_start_ = 0, steps_ = 0;
-    int32_t rest_from_[kJoints] = {};
-    int32_t last_q_[kJoints] = {};
+    bool kind_set_ = false, arms_ = false;
+    int32_t rest_from_[kMaxJoints] = {};
+    int32_t last_q_[kMaxJoints] = {};
     float last_phi_ = 0.0f;
     Frame prev_{}, prev2_{};        // the last two frames the clock has passed (interpolation anchors)
     bool have_prev_ = false, have_prev2_ = false;

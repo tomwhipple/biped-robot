@@ -16,6 +16,7 @@ struct Gait {
     balance::TrimDriver driver{trim};
     gaitplay::LiftGate gate;
     uint32_t prev_t = 0;
+    int32_t arms[gaitplay::kArmJoints] = {};    // the last tick's arm goals (an arm track)
 };
 
 }  // namespace
@@ -48,11 +49,13 @@ int sil_gait_set_learned(void* h, char side, float deg) {
 
 float sil_gait_learned(void* h, char side) { return static_cast<Gait*>(h)->trim.learned(side) * 57.29578f; }
 
-// One frame in the CLI's hex form (`track add`); 0 = queued
+// One frame in the CLI's hex form (`track add`, 42 or 54 hex digits); 0 = queued, -1 malformed, -2 refused,
+// -3 refused: a leg frame on an arm track or the reverse
 int sil_gait_add(void* h, const char* hex) {
     Gait* g = static_cast<Gait*>(h);
     gaitplay::Frame f;
     if (!gaitplay::parseFrame(hex, g->prev_t, &f)) return -1;
+    if (g->track.mixes(f)) return -3;
     if (!g->track.add(f)) return -2;
     if (!(f.flags & gaitplay::kRest)) g->prev_t = f.t_ms;
     return 0;
@@ -86,6 +89,17 @@ void sil_gait_gate_stats(void* h, uint32_t* out4) {
     out4[2] = s.held_ms;
     out4[3] = s.timeouts;
 }
+// The arm channel (#84 step 2): the last tick's arm goals (ticks, kArmJointNames order) into q4; 0 on an
+// arm track, -1 on a leg track (q4 untouched).
+int sil_gait_arms(void* h, int32_t* q4) {
+    Gait* g = static_cast<Gait*>(h);
+    if (!g->track.arms()) return -1;
+    memcpy(q4, g->arms, sizeof g->arms);
+    return 0;
+}
+// 1 = the track is an arm track (its first frame was one)
+int sil_gait_is_arms(void* h) { return static_cast<Gait*>(h)->track.arms() ? 1 : 0; }
+
 void sil_gait_stop(void* h) { static_cast<Gait*>(h)->track.stop(); }
 uint32_t sil_gait_start_time(void* h) { return static_cast<Gait*>(h)->track.startTime(); }
 int sil_gait_queued(void* h) { return static_cast<Gait*>(h)->track.queued(); }
@@ -116,7 +130,8 @@ int sil_gait_tick(void* h, uint32_t t_ms, float roll_rad, float rate_rad_s, floa
         gate4[2] = static_cast<float>(static_cast<int>(go.ev));
         gate4[3] = static_cast<float>(go.hold_ms);
     }
-    memcpy(q12, s.q, sizeof s.q);
+    memcpy(q12, s.q, gaitplay::kJoints * sizeof s.q[0]);     // the legs; the arms: sil_gait_arms
+    if (g->track.arms()) memcpy(g->arms, s.q + gaitplay::kJoints, sizeof g->arms);
     *phi = s.phi;
     const gaitplay::Support sup = gaitplay::supportFromPhase(s.phi, s.lift && !go.holding);
     balance::SupportIn in;
