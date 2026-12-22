@@ -563,6 +563,20 @@ def make_parser():
     p.add_argument("--w-rise-root", type=float, default=None,
                    help="DeepMimic root tracking while down: kernel on pelvis height + torso up-z vs "
                         "the recorded reference (needs --rise-ref)")
+    p.add_argument("--walk-ref", default=None,
+                   help="#417: the analytic walking reference (sim/walk_ref_analytic.py): "
+                        "'analytic' = sim/walk_ref_v6ar.npz, or an npz path (absolute or under "
+                        "sim/). Evaluated every tick at the command and the gait clock; the "
+                        "imitation reference (--w-mimic) tracks it instead of the joint "
+                        "sinusoid. Loco family, needs the gait clock (--gait-freq)")
+    p.add_argument("--walk-ref-residual", type=float, default=None,
+                   help="rad, needs --walk-ref: residual walk -- the leg targets are "
+                        "clip(reference + this x action); action 0 walks the reference open "
+                        "loop. Train a FRESH policy (no --init-from: a free policy's actions "
+                        "mean something else here)")
+    p.add_argument("--walk-ref-feedback", action="store_true",
+                   help="needs --walk-ref: the reference runs its IMU feedback (stance ankles and "
+                        "torso pitch from the tilt and the gyro; walk_ref_analytic.fb_step)")
     p.add_argument("--ctrl-physical", action="store_true",
                    help="the policy commands the joints' whole mechanical stops (the CAD "
                         "envelope) instead of the plant's ctrlrange training range (get-up)")
@@ -1408,6 +1422,18 @@ def build_env_kw(args):
         env_kw["rise_ref_hold"] = True
     if args.rise_ref_et_hold:
         env_kw["rise_ref_et_hold"] = True
+    if getattr(args, "walk_ref", None):
+        if args.family != "loco":
+            raise SystemExit("--walk-ref is for the loco family")
+        env_kw["walk_ref"] = args.walk_ref
+    if getattr(args, "walk_ref_residual", None) is not None:
+        if not getattr(args, "walk_ref", None):
+            raise SystemExit("--walk-ref-residual needs --walk-ref")
+        env_kw["walk_ref_residual"] = args.walk_ref_residual
+    if getattr(args, "walk_ref_feedback", False):
+        if not getattr(args, "walk_ref", None):
+            raise SystemExit("--walk-ref-feedback needs --walk-ref")
+        env_kw["walk_ref_feedback"] = True
     if args.ctrl_physical:
         env_kw["ctrl_physical"] = True
     if args.ctrl_within_stops:

@@ -1175,6 +1175,9 @@ class BimoWalkerEnv(gym.Env):
         mimic_volume_ref: bool = False,  # #263: the imitation reference for the whole command volume -- lateral strides lead-foot-out / trail-foot-closes (the stance never narrows below home), and the stride saturates along the command's own direction (mimic_lead_out); False = the cardinal-band reference (bit-exact)
         mimic_turn_ref: bool = False,    # #263, needs mimic_volume_ref: a turn command yaws the soles (hip yaw) per step about the stance hip, lead foot out / trail foot closes, so the reference yaws the body wz/f per cycle (mimic_turn_out); False = hip yaws held at home (bit-exact)
         mimic_volume_cal: bool = False,  # #263, needs mimic_volume_ref: the stride amplitudes come from the plant's forward kinematics (mimic_travel_cal), so the reference's travel per cycle matches the command below saturation (the fixed gains 1.4 / 1.1 over-travel 1.2-1.44x); False = the fixed gains (bit-exact)
+        walk_ref: str | None = None,     # #417: the analytic walking reference (sim/walk_ref_analytic.py; "analytic" = sim/walk_ref_v6ar.npz, else an npz path): evaluated every tick at the command and the gait clock, it is the imitation reference (w_mimic) instead of _mimic_ref; None = off (bit-exact). Mirror of env_mjx
+        walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
+        walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step: stance ankles and torso pitch from the tilt and the gyro, as a firmware could)
         # from the joint axes (mirror of env_mjx)
         servo_range: float = 0.15,     # DR: stall/no-load speed scale +/- this
         servo_joint_damping: float = 0.1,  # sts3215: joint damping override --
@@ -2269,6 +2272,21 @@ class BimoWalkerEnv(gym.Env):
             self._cal_a, self._cal_ta, self._cal_b, self._cal_tb = _a, _ta, _b, _tb
             self._cal_ka = np.array([(_a[-1] - _a[-2]) / (t[-1] - t[-2]) for t in _ta])
             self._cal_kb = float((_b[-1] - _b[-2]) / (_tb[-1] - _tb[-2]))
+        # the analytic walking reference (#417; mirror of env_mjx walk_ref)
+        self.walk_ref = walk_ref or None
+        self.walk_ref_residual = float(walk_ref_residual)
+        self.walk_ref_feedback = bool(walk_ref_feedback)
+        self._wr_K = self._wr_idx = None
+        self._wref = self._wr_q = None
+        if self.walk_ref is None:
+            if self.walk_ref_residual or self.walk_ref_feedback:
+                raise ValueError("walk_ref_residual / walk_ref_feedback need walk_ref")
+        else:
+            import walk_ref_analytic as _wra
+            self._wr_K, self._wr_idx = _wra.env_setup(self.walk_ref, self._act_names, gait_clock,
+                                                      self.cmd_stand_band)
+            if self.walk_ref_residual < 0.0:
+                raise ValueError("walk_ref_residual must be >= 0")
 
         self._up_id = self.model.sensor("torso_up").adr[0]
         self._nominal_h = float(self.model.body("torso").pos[2])  # 0.28 m
@@ -2367,6 +2385,9 @@ class BimoWalkerEnv(gym.Env):
             t_rr = self._rise_t0 + self._step_i * self.control_dt
             return np.clip(self._rise_ref(t_rr) + self.rise_ref_residual * action,
                            self._lo, self._hi)
+        if self.walk_ref_residual > 0.0:
+            # residual walk (walk_ref; mirror of env_mjx step): the reference + a correction
+            return np.clip(self._wr_q + self.walk_ref_residual * action, self._lo, self._hi)
         if self.action_map == "full":
             # piecewise-linear: full range on both sides, action 0 = stand
             span = np.where(action >= 0.0, self._hi - self._default,
@@ -3315,6 +3336,10 @@ class BimoWalkerEnv(gym.Env):
             self._imu_R = np.eye(3) + np.sin(ang) * k + (1 - np.cos(ang)) * k @ k
             self._imu_gyro_bias = (self.np_random.uniform(-0.03, 0.03, 3)
                                    * self.imu_noise)
+        if self._wr_K is not None:
+            import walk_ref_analytic as _wra
+            self._wref = _wra.wref_init()        # stand, the command filter at 0, feedback unseeded
+            self._wr_q = None
         self._step_i = 0
         if self.command_mode:
             self._slew_begin()
@@ -3438,8 +3463,26 @@ class BimoWalkerEnv(gym.Env):
         target[self._sname2i["R_hip_roll"]] += float(hr)
         return target
 
+    def _walk_ref_tick(self):
+        """the analytic walking reference's tick (walk_ref; mirror of env_mjx _walk_ref_tick): its
+        state advanced at the command and the clock as they stand before this tick's action, the
+        12 targets in policy order into _wr_q"""
+        import trim_kernel as _tk
+        import walk_ref_analytic as _wra
+        up = _tk.up_from_quat(self.data.qpos[3:7])
+        gyro = np.asarray(self.data.qvel[3:6], dtype=np.float64)
+        if self.imu_obs:
+            up = self._imu_R @ up
+            gyro = gyro + self._imu_gyro_bias
+        self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                       self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                       self.walk_ref_feedback)
+        self._wr_q = q[self._wr_idx]
+
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)
+        if self._wr_K is not None:
+            self._walk_ref_tick()
         # policy targets onto the servo vector (held joints at their hold);
         # everything downstream is per servo
         target = self._to_servo(self._action_to_ctrl(action))
@@ -4093,7 +4136,9 @@ class BimoWalkerEnv(gym.Env):
             reward -= self.w_dof_limits * float(np.sum(out))
         if self.w_mimic:
             on_march = self.mimic_march != 0.0 and self._traj_on == 4.0 and bool(lifted)
-            if self.mimic_march != 0.0:
+            if self._wr_K is not None:
+                q_ref = self._wr_q          # the analytic reference of this tick (walk_ref)
+            elif self.mimic_march != 0.0:
                 q_ref = self._mimic_ref(self._cmd, self._gait_phase, freq, march=on_march)
             else:
                 q_ref = self._mimic_ref(self._cmd, self._gait_phase, freq)

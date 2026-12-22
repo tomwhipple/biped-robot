@@ -562,6 +562,66 @@ def limits(K, cmd3, freq=0.75, lo=None, hi=None, dt=0.005):
     return out
 
 
+# --------------------------------------------------------------------------- the envs' entry point
+# The training envs (walker_env, env_mjx: --walk-ref) carry the reference's state as ONE flat
+# vector per env and call wref_step once per control tick, before the action is mapped; the same
+# function under numpy and jax.numpy, so the two envs cannot drift apart.
+WREF_N = 14     # eng (2), cmdf (3), feedback: base (2), foot (2 x 2), cap (2), seeded (1)
+WALK_REF_DEFAULT = os.path.join(HERE, "walk_ref_v6ar.npz")
+
+
+def resolve_walk_ref(spec):
+    """--walk-ref's value -> the npz path: 'analytic' = this module's recorded reference
+    (sim/walk_ref_v6ar.npz); else a path, absolute or relative to sim/"""
+    if spec in (None, "", False):
+        return None
+    if spec == "analytic":
+        return WALK_REF_DEFAULT
+    return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
+
+
+def env_setup(spec, act_names, gait_clock, stand_band):
+    """the envs' walk_ref: (K from the npz with the env's stand band, the index of each policy
+    joint in LEG_JOINTS). The policy joints must be the 12 leg joints"""
+    if not gait_clock:
+        raise ValueError("walk_ref needs the gait clock (its phase indexes the reference)")
+    path = resolve_walk_ref(spec)
+    if not os.path.exists(path):
+        raise ValueError(f"walk_ref {spec!r}: no {path}")
+    K = load_consts(path)
+    K["stand_band"] = float(stand_band)
+    names = list(act_names)
+    if sorted(names) != sorted(LEG_JOINTS):
+        raise ValueError(f"walk_ref needs the 12 leg joints as the policy joints, got {names}")
+    return K, np.array([LEG_JOINTS.index(n) for n in names])
+
+
+def wref_init(shape=(), xp=np):
+    return xp.zeros(tuple(shape) + (WREF_N,))
+
+
+def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
+    """one control tick of the reference for an env: s (..., WREF_N) its state, cmd3 the
+    command the policy sees (vx, vy, wz), phase / freq the env's gait clock (before this tick's
+    advance), up / gyro the IMU (feedback only). Returns (new s, the 12 leg targets in
+    LEG_JOINTS order)"""
+    eng, cmdf = s[..., 0:2], s[..., 2:5]
+    mv = is_moving(K, cmd3, xp)
+    cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
+    eng = eng_step(K, eng, mv, dt, xp)
+    rest = s[..., 5:]
+    fb = None
+    if feedback:
+        lead = s.shape[:-1]
+        fbs = dict(base=s[..., 5:7], foot=xp.reshape(s[..., 7:11], lead + (2, 2)), cap=s[..., 11:13],
+                   seeded=s[..., 13])
+        fbs, fb = fb_step(K, fbs, up, gyro, phase, freq, eng, dt, xp)
+        rest = xp.concatenate([fbs["base"], xp.reshape(fbs["foot"], lead + (4,)), fbs["cap"],
+                               fbs["seeded"][..., None]], axis=-1)
+    q = ref_q(K, phase, freq, cmdf, eng, xp, fb=fb)
+    return xp.concatenate([eng, cmdf, rest], axis=-1), q
+
+
 class WalkRef:
     """the reference's state machine for one env (numpy): call step(cmd3, phase, freq) once per
     control tick, before the action is applied; returns the joint targets"""
@@ -571,21 +631,16 @@ class WalkRef:
         self.reset()
 
     def reset(self):
-        self.eng = np.zeros(2)
-        self.cmdf = np.zeros(3)
-        self.fbs = fb_init()
+        self.s = wref_init()
 
     def step(self, cmd3, phase, freq, up=None, gyro=None):
-        """up / gyro: the IMU (feedback mode only)"""
-        cmd3 = np.asarray(cmd3, float)[:3]
-        mv = bool(is_moving(self.K, cmd3))
-        self.cmdf = cmd_step(self.K, self.cmdf, cmd3, self.dt)
-        self.eng = eng_step(self.K, self.eng, mv, self.dt)
-        fb = None
-        if self.feedback:
-            self.fbs, fb = fb_step(self.K, self.fbs, np.asarray(up, float), np.asarray(gyro, float),
-                                   phase, freq, self.eng, self.dt)
-        return ref_q(self.K, phase, freq, self.cmdf, self.eng, fb=fb)
+        """up / gyro: the IMU (feedback mode only). The envs' wref_step, so a rollout here is
+        the env's --walk-ref with a zero action"""
+        z = np.zeros(3)
+        self.s, q = wref_step(self.K, self.s, np.asarray(cmd3, float)[:3], phase, freq,
+                              z if up is None else np.asarray(up, float),
+                              z if gyro is None else np.asarray(gyro, float), self.dt, self.feedback)
+        return q
 
 
 # --------------------------------------------------------------------------- record / load
@@ -659,15 +714,18 @@ SCENARIOS = {
 }
 
 
-def referee_env(secs, nominal=False, cfg_path=None):
+def referee_env(secs, nominal=False, cfg_path=None, cfg_extra=None):
+    """the referee's CPU env (eval_precision.make_env) for the b1 run's config; cfg_extra: config
+    fields to add (e.g. the env's own walk_ref)"""
     import json
     sys.path.insert(0, os.path.join(HERE, "mjx"))
     import eval_precision as EP
     import paths
     cfg_path = cfg_path or DEFAULT_CFG
-    key = (round(secs, 3), bool(nominal), cfg_path)
+    key = (round(secs, 3), bool(nominal), cfg_path, tuple(sorted((cfg_extra or {}).items())))
     if key not in _ENV_CACHE:
         cfg = json.load(open(cfg_path))
+        cfg.update(cfg_extra or {})
         _ENV_CACHE[key] = EP.make_env(cfg, secs, nominal, paths.resolve_plant(cfg["xml_path"]))
     return _ENV_CACHE[key]
 
@@ -705,13 +763,16 @@ def _yaw(q):
 
 
 def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=None, overload=False,
-            film=False, cfg_path=None):
+            film=False, cfg_path=None, via_env=False):
     """one episode on the referee's env: the reference's targets through the full action map.
     sched [(t_end, cmd3)]. Returns the outcome (fell, its time and direction, the travel in the
     start heading's frame, the yaw change, the end speed) and optionally the overload report
-    and the qpos film."""
+    and the qpos film. via_env: the env's own walk_ref (the recorded npz, residual 0.15) with a
+    zero action instead -- the residual policy's action-0 baseline (K unused)"""
     secs = sched[-1][0]
-    env = referee_env(secs, nominal, cfg_path)
+    extra = (dict(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=bool(feedback))
+             if via_env else None)
+    env = referee_env(secs, nominal, cfg_path, extra)
     env.reset(seed=seed)
     if zero_off is not None:
         env._zero_off = np.asarray(zero_off, float)
@@ -732,14 +793,18 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
         t = i * dt
         cmd = next(c for te, c in sched if t < te - 1e-9)
         env.set_command(float(cmd[0]), float(cmd[1]), float(cmd[2]), 1.0, 0.0)
-        if feedback:
-            up, gyro = imu_signals(env)
-            q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro)
+        if via_env:
+            act = np.zeros(len(env._act_names), np.float32)
         else:
-            q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq)
+            if feedback:
+                up, gyro = imu_signals(env)
+                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro)
+            else:
+                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq)
+            act = inv_full(env, q)
         if film:
             frames.append(env.data.qpos.copy())
-        _, _, term, _, info = env.step(inv_full(env, q))
+        _, _, term, _, info = env.step(act)
         if meter is not None:
             import eval_precision as EP
             EP.overload_tick(meter, view, dt)
@@ -798,12 +863,12 @@ _POOL_K = {}
 
 
 def _grid_job(a):
-    Pkey, seed, scen, feedback, overload = a
+    Pkey, seed, scen, feedback, overload, via_env = a
     if Pkey not in _POOL_K:
         _POOL_K[Pkey] = make_consts(dict(Pkey))
     K = _POOL_K[Pkey]
     sched, rule = SCENARIOS[scen]
-    r = rollout(K, seed, sched, feedback=feedback, overload=overload)
+    r = rollout(K, seed, sched, feedback=feedback, overload=overload, via_env=via_env)
     r["ok"] = ok_of(r, sched, rule, K)
     if overload:
         rep = r.pop("overload")
@@ -811,14 +876,15 @@ def _grid_job(a):
     return r
 
 
-def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True):
-    """robustness grid: per scenario, n randomised draws (seeds s0..s0+n-1)"""
+def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True, via_env=False):
+    """robustness grid: per scenario, n randomised draws (seeds s0..s0+n-1); via_env: the env's
+    own walk_ref at a zero action (rollout)"""
     from multiprocessing import Pool
     Pkey = tuple(sorted((P or {}).items()))
     out = {}
     with Pool(workers) as pool:
         for sc in scens:
-            rs = pool.map(_grid_job, [(Pkey, s, sc, feedback, overload) for s in range(s0, s0 + n)])
+            rs = pool.map(_grid_job, [(Pkey, s, sc, feedback, overload, via_env) for s in range(s0, s0 + n)])
             out[sc] = rs
     return out
 
@@ -1068,6 +1134,8 @@ def main(argv=None):
             p.add_argument("--n", type=int, default=64)
             p.add_argument("--s0", type=int, default=1000)
             p.add_argument("--workers", type=int, default=12)
+            p.add_argument("--via-env", action="store_true",
+                           help="the env's own --walk-ref (recorded npz, residual 0.15) at a zero action")
         if name == "record":
             p.add_argument("--out", default=os.path.join(HERE, "walk_ref_v6ar.npz"))
         if name == "film":
@@ -1106,8 +1174,9 @@ def main(argv=None):
         for name, v, why, pk in command_max(K, env._lo, env._hi):
             print(f"  {name:<12} {v:+.3f}  (peak {pk:.0f} deg/s there; just past it: {', '.join(why)})")
     elif a.cmd == "grid":
-        res = grid(P, a.scen.split(","), n=a.n, s0=a.s0, feedback=a.feedback, workers=a.workers)
-        print("\n".join(grid_lines(res, hdr + f"  draws {a.n} (seeds {a.s0}..{a.s0 + a.n - 1})")))
+        res = grid(P, a.scen.split(","), n=a.n, s0=a.s0, feedback=a.feedback, workers=a.workers,
+                   via_env=a.via_env)
+        print("\n".join(grid_lines(res, hdr + (" --via-env" if a.via_env else "") + f"  draws {a.n} (seeds {a.s0}..{a.s0 + a.n - 1})")))
         print(f"\n({time.time() - t0:.0f} s)")
     elif a.cmd == "lean":
         print(hdr)

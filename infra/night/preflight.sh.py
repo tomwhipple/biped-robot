@@ -11,7 +11,8 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   1. job file parses to an arg list (comments/BRANCH stripped like night_run.sh)
   2. --out unique across queue/, queue/done/ and sim/runs/
   3. --init-from checkpoint exists in sim/runs/
-  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>)
+  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
+     --walk-ref ('analytic' = sim/walk_ref_v6ar.npz; #417)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -241,10 +242,19 @@ def check_job(jf, seen_outs, queued=None):
     # extra flags the env would reject without their dependencies
     if "--rise-ref-hold" in args and not npz:
         e["errors"].append("--rise-ref-hold requires --rise-ref")
+    # the analytic walking reference (#417): the npz as walk_ref_analytic.resolve_walk_ref finds it
+    wref = getopt("--walk-ref", args)
+    if wref:
+        p = (os.path.join(CODE, "sim", "walk_ref_v6ar.npz") if wref == "analytic" else
+             wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
+        if not os.path.exists(p):
+            e["errors"].append(f"missing --walk-ref npz {p}")
     for flag, needs in (("--w-rise-root", "--rise-ref"),
                         ("--rise-ref-residual", "--rise-ref"),
                         ("--rise-ref-s2", "--rise-ref"),
-                        ("--rise-ref-et", "--rise-ref")):
+                        ("--rise-ref-et", "--rise-ref"),
+                        ("--walk-ref-residual", "--walk-ref"),
+                        ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
     # the Warp OOM at the 16th eval (convex_narrowphase, 229M of 300M steps): hit 3 times by
@@ -301,6 +311,16 @@ def check_job(jf, seen_outs, queued=None):
         v = fget(flag, float)
         if v:
             env_kw[key] = v
+    if wref:
+        # the env takes the reference, its residual map and its feedback at construction (it
+        # needs the gait clock, which the loco family turns on)
+        env_kw["walk_ref"] = wref
+        env_kw["gait_clock"] = True
+        r_ = fget("--walk-ref-residual", float)
+        if r_:
+            env_kw["walk_ref_residual"] = r_
+        if "--walk-ref-feedback" in args:
+            env_kw["walk_ref_feedback"] = True
     f = fget("--joint-frictionloss", float)
     if f:
         env_kw["joint_frictionloss"] = f

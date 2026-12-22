@@ -289,6 +289,17 @@ def _rise_ref_secs(p):
     return float(len(z["t"]) * float(z["control_dt"]))
 
 
+def apply_walk_ref_replay(cfg, ref="analytic", feedback=False):
+    """--walk-ref-replay: cfg (a run's config.json) set up to grade the analytic walking reference
+    at a zero action -- walk_ref -> ref, the residual map on (the run's own scale, else 0.15; at a
+    zero action the scale does not matter), the reference's feedback as asked. In place; returns
+    cfg"""
+    cfg["walk_ref"] = ref
+    cfg["walk_ref_residual"] = float(cfg.get("walk_ref_residual") or 0.15)
+    cfg["walk_ref_feedback"] = bool(feedback)
+    return cfg
+
+
 def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
              act_delay_ticks=0):
     """Eval env: ext_cmd precision plant mirroring config.json construction,
@@ -2914,7 +2925,21 @@ def main():
                         "recover_prone_fwd), and each failed seed's departure from the "
                         "reference is listed. Writes "
                         "scorecard_replay-<npz stem>.{md,json}")
+    p.add_argument("--walk-ref-replay", metavar="REF", nargs="?", const="analytic", default=None,
+                   help="grade a WALKING reference, not the policy (#417): the run's plant and obs, "
+                        "walk_ref -> REF ('analytic' = sim/walk_ref_v6ar.npz, the default, or an "
+                        "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
+                        "action 0 -- the analytic gait open loop through the deploy chain. The "
+                        "baseline a --walk-ref residual run must beat. Writes "
+                        "scorecard_wref-<REF stem>[_fb].{md,json}")
+    p.add_argument("--walk-ref-feedback", action="store_true",
+                   help="with --walk-ref-replay: the reference's IMU feedback on "
+                        "(walk_ref_analytic.fb_step)")
     args = p.parse_args()
+    if args.walk_ref_feedback and not args.walk_ref_replay:
+        raise SystemExit("--walk-ref-feedback needs --walk-ref-replay")
+    if args.walk_ref_replay and args.ref_replay:
+        raise SystemExit("--walk-ref-replay and --ref-replay grade different references")
     suffix = "_sil" if args.sil else ""
     if args.act_lag_hz > 0.0 or args.act_delay_ticks > 0:
         suffix = f"{suffix}_lag"
@@ -2933,6 +2958,9 @@ def main():
         _overload["on"] = True
     if args.ref_replay:
         suffix = f"{suffix}_replay-{os.path.splitext(os.path.basename(args.ref_replay))[0]}"
+    if args.walk_ref_replay:
+        suffix = (f"{suffix}_wref-{os.path.splitext(os.path.basename(args.walk_ref_replay))[0]}"
+                  f"{'_fb' if args.walk_ref_feedback else ''}")
     # a --scenarios subset must not clobber the run's full reel either --
     # the scorecard learned this 2026-08-03 (guard below), but the movie
     # path didn't and a stand-only render overwrote two full reels
@@ -2940,7 +2968,7 @@ def main():
     if args.scenarios:
         suffix = f"{suffix}_partial"
     stack = ("SIL (firmware stack)" if args.sil else
-             "reference replay" if args.ref_replay else "python policy")
+             "reference replay" if (args.ref_replay or args.walk_ref_replay) else "python policy")
 
     run_dir = os.path.join(RUNS, args.run_name)
     if args.trace:
@@ -2971,6 +2999,11 @@ def main():
             raise SystemExit("--ref-replay grades a reference, not a firmware stack")
         cfg["rise_ref_npz"] = args.ref_replay
         cfg["rise_ref_hold"] = True
+    if args.walk_ref_replay:
+        apply_walk_ref_replay(cfg, args.walk_ref_replay, args.walk_ref_feedback)
+    if args.sil and cfg.get("walk_ref"):
+        # the firmware has no walking reference yet (docs/design-v6/2026-12-22-walk-ref-analytic.md)
+        raise SystemExit("--sil: the firmware stack does not run walk_ref (the analytic reference)")
     xml = args.xml or cfg.get("xml_path") or DEFAULT_XML
     xml = paths.resolve_plant(xml)
 
@@ -3051,7 +3084,7 @@ def main():
             # one adapter per episode: it owns the library's history ring and
             # gait clock, and resets both in begin_episode()
             return H.SilActAdapter(sil_lib, env, log=False)
-    elif args.ref_replay:
+    elif args.ref_replay or args.walk_ref_replay:
         def act(obs):
             return np.zeros(act_size, dtype=np.float32)
 
@@ -3077,6 +3110,10 @@ def main():
                  f"@ {cfg.get('_referee_push_prob', 0.01):g}/tick (not the hardware claim)")
     if args.ref_replay:
         cond += f"; REFERENCE REPLAY {os.path.basename(args.ref_replay)} (zero action, hold)"
+    if args.walk_ref_replay:
+        cond += (f"; WALK REFERENCE REPLAY {os.path.basename(cfg['walk_ref'])} (zero action, "
+                 f"residual {cfg['walk_ref_residual']:g}, feedback "
+                 f"{'on' if cfg.get('walk_ref_feedback') else 'off'})")
     if args.act_delay_ticks > 0:
         cond += (f"; servo dead time {20 * args.act_delay_ticks} ms "
                  f"({args.act_delay_ticks} ticks)")
