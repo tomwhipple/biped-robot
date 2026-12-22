@@ -59,6 +59,8 @@ physics.
     env $E .venv/bin/python sim/walk_ref_analytic.py nominal [--feedback]   # one walk, clean plant
     env $E .venv/bin/python sim/walk_ref_analytic.py limits                 # joint demands per command
     env $E .venv/bin/python sim/walk_ref_analytic.py grid --s0 3000 [--feedback]   # 64 referee draws
+        [--chain sts2026:8]   # + the measured servo dead time and lag the default referee leaves out
+        [--via-env]           # the env's own walk_ref (the recorded npz) at a zero action
     env $E .venv/bin/python sim/walk_ref_analytic.py lean | audit
     env $E .venv/bin/python sim/walk_ref_analytic.py film --out F.png --view side|front
     env $E .venv/bin/python sim/walk_ref_analytic.py record --out sim/walk_ref_v6ar.npz
@@ -117,9 +119,11 @@ PARAMS = dict(
     # (dev + Tc rate), drive the swing foot's landing spot, the stance ankles and the torso pitch
     fb_kx=0.0,           # sagittal foot placement, x z_com (m per rad of capture tilt); 0: it hurt
     fb_ky=0.0,           # lateral foot placement, same
-    fb_ka=0.5,           # stance ankle pitch, rad per rad (toe down when falling forward)
-    fb_kr=0.5,           # stance ankle roll, rad per rad
-    fb_kh=0.5,           # torso pitch, rad per rad of tilt (the hip strategy, against the lean)
+    # the three gains: 0.5 (tuned on the referee's env, which has no servo dead time) went unstable
+    # with the measured 60 ms dead time + lag (walk-ref record section 5.1); 0.25 holds on every chain
+    fb_ka=0.25,          # stance ankle pitch, rad per rad (toe down when falling forward)
+    fb_kr=0.25,          # stance ankle roll, rad per rad
+    fb_kh=0.25,          # torso pitch, rad per rad of tilt (the hip strategy, against the lean)
     fb_tau=1.0,          # baseline time constant at stand, s
     fb_tau_walk=0.0,     # ... while stepping (0: frozen)
     fb_lp=0.0,           # low-pass on the capture tilt, s (0: none)
@@ -714,19 +718,31 @@ SCENARIOS = {
 }
 
 
-def referee_env(secs, nominal=False, cfg_path=None, cfg_extra=None):
+def referee_env(secs, nominal=False, cfg_path=None, cfg_extra=None, chain=None):
     """the referee's CPU env (eval_precision.make_env) for the b1 run's config; cfg_extra: config
-    fields to add (e.g. the env's own walk_ref)"""
+    fields to add (e.g. the env's own walk_ref). chain: the measured servo response the default
+    referee leaves out (make_env pins the act-lag pole to 0 and the CPU env has no per-type dead
+    time): (dead-time preset, act-lag pole Hz), e.g. ('sts2026', 8.0) = 60 ms dead time on every
+    STS3215 (walker_env ACT_DELAY_EXTRA_PRESETS) + the CPU env's 3-stage lag cascade at 8 Hz with
+    the hip rolls x4 (~ the training's first-order 2.65 Hz in group delay)"""
     import json
     sys.path.insert(0, os.path.join(HERE, "mjx"))
     import eval_precision as EP
     import paths
     cfg_path = cfg_path or DEFAULT_CFG
-    key = (round(secs, 3), bool(nominal), cfg_path, tuple(sorted((cfg_extra or {}).items())))
+    key = (round(secs, 3), bool(nominal), cfg_path, tuple(sorted((cfg_extra or {}).items())), chain)
     if key not in _ENV_CACHE:
         cfg = json.load(open(cfg_path))
         cfg.update(cfg_extra or {})
-        _ENV_CACHE[key] = EP.make_env(cfg, secs, nominal, paths.resolve_plant(cfg["xml_path"]))
+        lag = 0.0
+        if chain:
+            if chain[0]:
+                cfg["act_delay_extra"] = chain[0]
+            lag = float(chain[1] or 0.0)
+            if lag:
+                cfg["act_lag_scale"] = "sts2026"
+        _ENV_CACHE[key] = EP.make_env(cfg, secs, nominal, paths.resolve_plant(cfg["xml_path"]),
+                                      act_lag_hz=lag)
     return _ENV_CACHE[key]
 
 
@@ -763,7 +779,7 @@ def _yaw(q):
 
 
 def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=None, overload=False,
-            film=False, cfg_path=None, via_env=False):
+            film=False, cfg_path=None, via_env=False, chain=None):
     """one episode on the referee's env: the reference's targets through the full action map.
     sched [(t_end, cmd3)]. Returns the outcome (fell, its time and direction, the travel in the
     start heading's frame, the yaw change, the end speed) and optionally the overload report
@@ -772,7 +788,7 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     secs = sched[-1][0]
     extra = (dict(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=bool(feedback))
              if via_env else None)
-    env = referee_env(secs, nominal, cfg_path, extra)
+    env = referee_env(secs, nominal, cfg_path, extra, chain)
     env.reset(seed=seed)
     if zero_off is not None:
         env._zero_off = np.asarray(zero_off, float)
@@ -862,13 +878,21 @@ def ok_of(r, sched, rule, K):
 _POOL_K = {}
 
 
+def _chain(spec):
+    """--chain PRESET[:LAG_HZ] -> (preset or None, lag)"""
+    if not spec:
+        return None
+    a, _, b = spec.partition(":")
+    return (a or None, float(b) if b else 0.0)
+
+
 def _grid_job(a):
-    Pkey, seed, scen, feedback, overload, via_env = a
+    Pkey, seed, scen, feedback, overload, via_env, chain = a
     if Pkey not in _POOL_K:
         _POOL_K[Pkey] = make_consts(dict(Pkey))
     K = _POOL_K[Pkey]
     sched, rule = SCENARIOS[scen]
-    r = rollout(K, seed, sched, feedback=feedback, overload=overload, via_env=via_env)
+    r = rollout(K, seed, sched, feedback=feedback, overload=overload, via_env=via_env, chain=chain)
     r["ok"] = ok_of(r, sched, rule, K)
     if overload:
         rep = r.pop("overload")
@@ -876,7 +900,7 @@ def _grid_job(a):
     return r
 
 
-def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True, via_env=False):
+def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True, via_env=False, chain=None):
     """robustness grid: per scenario, n randomised draws (seeds s0..s0+n-1); via_env: the env's
     own walk_ref at a zero action (rollout)"""
     from multiprocessing import Pool
@@ -884,7 +908,7 @@ def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True, via
     out = {}
     with Pool(workers) as pool:
         for sc in scens:
-            rs = pool.map(_grid_job, [(Pkey, s, sc, feedback, overload, via_env) for s in range(s0, s0 + n)])
+            rs = pool.map(_grid_job, [(Pkey, s, sc, feedback, overload, via_env, chain) for s in range(s0, s0 + n)])
             out[sc] = rs
     return out
 
@@ -1136,6 +1160,8 @@ def main(argv=None):
             p.add_argument("--workers", type=int, default=12)
             p.add_argument("--via-env", action="store_true",
                            help="the env's own --walk-ref (recorded npz, residual 0.15) at a zero action")
+            p.add_argument("--chain", default=None, metavar="PRESET[:LAG_HZ]",
+                           help="add the measured servo response (referee_env chain), e.g. sts2026:8")
         if name == "record":
             p.add_argument("--out", default=os.path.join(HERE, "walk_ref_v6ar.npz"))
         if name == "film":
@@ -1175,8 +1201,8 @@ def main(argv=None):
             print(f"  {name:<12} {v:+.3f}  (peak {pk:.0f} deg/s there; just past it: {', '.join(why)})")
     elif a.cmd == "grid":
         res = grid(P, a.scen.split(","), n=a.n, s0=a.s0, feedback=a.feedback, workers=a.workers,
-                   via_env=a.via_env)
-        print("\n".join(grid_lines(res, hdr + (" --via-env" if a.via_env else "") + f"  draws {a.n} (seeds {a.s0}..{a.s0 + a.n - 1})")))
+                   via_env=a.via_env, chain=_chain(a.chain))
+        print("\n".join(grid_lines(res, hdr + (" --via-env" if a.via_env else "") + (f" --chain {a.chain}" if a.chain else "") + f"  draws {a.n} (seeds {a.s0}..{a.s0 + a.n - 1})")))
         print(f"\n({time.time() - t0:.0f} s)")
     elif a.cmd == "lean":
         print(hdr)
