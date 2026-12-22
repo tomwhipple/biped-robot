@@ -109,7 +109,8 @@ class BatchedEnv(brax_base.Env):
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
-                    contact_torsion_range=e.contact_torsion_range)
+                    contact_torsion_range=e.contact_torsion_range,
+                    room=e._room)
         return self._dr_cache[n]
 
     @property
@@ -286,6 +287,28 @@ def make_parser():
                    help="train on the tiled terrain mosaic (2-6 mm carpet-like "
                         "ground, build/v6/sim/terrain_mosaic.npz; per-episode spawn = "
                         "per-episode roughness)")
+    p.add_argument("--world", default=None,
+                   help="train in a lab world (#419): sim/worlds/NAME.json (or a path), its walls, furniture "
+                        "and clutter as static geoms on the plane, the same in both envs (sim/world_geoms.py). "
+                        "One static model for every env; config.json records it as 'world'")
+    p.add_argument("--world-groups", default=None,
+                   help="the world's primitive groups, comma list (default wall,furniture,clutter; add cable for "
+                        "the 7 mm cables, door for a door leaf)")
+    p.add_argument("--world-spawn", action="store_true",
+                   help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
+                        "primitive) with a uniform heading; without it, every episode starts on the home marker, "
+                        "facing +x")
+    p.add_argument("--world-floor-friction", action="store_true",
+                   help="sliding friction per floor zone of the world (lab carpet, doorway, hallway): each surface "
+                        "draws its own value per episode from its range in the world's JSON (assumed, not "
+                        "measured), set under each sole pad from the zone it is in. Outside the zones --contact-mu "
+                        "(or the plant's friction) holds, inside them the zone's value replaces it")
+    p.add_argument("--world-room-variation", action="store_true",
+                   help="a varied room per parallel env (with domain randomisation, as every walking recipe has): "
+                        "the world's furniture, clutter and cables moved (0.15 m), turned (15 deg; cables any way), "
+                        "resized (footprint 0.8-1.2, heights over each label's range, cable radius 2.5-5 mm) and "
+                        "dropped (1 in 10), all ranges assumed; walls stay. With --world-spawn a start keeps "
+                        "0.20 m from its env's own room. Off: the one literal room")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -330,8 +353,9 @@ def make_parser():
                         "'hip_roll=4,ankle_roll=4,knee=4'. asbuilt = the gains "
                         "the robot arms with (firmware/main/servo_gains.h: "
                         "factory P 32 / D 32, measured at 2.8x the model on "
-                        "the STS3215s and 4x on the STS3250 hip rolls) -- the "
-                        "only preset a deployable legs policy may train on. "
+                        "the STS3215s, neck and arms included, and 4x on the "
+                        "STS3250 hip rolls) -- the only preset a deployable "
+                        "policy may train on. "
                         "config.json records the resolved {actuator: factor}")
     p.add_argument("--mimic-lift", type=float, default=0.0,
                    help="imitation reference: the swing sole rises this high (m, IK "
@@ -515,6 +539,15 @@ def make_parser():
                         "fixed ('0.44', the 2026-11-03 bench supply) or 'LO:HI' drawn per "
                         "episode. Off by default (sim/supply_sag.py; both envs). config.json "
                         "records it; the CPU referee inherits it")
+    p.add_argument("--servo-thermal", default=None,
+                   help="servo TEMPERATURE and the 70 degC over-temperature cutoff (#6): per servo a "
+                        "first-order thermal node heated by K_CU tau^2 (tau_th 8 / 14 min, Rth 16 / 30 "
+                        "K/W for the STS3215 / STS3250, fitted on the flight records' register 63); a "
+                        "servo at 70 degC goes limp for the rest of the episode. The value is the start "
+                        "temperature, degC: fixed ('29', a robot at its idle equilibrium) or 'LO:HI' "
+                        "drawn per episode per servo (e.g. '29:69', a robot that has been working). Off "
+                        "by default (sim/servo_thermal.py; both envs). config.json records it; the CPU "
+                        "referee inherits it")
     p.add_argument("--supply-voltage", type=float, default=None,
                    help="servo bus volts the envelope scales with (default 11.1; the robot's "
                         "servos read ~12.0 V on the board, flight 2026-11-03)")
@@ -568,6 +601,11 @@ def make_parser():
                    # help string" on 3.14 (found while adding --quantize)
                    help="sustained-turn command emphasis (loco_v5t): 85%% of "
                         "forward walks turn, |wz| floored at 0.25 rad/s")
+    p.add_argument("--track-w-sigma", type=float, default=None, metavar="RAD_S",
+                   help="width of the yaw-rate tracking kernel exp(-((wz - cmd_w)/sigma)^2), "
+                        "rad/s (default 0.5). At 0.5 a half-rate turn at 0.4 rad/s still earns "
+                        "85%% of the kernel, so nothing pushes a walking turn to the full rate "
+                        "(12-09 compass analysis); 0.25 pays it 53%%")
     p.add_argument("--w-heading", type=float, default=None,
                    help="integrated-heading kernel weight (turn-to-face "
                         "authority; loco family experiment 2026-07-23)")
@@ -841,7 +879,10 @@ def make_parser():
     p.add_argument("--roll-series-k", default=None,
                    help="a spring in series with the hip / ankle roll servos BEYOND the "
                         "encoder, N m/rad: 'hip=LO:HI,ankle=LO:HI', k drawn per episode "
-                        "per role (one value = fixed; a role left out is rigid). The "
+                        "per role (one value = fixed; a role left out is rigid); per side "
+                        "with L_hip=, R_hip=, L_ankle=, R_ankle= keys (each side its own "
+                        "draw; the flight records' fit: 'L_hip=10.3,R_hip=19.5,L_ankle=11.3,"
+                        "R_ankle=16.5', docs/design-v6/2026-11-28-gear-compliance.md). The "
                         "encoders (q, dq obs) read the servo shaft, the link yields tau/k "
                         "more (hw 2026-11-10 clamp: 9.4 deg tilt, encoders 1.5 / 0.5 deg; "
                         "experiments/policy/weight-transfer-gate Round 3). config.json "
@@ -1066,6 +1107,11 @@ def build_env_kw(args):
         sg = _sag.parse_sag(args.supply_sag_ohm)
         if sg is not None:
             env_kw["supply_sag_ohm"] = list(sg)
+    if getattr(args, "servo_thermal", None):
+        import servo_thermal as _th   # jax-free, shared with both envs
+        th = _th.parse_thermal(args.servo_thermal)
+        if th is not None:
+            env_kw["servo_thermal"] = list(th)
     for flag, key in (("contact_mu", "contact_mu_range"), ("contact_torsion", "contact_torsion_range")):
         if getattr(args, flag, None) is not None:
             v = [float(x) for x in getattr(args, flag).split(",")]
@@ -1185,6 +1231,14 @@ def build_env_kw(args):
         env_kw.update(push_force=args.push_force, push_kick=False)
     if args.terrain:
         env_kw["terrain"] = True
+    if args.world:
+        import world_geoms   # jax-free, shared with both envs
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn,
+                                                floor_friction=args.world_floor_friction,
+                                                room_variation=args.world_room_variation)
+    elif args.world_groups or args.world_spawn or args.world_floor_friction or args.world_room_variation:
+        raise SystemExit("--world-groups / --world-spawn / --world-floor-friction / --world-room-variation "
+                         "need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:
@@ -1325,6 +1379,8 @@ def build_env_kw(args):
         env_kw["w_power"] = args.w_power
     if args.w_heading is not None:
         env_kw["w_heading"] = args.w_heading
+    if args.track_w_sigma is not None:
+        env_kw["track_w_sigma"] = args.track_w_sigma
     if args.turn_emph:
         env_kw["turn_emph"] = True
     if args.w_foot_under is not None:
@@ -1473,6 +1529,9 @@ def build_env_kw(args):
             w_recover_h=1.0, w_recover_up=0.8, stand_bonus=1.0,
             getup_start_mix=tuple(float(x) for x in args.getup_mix.split(",")),
         )
+    if (env_kw.get("world") or {}).get("room_variation") and not env_kw.get("domain_rand"):
+        # the varied rooms are drawn with the batch's domain randomisation; without it there is one room
+        raise SystemExit("--world-room-variation needs domain randomisation (--discovery turns it off)")
     return env_kw
 
 

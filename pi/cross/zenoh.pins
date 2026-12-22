@@ -1,0 +1,14 @@
+# zenoh-c and zenoh-cpp 1.10.2 for the Pi, as the release's Debian packages (zips of .debs): the
+# rover's pins (rover-bot pi/cross/zenoh.pins, reviewed there: claude-runs/reviews/
+# rover-bot-56-cross-build.request.md, "Part B"), copied here unchanged. This repo NEVER downloads
+# them: the rover repo's `make cross-fetch` puts them in the shared cache ~/.cache/rover-bot/cross-dl,
+# and pi/cross/cross.sh checks each file's sha256 against this list before every use. The URL is where
+# the rover repo fetched it from, kept as a record.
+#
+# The libzenohc .deb inside the first zip is the one pi/zenoh-lib.pins pins (and that pi/board-buslibs.sh
+# installs on the Pi): pi/cross/unpack-zenoh.sh checks it, and that the libzenohc.so the build links
+# against is the pinned file. The -dev packages are unpacked in the container for the build only.
+#
+# sha256 (the release asset digest from the GitHub API)  file name  URL
+52ff50ed232d95d7cdd6fef7732e10ba1a3e2a976c56ac97efb52aa3cee95dad  libzenohc-1.10.2-aarch64-unknown-linux-gnu-debian.zip  https://github.com/eclipse-zenoh/zenoh-c/releases/download/1.10.2/libzenohc-1.10.2-aarch64-unknown-linux-gnu-debian.zip
+82364dfabadee3c12cbabd2d61a59a2a30fed1f07d22c4888ba78ef4ec10f622  zenohcpp-1.10.2-debian.zip  https://github.com/eclipse-zenoh/zenoh-cpp/releases/download/1.10.2/zenohcpp-1.10.2-debian.zip

@@ -12,7 +12,7 @@ move it by alpha of the difference; only accepted rolls move it.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 D2R = math.pi / 180.0
 NONE, PASS, HOLD_START, HOLD_END, TIMEOUT = 0, 1, 2, 3, 4

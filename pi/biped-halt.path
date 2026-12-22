@@ -1,0 +1,20 @@
+# The biped Pi's low-battery halt: when bipedd asks, biped-halt.service powers the Pi off. Installed as
+# /etc/systemd/system/biped-halt.path by `make pi-deploy` (pi/deploy.sh), enabled and started.
+#
+# bipedd (as robot, no privileges) writes /run/bipedd/halt-request, one line, when the pack's battery
+# guard has stood at LANDING or SAFE for 5 s on fresh beacons (pi/bipedd/README.md, "The Pi's
+# low-battery halt"); the pack's guard ends with the BMS or the operator cutting the power, and the Pi
+# must have halted cleanly before that. Only robot and root can write in /run/bipedd.
+#
+# A stale request cannot halt the Pi again at boot: /run/bipedd is bipedd's RuntimeDirectory, which
+# systemd removes with everything in it whenever bipedd stops or restarts (bipedd.service does not set
+# RuntimeDirectoryPreserve=, and must not), and /run is a tmpfs, empty at every boot.
+[Unit]
+Description=Watch for bipedd's low-battery halt request
+
+[Path]
+PathExists=/run/bipedd/halt-request
+Unit=biped-halt.service
+
+[Install]
+WantedBy=multi-user.target

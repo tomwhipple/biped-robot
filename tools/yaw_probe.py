@@ -15,7 +15,7 @@ Pose strings are 17-wide in bus order.
 """
 import serial, time, re, csv, math, sys, argparse, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bus_cal import BusCal, BusCalError, asbuilt_prototype_cal, fetch_cal
+from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('out'); ap.add_argument('--modes', default='both,left,right,opposite')
 ap.add_argument('--max', type=float, default=4.0); ap.add_argument('--step', type=float, default=2.0)

@@ -3,8 +3,8 @@
 The board's parts are taken from parts.py net for net; around them sit models of what the board connects
 to. Values marked ASSUMED are not measured: they bound the results and are checked at bring-up.
 - the pack: 3 cells, 15 mOhm, 2 x 150 nH of lead (ASSUMED);
-- the BMS: a closed switch of 2.5 mOhm (ShillehTek board: 8 x P75N02LDG, 5 mOhm each, 4 + 4 in series);
-  its trip points are not modelled (undocumented; the bench check measures them);
+- the BMS: a closed switch of 2.5 mOhm (ASSUMED; the PCB-LI3S10A's drop at 12 A is not measured yet, bringup.md 1.7);
+  its trip points and its activation are not modelled (bench record: docs/design-v6/2026-12-01-power-lite-pcm-bench.md);
 - the main switch 3 mOhm; F1 4.58 mOhm, F2 32 mOhm (ASSUMED);
 - K1: TE V23134 coil 90 Ohm with its 470 Ohm suppression resistor, L = 0.3 H (ASSUMED, not on TE's sheet);
   the contact closes at the operate current (7.2 V / 90 Ohm) and opens at the release current (1.6 V / 90 Ohm),

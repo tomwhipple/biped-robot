@@ -28,6 +28,9 @@
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
+#include "leg_odom.h"
+#include "link_task.h"
+#include "home_pose.h"
 #include "mech_envelope.h"
 #include "net_bench.h"
 #include "power_rail.h"
@@ -394,6 +397,16 @@ void cmdMove(Sink out, int argc, char** argv) {
     if (ticks < 0 || ticks > 4095) {
         out("ticks must be 0-4095 (2048 == middle)\r\n");
         return;
+    }
+    // An arm that is NOT FITTED has no row known to be in the plant's frame
+    // (#368), so its envelope clamp below would be in the wrong frame too.
+    {
+        const int b = obs::busIndexOfId(static_cast<int>(id));
+        if (robot::isArmBusJoint(b) && !robot::calibration().fitted[b]) {
+            say(out, "REFUSED: %s is NOT FITTED -- `cal set` its plant-frame row "
+                "first (docs/servo-map.md 3.2, #368)\r\n", obs::kBusJointNames[b]);
+            return;
+        }
     }
     if (!torqueGate(bus, out, static_cast<uint8_t>(id))) return;
     balStop(out, "move"); trimStop(out, "move");
@@ -1581,9 +1594,10 @@ void cmdPose(Sink out, int argc, char** argv) {
 }
 
 // -- reset the servos ------------------------------------------------------
-// `home`: every joint to its CALIBRATED ZERO -- which on this robot is the
-// standing pose (asbuilt_cal.h: kJointDefault is all zeros, so each joint's
-// zero_steps IS where it stands) -- in one gentle broadcast frame.
+// `home`: every joint to its HOME angle (home_pose.h kHomeDeg) -- the
+// standing pose, which is plant 0 and so the calibrated zero for the legs and
+// the neck, with the arms folded (the elbows at their -100 deg fold stop;
+// Tom 2026-11-29, #368) -- in one gentle broadcast frame.
 //
 // This is the one bench command that deliberately turns torque ON before it
 // writes a goal, and that needs saying plainly, because everything else here
@@ -1660,15 +1674,15 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
             "Swap the pack, then `batt reset` -- see `batt`.\r\n");
         return linkproto::ArmResult::kHomeLowBatt;
     }
-    // Every FITTED bus joint to its calibrated zero -- the legs, and on the
-    // robot the ankle rolls, neck and arms too.
+    // Every FITTED bus joint to its home angle -- the legs, and on the robot
+    // the ankle rolls and the neck, at their calibrated zero; the arms folded.
     const obs::Calibration& cal = robot::calibration();
     int32_t tgt[obs::kNumBusJoints] = {};
     int n = 0;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         s_home_on[b] = cal.fitted[b] != 0;
         if (!s_home_on[b]) continue;
-        tgt[b] = clampToJointRange(obs::kBusServoId[b], cal.zero_steps[b], out);
+        tgt[b] = clampToJointRange(obs::kBusServoId[b], robot::homeSteps(b, cal), out);
         ++n;
     }
     // Torque first, then the goal -- the explicit two-step, just with both
@@ -1705,7 +1719,7 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
     if (!startSmooth(bus, tgt, s_home_on, dur_ms, out, "home")) {
         return linkproto::ArmResult::kHomeBusFailed;
     }
-    say(out, "home -> %d joints to their calibrated zero, SMOOTH over %ld ms "
+    say(out, "home -> %d joints to the home pose, SMOOTH over %ld ms "
              "(worst move %ld ticks): streaming\r\n",
         n, dur_ms, static_cast<long>(worst));
     const long slew_ms = dur_ms + 700L;
@@ -2895,7 +2909,10 @@ void cmdMode(Sink out, bool run) {
 //                  express at all.
 // Use `middle` first at the CAD-neutral pose, then `cal zero` to absorb the
 // residual the horn splines cannot -- the ST3215 horn seats on discrete teeth,
-// so a purely mechanical zero is never exact.
+// so a purely mechanical zero is never exact. The calibration is in the
+// plant's frame (zero_steps = the tick at plant 0); `cal zero` latches the
+// HOME pose (home_pose.h), which is plant 0 for the legs and the neck and
+// the fold for the arms, so it stores zero = pos - dir x home angle.
 void cmdCal(Sink out, int argc, char** argv) {
     // Joints are named by joint name (`L_knee`) or servo ID (`7`); rows are
     // bus joints, bus order (obs/bus_map.h).
@@ -2916,11 +2933,16 @@ void cmdCal(Sink out, int argc, char** argv) {
     if (!strcmp(argv[1], "zero")) {
         scsbus::Bus* bus = claimBus(out);
         if (!bus) return;
-        // Latch wherever the joints are RIGHT NOW as angle zero. Only correct
-        // when the robot is physically held at the CAD-neutral pose. With no
+        // Latch wherever the joints are RIGHT NOW as the HOME pose (plant 0
+        // for the legs and the neck; the arms folded, home_pose.h). Only
+        // correct when the robot is physically held there, and for an arm
+        // only once its `cal dir` is right (the home angle is not 0). With no
         // joint named, every bus joint is tried, and the answer also sets
         // the fitted set: a servo that replies is fitted, one that does not
         // is marked NOT FITTED (a 10-servo prototype comes out as its ten leg joints).
+        // An arm that is NOT FITTED is skipped: its row is not known to be in
+        // the plant's frame (a v3 blob, the defaults, `cal reset`; #368), and
+        // only `cal set` fits an arm. A fitted arm is re-trimmed in place.
         int only = -1;
         if (argc >= 3) {
             only = parseBusJoint(argv[2]);
@@ -2933,6 +2955,12 @@ void cmdCal(Sink out, int argc, char** argv) {
         int done = 0;
         for (int b = 0; b < obs::kNumBusJoints; ++b) {
             if (only >= 0 && b != only) continue;
+            if (robot::isArmBusJoint(b) && !cal.fitted[b]) {
+                say(out, "  %-12s NOT FITTED -- left unchanged: an arm is fitted "
+                    "only by `cal set <joint> <plant-0 zero> <dir>` (#368)\r\n",
+                    obs::kBusJointNames[b]);
+                continue;
+            }
             int32_t pos = 0;
             if (bus->readPosition(obs::kBusServoId[b], pos) !=
                 scsbus::Status::kOk) {
@@ -2946,11 +2974,29 @@ void cmdCal(Sink out, int argc, char** argv) {
                 }
                 continue;
             }
-            cal.zero_steps[b] = pos;
+            const int32_t zero = robot::zeroFromHomeTicks(b, pos, cal.dir[b]);
+            if (zero < 0 || zero > 4095) {
+                // Plant 0 is off the encoder from here: re-centre the servo
+                // (`middle`) nearer the middle of the joint's range first.
+                say(out, "  %-12s at %ld, home %.0f deg (dir %+d) puts plant 0 "
+                    "at %ld, off the encoder -- left unchanged\r\n",
+                    obs::kBusJointNames[b], static_cast<long>(pos),
+                    static_cast<double>(robot::kHomeDeg[b]), cal.dir[b],
+                    static_cast<long>(zero));
+                continue;
+            }
+            cal.zero_steps[b] = zero;
             cal.fitted[b] = 1;
             ++done;
-            say(out, "  %-12s zero <- %ld\r\n", obs::kBusJointNames[b],
-                static_cast<long>(pos));
+            if (robot::kHomeDeg[b] != 0.0f) {
+                say(out, "  %-12s zero <- %ld (home %.0f deg at %ld, dir %+d)\r\n",
+                    obs::kBusJointNames[b], static_cast<long>(zero),
+                    static_cast<double>(robot::kHomeDeg[b]),
+                    static_cast<long>(pos), cal.dir[b]);
+            } else {
+                say(out, "  %-12s zero <- %ld\r\n", obs::kBusJointNames[b],
+                    static_cast<long>(zero));
+            }
         }
         say(out, "%d joint(s) zeroed -- NOT saved yet, run `cal save`\r\n",
             done);
@@ -2997,6 +3043,14 @@ void cmdCal(Sink out, int argc, char** argv) {
             out("usage: cal fit <joint name|servo id> <0|1>\r\n");
             return;
         }
+        if (f == 1 && robot::isArmBusJoint(b) && !cal.fitted[b]) {
+            // Its row is not known to be in the plant's frame (#368): `home`
+            // would drive it to a plant angle it does not mean.
+            say(out, "REFUSED: %s is fitted only by `cal set <joint> <plant-0 "
+                "zero> <dir>` (docs/servo-map.md 3.2, #368)\r\n",
+                obs::kBusJointNames[b]);
+            return;
+        }
         cal.fitted[b] = static_cast<uint8_t>(f);
         say(out, "%s %s -- run `cal save`\r\n", obs::kBusJointNames[b],
             f ? "fitted" : "NOT FITTED");
@@ -3004,25 +3058,25 @@ void cmdCal(Sink out, int argc, char** argv) {
     }
     if (!strcmp(argv[1], "migrate")) {
         // Normally unnecessary -- boot migrates a v2 blob, and a v1 blob that
-        // matches the compiled as-built table (asbuilt_cal.h), to v3 by
+        // matches the compiled as-built table (asbuilt_cal.h), to v4 by
         // itself. This is the manual path for everything else: a v1 blob
         // with UNKNOWN values loads into the live cal only, and a human
         // decides before `cal save`.
         if (!claimBus(out)) return;
         obs::Calibration old;
         if (!robot::calLoadV1(old)) {
-            out("no readable v1 blob in NVS (already v2/v3, empty, or corrupt)\r\n");
+            out("no readable v1 blob in NVS (already v2/v3/v4, empty, or corrupt)\r\n");
             return;
         }
         cal = old;
         if (robot::calIsAsBuilt(cal)) {
             const bool ok = robot::calSave(cal);
             robot::g_cal_from_nvs = ok;
-            say(out, "v1 blob matches the as-built table -- saved as v3: "
+            say(out, "v1 blob matches the as-built table -- saved as v4: "
                 "%s\r\n", ok ? "ok" : "FAILED");
             return;
         }
-        robot::g_cal_from_nvs = false;        // not blessed until saved as v3
+        robot::g_cal_from_nvs = false;        // not blessed until saved as v4
         for (int b = 0; b < obs::kNumBusJoints; ++b) {
             if (!cal.fitted[b]) continue;
             say(out, "  %-12s id %2d  zero %4ld  dir %+d\r\n",
@@ -3051,9 +3105,11 @@ void cmdCal(Sink out, int argc, char** argv) {
     if (!strcmp(argv[1], "reset")) {
         if (!claimBus(out)) return;
         cal = obs::Calibration();
+        robot::calUnfitArms(cal);     // 2048 is no plant-frame arm row (#368)
         robot::calErase();
         robot::g_cal_from_nvs = false;
-        out("cal reset to defaults (zero 2048, dir +1, all fitted) and erased\r\n");
+        out("cal reset to defaults (zero 2048, dir +1; the legs and neck fitted, "
+            "the arms NOT FITTED until `cal set`) and erased\r\n");
         return;
     }
     out("usage: cal [show] | zero [joint] | dir <joint> <1|-1> | set <joint> <zero> <1|-1>\r\n"
@@ -3199,6 +3255,60 @@ void cmdRail(Sink out, int argc, char** argv) {
 }
 #endif
 
+#if BIMO_LEG_ODOM
+// The leg odometry's lines in `stat`, and `stat odom [reset|time]` (leg_odom.h). Forms of `stat` and not
+// a word of their own: `stat` is already allowed over Wi-Fi, benched and armed, and these touch RAM only.
+void odomStatus(Sink out) {
+    robot::odom::Status s;
+    robot::odom::getStatus(s);
+    say(out, "leg odom: x %.4f  y %.4f m  yaw %.2f deg  left share %.2f%s\r\n",
+        static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.yaw) * 57.29578,
+        static_cast<double>(s.share), s.reset_pending ? "  (reset waits for the next tick)" : "");
+    say(out, "  ticks %lu, held %lu (a reading missing or not a number)\r\n",
+        static_cast<unsigned long>(s.ticks), static_cast<unsigned long>(s.held));
+    static const char* const kLoop[robot::odom::kLoops] = {"armed", "bench"};
+    for (int i = 0; i < robot::odom::kLoops; ++i) {
+        say(out, "  cost %s: mean %.1f  max %lu us  over %lu ticks\r\n", kLoop[i],
+            static_cast<double>(s.cost[i].mean_us), static_cast<unsigned long>(s.cost[i].max_us),
+            static_cast<unsigned long>(s.cost[i].n));
+    }
+    if (robot::g_mode_request.load() == robot::Mode::kBench && !robot::flight::enabled()) {
+        out("  benched with `rec` off: nothing reads the servos, so the pose stands still\r\n");
+    }
+}
+
+void cmdStatOdom(Sink out, int argc, char** argv) {
+    if (argc == 2) {
+        odomStatus(out);
+        return;
+    }
+    if (argc == 3 && !strcmp(argv[2], "reset")) {
+        robot::odom::requestReset();
+        out("leg odom: pose, counters and costs to zero at the next tick\r\n");
+        return;
+    }
+    if (argc == 3 && !strcmp(argv[2], "time")) {
+        // A few ms of arithmetic on this task: not under a moving robot.
+        if (robot::g_mode_request.load() != robot::Mode::kBench || robot::g_ctrl_owns_bus.load() ||
+            s_traj_active || s_track_on || s_trace_on) {
+            out("busy: armed, or the bench loop is playing\r\n");
+            return;
+        }
+        constexpr int kPasses = 50;
+        const robot::odom::Cost c = robot::odom::timeTicks(kPasses);
+        if (c.n == 0) {
+            out("leg odom: the timing walk held a tick -- no number\r\n");
+            return;
+        }
+        say(out, "leg odom: one tick's arithmetic mean %.1f  max %lu us over %lu ticks (core %d)\r\n",
+            static_cast<double>(c.mean_us), static_cast<unsigned long>(c.max_us),
+            static_cast<unsigned long>(c.n), static_cast<int>(xPortGetCoreID()));
+        return;
+    }
+    out("usage: stat odom [reset|time]\r\n");
+}
+#endif
+
 void cmdStat(Sink out) {
     say(out, "ticks %lu  late %lu (%u%%)  worst %lu us  state %u  "
              "servo_err 0x%04X\r\n",
@@ -3216,6 +3326,9 @@ void cmdStat(Sink out) {
         static_cast<unsigned long>(robot::g_telemetry.us_net.load()),
         static_cast<unsigned long>(robot::g_telemetry.us_write.load()),
         static_cast<unsigned long>(robot::g_telemetry.us_other.load()));
+#if BIMO_LEG_ODOM
+    odomStatus(out);
+#endif
     say(out, "  imu sampler: %lu samples, %lu failures (%d ms period, tick-averaged gyro)\r\n",
         static_cast<unsigned long>(robot::imuSampleTotal()),
         static_cast<unsigned long>(robot::imuSampleFailures()), robot::kImuPeriodMs);
@@ -5193,6 +5306,27 @@ void cmdWifi(Sink out, int argc, char** argv) {
     }
 }
 
+// `tether` -- the UART0 link: whether a commander is on it (the Pi on the
+// header, issue #395) and its frame counts. With one, the tether beacons it
+// at 10 Hz in every mode, with the blocks its last frame asked for.
+void cmdTether(Sink out) {
+    robot::TetherStatus t;
+    robot::tetherGetStatus(t);
+    if (!t.commander) {
+        out("tether: no commander (no command frame on UART0 since boot): "
+            "the 31 B beacon while armed only\r\n");
+    } else {
+        say(out, "tether: commander, asks%s%s%s%s\r\n", t.pose ? " pose" : "",
+            t.att ? " att" : "", t.pwr ? " pwr" : "",
+            (t.pose || t.att || t.pwr) ? "" : " nothing");
+    }
+    say(out, "  cmd rx %lu  bad %lu  tlm tx %lu (pose %lu)\r\n",
+        static_cast<unsigned long>(t.rx_frames),
+        static_cast<unsigned long>(t.rx_bad),
+        static_cast<unsigned long>(t.tx_tlm),
+        static_cast<unsigned long>(t.tx_tlm_ext));
+}
+
 // `wcli` -- the authenticated Wi-Fi CLI (wifi_cli.h, docs/wifi-cli.md).
 // Status anywhere; the key and the session are managed from the TETHER only.
 void cmdWcli(Sink out, int argc, char** argv) {
@@ -5294,7 +5428,7 @@ void banner(Sink out) {
     out("  reg <id> <addr> [1|2]  READ a servo register (PID 21-23, deadzone 26/27, acc 41)\r\n");
     out("  gains [id [P D]]     position-loop P/D (21/22): check all vs expected,\r\n"
         "                       read one, or write one (torque OFF, EEPROM, verified)\r\n");
-    out("  home [steps/s]       every joint to its calibrated zero (the stand),\r\n");
+    out("  home [steps/s]       every joint to the home pose (the stand, arms folded),\r\n");
     out("                       then torque RELEASED (friction holds) -- works after a fall\r\n");
     out("  release [id] | torque [id]   no id = broadcast\r\n");
     out("  middle <id>          latch the current angle as 2048, torque off\r\n");
@@ -5312,10 +5446,14 @@ void banner(Sink out) {
     out("  imu [scan|raw [n]|ring [ms]|avg [on|off]|gscale [x y z]|reinit|bias|mount|forget]\r\n");
     out("  imu bias online [on|off|save]  the gyro bias learned at stand-still (on at boot; save = NVS)\r\n");
     out("  wifi [<ssid> <psk>|clear]   UDP link status / credentials (NVS)\r\n");
+    out("  tether               UART0 link status: its commander and frame counts\r\n");
     out("  wcli [key <64 hex>|key clear|drop]   Wi-Fi CLI status / key (NVS, tether)\r\n");
     out("  ntp                  wall clock: SNTP sync state (server from DHCP)\r\n");
     out("  rec [status|<ip>[:port]|on|off|idle <hz>]   flight recorder -> UDP collector\r\n");
     out("  stat                 tick timing and fault counters\r\n");
+#if BIMO_LEG_ODOM
+    out("  stat odom [reset|time]   the leg odometry: pose, held ticks, cost; zero it; time one tick\r\n");
+#endif
     out("  nettime [n]          time the policy forward pass every way this image\r\n"
         "                       can run it (benched; n passes, default 20)\r\n");
     out("  obsdump [on|off|once]   stream the policy's observation as CSV\r\n");
@@ -5403,6 +5541,12 @@ void execute(const char* line, Sink out, bool remote) {
         return;
     }
 #endif
+#if BIMO_LEG_ODOM
+    if (!strcmp(c, "stat") && argc >= 2 && !strcmp(argv[1], "odom")) {
+        cmdStatOdom(out, argc, argv);
+        return;
+    }
+#endif
 
     if (!strcmp(c, "help") || !strcmp(c, "?")) banner(out);
     else if (!strcmp(c, "scan")) cmdScan(out);
@@ -5444,6 +5588,7 @@ void execute(const char* line, Sink out, bool remote) {
     else if (!strcmp(c, "sweep")) cmdSweep(out, argc, argv);
     else if (!strcmp(c, "wifi")) cmdWifi(out, argc, argv);
     else if (!strcmp(c, "wcli")) cmdWcli(out, argc, argv);
+    else if (!strcmp(c, "tether")) cmdTether(out);
     else if (!strcmp(c, "ntp")) cmdNtp(out, argc, argv);
     else if (!strcmp(c, "rec")) cmdRec(out, argc, argv);
     else if (!strcmp(c, "stat")) cmdStat(out);

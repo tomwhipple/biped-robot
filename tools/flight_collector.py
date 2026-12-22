@@ -123,9 +123,11 @@ class SeqTracker:
 
 
 class Session:
-    """One open .frec file and its statistics."""
+    """One open .frec file and its statistics. `host` is the host that received the datagrams (default this one:
+    tools/flight_export.py passes the adapter's, which received them for a recorded session)."""
 
-    def __init__(self, out_dir: str | None, label: str | None, first_rx_us: int, port: int):
+    def __init__(self, out_dir: str | None, label: str | None, first_rx_us: int, port: int,
+                 host: str | None = None):
         os.makedirs(out_dir, exist_ok=True)
         stem = "flight_" + utc_stamp(first_rx_us) + (f"_{label}" if label else "")
         path = os.path.join(out_dir, stem + ".frec")
@@ -137,7 +139,7 @@ class Session:
         self.start_us = first_rx_us
         self.last_rx_us = first_rx_us
         self.f = open(path, "wb")
-        meta = dict(created_utc=iso(first_rx_us), host=socket.gethostname(),
+        meta = dict(created_utc=iso(first_rx_us), host=socket.gethostname() if host is None else host,
                     port=port, label=label, format=1, decoder="tools/flightrec.py",
                     wire_version=F.VERSION)
         self.f.write(FILE_MAGIC + json.dumps(meta).encode() + b"\n")
@@ -231,15 +233,17 @@ class Session:
 
 
 class Collector:
-    """The service logic, socket-free so the tests drive it directly."""
+    """The service logic, socket-free so the tests drive it directly, and tools/flight_export.py feeds it a recorded
+    session's datagrams with their receive times: the same files, byte for byte."""
 
     def __init__(self, out_dir: str | None, label: str | None = None, split_gap_s: float = 30.0,
-                 split_on_boot: bool = True, port: int = F.DEFAULT_PORT, log=print):
+                 split_on_boot: bool = True, port: int = F.DEFAULT_PORT, log=print, host: str | None = None):
         self.out_dir = out_dir
         self.label = label
         self.split_gap_us = int(split_gap_s * 1e6)
         self.split_on_boot = split_on_boot
         self.port = port
+        self.host = host
         self.log = log
         self.session: Session | None = None
         self.closed: list[dict] = []
@@ -260,7 +264,7 @@ class Collector:
             # no --out: today's directory, decided per session (a service
             # that runs for days still files each run under its own date)
             out = self.out_dir or default_out_dir()
-            self.session = Session(out, self.label, rx_us, self.port)
+            self.session = Session(out, self.label, rx_us, self.port, self.host)
             self.log(f"session open: {self.session.path}")
         self.session.write(data, rx_us, pkt)
 

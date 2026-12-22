@@ -2,7 +2,7 @@
 region (default: centre band where the robot stands), per frame, then the
 spectrum of that signal. Sees what a 10 Hz gyro burst cannot (5-15 Hz shake).
     .venv/bin/python tools/video_shake.py clip.mp4 [--roi x0,y0,x1,y1 fractions]"""
-import sys, argparse, subprocess, numpy as np
+import argparse, subprocess, numpy as np
 ap=argparse.ArgumentParser(); ap.add_argument('video'); ap.add_argument('--roi', default='0.30,0.15,0.70,1.0'); ap.add_argument('--fps', type=float, default=30.0)
 A=ap.parse_args()
 # decode to grayscale raw via ffmpeg

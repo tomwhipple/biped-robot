@@ -319,9 +319,8 @@ void testAlignToSnapsToGravity() {
 
 // -- mounting --------------------------------------------------------------
 
-// The board stands VERTICAL and TRANSVERSE in the pelvis aft recess
-// (cad/dimensions.py:999): PCB plane in the robot's y-z, long edge across y,
-// bus edge up. That is ~90 deg about y, not a trim -- and the existing
+// The board stands VERTICAL and TRANSVERSE in the torso: PCB plane in the
+// robot's y-z, long edge across y, bus edge up. That is ~90 deg about y, not a trim -- and the existing
 // test_obs coverage only ever exercised identity and 90 deg about z.
 void testNinetyDegreeMount() {
     imu::Mount m;

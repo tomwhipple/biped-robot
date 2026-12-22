@@ -15,13 +15,16 @@ wire protocol is [control-channel.md](control-channel.md); electrical is
   telemetry joint block and the SIL arrays are all 17 wide;
 - the **policy joint set** is what the compiled policy observes and commands:
   the v6 legs' 12 joints (6 per leg, plant `build/v6/sim/bimo_biped_v6legs.xml`),
-  policy `robot_legs_walk16_act_s128r24`.
+  policy `robot_legs_walk16_act_s128r24`. A run that drives the arms has 16
+  (the legs and the four arm joints, the neck held); profile `v6ar` builds
+  one (§5.8).
 
 The legs-only robot carries 12 servos, and its calibration marks the neck and
 arms (IDs 13–17) not fitted.
 The 17-joint port is done on the bus side and verified on the host (issue
-#81); a 17-servo `pose` on the bench and a 17-joint policy (#86) are what
-remain (§8).
+#81), and a policy that drives the arms deploys and runs in the SIL (#370).
+A 17-servo `pose` on the bench, the arms' calibration in the plant's frame,
+and an arm policy trained at the robot's stiffness remain (§8).
 
 ## 1. Job description
 
@@ -49,9 +52,10 @@ The board runs the robot. Every 20 ms (50 Hz) the control task `ctrl`
 Benched, it does only steps 1 and 3 (so the attitude filter has converged by
 the time the loop arms) and touches nothing else.
 
-Non-goals: navigation or odometry (the robot is command-conditioned and has
-no pose estimate), camera processing (the Pi's job), changing the policy
-without a reflash, full-rate logging.
+Non-goals: navigation (the robot is command-conditioned, and no loop steers on
+a pose; the leg odometry, `components/legodom`, is a build option that only
+reports), camera processing (the Pi's job), changing the policy without a
+reflash, full-rate logging.
 
 ## 2. Language and house rules
 
@@ -174,11 +178,11 @@ Also:
 | task | core | priority | job |
 |---|---|---|---|
 | `ctrl` | 1 | `configMAX_PRIORITIES - 2` | the §1 loop. An `esp_timer` fires every 20 ms and wakes it with `vTaskNotifyGiveFromISR`, so wake jitter is microseconds, not scheduler ticks |
-| `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines |
+| `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines; once a frame has come in on UART0, the 10 Hz beacon to that commander ([control-channel.md](control-channel.md#on-uart0)) |
 | `wifi_link` | 0 | 5 | UDP command frames in on 4210; the 10 Hz telemetry beacon out on 4211 |
 | `imu` | 0 | 4 | the 250 Hz IMU sampler and fusion |
 | `flightrec` | 0 | 3 | drains the flight recorder's two rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
-| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry, the observation dump |
+| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry while UART0 has no commander, the observation dump |
 | `wcli` | 0 | 1 | the authenticated Wi-Fi CLI's socket on UDP 4213: authenticates, queues lines for `housekeeping`, sends their output ([wifi-cli.md](wifi-cli.md)). Lowest on purpose: a datagram flood can starve only this task |
 
 The WiFi/LwIP tasks stay on core 0 (IDF default), so nothing they do can
@@ -217,6 +221,7 @@ prints the live values — `us_read`, `us_imu`, `us_obs`, `us_net`,
 | SYNC WRITE | 0.07 ms |
 | mailbox drain + watchdog | 0.07 ms |
 | flight-recorder record (encode + ring push), when `rec` is on | not yet measured on the robot; `rec` prints the worst case ("push cost max ctrl"). It adds no bus traffic: the record is built from the SYNC READ above |
+| leg odometry, `LEG_ODOM=1` images only | not yet measured on the robot; `stat` prints mean and max per loop, `stat odom time` times it on a bare board. No bus traffic either |
 
 About 10 ms of the 20 ms tick is used, with 0 % late ticks on the prototype.
 The SYNC READ covers the fitted servos only; at the measured ~0.28 ms per
@@ -268,6 +273,7 @@ graph LR
 | `components/gaitplay/` | the gait track behind `track`: rolling keyframe queue, interpolation, stop/rest, the phase → support-state map (§5.6) | yes, plus the SIL harness `host/sil_gait.cpp` |
 | `components/fallguard/` | the one fall detector + pick-up rule both paths run (armed: 45 deg / 200 ms; bench: 30 deg / 100 ms; §5.6 "Fall guard") | yes, incl. the armed-to-bench hand-over |
 | `components/flailguard/` | the armed loop's judge of the POLICY: pose / rate / tilt / chatter (§5.6 "Flail guard") | yes, incl. a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`) |
+| `components/legodom/` | the leg odometry: planar pose from joint angles, fused yaw and hip load, the twin of `link/leg_odom.py`. Run by both loops on the servo read they already make, in images built with `LEG_ODOM=1` only (`main/leg_odom.h`; [the record](design-v6/2026-12-20-leg-odometry-on-board.md)) | yes, incl. the firmware's input path (`main/leg_odom_feed.h`) and the SIL walks |
 | `main/` | everything that touches ESP-IDF: tasks, UART/WiFi/NVS/SNTP, the CLI (file list in [firmware/README.md](../firmware/README.md)) | the plain-data halves of `cal_store` and `obs_dump` |
 
 ### 5.1 Observation
@@ -431,19 +437,24 @@ p += v dt
   neutral pose first, then `cal zero` to absorb the residual the horn
   splines cannot. Procedure: [bringup.md](bringup.md); the values:
   [servo-map.md](servo-map.md).
-- **Servo blob** (`main/cal_store.h`): magic `BMC1`, version 3, indexed by
-  bus joint: the joint count (17), `zero_steps`, `dir` and `fitted` per bus
+- **Servo blob** (`main/cal_store.h`): magic `BMC1`, version 4, indexed by
+  bus joint, every row in the plant's frame: the joint count (17), `zero_steps`, `dir` and `fitted` per bus
   joint, the bus map (`kBusServoId`) it was measured under, CRC-32. A
   joint-count or map mismatch rejects it: the robot boots uncalibrated and
   arming is refused.
 - **Fitted** says which bus servos this robot carries. The loop, `pose`,
   `home`, `ping`, `volt` and the gain check touch fitted servos only, and
   `run` refuses unless every policy joint is fitted. `cal zero` over all
-  joints sets it from who answers; `cal fit` sets it by hand.
+  joints sets it from who answers; `cal fit` sets it by hand. An arm (14-17)
+  is fitted only by `cal set`, a plant-frame row typed in (#368): `cal zero`
+  and `cal fit` leave an unfitted arm unfitted, `move` refuses it, and the
+  defaults (`cal reset`, an uncalibrated boot) have the arms not fitted.
 - **Migration.** A version-2 blob (the prototype's: 10 policy joints with
   their servo map) proves its map, so boot migrates it exactly: each servo's
   zero and direction on its bus joint, IDs 1–10 fitted, 11–17 not, re-saved
-  as v3 under the same key. No re-calibration. A version-1 blob, which
+  as v4 under the same key. No re-calibration. A version-3 blob (same layout;
+  its arm rows in the arms' home frame) migrates exactly for the legs and the
+  neck, with the arms kept but not fitted, re-saved as v4. A version-1 blob, which
   carries no map, is adopted only if it equals the compiled as-built table
   exactly; `cal migrate` is the manual path.
 - **`main/asbuilt_cal.h`** holds that as-built table as a reference for the
@@ -496,9 +507,10 @@ p += v dt
 - **Home** (the wireless `HOME` edge, or typed `home`). Housekeeping benches
   the loop, waits for the handover, then — refused without calibration or
   while the pack guard holds torque off — enables torque and streams a
-  minimum-jerk move of every fitted servo to its calibrated zero (clamped to
-  the mechanical envelope; duration from the longest move at 300 steps/s,
-  2.5–8 s). It then rolls each hip 5° out and back to take up roll play,
+  minimum-jerk move of every fitted servo to its home angle (`main/home_pose.h`:
+  the calibrated zero, plant 0, for the legs and the neck; the arms folded,
+  the elbows at −100°), clamped to the mechanical envelope (duration from
+  the longest move at 300 steps/s, 2.5–8 s). It then rolls each hip 5° out and back to take up roll play,
   reads every fitted servo back (±12 ticks) and **releases torque**; gear friction
   holds the stand. It reports `HOME_PENDING` while moving, then
   `DISARMED_HOME` or `HOME_NOT_REACHED`. It never arms.
@@ -518,9 +530,10 @@ why the ESP32 last reset. Without the option none of this exists.
 
 In the order the tick applies them:
 
-1. **Pack guard** (`components/battguard`). The only over-discharge
-   protection: the pack has none, power lite's BMS has no under-voltage
-   cut-off, and the servos' own under-voltage flag trips near 6 V. Its input
+1. **Pack guard** (`components/battguard`). The over-discharge
+   protection that acts early: the pack has none, power lite's BMS cuts off
+   only at about 2.5 V a cell (7.5 V), and the servos' own under-voltage flag
+   trips near 6 V. Its input
    each tick is the lower of servo register 62 and the INA219's pack voltage
    (truncated to 0.1 V: on it, warn below 10.6 V and land below 10.0 V), or
    whichever of the two there is
@@ -734,6 +747,14 @@ Ticks are Catmull-Rom between frames, φ linear.
   held ms, timeouts) since the last `track play`. A track with no `kGate`
   frame, or `liftgate off`, plays as without the gate. A `track stop` during
   a hold ends it at once (both feet down).
+- **Scripted motions** (the get-up, #84). A program need not be a gait: with
+  φ 0 and no kLift the trim never engages (`track play ... notrim`), and with
+  kStepEnd on each motion's last frame and no kRest frame a stop (or the end
+  of the queue) finishes the motion in progress and holds its end pose.
+  `tools/getup_track.py` builds the supine get-up's legs this way: 122 frames
+  for its 28.3 s, all queued before play, within 0.5° of the reference
+  (record: [docs/design-v6/2026-11-30-getup-track-playback.md](design-v6/2026-11-30-getup-track-playback.md)).
+  The track carries the 12 legs only: no neck, no arms.
 - **Telemetry.** One line per single support, printed when it ends:
   `TS <n> <L|R> in <deg> out <deg> e <deg> T <deg> hike <deg> ok|ABORT[ Tback][ G <ms>]` (peak
   lean toward the swing foot and toward the stance side; e, T and hike at the
@@ -895,8 +916,8 @@ value is the bench measurement (#73), so the check is on the pattern.
 ### 5.8 Bus joints and policy joints
 
 The robot carries 17 servos; the policy it runs may drive fewer (the v6 legs'
-12 today, a 17-joint one after #86). So the firmware keeps two
-joint sets and never confuses them:
+12 today; a run that drives the arms 16, holding the neck). So the firmware
+keeps two joint sets and never confuses them:
 
 | | bus joints | policy joints |
 |---|---|---|
@@ -1151,11 +1172,26 @@ joint all look the same from outside. `obsdump` measures them.
   - a 17-servo `pose` and `home` on the bench, and the 17-servo SYNC READ
     time from `stat`;
   - every direction sign, measured on the robot;
-  - a policy trained on the robot's plant (#86). `tools/gen_obs_spec.py`
-    already handles one (the 12 leg joints as the policy, the held neck and
-    arms with their targets, the per-servo stiffness; the SIL suite runs it
-    on a robot config), and the firmware already holds the held servos.
-    What deploying a 17-joint one still changes, enforced at compile time:
-    the SIL ABI's `action`/`obs` widths (12/165 today);
+  - a trained policy that drives the arms, on the robot (#370). The deploy
+    chain handles one: `make deploy RUN=<run> POLICY=v6ar` generates its 16
+    policy joints (the legs, then `L_shoulder, L_elbow, R_shoulder, R_elbow`
+    on servos 16, 17, 14, 15), frame 67, network input 201, action 16, the
+    held neck, and SIL widths 16/201; the host suite and the SIL library
+    build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
+    the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
+    measured) the worst tick comes to ~15.6 ms of the 20. The profile
+    carries an untrained test net. The arms' calibration and envelope rows
+    are in the plant's frame, which the policy commands, and `home` folds
+    the arms to their home angle (`main/home_pose.h`; #368), so
+    `mech_envelope.h` accepts the arm policy range. What still keeps an arm
+    policy off the robot:
+    - **the arms' stiffness** (`servo_gains.h`, compile time): every get-up
+      run so far trained the neck and arms at 1x; the robot's are STS3215s
+      at P 32, 2.8x. The `asbuilt` preset covers them since 2026-11-29;
+    - **the shoulders' encoder** (the robot's calibration): the 290 deg
+      shoulder policy range fits the encoder only with the zero off-centre,
+      and the shoulders' home angle is an estimate (servo-map.md §3.2).
+    The w19k get-up student runs the SIL column through the firmware's
+    path all the same ([training.md](training.md) §9);
   - the Plan B gain values (#73) in `main/servo_gains.h`;
   - the bench tools in `tools/` that hard-code the prototype's calibration.

@@ -866,6 +866,134 @@ under-travelled with and without the pause (right legs 15 / 30 / 33 mm, left leg
 of fore-aft drift, no tips): sidesteps under-travel on the robot with and without `--td-pause`, cause unknown. The plan and the
 uploaded frames are identical in placement with the pause (tests, and the frames of a robot run decoded against the plan).
 
+**The kick and the late left-stance tips** ([2026-11-25 record](../../docs/design-v6/2026-11-25-left-stance-tips-a-vs-b.md),
+`tip_causes.py`):
+- Without the pause, the shift onto the left foot snaps (≥ 2.5 deg) on about half the left stances from the 2nd on.
+- Every one of the 12 tips of 11-16 followed a snap.
+- With the shift starting 0.5 s or more after the touchdown it snapped on 1 of 257 left stances (11-13 and 11-16), with
+  no tips.
+- **The snap is a stall of the control loop** ([the sim record](../../docs/design-v6/2026-11-25-weight-shift-snap-sim.md),
+  `snap_replay.py`):
+  - The host's per-step `track steps` (the stop rule's poll) and `imu` (`heading_step()`) block the loop for about
+    115 ms, 0.2-0.5 s after each touchdown.
+  - When that falls on the shift's fast part, the joints fall behind and then catch up with a jump: 179 / 183 snaps
+    with the stall there, against 24 / 197 without.
+  - The pause moves the shift off the stall.
+  - Replayed open loop, the stiff `grade` plant snaps on the same steps (r 0.93), and not at all with the stall
+    filled in.
+- Until a robot A/B confirms it, steer with `--td-pause 0.3`.
+
+## The control-loop stall: `--polls-in-ss` (host, default off) and the firmware fix (#297, 2026-11-25)
+
+[The cause and the fix](../../docs/design-v6/2026-11-25-weight-shift-snap-sim.md#2026-11-25-the-stalls-cause-and-fix):
+- The firmware runs the track player on the task that executes the CLI.
+- The plain `imu` read the IMU 51 times to time the read: a ~115 ms stall at every step.
+- `track steps`, `track` and `track add` show up only as the `imu`'s neighbours in the host's per-step order.
+- PR #355 (branch `fw/cli-no-stall-297`; not merged, not yet flashed) fixes the firmware: `imu` returns the sampler's latest sample, and the timing moves to
+  `imu time`.
+
+**`--polls-in-ss`** (default off):
+- The per-step `track steps` (the stop rule) and `imu` (the heading hold) are sent only inside a planned single support:
+  60 ms after its lift-off to 300 ms before its touchdown, and not while the lift gate holds.
+- If no window comes within 3 s, the poll is sent anyway and counted. The run prints `polls in single support: ...`,
+  and the summary row has `polls_in_ss`.
+- The cost: the stop rule acts up to one double support later.
+- On the old firmware the stall still happens, now in single support. Watch the raise.
+
+**On the robot, mildest first, one change per run** (after the hip repair; forward 8 at 40 mm, T 4, no `--td-pause`):
+
+```
+F="--T 4 --ahead 1 --swing-tilt 3 --live"; W="--dir fwd --steps 8 --stride-mm 40"
+# 1. old firmware (as flashed): control vs the host flag, alternated C P C P C P
+python experiments/roll-balance/track_host.py $F $W                 --note "stall C fwd"
+python experiments/roll-balance/track_host.py $F $W --polls-in-ss   --note "stall P polls-in-ss fwd"
+# 2. then flash PR #355 (fw/cli-no-stall-297) and run today's defaults: no flag, no pause
+python experiments/roll-balance/track_host.py $F $W                 --note "stall fw-fix fwd"
+```
+
+Predictions, read from the flight record (`tip_causes.py`, and the tick gaps against the CLI events):
+- **1 C:** a ~115 ms gap 0.2-0.5 s after every touchdown. The snap (≥ 2.5 deg) on about 55 % of left stances
+  from the 2nd on.
+- **1 P:** no gap > 80 ms in a double support; the gaps sit in the single supports. The snap at about 0 %, as with
+  `--td-pause 0.3`.
+- **2:** no gap > 80 ms anywhere. The snap at about 0 % with no pause and no flag.
+- **Right stances** ([2026-11-27 record](../../docs/design-v6/2026-11-27-right-stance-snaps.md), `stall_split.py`):
+  1 C about 25 %, 1 P and 2 about 3 %. The stall lands on the right shift's fast part as often as on the left, but the
+  right rolls half as much with it, right at the 2.5 deg line, so read the right side in degrees per step
+  (`stall_split.py robot` on the `tip_causes.py table` CSV): C's stall steps about 2.6 deg, the rest and P about 1.7.
+- If 1 P still snaps, the stall was not the cause. Stop and re-read the record before flashing.
+- **The frozen-trim arm** (T L held at 5.2 and 6.8, ki 0): read the left touchdown's error toward the right foot
+  per degree of held T L (`prev_e_td`, B − A). With the firmware's trim in the loop
+  ([2026-11-29 record](../../docs/design-v6/2026-11-29-closed-loop-slope.md), `closed_loop_replay.py frozen`) the
+  plants give `grade` −0.77, the left spring pair −0.35 and the sag +1.44 deg per deg. The left lean gives −0.17,
+  −0.24 and +2.2. A positive reading puts the robot's right-stance slope on a left side whose lean grows with the
+  trim.
+- After the flash of PR #355, check on the bench: `imu` answers with `sample <n> ms old`, and `imu time` prints the read time
+  (refused while a track plays).
+
+## The body path's loop gain: `--id-wiggle AMP_DEG[:CHANNEL]` (host only, default off; #259, #137)
+
+What it is for: the walks read the robot's joints at G = 1.00 against the x1.5 grade plant, but not its body: the
+torso's roll / pitch / yaw against the goals is buried under the robot's own motion
+([the record](../../docs/design-v6/2026-11-26-walking-loop-gain.md)). A small known excitation in the goals pins it.
+
+**`--id-wiggle 1.0:roll`** (default off: the frames are byte for byte today's):
+- A zero-mean multisine, lines 1.07 / 1.63 / 2.29 / 2.87 Hz, phases from `--id-seed` (default 1), on one joint channel's
+  goal ticks. It goes into the `track add` frames, so the firmware plays it like the gait (no firmware change).
+- Only in the double supports: from the step end frame (0.1 s after a touchdown) to 0.4 s before the lift gate frame,
+  raised-cosine ramps of 0.25 s in and out. Single supports, rest frames and the gate frames are untouched.
+- Each double support uses the full amplitude: the played goal offset (Catmull-Rom between frames) stays within
+  AMP_DEG, its ticks sum to 0 per double support. AMP_DEG above 1.0 is refused, and so are `--cmd` and `--model sway`.
+- Channels: `roll` (default) = hip roll and ankle roll together, both legs: the legs lean and the pelvis rolls on them,
+  which the planted feet take up in the servos and soles. `yaw` = both hip yaws together. `pitch` = hip pitch against
+  ankle pitch: the pelvis fore-aft.
+- The run's log carries all of it (`id_wiggle` in its first row and in the summary: seed, lines, phases, windows and
+  the ticks added at every keyframe). The dry run prints one `id wiggle:` line.
+
+The sim check (`experiments/policy/x15-margin/wiggle_gain.py simcheck`, `wiggle_gain_simcheck.md`):
+- Setup: the excitation on 47 recorded track walks' goals (361 double supports). The stand-in robot is the real
+  robot's record plus the plant's response to the excitation at a known G, so the noise is the robot's own.
+- At 1.0 deg it reads G = 1.0 / 1.25 / 1.5 as:
+  - torso roll: 1.03 / 1.31 / 1.59, coherence 0.40-0.58;
+  - yaw rate: 1.02 / 1.40 / 1.75, coherence 0.50-0.69;
+  - pitch: 0.94 / 1.24 / 1.57, coherence 0.13-0.27.
+- The track walks' own double supports gave 0.14 in roll and under 0.1 in pitch and yaw.
+- The readings run above G, as in `walk_gain.py`'s selftest: the servos' deadband makes the sub-degree response
+  superlinear. Read them through that table.
+- Session size: 54 double supports (six 8-step walks) separate 1.0, 1.25 and 1.5 in roll (5-95 % of the reading:
+  0.96-1.10 / 1.23-1.37 / 1.49-1.67). In yaw, 18 (two walks) are enough.
+- 0.5 deg does not separate them in roll (coherence 0.12).
+- The `robot` command's own path (aligning the logged excitation to the written goals, from a start 0.4 s off) reads
+  the same: 1.32 in roll at G 1.25 on 12 of the walks.
+- Gate: in the plant the excitation's own roll rate at the gate frame is under 2.3 deg/s (the gate holds above 15).
+  The torso roll is ±1 deg at most.
+
+**On the robot** (a later, optional run, after the #297 sequence above: on the fixed firmware, or with
+`--polls-in-ss` on the old one, so no stall interrupts a double support). The same walk as above, 6 runs in roll
+(9 double supports each), then 2 in yaw, a new seed each:
+
+```
+F="--T 4 --ahead 1 --swing-tilt 3 --live"; W="--dir fwd --steps 8 --stride-mm 40"
+for s in 1 2 3 4 5 6; do
+  python experiments/roll-balance/track_host.py $F $W --id-wiggle 1.0:roll --id-seed $s --note "id-wiggle roll s$s"
+done
+for s in 7 8; do
+  python experiments/roll-balance/track_host.py $F $W --id-wiggle 1.0:yaw --id-seed $s --note "id-wiggle yaw s$s"
+done
+# read (CPU, JAX_PLATFORMS=cpu): the roll runs' logs together, then the yaw runs'
+python experiments/policy/x15-margin/wiggle_gain.py robot --log experiments/roll-balance/results/track_<stamp>.jsonl --log ...
+```
+
+Predictions:
+- The walks look like today's. The lift gate holds no more often than without the flag.
+- The `robot` reading in torso roll and roll rate maps to G through the table above:
+  - about 1.0: the body answers the goals as the plant's does (G about 1);
+  - about 1.3: like the plant at 1.25;
+  - about 1.6: like the plant at 1.5.
+- Each run's line reports the alignment's correlation and fitted amplitude near 1. If not, the written goals do
+  not carry the logged excitation (a stall, a refused line): stop and look at the record.
+- A run that ends early (stop rule, gate timeout) still counts, up to where it ended.
+
 ## A quick single support: explicit phase times (`--ss-s`, `--shift-s`, `--raise-s`, `--move-s`, `--lower-s`, `--allow-under`; host only)
 
 The step is `[td-pause] + shift + settle + single support`. Today's T-based `dwell.SCHEDULE` stays the default; giving

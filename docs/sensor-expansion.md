@@ -32,7 +32,7 @@ The item numbers (№) refer to the vendor's annotated photo,
 Physical layout:
 
 - The service edge is a 56.01 mm edge. It carries the XH inlet and both USB-Cs.
-- SW1 sits on the adjacent bus edge, near that corner (`BOARD_GD_U_*` in `cad/dimensions.py`).
+- SW1 sits on the adjacent bus edge, near that corner (`BOARD_GD_U_*` in `cad/common/dimensions.py`).
 - In the robot the board stands vertical in the torso's forward column. Its service edge faces +y through a side window (`cad/v6/dimensions_v6.py`).
 
 The on-board I²C bus (GPIO 32/33, 400 kHz) already carries these parts:
@@ -93,19 +93,43 @@ The tick has room, though the robot's figure is unmeasured:
 - **Division of labour.**
   - The ESP32 runs the 50 Hz loop, the servo bus, the IMU and the guards.
   - The Pi runs vision and navigation. It sends intent (`cmd`: velocity, crouch, and so on), never joint targets.
+- **The Pi's commander.** `bipedd` ([pi/bipedd/README.md](../pi/bipedd/README.md)) is the
+  daemon that owns the link on the Pi. It is the single commander of the control board and
+  puts the biped on the lab's bus, as `roverd` does for the rover.
+  - It speaks the link with the firmware's own codec, over Wi-Fi UDP (`board_host`) or the
+    header's UART (`board_uart = /dev/serial0` in `/etc/biped.conf`), behind one transport
+    interface.
+  - Once it has a board address, nothing else may command that board. The board
+    has one arm latch for all senders and beacons only to the last one;
+    `tools/estop.py` stays safe from anywhere (its README, "bipedd is the only
+    commander").
+  - It is built and tested on a desktop against `link/link_twin.py`
+    (`make bipedd-test`), cross-built on the lab server and installed on the Pi as
+    the systemd service `bipedd` (`make pi-deploy`, [pi/README.md](../pi/README.md)).
+  - **The Pi's low-battery halt.** When fresh beacons show the pack's guard at
+    LANDING or SAFE for 5 s, bipedd asks for the halt (it writes
+    `/run/bipedd/halt-request` and publishes `PI_HALT`); the root units
+    `biped-halt.path` and `biped-halt.service` power the Pi off. The Pi so halts
+    cleanly before the BMS or the operator cuts the pack. `pi_halt = off` in
+    `/etc/biped.conf` turns it off for bench work
+    ([pi/bipedd/README.md](../pi/bipedd/README.md#the-pis-low-battery-halt)).
 
-**The Pi ↔ ESP32 link is not chosen yet.** These are the options:
+**The Pi ↔ ESP32 transport** is the wired UART's option 1 below or Wi-Fi UDP, whichever
+`/etc/biped.conf` names. The firmware's UART0 takes and answers the radio's frames, and
+`bipedd` has a serial transport ([control-channel.md](control-channel.md#on-uart0)). The
+options:
 
 | option | wiring | what it takes | caveats |
 |---|---|---|---|
-| Wi-Fi UDP | none | Works today. The Pi runs a commander that speaks `link/protocol.py` to port 4210 and reads the 10 Hz beacon on 4211 | Two boards 10 cm apart talk through the access point. One commander at a time (control-channel "Taking control") |
-| USB to the `USB` port | one cable | The CP2102N reaches UART0, the CLI console at 115200. Needs a binary host mode in firmware | Opening the port toggles DTR/RTS, which the auto-program circuit turns into an ESP32 reset. UART0 is also the console |
-| Wired UART | 3–4 wires | Option 1: UART0, on P3 pin 7 (`U0RX`) and on the 40-pin's `P_TX`/`P_RX`, shared with the `USB` bridge through 1 kΩ. Option 2: a second UART (the ESP32's UART2 through the GPIO matrix) on P3's IO16/IO27/IO5. Both sides are 3.3 V logic | Either option needs firmware work. The Pi is not on the header, so it is a small harness |
+| Wi-Fi UDP | none | Works today. `bipedd` sends to port 4210 and reads the 10 Hz beacon on 4211 | Two boards 10 cm apart talk through the access point. `bipedd` is the board's only commander |
+| USB to the `USB` port | one cable | The CP2102N reaches UART0, the CLI console at 115200, which takes the link's frames as the header does | Opening the port toggles DTR/RTS, which the auto-program circuit turns into an ESP32 reset. UART0 is also the console |
+| Wired UART | 3–4 wires | Option 1 (built): UART0, on P3 pin 7 (`U0RX`) and on the 40-pin's `P_TX`/`P_RX`, shared with the `USB` bridge through 1 kΩ. Option 2: a second UART (the ESP32's UART2 through the GPIO matrix) on P3's IO16/IO27/IO5. Both sides are 3.3 V logic | Option 1 shares the wire with the CLI and the boot log; each side finds frames by their shape. The Pi is not on the header, so it is a small harness |
 
-Also open: pack voltage for the Pi's low-battery shutdown. The telemetry beacon's
-power block carries the INA219's pack voltage and the guard's level when a commander
-asks for it (`PWR`, [control-channel.md](control-channel.md#the-power-block)), so the
-Wi-Fi option gets it for free. The UART tether's beacon is the 31 B frame only.
+The Pi's low-battery halt reads the guard's level from the telemetry beacon's
+power block, which carries it with the INA219's pack voltage when a commander asks
+for it (`PWR`, [control-channel.md](control-channel.md#the-power-block)). Both links carry
+it: on UART0, once `bipedd` has sent a frame, the board beacons it with the blocks it asks
+for, benched too ([control-channel.md](control-channel.md#on-uart0)).
 
 ## 4. Other sensors, by connector
 
@@ -130,7 +154,7 @@ Wi-Fi option gets it for free. The UART tether's beacon is the 31 B frame only.
 ## 5. The constraints that bind
 
 1. **The observation contract.** Tier 1 sensors invalidate trained policies and need a sim model that includes their noise. Tier 3 sensors that feed `cmd` cost nothing on that side.
-2. **Input current.** The whole servo bus crosses the 3 A XH contact and a path that Waveshare rates at 5 A continuous ([wiring.md](wiring.md#current-the-open-constraint)). A 5 V sensor load rides the board's buck and the INA219 shunt instead, so small sensors are not the problem.
+2. **Input current.** Since power lite (#207) the servo bus no longer crosses the General Driver's 3 A XH inlet: the inlet carries only the logic and the Pi, through power lite's F2 (3 A) ([wiring.md](wiring.md#current-measured-budget-issue-77)). A 5 V sensor load rides the board's buck and the INA219 shunt instead, so small sensors are not the problem.
 3. **Volume and mass.** The torso has the Pi bay and the head, and no reserved sensor volume beyond them. Mass above the deck moves the CoM, and the plant and the policy are downstream of that.
 4. **Tick time and the I²C bus.** Anything read inside the tick, or on the IMU's bus, spends the loop's slack.
 5. **Pins and connectors.** The most abundant resource on the board.

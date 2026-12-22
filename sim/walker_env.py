@@ -40,6 +40,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import paths  # noqa: E402
 import supply_sag  # noqa: E402  (#6: the bus sag kernel, shared with env_mjx)
+import servo_thermal as thermal_kernel  # noqa: E402  (#6: servo temperature + over-temperature cutoff, shared with env_mjx)
 import re
 import numpy as np
 import mujoco
@@ -488,13 +489,20 @@ def parse_dq_obs_window(spec):
 
 
 ROLL_SERIES_ROLES = ("hip", "ankle")
+# per-side roles (2026-11-28, #6 gear compliance): the flight records put the left stance chain's
+# give at about twice the right's (docs/design-v6/2026-11-28-gear-compliance.md)
+ROLL_SERIES_SIDE_ROLES = ("L_hip", "R_hip", "L_ankle", "R_ankle")
 
 
 def parse_roll_series_k(spec):
     """roll_series_k -> {"hip": (lo, hi), "ankle": (lo, hi)} N m/rad (a role left out is
     rigid), or None when off. Accepts None / "" / {}, the CLI string "hip=LO:HI,ankle=LO:HI"
     (a single value = no DR) or the dict config.json stores ({"hip": [lo, hi], ...} or
-    numbers). Shared by env_mjx and the CPU env so both read a config.json the same way."""
+    numbers). Shared by env_mjx and the CPU env so both read a config.json the same way.
+    Per side: a key "L_hip", "R_hip", "L_ankle" or "R_ankle" sets that one joint's k and
+    overrides its role's on that side. With any side key the result is per side
+    ({"L_hip": ..., "R_hip": ...}, a role key filling both of its sides unless a side key
+    overrides it), and every side draws its own k (roll_series_role_names)."""
     if spec is None or spec == "" or spec == {}:
         return None
     if isinstance(spec, str):
@@ -510,15 +518,31 @@ def parse_roll_series_k(spec):
         spec = d
     out = {}
     for k, v in dict(spec).items():
-        if k not in ROLL_SERIES_ROLES:
-            raise ValueError(f"roll_series_k: role {k!r} not in {ROLL_SERIES_ROLES}")
+        if k not in ROLL_SERIES_ROLES + ROLL_SERIES_SIDE_ROLES:
+            raise ValueError(f"roll_series_k: role {k!r} not in "
+                             f"{ROLL_SERIES_ROLES + ROLL_SERIES_SIDE_ROLES}")
         v = [float(v)] if isinstance(v, (int, float, np.integer, np.floating)) else [float(x) for x in v]
         if len(v) == 1:
             v = v * 2
         if len(v) != 2 or not (0.0 < v[0] <= v[1] < float("inf")):
             raise ValueError(f"roll_series_k {k}={v}: need 0 < lo <= hi (N m/rad)")
         out[k] = (v[0], v[1])
+    if any(k in ROLL_SERIES_SIDE_ROLES for k in out):
+        side = {}
+        for r in ROLL_SERIES_SIDE_ROLES:
+            if r in out:
+                side[r] = out[r]
+            elif r[2:] in out:
+                side[r] = out[r[2:]]
+        out = side
     return out or None
+
+
+def roll_series_role_names(spec):
+    """The roles a parsed roll_series_k draws one k for: ROLL_SERIES_ROLES (L and R share it)
+    or, when the spec is per side, ROLL_SERIES_SIDE_ROLES."""
+    return (ROLL_SERIES_SIDE_ROLES if spec and any(k in ROLL_SERIES_SIDE_ROLES for k in spec)
+            else ROLL_SERIES_ROLES)
 
 
 ROLL_PLAY_MAX_DEG = 30.0
@@ -701,10 +725,16 @@ def parse_trim_T(spec):
     return tuple(out)
 
 
-def roll_series_roles(servo_names):
-    """per servo: index into ROLL_SERIES_ROLES (hip_roll -> 0, ankle_roll -> 1), -1 otherwise."""
-    return np.array([0 if n.endswith("hip_roll") else 1 if n.endswith("ankle_roll") else -1
+def roll_series_roles(servo_names, per_side=False):
+    """per servo: index into ROLL_SERIES_ROLES (hip_roll -> 0, ankle_roll -> 1), -1 otherwise;
+    per_side: into ROLL_SERIES_SIDE_ROLES (L_hip_roll -> 0, R_hip_roll -> 1, L_ankle_roll -> 2,
+    R_ankle_roll -> 3)."""
+    role = np.array([0 if n.endswith("hip_roll") else 1 if n.endswith("ankle_roll") else -1
                      for n in servo_names], dtype=np.int64)
+    if per_side:
+        side = np.array([0 if n[:2] == "L_" else 1 for n in servo_names], dtype=np.int64)
+        role = np.where(role >= 0, 2 * role + side, -1)
+    return role
 
 
 def march_unload_term(com, stance_w, swing_w, foot_clear, tgt_clear, on, xp=np):
@@ -862,9 +892,12 @@ SERVO_KP_PRESETS = {
     # 1.45 at 2x, 2.65 at 1x -- the 4x the model already credited it with.
     # No P is raised: the STS3250 limit-cycles from P 96 and P 64's stiffness
     # is unmeasured (plan-b-bench 2026-10-23), and a value is modelled only
-    # once measured. Leg roles only (a key must match an actuator).
+    # once measured. The neck and arms are STS3215s at the same factory P 32
+    # (servo_gains.h rows 13-17), so 2.8x too; a plant without them (the
+    # legs-only body) takes the rows it has (servo_kp_scale_vector).
     "asbuilt": {"hip_yaw": 2.8, "hip_roll": 4.0, "hip_pitch": 2.8,
-                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8},
+                "knee": 2.8, "ankle": 2.8, "ankle_roll": 2.8,
+                "neck_yaw": 2.8, "shoulder": 2.8, "elbow": 2.8},
 }
 
 
@@ -955,6 +988,13 @@ def servo_kp_scale_vector(names, spec):
             raise ValueError(f"unknown servo_kp_scale preset {spec!r} "
                              f"(have {sorted(SERVO_KP_PRESETS)})")
         spec = SERVO_KP_PRESETS[spec]
+        # a preset names the robot's servos; a plant without some of them
+        # (the legs-only body: no neck, no arms) takes the ones it has. An
+        # explicit map stays strict: a typo must not silently leave a servo
+        # stock.
+        roles = [joint_role(nm) for nm in names]
+        known = set(names) | {r for r in roles if r is not None}
+        spec = {k: v for k, v in spec.items() if k in known}
     if isinstance(spec, dict):
         roles = [joint_role(nm) for nm in names]
         known = set(names) | {r for r in roles if r is not None}
@@ -1075,6 +1115,8 @@ class BimoWalkerEnv(gym.Env):
         supply_voltage: float = 7.4,   # V; stall torque + no-load speed scale ~V/12
         supply_sag_ohm=None,           # supply sag V = V0 - R*I_bus per substep (#6; sim/supply_sag.py):
         # R ohms fixed, or "LO:HI" drawn per episode; None = off (a fixed supply_voltage)
+        servo_thermal=None,            # servo temperature + the 70 degC cutoff (#6; sim/servo_thermal.py):
+        # the start temperature degC, fixed or "LO:HI" drawn per episode per servo; None = off
         servo_kp: float | tuple = 12.0,  # sts3215 PD gain, N*m/rad (see fit
         # note); a sequence gives one per actuator
         servo_kd: float | tuple = 0.25,  # sts3215 PD damping, N*m*s/rad
@@ -1138,6 +1180,13 @@ class BimoWalkerEnv(gym.Env):
         terrain_amplitude_min: float | None = None,  # if set, per-episode bump
         # height is drawn uniform(min, amplitude) -- mixes easy/hard episodes
         # (a built-in curriculum) instead of every episode at max roughness
+        # a lab world (#419, sim/world_geoms.py): {"world": name | path, "groups": [...], "spawn": bool,
+        # "cable_as": "capsule" | "box"} -- its walls, furniture, clutter (and cables) as static geoms on the
+        # plane, the same geoms sim/mjx builds; spawn=True draws each episode's start uniformly over the world's
+        # spawn cells with a uniform heading (else the home marker, yaw 0). None = no world, the model unchanged.
+        # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
+        # "room_variation": True = a varied room per episode (world_geoms.RoomVariation, with domain_rand); absent = off
+        world: dict | None = None,
         terrain_mosaic: bool = False,  # loco_v7knee (2026-07-29): load the
         # SHARED static tiled mosaic (build/v6/sim/terrain_mosaic.npz, 0-20 mm tiles)
         # instead of regenerating noise -- per-episode roughness variation
@@ -1178,8 +1227,9 @@ class BimoWalkerEnv(gym.Env):
         # uniform(roll_lash_deg, max)
         roll_series_k=None,            # a spring (N m/rad) in series with the hip /
         # ankle roll servos, BEYOND the encoder: {"hip": (lo, hi), "ankle": (lo, hi)}
-        # or "hip=LO:HI,ankle=LO:HI", per-episode draw per role (parse_roll_series_k).
-        # None = rigid (bit-exact). Mirror of env_mjx roll_series_k.
+        # or "hip=LO:HI,ankle=LO:HI", per-episode draw per role (parse_roll_series_k); per side
+        # with "L_hip=", "R_hip=", "L_ankle=", "R_ankle=" keys. None = rigid (bit-exact). Mirror
+        # of env_mjx roll_series_k.
         roll_play_deg=None,            # FREE PLAY (deg peak to peak) inside the hip / ankle
         # roll servos BEYOND the encoder: the shaft is position-controlled and is what the
         # encoder reads, the link floats inside +/-play/2 of it (roll_play_substep). "LO:HI"
@@ -1351,6 +1401,7 @@ class BimoWalkerEnv(gym.Env):
                                        # kernel (mirrors sim/mjx -- knee-
                                        # flexion lifts keep the CG planted)
         com_sigma: float = 0.04,       # CoM-offset kernel width (m)
+        track_w_sigma: float = 0.5,    # yaw-rate tracking kernel width, rad/s (mirrors sim/mjx; 0.5 = bit-exact)
         w_heading: float = 0.0,        # integrated-heading kernel weight
                                        # (mirrors sim/mjx heading integrator)
         lift_clear: float = 0.03,      # lifted-foot min clearance (m); the
@@ -1680,6 +1731,7 @@ class BimoWalkerEnv(gym.Env):
         self.w_foot_under = w_foot_under
         self.w_up_vel = w_up_vel
         self.com_sigma = com_sigma
+        self.track_w_sigma = float(track_w_sigma)
         self.w_heading = w_heading
         self._last_air = np.zeros(2)
         self.lift_clear = lift_clear
@@ -1780,6 +1832,17 @@ class BimoWalkerEnv(gym.Env):
             xml_src = self._payload_xml(
                 xml_src, payload_mass if payload_mass > 0 else _PAYLOAD_REF,
                 payload_cg_z, payload_cg_x)
+        import world_geoms
+        self.world = world_geoms.spec_from(**world) if world else None
+        self._world_spawn = None
+        if self.world:
+            if xml_src is None:
+                with open(xml_path) as f:
+                    xml_src = f.read()
+            xml_src = world_geoms.inject(xml_src, self.world)
+            if self.world["spawn"]:
+                _w = world_geoms.load(self.world["world"])
+                self._world_spawn = (world_geoms.spawn_points(_w), world_geoms.spawn_cell(_w))
         if xml_src is not None:
             # from_xml_string resolves a relative meshdir against the CWD, not
             # the source file -- absolutize it against the XML's own directory
@@ -1792,6 +1855,7 @@ class BimoWalkerEnv(gym.Env):
         else:
             self.model = mujoco.MjModel.from_xml_path(xml_path)
         apply_floor_contacts(self.model, floor_contacts)
+        world_geoms.apply(self.model, self.world)     # the robot geoms that meet the world (#419; env_mjx mirror)
         self.floor_contacts = floor_contacts
         self.sole_in_mm = parse_sole_in(sole_in_mm)
         apply_sole_inset(self.model, self.sole_in_mm)
@@ -1835,7 +1899,9 @@ class BimoWalkerEnv(gym.Env):
                                     for n in self._servo_names], dtype=np.float64)
         # roll series spring (roll_series_k): per-servo compliance 1/k (0 = rigid), drawn at
         # reset; the shaft-link deflection tau/k the encoders add. None when off.
-        self._ser_role = roll_series_roles(self._servo_names)
+        self._ser_roles = roll_series_role_names(self.roll_series_k)
+        self._ser_role = roll_series_roles(self._servo_names,
+                                           self._ser_roles is ROLL_SERIES_SIDE_ROLES)
         self._ser_c = self._ser_defl = self._ser_dq = None
         if self.roll_series_k is not None:
             self._ser_c = np.zeros(len(self._servo_names))
@@ -1981,6 +2047,17 @@ class BimoWalkerEnv(gym.Env):
         # each servo's (K_CU, stall current at 12 V) by its physical type (supply_sag.servo_elec)
         self._sag_elec = (supply_sag.servo_elec(self._servo_names, self.servo_types)
                           if self.supply_sag_ohm is not None else None)
+        # servo temperature (#6, sim/servo_thermal.py): per servo the temperature (degC; None =
+        # off), the latched over-temperature cutoff, the tick's summed substep heat, and the
+        # episode's tallies for thermal_report()
+        self.servo_thermal = thermal_kernel.parse_thermal(servo_thermal)
+        if self.servo_thermal is not None and self._servo is None:
+            raise ValueError("servo_thermal needs actuator_model='sts3215' (the PD torque model)")
+        self._th_t = None
+        self._th_off = None
+        self._th_consts = (thermal_kernel.thermal_consts(self._servo_names, self.servo_types,
+                                                         self.supply_voltage)
+                           if self.servo_thermal is not None else None)
         if self.roll_series_k is not None and self._servo is None:
             raise ValueError("roll_series_k needs actuator_model='sts3215' (the PD torque model)")
         if self.roll_play_deg is not None and self._servo is None:
@@ -2022,6 +2099,24 @@ class BimoWalkerEnv(gym.Env):
                       or "").startswith(f"{side}_pad")) or (sole,)
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
+        # sliding friction per floor zone (#419, world spec floor_friction; env_mjx mirror); None = off
+        self._zone_fr = self._zone_mu = None
+        if self.world and self.world.get("floor_friction"):
+            self._zone_fr = world_geoms.FloorFriction(
+                world_geoms.load(self.world["world"]), self._pad_gids, self._floor_gid,
+                self.model.geom_priority, self.model.geom_priority[self._floor_gid])
+        # a varied room (#419, world spec room_variation; env_mjx mirror): with domain_rand, one per episode, each
+        # drawn from the literal room's tables; None = off
+        self._room = None
+        if self.world and self.world.get("room_variation"):
+            self._room = world_geoms.RoomVariation(world_geoms.load(self.world["world"]), self.world,
+                                                   lambda n: self.model.geom(n).id)
+            g = self._room.gids
+            self._room_nom = tuple(a[g].copy() for a in self._room_fields())
+            # CPU MuJoCo's midphase culls with the world body's bounding-volume tree (m.bvh_aabb), built at compile
+            # time and never updated: a moved or grown room geom would lose its contacts outside its literal
+            # footprint. Off with the varied room only (MJX has no midphase)
+            self.model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_MIDPHASE
 
         # Terrain bookkeeping: cached (nrow, ncol) height grid in [0,1] for the
         # ground-height lookup, and a dirty flag so render() re-uploads the
@@ -2435,6 +2530,11 @@ class BimoWalkerEnv(gym.Env):
         g2 = self.data.contact.geom2[:n]
         return tuple(bool(np.any(np.isin(g1, gids) | np.isin(g2, gids)))
                      for gids in self._pad_gids)
+
+    def _room_fields(self):
+        """The model's geom tables a varied room rewrites (#419), in RoomVariation.tables()' order."""
+        m = self.model
+        return m.geom_pos, m.geom_quat, m.geom_size, m.geom_rbound, m.geom_aabb
 
     def _randomize_dynamics(self):
         """Re-sample mass/inertia, floor friction, and actuator gain from nominal.
@@ -2880,6 +2980,32 @@ class BimoWalkerEnv(gym.Env):
         self._cmd_next = 10 ** 9
         self._traj_on = 0.0
 
+    def _th_start(self, temp):
+        """servo_thermal: start every servo at `temp` (degC, per servo), none cut off, and zero the
+        episode's tallies (thermal_report). reset() and gate_common's servo_temp term call it."""
+        self._th_t = np.array(temp, dtype=np.float64)
+        self._th_off = self._th_t >= thermal_kernel.T_CUTOFF
+        self._th_q = np.zeros(self._n_servo)
+        self._th_t0 = self._th_t.copy()
+        self._th_peak = self._th_t.copy()
+        self._th_psum = np.zeros(self._n_servo)
+        self._th_n = 0
+        self._th_trip_t = np.where(self._th_off, 0.0, np.inf)
+
+    def thermal_report(self):
+        """servo_thermal on: per servo name, this episode's mean heat (W), start / end / peak
+        temperature (degC), when it cut off (s, None = never) and the minutes a servo held at this
+        mean heat would take from the idle equilibrium to the cutoff (None = never). None when off."""
+        if self._th_t is None:
+            return None
+        p = self._th_psum / max(self._th_n, 1)
+        mins = thermal_kernel.minutes_to_cutoff(p, self._th_consts[2], self._th_consts[3])
+        return {n: dict(heat_w=float(p[i]), t_start=float(self._th_t0[i]),
+                        t_end=float(self._th_t[i]), t_peak=float(self._th_peak[i]),
+                        cutoff_s=(None if np.isinf(self._th_trip_t[i]) else float(self._th_trip_t[i])),
+                        min_to_cutoff=(None if np.isinf(mins[i]) else float(mins[i])))
+                for i, n in enumerate(self._servo_names)}
+
     def set_torque_enabled(self, on: bool):
         """Release / re-engage servo torque, both actuator models.
 
@@ -2934,8 +3060,19 @@ class BimoWalkerEnv(gym.Env):
         # a released state (and its raised frictionloss) from a prior episode.
         if not self._torque_on:
             self.set_torque_enabled(True)
+        if self._zone_fr is not None:
+            # the last episode's zone friction off the pads and the floor, before the dynamics draw
+            g = np.append(self._zone_fr.pads, self._floor_gid)
+            self.model.geom_friction[g, 0] = self._nom_friction[g, 0]
         if self.domain_rand:
             self._randomize_dynamics()
+        if self._zone_fr is not None:
+            # this episode's friction per floor zone (step() puts it under the pads); the fall and settle of a
+            # recovery start still run on the friction without zones, as in env_mjx
+            zf = self._zone_fr
+            self._zone_mu = (self.np_random.uniform(zf.lo, zf.hi) if self.domain_rand
+                             else 0.5 * (zf.lo + zf.hi))
+            self._zone_out = zf.outside(self.model.geom_friction)
         if self._payload_bid is not None and self.payload_max:
             # per-episode payload draw (after DR, which rewrites all body
             # masses from nominal): uniform 0..payload_max, inertia scaled
@@ -2945,6 +3082,13 @@ class BimoWalkerEnv(gym.Env):
             self.model.body_mass[self._payload_bid] = mp
             self.model.body_inertia[self._payload_bid] = \
                 self._nom_inertia[self._payload_bid] * (mp / _PAYLOAD_REF)
+        if self._room is not None:
+            # this episode's room (#419; env_mjx draws one per env in domain_randomize): the literal one without
+            # domain_rand
+            vals = (self._room.draw(self.np_random.uniform(size=(self._room.n_obj, self._room.N_U)))
+                    if self.domain_rand else self._room_nom)
+            for a, v in zip(self._room_fields(), vals):
+                a[self._room.gids] = v.reshape((-1,) + a.shape[1:])
         if self.terrain_amplitude > 0 and self._mosaic is None:
             self._generate_terrain()   # before mj_resetData; CPU collisions read it live
         mujoco.mj_resetData(self.model, self.data)
@@ -3057,6 +3201,25 @@ class BimoWalkerEnv(gym.Env):
                 self.data.qpos[0] += sx
                 self.data.qpos[1] += sy
                 self.data.qpos[2] += self._ground_z(sx, sy)
+            if self._world_spawn is not None:
+                # world spawn (#419; mirrors sim/mjx _world_spawn): a spawn cell, a point in it, a heading
+                pts, cell = self._world_spawn
+                k = int(self.np_random.integers(len(pts)))
+                j = self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=2)
+                yaw = self.np_random.uniform(-np.pi, np.pi)
+                xy = pts[k] + j
+                if self._room is not None and self.domain_rand:
+                    # a varied room: the first of the tries that keeps ROOM_CLEAR from it (env_mjx mirror)
+                    n = self._room.TRIES - 1
+                    cand = np.concatenate([xy[None], pts[self.np_random.integers(len(pts), size=n)]
+                                           + self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=(n, 2))])
+                    m = self.model
+                    xy = cand[int(self._room.pick(self._room.clearance(cand, m.geom_pos, m.geom_quat,
+                                                                       m.geom_size)))]
+                self.data.qpos[0] += xy[0]
+                self.data.qpos[1] += xy[1]
+                q = self.data.qpos[3:7].copy()
+                mujoco.mju_mulQuat(self.data.qpos[3:7], np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]), q)
             self.data.qvel[:] = self.np_random.uniform(-0.02, 0.02, size=self.model.nv)
             self.data.ctrl[:] = self._sdefault
             mujoco.mj_forward(self.model, self.data)
@@ -3164,10 +3327,15 @@ class BimoWalkerEnv(gym.Env):
             # drawn last, so every other draw keeps its stream
             self._dq_win = lo if lo == hi else int(self.np_random.integers(lo, hi + 1))
         if self._ser_c is not None:
-            # roll series spring: k per role (L and R share it), uniform in k; a fixed k
-            # draws nothing. After every other draw, so they keep their streams.
-            c = np.zeros(len(ROLL_SERIES_ROLES))
-            for r, role in enumerate(ROLL_SERIES_ROLES):
+            # roll series spring: k per role (L and R share it; per side, each side its own),
+            # uniform in k; a fixed k draws nothing. After every other draw, so they keep their
+            # streams.
+            # (the roles from the spec as it is now: a harness may set roll_series_k after init)
+            self._ser_roles = roll_series_role_names(self.roll_series_k)
+            self._ser_role = roll_series_roles(self._servo_names,
+                                               self._ser_roles is ROLL_SERIES_SIDE_ROLES)
+            c = np.zeros(len(self._ser_roles))
+            for r, role in enumerate(self._ser_roles):
                 if role in self.roll_series_k:
                     lo, hi = self.roll_series_k[role]
                     c[r] = 1.0 / (lo if lo == hi else float(self.np_random.uniform(lo, hi)))
@@ -3215,6 +3383,13 @@ class BimoWalkerEnv(gym.Env):
             self._sag_s = 1.0
             self._sag_s_run = 1.0
             self._sag_i = 0.0
+        self._th_t = None
+        if self.servo_thermal is not None:
+            # servo temperature: the start per servo, uniform in its range (a fixed value draws
+            # nothing), after every other draw (the sag's too) so they keep their streams
+            lo, hi = self.servo_thermal
+            self._th_start(np.full(self._n_servo, lo) if lo == hi
+                           else self.np_random.uniform(lo, hi, self._n_servo))
         self._dq_qhist_seed()
         if self.obs_hist_len > 1:
             self._obs_hist = []
@@ -3349,6 +3524,11 @@ class BimoWalkerEnv(gym.Env):
             # foot-off sag: this tick's spring rest angles from the feet's load shares now
             self._fs_shift = footoff_sag_shift(self._fs_theta, self._footoff_share(),
                                                self._fs_side, self._fs_sign, self._fs_part)
+        if self._zone_fr is not None:
+            # the friction of the floor zone under each sole pad, held for the tick (#419)
+            zf, fr = self._zone_fr, self.model.geom_friction
+            fr[zf.pads, 0], fr[self._floor_gid, 0] = zf.slides(
+                self._zone_mu, self.data.geom_xpos[zf.pads, :2], self._zone_out)
         for i in range(self.n_substeps):
             cur = self._last_target if i < lat_k else target
             if self._servo is not None:
@@ -3425,6 +3605,10 @@ class BimoWalkerEnv(gym.Env):
                                      0.0), self._servo_tau)
                 if not self._torque_on:      # released servos: limp, no hold
                     self._servo_tau = np.zeros(self._n_servo)
+                if self._th_t is not None:
+                    # over temperature: a cut-off servo is limp (and draws nothing); the rest heat
+                    self._servo_tau = np.where(self._th_off, 0.0, self._servo_tau)
+                    self._th_q = self._th_q + thermal_kernel.heat(self._servo_tau, self._th_consts)
                 if self._sag_r is not None:
                     # this substep's bus current sets the next substep's supply (supply_sag)
                     self._sag_s, self._sag_i = supply_sag.sag_step(
@@ -3442,6 +3626,17 @@ class BimoWalkerEnv(gym.Env):
                 self._rp_off = np.where(rp, np.clip(shaft - self.data.qpos[self._sqpos],
                                                     -self._rp_h, self._rp_h), 0.0)
         self._last_target = target
+        if self._th_t is not None:
+            # servo temperature: one tick at the substeps' mean heat; the cutoff latches
+            p = self._th_q / self.n_substeps
+            self._th_t, self._th_off = thermal_kernel.thermal_step(
+                self._th_t, self._th_off, p, self.control_dt, self._th_consts)
+            self._th_q = np.zeros(self._n_servo)
+            self._th_psum = self._th_psum + p
+            self._th_n += 1
+            self._th_peak = np.maximum(self._th_peak, self._th_t)
+            self._th_trip_t = np.where(self._th_off & np.isinf(self._th_trip_t),
+                                       self._th_n * self.control_dt, self._th_trip_t)
         if self._rp_h is not None:
             # what the encoders read is the shaft (q obs, the dq history); its offset rate
             # joins the link's velocity in the dq obs
@@ -3550,7 +3745,7 @@ class BimoWalkerEnv(gym.Env):
                 else:
                     v_term = v_kernel
                 w_term = self.w_track_w * float(np.exp(
-                    -((wz_rate - self._cmd[2]) / 0.5) ** 2))
+                    -((wz_rate - self._cmd[2]) / self.track_w_sigma) ** 2))
                 # integrated-heading kernel (mirrors sim/mjx): facing error
                 # vs the integrated commanded heading, inside the gated
                 # primary like the rate kernel
@@ -3657,12 +3852,12 @@ class BimoWalkerEnv(gym.Env):
                 # any forward progress pays immediately, capped at the command
                 v_term = self.w_track_v * min(vx_body, self._cmd[0]) / self._cmd[0]
                 primary = v_term + self.w_track_w * float(
-                    np.exp(-((wz_rate - self._cmd[1]) / 0.5) ** 2))
+                    np.exp(-((wz_rate - self._cmd[1]) / self.track_w_sigma) ** 2))
             else:
                 v_term = self.w_track_v * float(np.exp(
                     -((vx_body - self._cmd[0]) / 0.5) ** 2))
                 primary = v_term + self.w_track_w * float(
-                    np.exp(-((wz_rate - self._cmd[1]) / 0.5) ** 2))
+                    np.exp(-((wz_rate - self._cmd[1]) / self.track_w_sigma) ** 2))
             reward_time_stop = 0.0
         elif braking:
             planar = float(np.hypot(d.qvel[0], d.qvel[1]))

@@ -60,6 +60,18 @@ exec /usr/bin/date "${args[@]}"
 }
 
 
+def scripts_path(shims):
+    """PATH for the scripts under test: `python3` is this interpreter (absolute
+    path, via a symlink in the shims dir) and asdf shim dirs are dropped, so a
+    faked HOME cannot make asdf's python3 shim exit 126 (#375)."""
+    shims.mkdir(parents=True, exist_ok=True)
+    py = shims / "python3"
+    if not py.exists():
+        py.symlink_to(sys.executable)
+    keep = [d for d in os.environ["PATH"].split(os.pathsep) if "/.asdf/" not in d]
+    return os.pathsep.join([str(shims), *keep])
+
+
 def sh(path, text, mode=0o755):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -137,7 +149,7 @@ class World:
         (self.n / "queue" / name).write_text(body)
 
     def env(self, **kw):
-        return {**ENV0, "HOME": str(self.home), "PATH": f"{self.shims}:{os.environ['PATH']}",
+        return {**ENV0, "HOME": str(self.home), "PATH": scripts_path(self.shims),
                 "RIG": str(self.rig), "LC_ALL": "C", "COLLECT_SCRIPT": "/bin/true",
                 "DAY_START_BY": "23:59", "DAY_END_BY": "tomorrow 12:00", **kw}
 
@@ -350,7 +362,7 @@ def test_night_arm_cron_lines(tmp_path):
     (night / "queue").mkdir(parents=True)
     for f in ("night_run", "night_stop", "plan_morning", "ensure_queue"):
         sh(night / f"{f}.sh", "#!/bin/sh\n")
-    env = {**ENV0, "PATH": f"{shims}:{os.environ['PATH']}", "FAKE_TAB": str(tab), "FAKE_NIGHT": str(night)}
+    env = {**ENV0, "PATH": scripts_path(shims), "FAKE_TAB": str(tab), "FAKE_NIGHT": str(night)}
     # (the ssh shim points only the script's `-x` existence checks at the fake dir)
     r = subprocess.run(["bash", str(repo / "infra" / "night_arm.sh"), "--out", "x"],
                        env=env, capture_output=True, text=True, timeout=60)
@@ -364,3 +376,30 @@ def test_night_arm_cron_lines(tmp_path):
         f"30 7 * * * {N}/plan_morning.sh",
         f"30 21 * * * {N}/ensure_queue.sh",
         f"30 5 * * * {N}/plan_morning.sh"]
+
+
+def test_late_stock_distill_stays_queued(world):
+    """2026-12-07: a distill launched after ~06:20 exits 4 in night_distill.sh;
+    the runner leaves it (and the rest of the queue) for tomorrow instead."""
+    world.job("1207010001-distill_a", "BRANCH=main\nCMD=echo infra/night_distill.sh t a\nOUT=a\n")
+    cmd_job(world, "1207010002-b", "later")
+    r = world.run("night_run.sh", DISTILL_END="now + 10 minutes")
+    assert r.returncode == 0, r.stderr
+    assert "too late for distill 1207010001-distill_a" in world.log()
+    assert (world.n / "queue" / "1207010001-distill_a").exists()
+    assert (world.n / "queue" / "1207010002-b").exists()
+    assert ran(world, "a") is None and ran(world, "1207010002-b") is None
+    assert world.calls("fix_calls") == []
+
+
+def test_distill_with_time_runs_and_capped_late_distill_runs(world):
+    world.job("1207010001-distill_a", "BRANCH=main\nCMD=echo infra/night_distill.sh t a\nOUT=a\n")
+    world.job("1207010002-distill_b",
+              "BRANCH=main\nCMD=DISTILL_BUDGET_S=600 echo infra/night_distill.sh t b\nOUT=b\n")
+    assert world.run("night_run.sh", DISTILL_END="now + 2 hours").returncode == 0
+    assert ran(world, "a") == "infra/night_distill.sh t a"
+    world.job("1207010003-distill_c",
+              "BRANCH=main\nCMD=DISTILL_BUDGET_S=600 echo infra/night_distill.sh t c\nOUT=c\n")
+    assert world.run("night_run.sh", DISTILL_END="now + 10 minutes").returncode == 0
+    assert ran(world, "b") == "infra/night_distill.sh t b"
+    assert ran(world, "c") == "infra/night_distill.sh t c"        # its own budget: launched

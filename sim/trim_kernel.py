@@ -4,7 +4,7 @@ One control tick of firmware/components/gaitplay supportFromPhase + balance::Tri
 balance::StanceTrim, written with array operators only, so the same function runs under numpy
 (walker_env) and jax.numpy (env_mjx), over a batch or a scalar. The scalar twin of the trim itself is
 sim/stance_trim.py; this file adds the phase -> support map and the driver, and is pinned to the C++
-through firmware/host/sil_gait.cpp (`sil_trim_*`, tests/test_trim_kernel.py).
+through firmware/host/sil_gait.cpp (`sil_trim_*`, sim/sil/test_trim_kernel.py).
 
 State (a dict of arrays, all float): side (+1 L stance, -1 R, 0 none), mode (0 off, 5 closed, 6 hold,
 7 fade, 8 abort tip), cur (the driver's current stance, +1/-1/0), ref, err, hike, frozen, since,

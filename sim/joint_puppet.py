@@ -131,7 +131,7 @@ def cad_rom_params(skid=False, knee="both"):
     """the plant with the HARDWARE's range of motion, not the walk's.
 
     The joint limits come from the CAD ROM table (cad/v6/dimensions_v6.ROM),
-    which is the table `cad/check_assembly_v6.py` sweeps for interference, so
+    which is the table `cad/v6/check_assembly_v6.py` sweeps for interference, so
     every limit here is one the printed parts have been checked at:
 
         hip yaw    see below     hip pitch  -125 .. +90

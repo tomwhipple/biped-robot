@@ -1,0 +1,780 @@
+{
+ "plants": [
+  "train",
+  "train:lash2.0",
+  "grade"
+ ],
+ "terms": {
+  "torso_kg": 0.4855,
+  "pack": 0.083,
+  "zoff_La": 0.0
+ },
+ "results": {
+  "train": {
+   "floorR2": {
+    "l10": {
+     "hw_polled_peak": -2.73,
+     "hw_settled": -0.09,
+     "hw_u_end": -7.87,
+     "sim_polled_peak": -1.2297364969943987,
+     "sim_peak": -1.2661760239672002,
+     "sim_settled": -0.319251612085841,
+     "sim_u_end": -5.074678043782215,
+     "sim_clear_max_mm": 0.033702764961749364,
+     "sim_clear_hold_med_mm": -0.007642600421907918,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.031930111080265104,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "no (Tom: did NOT clear at 10 mm)",
+     "hw_notes_peak": -2.7
+    },
+    "l30": {
+     "hw_polled_peak": -5.21,
+     "hw_settled": -0.17,
+     "hw_u_end": -9.03,
+     "sim_polled_peak": -1.2339393985690774,
+     "sim_peak": -1.2527277651518576,
+     "sim_settled": -0.38396008816491917,
+     "sim_u_end": -5.83233649467057,
+     "sim_clear_max_mm": 20.15322382915922,
+     "sim_clear_hold_med_mm": 17.898719196302284,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.031930111080265104,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes (frame: lifted foot visibly higher)",
+     "hw_notes_peak": -5.2
+    }
+   },
+   "clrR": {
+    "l10": {
+     "hw_polled_peak": -1.25,
+     "hw_settled": -0.52,
+     "hw_u_end": -3.44,
+     "sim_polled_peak": -1.42699675412354,
+     "sim_peak": -1.427045636980958,
+     "sim_settled": -0.6643925512092065,
+     "sim_u_end": -3.854103783309204,
+     "sim_clear_max_mm": 0.04124313934597123,
+     "sim_clear_hold_med_mm": -0.0045200474855970965,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.031999759123655,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (NOTES' YES is the 30 mm hold)",
+     "hw_notes_peak": -1.25
+    },
+    "l30": {
+     "hw_polled_peak": -3.17,
+     "hw_settled": -0.31,
+     "hw_u_end": -8.27,
+     "sim_polled_peak": -1.6785327519490278,
+     "sim_peak": -1.6829641470179375,
+     "sim_settled": -0.6219056686983867,
+     "sim_u_end": -6.162558601222493,
+     "sim_clear_max_mm": 19.85467429576589,
+     "sim_clear_hold_med_mm": 17.015503502780653,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.031999759123655,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes, ~1-2 cm (pixel est.)",
+     "hw_notes_peak": -3.17
+    }
+   },
+   "clrL": {
+    "l10": {
+     "hw_polled_peak": 1.27,
+     "hw_settled": 0.35,
+     "hw_u_end": 3.54,
+     "sim_polled_peak": 1.4205200982625381,
+     "sim_peak": 1.424471120680074,
+     "sim_settled": 0.6614661606186096,
+     "sim_u_end": 3.8538026447339626,
+     "sim_clear_max_mm": 0.047788446913422065,
+     "sim_clear_hold_med_mm": -0.004430797233758756,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.032512028002402646,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (as R)",
+     "hw_notes_peak": 1.27
+    },
+    "l30": {
+     "hw_polled_peak": 4.05,
+     "hw_settled": -0.07,
+     "hw_u_end": 7.42,
+     "sim_polled_peak": 1.4661006275343367,
+     "sim_peak": 1.472049368438701,
+     "sim_settled": 0.48632723077962675,
+     "sim_u_end": 5.455998012255876,
+     "sim_clear_max_mm": 20.192743392216784,
+     "sim_clear_hold_med_mm": 16.862356719523177,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.032512028002402646,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes, clear gap",
+     "hw_notes_peak": 4.05
+    }
+   },
+   "latR": [
+    {
+     "x": 0.5,
+     "hw": -1.9100000000000001,
+     "sim": -2.4193119784014705,
+     "sim_clear_max_mm": -0.0012794489465057027,
+     "sim_swing_load": 0.35191556762358933,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": -1.8499999999999996,
+     "sim": -1.575969352575802,
+     "sim_clear_max_mm": 0.0009954503989379263,
+     "sim_swing_load": 0.3028379330587515,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": -1.69,
+     "sim": -1.62081115245091,
+     "sim_clear_max_mm": 0.0005384215615153107,
+     "sim_swing_load": 0.3507429684538783,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": -1.6699999999999995,
+     "sim": -1.5980089324730713,
+     "sim_clear_max_mm": 0.001307305835559873,
+     "sim_swing_load": 0.3365065625972062,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": -1.4499999999999997,
+     "sim": -1.576950255008414,
+     "sim_clear_max_mm": 0.0011600434895895836,
+     "sim_swing_load": 0.30666935103867,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": -1.2999999999999998,
+     "sim": -1.5709632120401371,
+     "sim_clear_max_mm": -6.465483565979563e-05,
+     "sim_swing_load": 0.27783384968645364,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": -1.42,
+     "sim": -1.6603180720489141,
+     "sim_clear_max_mm": -0.00039135355525080767,
+     "sim_swing_load": 0.24787329955783446,
+     "sim_fell": false
+    }
+   ],
+   "latL": [
+    {
+     "x": 0.5,
+     "hw": 1.9,
+     "sim": 2.4102882295678545,
+     "sim_clear_max_mm": -0.0013923118056752629,
+     "sim_swing_load": 0.3485149732032376,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": 1.7500000000000002,
+     "sim": 1.5613919288825533,
+     "sim_clear_max_mm": 0.000956858042781665,
+     "sim_swing_load": 0.30969595623389723,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": 1.62,
+     "sim": 1.633143513768706,
+     "sim_clear_max_mm": 0.00015112622224044275,
+     "sim_swing_load": 0.3480448164860348,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": 1.56,
+     "sim": 1.5999899044809023,
+     "sim_clear_max_mm": 0.0021290868718005715,
+     "sim_swing_load": 0.3352038952299863,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": 1.5299999999999998,
+     "sim": 1.5668579386702228,
+     "sim_clear_max_mm": 0.0012350971751061077,
+     "sim_swing_load": 0.3044124822639561,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": 1.3499999999999999,
+     "sim": 1.5725763721033132,
+     "sim_clear_max_mm": 0.0004185666380466732,
+     "sim_swing_load": 0.2741010738031975,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": 1.34,
+     "sim": 1.6716098663739951,
+     "sim_clear_max_mm": -0.00046646153643598726,
+     "sim_swing_load": 0.24039250369646736,
+     "sim_fell": false
+    }
+   ],
+   "clamp": {
+    "R": {
+     "tilt": 4.474409133529681,
+     "enc_ankle": 1.676455453780832,
+     "enc_hip": 0.8877733489192398,
+     "lift_mm": 23.486870329719846
+    },
+    "L": {
+     "tilt": 4.505417167218893,
+     "enc_ankle": 1.6973133761499422,
+     "enc_hip": 0.8850824743952439,
+     "lift_mm": 23.523467700571093
+    }
+   }
+  },
+  "train:lash2.0": {
+   "floorR2": {
+    "l10": {
+     "hw_polled_peak": -2.73,
+     "hw_settled": -0.09,
+     "hw_u_end": -7.87,
+     "sim_polled_peak": -1.184421366325871,
+     "sim_peak": -1.2203279280059982,
+     "sim_settled": -0.30460658393796025,
+     "sim_u_end": -4.571250379848431,
+     "sim_clear_max_mm": 0.01157674694402238,
+     "sim_clear_hold_med_mm": -0.00860342251001768,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.031930111080265104,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "no (Tom: did NOT clear at 10 mm)",
+     "hw_notes_peak": -2.7
+    },
+    "l30": {
+     "hw_polled_peak": -5.21,
+     "hw_settled": -0.17,
+     "hw_u_end": -9.03,
+     "sim_polled_peak": -1.1979651786335659,
+     "sim_peak": -1.217727494748935,
+     "sim_settled": -0.39862120292319975,
+     "sim_u_end": -5.508762136998041,
+     "sim_clear_max_mm": 18.84966298320216,
+     "sim_clear_hold_med_mm": 17.442437354985515,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.031930111080265104,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes (frame: lifted foot visibly higher)",
+     "hw_notes_peak": -5.2
+    }
+   },
+   "clrR": {
+    "l10": {
+     "hw_polled_peak": -1.25,
+     "hw_settled": -0.52,
+     "hw_u_end": -3.44,
+     "sim_polled_peak": -1.4875115861448576,
+     "sim_peak": -1.4945894195128702,
+     "sim_settled": -0.6599822637455024,
+     "sim_u_end": -4.176753000026289,
+     "sim_clear_max_mm": 0.0014140519566793394,
+     "sim_clear_hold_med_mm": -0.008492943868462256,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.031999759123655,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (NOTES' YES is the 30 mm hold)",
+     "hw_notes_peak": -1.25
+    },
+    "l30": {
+     "hw_polled_peak": -3.17,
+     "hw_settled": -0.31,
+     "hw_u_end": -8.27,
+     "sim_polled_peak": -5.463350473303748,
+     "sim_peak": -5.463434748107663,
+     "sim_settled": -5.463350473303748,
+     "sim_u_end": -10.0,
+     "sim_clear_max_mm": 94.00305961195731,
+     "sim_clear_hold_med_mm": 86.26584816119299,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.031999759123655,
+     "sim_aborted": false,
+     "sim_fell": true,
+     "hw_clear": "yes, ~1-2 cm (pixel est.)",
+     "hw_notes_peak": -3.17
+    }
+   },
+   "clrL": {
+    "l10": {
+     "hw_polled_peak": 1.27,
+     "hw_settled": 0.35,
+     "hw_u_end": 3.54,
+     "sim_polled_peak": 1.4729790480417115,
+     "sim_peak": 1.4760089434085104,
+     "sim_settled": 0.6613578496365747,
+     "sim_u_end": 4.209522504482126,
+     "sim_clear_max_mm": 0.002992342914647471,
+     "sim_clear_hold_med_mm": -0.008982113400546159,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.032512028002402646,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (as R)",
+     "hw_notes_peak": 1.27
+    },
+    "l30": {
+     "hw_polled_peak": 4.05,
+     "hw_settled": -0.07,
+     "hw_u_end": 7.42,
+     "sim_polled_peak": 2.124658596341171,
+     "sim_peak": 2.128277094829205,
+     "sim_settled": 0.6558314719024185,
+     "sim_u_end": 7.358904687796518,
+     "sim_clear_max_mm": 17.57227766235475,
+     "sim_clear_hold_med_mm": 16.510921804885378,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.032512028002402646,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes, clear gap",
+     "hw_notes_peak": 4.05
+    }
+   },
+   "latR": [
+    {
+     "x": 0.5,
+     "hw": -1.9100000000000001,
+     "sim": -2.690624197661707,
+     "sim_clear_max_mm": -0.0014203791820393066,
+     "sim_swing_load": 0.3633149603777778,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": -1.8499999999999996,
+     "sim": -1.52085446570862,
+     "sim_clear_max_mm": 0.001435420399496616,
+     "sim_swing_load": 0.2621735808568156,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": -1.69,
+     "sim": -1.77887211145477,
+     "sim_clear_max_mm": 0.001483269767641425,
+     "sim_swing_load": 0.35311835896724864,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": -1.6699999999999995,
+     "sim": -1.76860722776858,
+     "sim_clear_max_mm": -0.0003540060822529098,
+     "sim_swing_load": 0.3086203004484967,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": -1.4499999999999997,
+     "sim": -1.7508990347014997,
+     "sim_clear_max_mm": -4.1552425664344306e-05,
+     "sim_swing_load": 0.26720374656336404,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": -1.2999999999999998,
+     "sim": -1.835642553969368,
+     "sim_clear_max_mm": -0.0021537463569054963,
+     "sim_swing_load": 0.23104958604007528,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": -1.42,
+     "sim": -1.874845393494803,
+     "sim_clear_max_mm": -0.004253415306702292,
+     "sim_swing_load": 0.20461979337534453,
+     "sim_fell": false
+    }
+   ],
+   "latL": [
+    {
+     "x": 0.5,
+     "hw": 1.9,
+     "sim": 2.7450593545610986,
+     "sim_clear_max_mm": -0.0006494642414639831,
+     "sim_swing_load": 0.3598977048347556,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": 1.7500000000000002,
+     "sim": 1.5041923325289317,
+     "sim_clear_max_mm": 0.0007817614985144647,
+     "sim_swing_load": 0.2602698994269481,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": 1.62,
+     "sim": 1.7874678233571837,
+     "sim_clear_max_mm": -0.000232164330892827,
+     "sim_swing_load": 0.3522348193891407,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": 1.56,
+     "sim": 1.7501371066040117,
+     "sim_clear_max_mm": 0.0006346997920422467,
+     "sim_swing_load": 0.3023175122137335,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": 1.5299999999999998,
+     "sim": 1.7301315217718716,
+     "sim_clear_max_mm": 0.0005293766407168596,
+     "sim_swing_load": 0.2702635177929711,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": 1.3499999999999999,
+     "sim": 1.8264466134019746,
+     "sim_clear_max_mm": -0.0017901568850906338,
+     "sim_swing_load": 0.23071490795909153,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": 1.34,
+     "sim": 1.8350033261841237,
+     "sim_clear_max_mm": -0.004117433653896309,
+     "sim_swing_load": 0.2012973481903381,
+     "sim_fell": false
+    }
+   ],
+   "clamp": {
+    "R": {
+     "tilt": 5.318552514696877,
+     "enc_ankle": 1.7394955993643006,
+     "enc_hip": 0.8842633969886207,
+     "lift_mm": 22.364378877916643
+    },
+    "L": {
+     "tilt": 5.34811738977487,
+     "enc_ankle": 1.7596177210191586,
+     "enc_hip": 0.8811632133819216,
+     "lift_mm": 22.426657792746468
+    }
+   }
+  },
+  "grade": {
+   "floorR2": {
+    "l10": {
+     "hw_polled_peak": -2.73,
+     "hw_settled": -0.09,
+     "hw_u_end": -7.87,
+     "sim_polled_peak": -1.542557049055433,
+     "sim_peak": -1.5747456893847707,
+     "sim_settled": -0.26914986408195124,
+     "sim_u_end": -5.9380709594836185,
+     "sim_clear_max_mm": 1.0152053473637392,
+     "sim_clear_hold_med_mm": -0.03612599825481445,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.13312565153862904,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "no (Tom: did NOT clear at 10 mm)",
+     "hw_notes_peak": -2.7
+    },
+    "l30": {
+     "hw_polled_peak": -5.21,
+     "hw_settled": -0.17,
+     "hw_u_end": -9.03,
+     "sim_polled_peak": -1.5563892600857094,
+     "sim_peak": -1.596249841776258,
+     "sim_settled": -0.45589764396525284,
+     "sim_u_end": -6.834209219437271,
+     "sim_clear_max_mm": 20.706612487765028,
+     "sim_clear_hold_med_mm": 17.955036200767463,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.13312565153862904,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes (frame: lifted foot visibly higher)",
+     "hw_notes_peak": -5.2
+    }
+   },
+   "clrR": {
+    "l10": {
+     "hw_polled_peak": -1.25,
+     "hw_settled": -0.52,
+     "hw_u_end": -3.44,
+     "sim_polled_peak": -1.309636903733547,
+     "sim_peak": -1.3418124729411534,
+     "sim_settled": -0.6978390755458427,
+     "sim_u_end": -3.9731697479225554,
+     "sim_clear_max_mm": 1.5815509741494245,
+     "sim_clear_hold_med_mm": -0.0016357441049589042,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.1271396336153677,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (NOTES' YES is the 30 mm hold)",
+     "hw_notes_peak": -1.25
+    },
+    "l30": {
+     "hw_polled_peak": -3.17,
+     "hw_settled": -0.31,
+     "hw_u_end": -8.27,
+     "sim_polled_peak": -1.3596910105831426,
+     "sim_peak": -1.3739529796130334,
+     "sim_settled": -0.6771074153341811,
+     "sim_u_end": -5.538362620442204,
+     "sim_clear_max_mm": 21.44566353924558,
+     "sim_clear_hold_med_mm": 18.2977860258666,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.1271396336153677,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes, ~1-2 cm (pixel est.)",
+     "hw_notes_peak": -3.17
+    }
+   },
+   "clrL": {
+    "l10": {
+     "hw_polled_peak": 1.27,
+     "hw_settled": 0.35,
+     "hw_u_end": 3.54,
+     "sim_polled_peak": 1.849942420987222,
+     "sim_peak": 1.8663600607838977,
+     "sim_settled": 0.539696882344324,
+     "sim_u_end": 4.832890143928321,
+     "sim_clear_max_mm": -2.3759039174432728e-05,
+     "sim_clear_hold_med_mm": -0.04095559387094858,
+     "sim_clear_hold_frac5": 0.0,
+     "sim_clear_base_mm": -0.0820398090307659,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "not stated (as R)",
+     "hw_notes_peak": 1.27
+    },
+    "l30": {
+     "hw_polled_peak": 4.05,
+     "hw_settled": -0.07,
+     "hw_u_end": 7.42,
+     "sim_polled_peak": 2.7369623582726796,
+     "sim_peak": 2.7974531489644803,
+     "sim_settled": 0.20748076877896637,
+     "sim_u_end": 7.922590948239665,
+     "sim_clear_max_mm": 15.663078724630692,
+     "sim_clear_hold_med_mm": 14.80762316648579,
+     "sim_clear_hold_frac5": 1.0,
+     "sim_clear_base_mm": -0.0820398090307659,
+     "sim_aborted": false,
+     "sim_fell": false,
+     "hw_clear": "yes, clear gap",
+     "hw_notes_peak": 4.05
+    }
+   },
+   "latR": [
+    {
+     "x": 0.5,
+     "hw": -1.9100000000000001,
+     "sim": -1.6648870592058906,
+     "sim_clear_max_mm": -0.005785615890503866,
+     "sim_swing_load": 0.2764082069320681,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": -1.8499999999999996,
+     "sim": -1.5214391794354492,
+     "sim_clear_max_mm": 0.00024972721870530207,
+     "sim_swing_load": 0.2373249948466067,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": -1.69,
+     "sim": -1.4003441530985576,
+     "sim_clear_max_mm": 3.820175340559645e-05,
+     "sim_swing_load": 0.20313096876998563,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": -1.6699999999999995,
+     "sim": -1.4067423980810494,
+     "sim_clear_max_mm": 0.0004392629220631092,
+     "sim_swing_load": 0.19058145270478208,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": -1.4499999999999997,
+     "sim": -1.3758413967249459,
+     "sim_clear_max_mm": 3.573372233788702e-05,
+     "sim_swing_load": 0.17755375375689492,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": -1.2999999999999998,
+     "sim": -1.3369212573088025,
+     "sim_clear_max_mm": 0.0006845941128872865,
+     "sim_swing_load": 0.16407247154984897,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": -1.42,
+     "sim": -1.3516450843542003,
+     "sim_clear_max_mm": 0.0012545749147460303,
+     "sim_swing_load": 0.1527626725876914,
+     "sim_fell": false
+    }
+   ],
+   "latL": [
+    {
+     "x": 0.5,
+     "hw": 1.9,
+     "sim": 1.7489164691675274,
+     "sim_clear_max_mm": -0.035002479639631955,
+     "sim_swing_load": 0.48738189325523534,
+     "sim_fell": false
+    },
+    {
+     "x": 0.75,
+     "hw": 1.7500000000000002,
+     "sim": 1.662940013609374,
+     "sim_clear_max_mm": -0.02775233014670666,
+     "sim_swing_load": 0.41356962222224425,
+     "sim_fell": false
+    },
+    {
+     "x": 1.0,
+     "hw": 1.62,
+     "sim": 1.5974499076956248,
+     "sim_clear_max_mm": -0.027930653371552837,
+     "sim_swing_load": 0.3372799897940375,
+     "sim_fell": false
+    },
+    {
+     "x": 1.1,
+     "hw": 1.56,
+     "sim": 1.5910580344424328,
+     "sim_clear_max_mm": -0.023718196694063644,
+     "sim_swing_load": 0.30280836216623236,
+     "sim_fell": false
+    },
+    {
+     "x": 1.2,
+     "hw": 1.5299999999999998,
+     "sim": 1.6143752347043097,
+     "sim_clear_max_mm": -0.022517994626563946,
+     "sim_swing_load": 0.2707041850171035,
+     "sim_fell": false
+    },
+    {
+     "x": 1.3,
+     "hw": 1.3499999999999999,
+     "sim": 1.578549039160632,
+     "sim_clear_max_mm": -0.021919416264067938,
+     "sim_swing_load": 0.23862601785816467,
+     "sim_fell": false
+    },
+    {
+     "x": 1.4,
+     "hw": 1.34,
+     "sim": 1.6246574095466744,
+     "sim_clear_max_mm": -0.02513569759152439,
+     "sim_swing_load": 0.20767723912739508,
+     "sim_fell": false
+    }
+   ],
+   "clamp": {
+    "R": {
+     "tilt": 2.939234129945453,
+     "enc_ankle": 1.5840968477019053,
+     "enc_hip": 0.9157596531638458,
+     "lift_mm": 25.65118335270345
+    },
+    "L": {
+     "tilt": 2.6629955087874695,
+     "enc_ankle": 1.46028794055507,
+     "enc_hip": 0.8347782323451404,
+     "lift_mm": 26.0280691651941
+    }
+   }
+  }
+ },
+ "hw": {
+  "floorR2": {
+   "l10_clear": "no (Tom: did NOT clear at 10 mm)",
+   "l30_clear": "yes (frame: lifted foot visibly higher)",
+   "l10_peak": -2.7,
+   "l30_peak": -5.2
+  },
+  "clrR": {
+   "l10_clear": "not stated (NOTES' YES is the 30 mm hold)",
+   "l30_clear": "yes, ~1-2 cm (pixel est.)",
+   "l10_peak": -1.25,
+   "l30_peak": -3.17
+  },
+  "clrL": {
+   "l10_clear": "not stated (as R)",
+   "l30_clear": "yes, clear gap",
+   "l10_peak": 1.27,
+   "l30_peak": 4.05
+  },
+  "latR": {
+   "curve": [
+    -1.91,
+    -1.85,
+    -1.69,
+    -1.67,
+    -1.45,
+    -1.3,
+    -1.42
+   ]
+  },
+  "latL": {
+   "curve": [
+    1.9,
+    1.75,
+    1.62,
+    1.56,
+    1.53,
+    1.35,
+    1.34
+   ]
+  },
+  "clamp": {
+   "R": 5.2,
+   "L": 5.0
+  }
+ }
+}

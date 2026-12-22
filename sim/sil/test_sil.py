@@ -409,9 +409,12 @@ def test_calibration_files_written(cal_files):
         assert np.all(cal.zero_steps >= 0) and np.all(cal.zero_steps <= 4095)
         assert sorted(cal.bus_id.tolist()) == sorted(H.SPEC.servo_id)
     nom = H.Calibration.read(cal_files[0])
-    assert np.all(nom.zero_steps == H.CENTER_STEPS) and np.all(nom.dir == 1)
+    # 2048, but for a joint whose range overflows the encoder around it
+    # (a shoulder): centred
+    assert np.all(nom.zero_steps == H.nominal_zero_steps(H.SPEC.num_joints))
+    assert np.all(nom.dir == 1)
     per = H.Calibration.read(cal_files[1])
-    assert not np.all(per.zero_steps == H.CENTER_STEPS)
+    assert not np.all(per.zero_steps == nom.zero_steps)
 
 
 def test_bus_permutation_is_kservoid():

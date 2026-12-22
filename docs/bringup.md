@@ -146,7 +146,11 @@ There are two mechanisms, and they are not interchangeable (`cli.cpp`, "calibrat
 `run` and `home` refuse while the calibration is missing, or was measured under
 another servo map; `run` also refuses while a joint the policy drives is not
 fitted. A board calibrated before the 17-servo port boots with
-`cal: migrated v2 -> v3`: its values carry over, IDs 1–10 fitted.
+`cal: migrated v2 -> v4`: its values carry over, IDs 1–10 fitted. A board
+saved by a v3 build (before the arms moved to the plant's frame, #368) boots
+with `cal: migrated v3 -> v4 (arms not fitted ...)`: the legs and the neck
+carry over exactly, and the arms stay NOT FITTED until their plant-frame rows
+are typed in with `cal set` ([servo-map.md §3.2](servo-map.md#32-direction-signs)).
 
 ### Directions
 
@@ -217,7 +221,7 @@ reads 1 when torque is on.
    - Confirm that `move` refuses on a released servo.
 2. **Reset to the stand.** `home` does the following:
    1. Enables torque.
-   2. Slews every joint to its calibrated zero on a minimum-jerk profile (2.5–8 s).
+   2. Slews every joint to its home angle on a minimum-jerk profile (2.5–8 s): the calibrated zero for the legs and the neck, the arms folded (`firmware/main/home_pose.h`, [servo-map.md §3](servo-map.md#3-calibration-zero-direction-envelope)).
    3. Takes up hip-roll play with a 5° out-and-back on each hip.
    4. Reads every joint back, which must be within 12 ticks (~1°).
    5. **Releases torque**. Gear friction holds the stand.
@@ -292,7 +296,7 @@ Referee scores are gates, not proof.
    - These are system-identification probes, scripted `pose` streams (the one-leg lifts, the sway probe #260); a step in place and a stride are policy milestones (#261), not scripted gaits.
    - Record each step as a margin, clearance and slip number, against the sim's.
 6. Then the scripted get-up.
-7. Measure the bus current here ([wiring.md](wiring.md#current-the-open-constraint)).
+7. Measure the bus current here ([wiring.md](wiring.md#current-measured-budget-issue-77)).
 
 **Policy stages**, once a policy is trained on the measured plant:
 

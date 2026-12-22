@@ -3,7 +3,9 @@
 Every joint on the robot is a Feetech **STS3215** (the 12 V class, part number
 ST-3215-C018) except the two hip rolls, IDs 52 (right) and 51 (left), which are **STS3250s**:
 same case, horn and connector ([DESIGN.md §4](../DESIGN.md)). All of them sit on one half-duplex TTL bus at 1 Mbaud off the General
-Driver board ([wiring.md](wiring.md#servo-bus)).
+Driver board's H5, which feeds power lite's J8; the servos' power and the
+four branches they plug into are on power lite
+([wiring.md](wiring.md#servo-bus)).
 
 This page covers:
 
@@ -61,8 +63,9 @@ v6 legs plant ([§2.2](#22-what-the-policy-drives-the-12-leg-joints)). The proce
 > assembled, and their IDs read off the robot on the stand
 > (`tools/rom_sweep.py`, `hw_sessions/2026-10-23/legs/`); the owner wrote each
 > ID on its servo's case. **Servos are not renumbered to fit this table: the
-> table follows the robot.** The neck and arm IDs (13–17) and the splitter
-> topology are still a proposal (issue #77).
+> table follows the robot.** The neck and arm IDs (13–17) are still a
+> proposal until the neck and arms are fitted (issue #77). The branches are
+> power lite's (J4–J7, below).
 
 The robot has 17 servos: 12 in the legs, one in the neck, four in the arms.
 
@@ -76,51 +79,58 @@ About the map:
 - **The ankle rolls are 11 (right) and 12 (left)**, as proposed.
 - **New servos are appended, right before left:** the neck 13, then the arms,
   shoulder before elbow, which is also their chain order.
-- **Port A (H5) is the robot's right side, port B (H6) its left.** Each leg is one chain outward from the pelvis, ending at the
-  ankle roll. Both ports carry the same bus, so which port each leg is
-  actually plugged into is not visible from software and was not checked on
-  the 2026-10-23 assembly.
-- **The upper body needs a third and fourth branch.** Every STS3215 has two
-  paralleled ports, so a chain is a line: two board ports make two lines, and
-  two legs, two arms and a neck cannot be covered by two lines that start at
-  the pelvis without leading the bus out to an elbow first. So each port
-  feeds a passive bus splitter at the board: one branch down the leg, one up
-  to the shoulder girdle. The neck rides the right arm's branch, which
-  balances the ports at 9 and 8 servos.
+- **Every servo plugs into power lite**, into one of four branch headers
+  ([pcb/power-lite/harness.md](../pcb/power-lite/harness.md#j4j8-servo-branches-and-the-data-line)):
+  J4 the right leg, J5 the right upper chain, J6 the left leg, J7 the left
+  upper chain. The General Driver's H5 takes one lead, to power lite's J8, which
+  carries the data line only; H6 is not used
+  ([assembly.md §12](assembly.md#12-cabling)). The four branches share one bus.
+- **Each leg is one chain outward from the pelvis**, ending at the ankle roll.
+  Every STS3215 has two paralleled ports, so a chain is a line. The neck rides
+  the right arm's branch (J5).
+- **History.** The plan before power lite (#207) put the servos on the General
+  Driver's H5 (port A, the right side) and H6 (port B, the left side), each
+  port feeding a passive bus splitter: one branch down the leg, one up to the
+  shoulder girdle, with 9 and 8 servos on the two ports. The splitter was never
+  selected. Which port each leg was plugged into was not checked on the
+  2026-10-23 assembly.
 
-| ID | joint | port | hop from the board |
+| ID | joint | branch (power lite) | hop from power lite |
 |---|---|---|---|
-| 10 | `R_hip_yaw` | A, leg branch | 1 |
-| 52 | `R_hip_roll` (STS3250) | A, leg branch | 2 |
-| 6 | `R_hip_pitch` | A, leg branch | 3 |
-| 7 | `R_knee` | A, leg branch | 4 |
-| 8 | `R_ankle` (pitch) | A, leg branch | 5 |
-| 11 | `R_ankle_roll` | A, leg branch | 6 |
-| 13 | `neck_yaw` | A, upper branch | 1 |
-| 14 | `R_shoulder` | A, upper branch | 2 |
-| 15 | `R_elbow` | A, upper branch | 3 |
-| 9 | `L_hip_yaw` | B, leg branch | 1 |
-| 51 | `L_hip_roll` (STS3250) | B, leg branch | 2 |
-| 2 | `L_hip_pitch` | B, leg branch | 3 |
-| 3 | `L_knee` | B, leg branch | 4 |
-| 4 | `L_ankle` (pitch) | B, leg branch | 5 |
-| 12 | `L_ankle_roll` | B, leg branch | 6 |
-| 16 | `L_shoulder` | B, upper branch | 1 |
-| 17 | `L_elbow` | B, upper branch | 2 |
+| 10 | `R_hip_yaw` | J4, right leg | 1 |
+| 52 | `R_hip_roll` (STS3250) | J4, right leg | 2 |
+| 6 | `R_hip_pitch` | J4, right leg | 3 |
+| 7 | `R_knee` | J4, right leg | 4 |
+| 8 | `R_ankle` (pitch) | J4, right leg | 5 |
+| 11 | `R_ankle_roll` | J4, right leg | 6 |
+| 13 | `neck_yaw` | J5, right upper | 1 |
+| 14 | `R_shoulder` | J5, right upper | 2 |
+| 15 | `R_elbow` | J5, right upper | 3 |
+| 9 | `L_hip_yaw` | J6, left leg | 1 |
+| 51 | `L_hip_roll` (STS3250) | J6, left leg | 2 |
+| 2 | `L_hip_pitch` | J6, left leg | 3 |
+| 3 | `L_knee` | J6, left leg | 4 |
+| 4 | `L_ankle` (pitch) | J6, left leg | 5 |
+| 12 | `L_ankle_roll` | J6, left leg | 6 |
+| 16 | `L_shoulder` | J7, left upper | 1 |
+| 17 | `L_elbow` | J7, left upper | 2 |
 
 ```
-H5 (A) ── splitter ─┬─ 10 R_hip_yaw ─ 52 R_hip_roll ─ 6 R_hip_pitch ─ 7 R_knee ─ 8 R_ankle ─ 11 R_ankle_roll
-                    └─ 13 neck_yaw ─ 14 R_shoulder ─ 15 R_elbow
-H6 (B) ── splitter ─┬─ 9 L_hip_yaw ─ 51 L_hip_roll ─ 2 L_hip_pitch ─ 3 L_knee ─ 4 L_ankle ─ 12 L_ankle_roll
-                    └─ 16 L_shoulder ─ 17 L_elbow
+J4 ─ 10 R_hip_yaw ─ 52 R_hip_roll ─ 6 R_hip_pitch ─ 7 R_knee ─ 8 R_ankle ─ 11 R_ankle_roll
+J5 ─ 13 neck_yaw ─ 14 R_shoulder ─ 15 R_elbow
+J6 ─ 9 L_hip_yaw ─ 51 L_hip_roll ─ 2 L_hip_pitch ─ 3 L_knee ─ 4 L_ankle ─ 12 L_ankle_roll
+J7 ─ 16 L_shoulder ─ 17 L_elbow
+
+General Driver H5 ─ J8: the data line only, to all four
 ```
+
+The figure above (`img/servo_map.png`) still labels each joint with the old
+bus port, A or B. Read A as J4 or J5 and B as J6 or J7.
 
 Open (issue #77):
 
-- **The splitter** is not selected. It must be a passive 3-way part for the
-  servo's 3-pin lead with manufacturer documentation, like every other part.
 - **Current.** Each branch lead carries its whole chain on a ~3 A-class
-  connector ([wiring.md](wiring.md#servo-bus)). The simulated budget is in
+  connector ([wiring.md](wiring.md#servo-bus)): J4–J7 are Molex 22-03-5035 headers. The simulated budget is in
   [wiring.md](wiring.md#current-measured-budget-issue-77). The walk fits it.
   The prone get-up puts 7–8.5 A peaks on one leg's lead, and how to carry
   that is open.
@@ -166,20 +176,20 @@ the generated `obs/obs_spec.h` (`build/policy/<set>/`, `make policy`; `kJointNam
 - `tools/gen_obs_spec.py` generates it from the deployed run's config, the plant `build/v6/sim/bimo_biped_v6legs.xml`, and `ID_BY_ROLE`.
 - `firmware/host/test_obs.cpp` pins it.
 
-| servo ID | joint | action index | bus port |
+| servo ID | joint | action index | side (branch) |
 |---|---|---|---|
-| 10 | `R_hip_yaw` | 6 | A (right) |
-| 52 | `R_hip_roll` | 7 | A (right) |
-| 6 | `R_hip_pitch` | 8 | A (right) |
-| 7 | `R_knee` | 9 | A (right) |
-| 8 | `R_ankle` | 10 | A (right) |
-| 11 | `R_ankle_roll` | 11 | A (right) |
-| 9 | `L_hip_yaw` | 0 | B (left) |
-| 51 | `L_hip_roll` | 1 | B (left) |
-| 2 | `L_hip_pitch` | 2 | B (left) |
-| 3 | `L_knee` | 3 | B (left) |
-| 4 | `L_ankle` | 4 | B (left) |
-| 12 | `L_ankle_roll` | 5 | B (left) |
+| 10 | `R_hip_yaw` | 6 | right (J4) |
+| 52 | `R_hip_roll` | 7 | right (J4) |
+| 6 | `R_hip_pitch` | 8 | right (J4) |
+| 7 | `R_knee` | 9 | right (J4) |
+| 8 | `R_ankle` | 10 | right (J4) |
+| 11 | `R_ankle_roll` | 11 | right (J4) |
+| 9 | `L_hip_yaw` | 0 | left (J6) |
+| 51 | `L_hip_roll` | 1 | left (J6) |
+| 2 | `L_hip_pitch` | 2 | left (J6) |
+| 3 | `L_knee` | 3 | left (J6) |
+| 4 | `L_ankle` | 4 | left (J6) |
+| 12 | `L_ankle_roll` | 5 | left (J6) |
 
 - "Left" is the robot's own left: +Y in the plant, with the robot facing +X.
 
@@ -206,11 +216,19 @@ joint is fitted.
 
 ## 3. Calibration: zero, direction, envelope
 
-**Standing is angle zero for every joint** (`kJointDefault` is all zeros). Each
-joint has two calibration values:
+**Every joint is calibrated in the plant's frame**: angle 0 is the plant's 0.
+For the legs and the neck that is the standing pose. Each joint has two
+calibration values:
 
-- `zero_steps`: the encoder ticks at the standing pose;
+- `zero_steps`: the encoder ticks at the plant's 0;
 - `dir`: the sign that maps the sim's joint angle onto servo ticks.
+
+**The home pose** is where `home` drives every fitted servo and what `cal zero`
+latches: one plant angle per joint in `firmware/main/home_pose.h` (`kHomeDeg`).
+It is the stand (0) for the legs and the neck, with the arms folded: the
+elbows at their −100° fold stop, the shoulders at −15° (an estimate, §3.2).
+`tools/bus_cal.py` reads the same table, so a bench `pose` holds every joint it
+does not name at home.
 
 There are two zeroing mechanisms, and they are **not interchangeable**:
 
@@ -221,9 +239,9 @@ There are two zeroing mechanisms, and they are **not interchangeable**:
 | sets | a coarse zero, and keeps the zero away from the 0/4095 encoder wrap | a fine zero trim, plus the direction sign, which the servo cannot express |
 | side effect | leaves torque **off** | none |
 
-1. Hold the assembled robot at the neutral (standing) pose.
+1. Hold the assembled robot at the home pose: standing, the arms folded.
 2. Run `middle` on each servo. Never run it on a bare servo: it defines 2048 wherever the horn happens to sit.
-3. Run `cal zero` to absorb the residual. The horn seats on a 25-tooth spline, so a purely mechanical zero is never exact.
+3. Run `cal zero` to absorb the residual. The horn seats on a 25-tooth spline, so a purely mechanical zero is never exact. `cal zero` stores `zero_steps` = the tick read − `dir` × the home angle, so set an arm's `dir` before zeroing it; it refuses a joint whose plant 0 would land off the encoder.
 4. Run `cal save`.
 
 A zero left near 0 or 4095 truncates the joint's range at the wrap.
@@ -233,11 +251,11 @@ The `cal` subcommands, all in bench mode. Rows are the 17 bus joints; a
 
 ```
 cal show                          # per joint: id, zero, dir, fitted; and whether NVS was loaded
-cal zero [joint]                  # latch the current position as zero (all joints, or one)
+cal zero [joint]                  # latch the current position as the home pose (all joints, or one)
 cal dir <joint> <1|-1>
 cal set <joint> <zero> <1|-1>     # type a row in by hand, when the robot cannot be posed
 cal fit <joint> <0|1>             # say by hand whether this robot carries the servo
-cal save | load | reset           # reset erases NVS and returns to 2048 / +1, all fitted
+cal save | load | reset           # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
 cal migrate                       # explicit v1-blob path; see below
 ```
 
@@ -250,17 +268,19 @@ out as its 12 leg joints). `cal fit` sets it by hand.
 
 **How calibration is stored.**
 
-- The servo calibration is a versioned NVS blob (`firmware/main/cal_store.h`, magic "BMC1", version 3). It holds, for every bus joint:
+- The servo calibration is a versioned NVS blob (`firmware/main/cal_store.h`, magic "BMC1", version 4: every row in the plant's frame). It holds, for every bus joint:
   - the joint count (17);
   - `zero_steps`, `dir` and `fitted`;
   - the bus map (`kBusServoId`) it was measured under;
   - a CRC-32.
 - The boot load rejects a blob in any of these cases, and the robot then boots uncalibrated:
-  - it was measured under a different servo map (so every v3 calibration saved before the 2026-10-23 as-assembled map is rejected: recalibrate the v6 body);
+  - it was measured under a different servo map (so every calibration saved before the 2026-10-23 as-assembled map is rejected: recalibrate the v6 body);
   - its joint count is different;
   - it is corrupt.
 - An uncalibrated robot refuses `run` and `home`.
-- **A version-2 blob migrates at boot, exactly, with no re-calibration.** v2 was the prototype's: indexed by its 10 policy joints, with their servo map. Boot checks that map, puts each value on its JOINT's bus index — by name, because the bus map's IDs changed with the v6 assembly (`kLegacyJointNames`) — marks those ten fitted and the rest not, and re-saves the result as v3 under the same NVS key. The boot log says `cal: migrated v2 -> v3`.
+- **A version-2 blob migrates at boot, exactly, with no re-calibration.** v2 was the prototype's: indexed by its 10 policy joints, with their servo map. Boot checks that map, puts each value on its JOINT's bus index — by name, because the bus map's IDs changed with the v6 assembly (`kLegacyJointNames`) — marks those ten fitted and the rest not, and re-saves the result as v4 under the same NVS key. The boot log says `cal: migrated v2 -> v4`.
+- **A version-3 blob migrates at boot: the legs and the neck exactly, the arms NOT FITTED** (#368). v3 has v4's layout, but its arm rows (14–17) were in the arms' home frame, and `home` drives a plant-frame angle, so an arm row of unknown frame is never driven. Boot keeps every value (`cal show` lists them), marks the four arms NOT FITTED, and re-saves as v4. The boot log says `cal: migrated v3 -> v4 (arms not fitted until re-calibrated in the plant frame, #368)`.
+- **An arm is fitted only by `cal set`**, its plant-frame row typed in (§3.2), and stays fitted through `cal save` and boot. `cal zero` re-trims a fitted arm (held at its home pose) but skips an unfitted one, `cal fit <arm> 1` is refused on an unfitted arm, and `move` refuses an unfitted arm. The defaults have the arms NOT FITTED: an uncalibrated boot, and `cal reset`.
 - A v1 blob cannot prove its map. It migrates automatically only if it exactly equals the compiled reference table, `firmware/main/asbuilt_cal.h`. Otherwise `cal migrate` loads it into the live calibration for a human to check against §3.1 before `cal save`.
 - The IMU calibration (bias, mount, gyro scale) is a separate blob. It does not depend on the servo map.
 - **Re-zero after any horn or mechanical work.** Horn screws work loose.
@@ -321,17 +341,29 @@ isolation:
 - Roll and knee have `dir` −1 on both legs; yaw, pitch, ankle and ankle roll have +1. The servos are mounted the same way on each side, not mirrored.
 - The neck, shoulder and elbow signs are derived on the robot when they are fitted. **Never carry a sign over from another body.**
 - **The arms, derived 2026-11-16** on the bench (arms mounted upside down on a desk, wired to the old ESP32 controller on the Pi `biped.local`; video `~/arms/sweep_*.mp4` on the Pi). Each arm servo was a factory ID 1 (one had been set to 5) and was re-IDed alone on the bus, its joint identified by a ±100-tick wiggle on camera.
-  - **Zero is the owner's home pose, NOT the plant's 0**: "elbows backward, forearms pulled up", the forearm folded as far as the mechanism allows. `middle` on each servo there (home = 2048, carried in the servo's EEPROM), then `cal set <id> 2048 <dir>` and `cal save`. On the robot's board, `cal set` the same four rows and `cal fit` them.
+  - **Home is the owner's pose; zero is the plant's 0** (#368). Home: "elbows backward, forearms pulled up", the forearm folded as far as the mechanism allows. `middle` on each servo there (home = 2048, carried in the servo's EEPROM). The calibration rows are in the plant's frame, as on every joint, and `home` drives each arm to its home angle (`firmware/main/home_pose.h`), so the home pose is unchanged by the frame.
   - Signs, read from the fold: the elbow folds forward (plant −), so the side the folded forearm points to is the robot's front. Shoulder positive = back (plant convention). Elbow positive = opening from the fold stop.
 
-  | joint | ID | zero | `dir` | measured travel from home (ticks → degrees) |
-  |---|---|---|---|---|
-  | `R_shoulder` | 14 | 2048 | −1 | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
-  | `R_elbow` | 15 | 2048 | +1 | +ticks opens: free through +179.3°; −ticks = the fold hard stop at home (23 % load 3.5° in) |
-  | `L_shoulder` | 16 | 2048 | +1 | ±31.6° probed only (objects near the bench); no contact |
-  | `L_elbow` | 17 | 2048 | −1 | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
+  | joint | ID | zero (plant 0) | `dir` | home | measured travel from home (ticks → degrees) |
+  |---|---|---|---|---|---|
+  | `R_shoulder` | 14 | 1877 (estimate) | −1 | −15° (estimate) | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
+  | `R_elbow` | 15 | 3186 | +1 | −100° | +ticks opens: free through +179.3°; −ticks = the fold hard stop at home (23 % load 3.5° in) |
+  | `L_shoulder` | 16 | 2219 (estimate) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
+  | `L_elbow` | 17 | 910 | −1 | −100° | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
 
-  The elbows at ±1138 ticks from home (≈ 100° open) put each forearm in line with its upper arm, which matches the plant's −100° fold (`ARM_ROM` in `cad/v6/dimensions_v6.py`). The CAD's elbow range (−100 … +10) is far smaller than the 179° the bench elbows open freely. No policy holds or drives the arms yet (`kNumHeld` = 0); one that does must convert from the plant's frame to this one.
+  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them:
+
+  ```
+  cal set 14 1877 -1
+  cal set 15 3186 1
+  cal set 16 2219 1
+  cal set 17 910 -1
+  cal save
+  ```
+
+  - **The elbows' home is measured.** The elbows at ±1138 ticks from home (≈ 100° open) put each forearm in line with its upper arm, the plant's 0, so the fold stop is the plant's −100° (`ARM_ROM` in `cad/v6/dimensions_v6.py`: −100 … +10). `R_elbow`: 2048 + 1138 = 3186 (`dir` +1); `L_elbow`: 2048 − 1138 = 910 (`dir` −1). The CAD's elbow range is far smaller than the 179° the bench elbows open freely.
+  - **The shoulders' home is an estimate, to confirm on the robot.** Nobody has measured where the owner's home puts the upper arm in the plant's frame. −15° (15° forward of hanging) is the arms' folded rest pose in the CAD and the plant (`ARM_REST_SHOULDER`, Tom 2026-10-06; `HOLD_DEG` in `sim/mjx/robot_plant.py`; profile `v6ar`'s default pose), the folded pose the CAD sweeps clear of the legs. The other reading, the arm hanging (0, how [assembly.md §11d](assembly.md#11d-arms-a-mirror-pair) seats the upper arm on its horn), is one horn tooth (14.4°) away. Whatever the true value, `home` still lands on tick 2048 with these rows; only the meaning of a policy's shoulder angle depends on it. To confirm: with torque off, hang each arm plumb (plant 0) and read its tick (`pos 14`, `pos 16`): that tick is the shoulder's plant-0 zero. If it is not 1877 (R) or 2219 (L), `cal set` it, and change the shoulder's `kHomeDeg` entry to `dir` × (2048 − tick) × 360/4096 so `home` stays where it was.
+  - **The shoulders' encoder does not fit an arm policy yet.** Their policy range, −90 … +200°, fits the encoder only with the plant-0 zero in 1025 … 1818 (`dir` +1) or 2277 … 3070 (`dir` −1), that is with 2048 at plant +20 … +90°. With 2048 at home (about −15°) the encoder ends at plant +165°, short of the get-up's fold-up (shoulder 180°). Before an arm policy runs on the robot, re-centre each shoulder: torque off, the arm swung back to about plant +55° (the middle of the policy range), `middle 14` (or 16), then hang the arm plumb and `cal set` the tick read there as its zero (`dir` unchanged; about 2674 for `R_shoulder`, 1422 for `L_shoulder`). `home` then still folds the arm to its home angle; only the tick changes.
 
 - **The v6 legs, derived 2026-10-23** (each joint moved alone, ±8° to ±35° from the standing pose, filmed from the front; `hw_sessions/2026-10-23/calibration/`); every pair agrees across the legs:
 
@@ -370,11 +402,11 @@ trained target (the neck, the arms). Angles are in the sim joint frame.
 | ankle | ±45° | plant ctrlrange; not a stop (free to ±78°) |
 | ankle roll (11, 12) | ±25° | plant range; stop at +27.9 L / −26.9 R on the outer-edge-up side only |
 | neck yaw (13) | ±90° | plant range (`build/v6/sim/bimo_biped_v6ar.xml`); never probed |
-| shoulder (14, 16) | none (±360°, never clamps) | no software limit, by the owner's choice (2026-11-16); the encoder's 0…4095 is the only bound. Bench sweep: 179° free one way (R), the desk stopped the other at −127° (R); L probed ±31.6° only (objects nearby) |
-| elbow (15, 17) | 0° … +179° | measured 2026-11-16 (§3.2, arms): 0 = home = the fold hard stop; the open side is free through +179.3°, the end of the encoder range from home |
+| shoulder (14, 16) | none (±360°, never clamps) | no software limit, by the owner's choice (2026-11-16); the encoder's 0…4095 is the only bound. Bench sweep, from home: 179° free one way (R), the desk stopped the other at −127° (R); L probed ±31.6° only (objects nearby) |
+| elbow (15, 17) | −100° … +79° | measured 2026-11-16 (§3.2, arms): −100 = home = the fold hard stop; the open side is free through +79.3° (home +179.3°), the end of the encoder range from home. The policy range, −100 … +10°, sits inside it |
 
-The arm rows are in the arms' own frame (§3.2, arms), whose zero is the
-owner's home pose, not the plant's 0.
+The arm rows are in the plant's frame, like the rest; the bench measured them
+from home (§3.2, arms), which is the plant's −100° for the elbows.
 
 The leg rows are the v6 legs plant's policy range, not the robot's stops; the
 robot's **measured** stops lie outside every row and are below. The earlier

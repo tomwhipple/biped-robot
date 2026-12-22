@@ -236,21 +236,33 @@ extern "C" void app_main(void) {
     // difference is invisible until a leg moves the wrong way.
     g_cal_from_nvs = calLoad(calibration());
     const char* cal_how = g_cal_from_nvs ? "restored from NVS" : "DEFAULTS";
-    if (!g_cal_from_nvs && calMigrateV2(calibration())) {
-        // v2 -> v3, automatically and exactly: a v2 blob proves its servo
-        // map, so each servo's zero and direction land on its bus joint,
-        // the prototype's ten joints fitted, the rest absent (cal_store.h). Re-saved as v3.
+    if (!g_cal_from_nvs && calMigrateV3(calibration())) {
+        // v3 -> v4, automatically: the legs and the neck exactly as stored;
+        // the arms' rows were in their home frame, not the plant's, so they
+        // are kept but NOT FITTED, and nothing drives them until `cal set`
+        // types a plant-frame row in (cal_store.h, docs/servo-map.md 3.2).
         g_cal_from_nvs = true;
-        cal_how = "migrated v2 -> v3 (the prototype's 10 joints fitted)";
+        cal_how = "migrated v3 -> v4 (arms not fitted until re-calibrated "
+                  "in the plant frame, #368)";
+    }
+    if (!g_cal_from_nvs && calMigrateV2(calibration())) {
+        // v2 -> v4, automatically and exactly: a v2 blob proves its servo
+        // map, so each servo's zero and direction land on its bus joint,
+        // the prototype's ten joints fitted, the rest absent (cal_store.h). Re-saved as v4.
+        g_cal_from_nvs = true;
+        cal_how = "migrated v2 -> v4 (the prototype's 10 joints fitted)";
     }
     if (!g_cal_from_nvs && calMigrateV1(calibration())) {
-        // v1 -> v3, automatically and safely: a v1 blob that exactly matches
+        // v1 -> v4, automatically and safely: a v1 blob that exactly matches
         // the compiled as-built table (asbuilt_cal.h, the servo-map.md
         // measurement) IS that measurement, so it migrates without an
         // operator; anything else stays rejected and `run` refuses.
         g_cal_from_nvs = true;
-        cal_how = "migrated v1 -> v3 (matched as-built table)";
+        cal_how = "migrated v1 -> v4 (matched as-built table)";
     }
+    // Uncalibrated: the defaults (2048, +1) are no plant-frame arm row, so
+    // the arms start NOT FITTED (the legs and the neck stay as before).
+    if (!g_cal_from_nvs) calUnfitArms(calibration());
 
     // Bench mode, torque off: docs/wiring.md's bring-up order starts with a
     // released bus, and a board that wakes up holding a pose is a board that

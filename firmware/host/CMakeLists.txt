@@ -60,6 +60,7 @@ include_directories(
     ${COMPONENTS}/flailguard/include
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
+    ${COMPONENTS}/legodom/include
     ${COMPONENTS}/balance/include
     ${COMPONENTS}/gaitplay/include
     ${COMPONENTS}/flightrec/include
@@ -131,6 +132,10 @@ bimo_test(test_railguard test_railguard.cpp ${COMPONENTS}/railguard/railguard.cp
 
 bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
 
+# The leg odometry, and what the firmware's loops feed it (main/leg_odom_feed.h).
+bimo_test(test_legodom test_legodom.cpp ${COMPONENTS}/obs/actuation.cpp
+          ${COMPONENTS}/imu/imu.cpp ${COMPONENTS}/imu/fusion.cpp)
+
 # The flight recorder's wire format, against vectors from tools/flightrec.py.
 bimo_test(test_flightrec test_flightrec.cpp ${COMPONENTS}/flightrec/record.cpp)
 
@@ -153,7 +158,8 @@ bimo_test(test_obsdump test_obsdump.cpp
 # -- software in the loop (docs/sil-harness.md) -----------------------------
 set(SIL_SRC ${CMAKE_CURRENT_SOURCE_DIR}/sil_lib.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/sil_net.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/sil_gait.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/sil_gait.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/sil_odom.cpp)
 set(SIL_DEPS ${COMPONENTS}/obs/assembler.cpp
              ${COMPONENTS}/obs/actuation.cpp
              ${COMPONENTS}/policy/mlp.cpp

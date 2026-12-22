@@ -11,8 +11,9 @@ Walking and get-ups both train there (§11, §13). Distilled students of a legs
 walk run on the ESP32 at 50 Hz, as float and int8 nets (profiles `v6legs` and
 `v6legs256`, §9); the deployed one, `robot_legs_walk16_act_s128r24`, holds the
 built legs standing ([first-policy-stand.md](first-policy-stand.md)). Walking
-on the floor is not yet shown on hardware, and a policy for all 17 joints and
-its firmware are open (§13). What the robot is:
+on the floor is not yet shown on hardware. The firmware deploys a policy that
+drives the arms (profile `v6ar`, §9); one trained at the robot's arm
+stiffness, on the robot, is open (§13). What the robot is:
 [DESIGN.md](../DESIGN.md).
 
 Related: [AGENTS.md](../AGENTS.md) (working practices, bench safety),
@@ -81,7 +82,7 @@ same file. The robot preset (`--robot`) is §13.
 | | |
 |---|---|
 | joints | `{L,R}_{hip_yaw, hip_roll, hip_pitch, knee, ankle, ankle_roll}`, and in the ar plant `neck_yaw` and `{L,R}_{shoulder, elbow}`. Policy ranges: hip yaw ±45°, hip roll 30° adduction / 45° abduction, hip pitch −120…+90°, knee −130…+5°, ankle ±40°, ankle roll ±25° |
-| mass | 2.48 kg (ar), 1.51 kg (legs). Per-body inertia from the printed parts' STLs, the servos at their CAD places, and the pack, boards and bearings at their real places (`sim/build_v6_inertia.py`) |
+| mass | 2.48 kg (ar), 1.51 kg (legs). Per-body inertia from the printed parts' STLs, the servos at their CAD places, and the pack, boards and bearings at their real places (`sim/build_v6_inertia.py`). `bimo_biped_v6legs_meas_sole_split.xml` is the measured-sole plant at the robot's weighed 1.621 kg, with the best-estimate split (fasteners, leads and the pack added, the prints scaled to the total: torso 505 g, one leg 558 g, one foot 136 g; [the record](design-v6/2026-11-29-mass-split.md)); nothing uses it unless asked (`--xml`) |
 | payload | none on the robot: the camera is in the head, which the ar plant models. `train_mjx.py --payload` (default 0.154 kg, 24 mm aft of and 60.1 mm above the torso centre) applies only without `--robot` |
 | ground contact | 8 pad spheres per sole, the only floor contact. CAD meshes collide with the floor only in fall and recovery episodes. On the robot's measured-sole plant the pads carry the measured sole friction (§6) |
 | self-contact | inter-leg collision geoms with enumerated contact pairs |
@@ -102,21 +103,23 @@ Around the PD loop:
 
 | effect | model | knob |
 |---|---|---|
-| per-servo stiffness | kp and kd × a factor per servo — the position-loop P raised on chosen IDs, modelled as N × the fitted stiffness on the same envelope, as the design gates model it. `robot` = × 4 on the hip rolls (the STS3250s, the model's credit) and × 2.8 on the ankle rolls and knees (the bench's P 96 / D 0); `planb` = × 4 on all six (DESIGN.md §4); `asbuilt` = the gains the robot arms with (`firmware/main/servo_gains.h`: factory P 32 / D 32 everywhere, which the bench and the one-leg lift put at × 2.8 on every STS3215 and × 4 on the STS3250 hip rolls -- the model's kp 12 is soft for a real P 32; [servo-map.md](servo-map.md) §4), the only preset a deployable legs policy builds against; config.json records the resolved `{actuator: factor}` | `servo_kp_scale`, `--servo-kp-scale`; `servo_kp` / `servo_kd` also take one value per actuator |
+| per-servo stiffness | kp and kd × a factor per servo — the position-loop P raised on chosen IDs, modelled as N × the fitted stiffness on the same envelope, as the design gates model it. `robot` = × 4 on the hip rolls (the STS3250s, the model's credit) and × 2.8 on the ankle rolls and knees (the bench's P 96 / D 0); `planb` = × 4 on all six (DESIGN.md §4); `asbuilt` = the gains the robot arms with (`firmware/main/servo_gains.h`: factory P 32 / D 32 everywhere, which the bench and the one-leg lift put at × 2.8 on every STS3215 -- the neck and arms included -- and × 4 on the STS3250 hip rolls -- the model's kp 12 is soft for a real P 32; [servo-map.md](servo-map.md) §4), the only preset a deployable policy builds against (a plant without the neck and arms takes the leg rows; runs before 2026-11-29 trained the neck and arms at × 1); config.json records the resolved `{actuator: factor}` | `servo_kp_scale`, `--servo-kp-scale`; `servo_kp` / `servo_kd` also take one value per actuator |
 | floor contacts | `all`: the plant as drawn. `feet` (training only): only the sole pads touch the floor; the servo boxes, the fall colliders and the arms stop colliding with it, and the explicit self-collision pairs stay. Those contacts only matter in a fall, which ends the episode, but MJX reserves and solves their slots every step: on the robot plant `feet` cuts 182 contact slots to 56 and the physics step about 3.5× (laptop CPU). The referee always grades with `all` | `floor_contacts`, `--floor-contacts feet` |
 | bus latency | the first sub-steps of each tick still serve the previous target; 0–8 ms per episode, ±1 ms jitter per tick | `latency_ms`, `latency_ms_max`, `latency_jitter_ms` |
 | gear backlash | a deadzone of ±lash/2 on the PD error; 0.5–1.0° per episode | `--backlash-deg lo,hi` |
 | roll play | an EXTRA deadzone on the four roll joints (hip roll, ankle roll) only, on top of the backlash: the play downstream of the encoders. Calibrated on the legs-only body so a 30 mm one-foot lift tilts the torso ~5° with the stance encoders moving ~1° (`sim/roll_compliance.py`, [roll-compliance-2026-10-24](design-v6/roll-compliance-2026-10-24.md)); total roll deadzone ≈ 2.6°. 1.0–2.6° extra per episode in the legs-only runs, MJX and CPU | `--roll-lash-deg lo,hi` (`roll_lash_deg`, `roll_lash_deg_max`) |
-| roll series spring | a spring in series with the hip-roll and ankle-roll servos, beyond the encoder: the compliance the 2026-11-10 clamp test measured (30 mm one-foot lift, stance foot clamped: torso 9.4°, stance roll encoders 1.5° ankle / 0.4–0.7° hip; [the record](../experiments/policy/weight-transfer-gate/2026-11-10-robot/README.md), #277). Quasi-static, massless shaft: the link sees the roll PD in series with k (kp, kd × 1/(1 + kp/k)), and every encoder reading (the q and q̇ observations, the `--dq-obs-window` history, the `--fw-goal-speed` feedback) is the servo shaft, link + τ/k. k drawn per episode per role, uniform in k, L and R sharing it; one value = fixed; a role left out is rigid. The weight-transfer gate's Round 3 clamp fit (hip 11.0, ankle 17.75 N m/rad, no roll play) gives 9.2–9.3° on the training plant's clamp test (`tests/test_roll_series.py`); the rigid plant gives 2.8° (no play) to 4.2° (1.25°). The same springs over-unload the stance foot on the both-feet-down foot-load ladder (Round 3), so the recipes draw `hip=10:25,ankle=16:40` (the fit at the soft end, about 2.3× stiffer at the other): with `--roll-lash-deg 0.5,2.0` the clamp tilt spans 6.2–12.7° (L lifted), 7.5–9.2° at the range's centre. Off by default. MJX and CPU; config.json records it, so the referee and `grade.py` grade a run on its own spring | `--roll-series-k hip=LO:HI,ankle=LO:HI` (`roll_series_k`, N m/rad) |
+| roll series spring | a spring in series with the hip-roll and ankle-roll servos, beyond the encoder: the compliance the 2026-11-10 clamp test measured (30 mm one-foot lift, stance foot clamped: torso 9.4°, stance roll encoders 1.5° ankle / 0.4–0.7° hip; [the record](../experiments/policy/weight-transfer-gate/2026-11-10-robot/README.md), #277). Quasi-static, massless shaft: the link sees the roll PD in series with k (kp, kd × 1/(1 + kp/k)), and every encoder reading (the q and q̇ observations, the `--dq-obs-window` history, the `--fw-goal-speed` feedback) is the servo shaft, link + τ/k. k drawn per episode per role, uniform in k, L and R sharing it; one value = fixed; a role left out is rigid. The weight-transfer gate's Round 3 clamp fit (hip 11.0, ankle 17.75 N m/rad, no roll play) gives 9.2–9.3° on the training plant's clamp test (`tests/test_roll_series.py`); the rigid plant gives 2.8° (no play) to 4.2° (1.25°). The same springs over-unload the stance foot on the both-feet-down foot-load ladder (Round 3), so the recipes draw `hip=10:25,ankle=16:40` (the fit at the soft end, about 2.3× stiffer at the other): with `--roll-lash-deg 0.5,2.0` the clamp tilt spans 6.2–12.7° (L lifted), 7.5–9.2° at the range's centre. Per side: `L_hip=`, `R_hip=`, `L_ankle=`, `R_ankle=` keys override their role on that side, and each side then draws its own k; the flight records' single-support give beyond the encoders fits `L_hip=10.3,R_hip=19.5,L_ankle=11.3,R_ankle=16.5` (the left stance chain about twice as soft as the right, on the original left yoke), and in the 11-16 walk replay only the left pair, `L_hip=10.3,L_ankle=11.3` with the right rigid, keeps both sides' snaps ([the record](design-v6/2026-11-28-gear-compliance.md)); grade with `GRADE_ROLL_SERIES=L_hip=10.3,L_ankle=11.3`. Off by default. MJX and CPU; config.json records it, so the referee and `grade.py` grade a run on its own spring | `--roll-series-k hip=LO:HI,ankle=LO:HI` or `L_hip=..,R_hip=..,L_ankle=..,R_ankle=..` (`roll_series_k`, N m/rad) |
 | roll play beyond the encoder | free play inside the hip-roll and ankle-roll servos, between the position sensor and the output horn: the 2026-11-11 clamp session (`hw_sessions/2026-11-11/m277/NOTES.md`; the fit and its numbers are in [the weight-transfer gate](../experiments/policy/weight-transfer-gate/README.md), #277). The servo shaft is position-controlled and is what every encoder reading is (the q and q̇ observations, the `--dq-obs-window` history, the `--fw-goal-speed` feedback); the link floats inside ±play/2 of the shaft with no torque between them, and the servo's PD reaches it only at a band edge, through a contact that pushes only. A free shaft runs to the set point at up to the no-load speed. Drawn per episode per joint, uniform; `LO:HI` sets all four rolls, `hip=LO:HI,ankle=LO:HI` each role, and `L_hip=`, `R_hip=`, `L_ankle=`, `R_ankle=` one side's joint (overriding its role there); one value = fixed. The clamp fit (`fit_rollplay.py`, the robot's own poses, R foot welded, grade plant with the measured mass, no roll lash) is hip 4°, ankle 5° peak to peak: 30 mm lift 7.9° (robot 8.45–8.7°) with the stance encoders 1.9° / 0.8° (robot 1.1–1.5° / 0.35–0.45°), a hand-pushed swing of 9.4° with 5.7° of it beyond the encoders (robot ~6.1°), and 2.5° after an 81 mm shift (robot 2.7°); the rigid plant tilts 2.7°. With the roll lash on as well the encoders move about twice the robot's and the fit is worse, so a recipe with this flag drops `--roll-lash-deg`; the recipes draw `hip=3:5,ankle=4:6`. The play breaks the both-feet-down foot-load ladder at its far rungs (the plant falls off the 80.6 and 86.8 mm shifts toward L at the fit; the robot stands on them), which the model does not yet explain. Exclusive with `--roll-series-k`. Off by default. MJX and CPU; config.json records it, so the referee, `grade.py` and the distil rebuild a run on its own play | `--roll-play-deg LO:HI` or `hip=LO:HI,ankle=LO:HI`, per side `L_hip=LO:HI,R_hip=...,L_ankle=...,R_ankle=...` (`roll_play_deg`, degrees peak to peak) |
 | foot-off sag | when a foot leaves the floor the body rolls toward it beyond the stance encoders and rings (2026-11-16 walks: 6.4° on a left stance, 2.9° on a right one, released over ~0.66 s; `hw_sessions/2026-11-16/DESIGN_moving_lift_gait.md` §1, #297). The model: a spring (60 N m/rad) in series with each hip-roll and ankle-roll servo beyond its encoder, in the series spring's quasi-static form (the encoders read the shaft), whose rest angle carries a preload toward the other foot scaled by its own foot's share of the floor load (sole-pad penetration), 30 % of it at the ankle, 70 % at the hip. In double support the two preloads push against each other through the floor; as a foot unloads the stance leg's preload is released and the body sags as fast as the swing foot rises. The value is the static sag per stance side; replayed on grade.py's plant against six 2026-11-16 track walks (`experiments/roll-balance/footoff_sag.py`, the roll-balance README) the left-stance sag is within 11 %, the right stance within 30 % on the march and the quick raises and 35-87 % high on two forward walks, the clean walks stay up and the quick-raise walks tip (on left stances only); the ringing after the first peak is more damped than the robot's. Exclusive with `--roll-play-deg` and `--roll-series-k`; used without `--sole-in-mm`, which stands in for the same inner edge (together they tip clean steps). Off by default. MJX and CPU (parity R21); config.json records it, so the referee, `grade.py` and the distil rebuild a run on its own sag; graders use the `sag_L=`, `sag_R=` terms | `--footoff-sag L=lo:hi,R=lo:hi` (`footoff_sag`, degrees; recommended DR 0.5-1.5× the fit: `L=3.2:9.6,R=1.45:4.35`) |
 | supply sag | the servo bus droops under load: V = V0 − R·I per 2 ms sub-step, V0 the supply voltage, I the summed current of every servo on the bus (the lossless-bridge model `sim/current_budget.py` budgets with, each servo with its own physical type's constants: per servo 30 mA idle + (max(τq̇, 0) + K_CU τ²)/V, K_CU 3.75 for an STS3215 and ~2.10 for an STS3250, capped at that servo's real stall current × V/12 (2.7 A / 4.2 A at 12 V), so an envelope-scaled `--servo-envelope` torque is not priced as real current), and every servo's stall torque and no-load speed scale with V/V0, as `--supply-voltage` scales them. The 2026-11-03 bench supply measured V = 12.02 − 0.44 Ω·I (11.7 V below 1 A, 10.7 V at the 3.3 A first-step kick; `hw_sessions/2026-11-04/NOTES.md`, #6); the flight records give 0.45 Ω on the bench leads and 0.18 Ω on the 850 mAh pack, both through the General Driver, and budget 0.11 Ω (0.06–0.23) for the robot on power lite ([supply-resistance record](design-v6/2026-11-22-supply-resistance-estimate.md); a get-up A/B trains on `0.06:0.23`). Explicit and stable: a sub-step's current sets the next sub-step's supply, which moves halfway there each sub-step (`SAG_RELAX`, ~3 ms; the whole step rings under a saturated load), floored at half the supply as an arithmetic guard. The standing robot draws ~0.5 A (11.77 V at 12 V, R 0.44). R fixed or drawn per episode, uniform. Off by default (bit-exact). MJX and CPU (`sim/supply_sag.py`, parity R24, `tests/test_supply_sag.py`); config.json records it, so the referee grades a run on its own sag; `grade.py` grades any run on it with `GRADE_PLANT_TERMS=supply_ohm=0.44` | `--supply-sag-ohm R` or `LO:HI` (`supply_sag_ohm`, ohms; the bench: `0.44`; power lite: `0.11`, `0.06:0.23`) |
+| servo temperature | each servo's temperature (the STS register 63 sensor) as a first-order thermal node, τ_th dT/dt = T_idle + Rth·P − T, heated by the sim's own copper loss P = K_CU τ² (the bridge model's term; a tick's sub-steps averaged), and the STS's over-temperature cutoff: a servo at 70 °C (register 13's default; servo-map §4) goes limp for the rest of the episode. Fitted on the flight records' register 63 (40 h of powered robot, 12 leg servos, 2026-10-30..11-17; [the record](design-v6/2026-11-25-servo-thermal.md), `experiments/servo-thermal/`): τ_th 8 min / Rth 16 K/W for an STS3215, 14 min / 30 K/W for an STS3250 (against the sim's K_CU), T_idle 29 °C (a ~22 °C room plus the electronics' 6–9 °C standby rise). Inside a 10–45 s episode a servo heats a few °C at most, so the option's value is the START temperature: fixed, or drawn per episode per servo, uniform (a robot that has been working). Torque derating below the cutoff is not modelled: no record measures it. Off by default (bit-exact); the physics is untouched until a servo reaches the cutoff. MJX and CPU (`sim/servo_thermal.py`, parity R29, `tests/test_servo_thermal.py`); config.json records it, so the referee grades a run on it and writes a `thermal` block per scenario into the scorecard json (per joint: mean heat, rise, peak, cut-offs, and the minutes to 70 °C were that heat held); `grade.py` grades any run on it with `GRADE_PLANT_TERMS=servo_temp=<°C>` | `--servo-thermal T` or `LO:HI` (`servo_thermal`, °C at the episode start; idle: `29`) |
 | actuation lag | three cascaded first-order stages on the commanded target (the firmware command shaper's structure), pole drawn per episode | `--act-lag lo,hi` (Hz) |
 | dead time | the servo serves the target from 0–N control ticks ago | `--act-delay-max N` |
 | quantization | observed q and q̇, and the commanded targets, on the 4096-tick grid and integer steps/s | `--quantize` |
 | joint-velocity observation | the robot's q̇ is the STS3215 speed register 58: the mean joint velocity over the last ~40 ms (~20 ms late) in 50 steps/s (4.4°/s) steps (the 2026-11-05 kick analysis, `hw_sessions/2026-11-05/kick_analysis.md` §3, not in git). The observed q̇ becomes (q_t − q_t−N) / (N · 20 ms), N fixed or drawn per episode, then rounded to Q steps/s (replacing `--quantize`'s 1-step q̇ rounding). The robot's model is N 2, Q 50. Off by default (the instantaneous q̇). MJX and CPU; `grade.py` probes `… dqlag` and `DQ_OBS_WINDOW` apply it to a trained policy | `--dq-obs-window N` or `lo,hi`, `--dq-obs-quantum Q` |
 | free play | the roll play beyond the encoders is `--roll-play-deg` (the encoders reading the servo shaft, the link free inside the band), fitted per role to the 2026-11-11 clamp session; `--roll-lash-deg` (a deadzone on the servo error, the encoders reading the link) and `--roll-series-k` (a spring, the encoders reading the shaft) are the other two forms. The referee inherits each from `config.json`. Still open: the both-feet-down ladder, where the fitted play falls off the far rungs the robot stands on; the double-stance hysteresis the robot shows (the same shifted pose 4.2° apart by direction; the sim 0.7°); and the stance encoders moving more under load than the robot's (1.9° / 0.8° against 1.1–1.5° / 0.35–0.45°) |
 | rough floor | `build/v6/sim/terrain_mosaic.npz` (from `sim/mjx/gen_terrain_mosaic.py`): 12 × 6 m of 1 m tiles, 2–6 mm carpet-like texture, a random spawn point per episode | `--terrain` |
+| lab world | the lab as the rover mapped it (`sim/worlds/lab_2026_12.json`, [record](design-v6/2026-12-18-lab-world.md)): walls, furniture and clutter as static boxes on the plane (cylinders as boxes of equal footprint), cables as 7 mm capsules on request, all at sliding μ 0.6 (priority over the pads and the floor draw). Only the robot's big geoms meet them (torso, thigh and shin links, ankle blocks, foot plates; arms and head on the armed plant); cables also meet the sole pads. The same geoms in both envs (`sim/world_geoms.py`); one static model for every env. Spawn on the home marker facing +x, or with `--world-spawn` uniformly over the world's spawn cells (0.25 m clear of everything) with a uniform heading. On request each floor zone (lab carpet, doorway, hallway) has its own sliding μ, one draw per surface per episode from the range its JSON assumes (0.4–0.9, none measured), set under each sole pad from the zone it is in; `--contact-mu` holds outside the zones. On request each parallel env gets its own room (with domain randomisation): furniture, clutter and cables moved up to 0.15 m, turned up to 15° (cables any way), footprints ×0.8–1.2, heights over each label's plausible range, cable radius 2.5–5 mm, 1 in 10 absent, all assumed; walls stay, and a `--world-spawn` start keeps 0.20 m from its env's room. The referee grades the literal room. The policy still sees nothing of the room. The referee grades the comparable scenarios on the open plane and adds `lab_wander`, `lab_route`, `lab_cables` for a world run; `lab_cables_45` (every cable at 45°, from every side) and friction per zone (`--zone-friction`) only when asked | `--world NAME`, `--world-groups wall,furniture,clutter[,cable]`, `--world-spawn`, `--world-floor-friction`, `--world-room-variation` |
 
 The bench numbers behind these knobs: the servo's dead time measures ≈ 85 ms
 (4 ticks); a three-stage 2 Hz pole reproduces the joint motion measured in a
@@ -528,6 +531,16 @@ the firmware does.
 `|π(mirror(obs)) − mirror(π(obs))|`, with the signed left/right permutations
 derived from the plant in `sim/mjx/mirror.py`: symmetry pressure on the policy
 itself, on every sample, where the touchdown penalty only acts at touchdowns.
+The loss only helps if the env itself is a mirror image of itself.
+`sim/mjx/env_mirror.py` checks that: it steps a state and its mirror with
+mirrored actions and compares every state leaf, the obs, each reward term and
+the imitation reference. It also lists the plant's L/R differences and splits a
+closed-loop yaw into the env's share and the policy's (π against its mirror image
+`M π(M o)`). `--write-mirror` writes that mirror-image policy as a run, so
+`grade.py` can grade it beside the original. `tests/test_env_mirror.py` holds the
+env code to float noise on a symmetrized plant. The plant itself is not a mirror
+image: the legs are the same printed parts on both sides, so their CoMs sit 1–5 mm
+to the left in both legs.
 
 Rules the arithmetic encodes:
 
@@ -630,6 +643,7 @@ freeze them.
 | `--roll-play-deg lo:hi`, `hip=lo:hi,ankle=lo:hi` or per side `L_hip=lo:hi,...` | free play inside the roll servos beyond the encoder, degrees peak to peak | the stance leg's 2026-11-11 clamp play (§2) |
 | `--footoff-sag L=lo:hi,R=lo:hi` | the foot-off sag per stance side, degrees (preloaded springs beyond the roll encoders, released as the other foot unloads) | the 2026-11-16 walks' release at lift-off (§2) |
 | `--terrain`, `--quantize` | rough floor; tick quantization | §2 |
+| `--world NAME`, `--world-groups a,b`, `--world-spawn` | the lab world's static geoms (sim/worlds/NAME.json); which groups (default wall,furniture,clutter; cable, door opt-in); spawn over the world's spawn set | §2 |
 
 `--discovery` strips DR, payload, latency, backlash and pushes: a clean-physics
 stage for finding a skill at all, before a warm-started stage puts the
@@ -747,6 +761,12 @@ Training runs **at night only**; days belong to the box's owner.
   `build/v6/sim`) are there to referee it. If uncommitted files
   block the fast-forward, it stashes only the paths upstream also changed, under
   a tag. It then verifies HEAD; if that fails, the log says `STALE REFEREE`.
+  A `BRANCH=` job's run is marked with the commit it trained on
+  (`referee_code.json` in the run directory); so is a distilled student whose
+  recorded commit is not on main. Until that commit is on main,
+  `eval_precision.py` grades the run in a worktree at that commit with its own
+  plant (`sim/mjx/referee_tree.py`; trees in `~/code/robot-mjx/night/referee-trees`),
+  and writes the results into the same run directory.
 - **Re-planning.** `infra/night/plan_morning.sh` (cron 05:30 and 07:30; also
   started by a collector that finishes between 00:00 and 07:30) waits until the
   runner and collector locks are free and no `state.done.*` is left (3 h cap),
@@ -763,8 +783,11 @@ Training runs **at night only**; days belong to the box's owner.
   only the continued runs, and starts the runner again if jobs remain and the
   window is still open. A failed or empty plan, a held runner lock, or the day
   (07:00 to 22:00) starts nothing. Tests: `tests/test_night_continue.py`.
-  `infra/night/ensure_queue.sh` (cron 21:30) tops the queue up to five jobs
-  from `night/fallback.job` with fresh seeds if the planner left it short.
+  `infra/night/ensure_queue.sh` (cron 21:30) tops the queue up from
+  `night/fallback.job` with fresh seeds if the planner left it short: to five
+  jobs, or, if the queue is empty (no plan), to a full night of twelve
+  teacher + stock-distil pairs. Each fallback `--robot` teacher is followed by
+  its `_s128r24` distil (2026-12-06: five fallback teachers ran with none).
   Both run from their `night/` copies.
 - **Fix and continue.** When a harness step fails, `infra/night/claude_fix.sh`
   starts a headless Claude Code session (Opus) with the failure and the log
@@ -907,7 +930,8 @@ Pass criteria, in addition to not falling:
 | `square_return` | loco | 1 m square by waypoints (P steering on ground truth) | all 4 waypoints; ends < 0.25 m from start |
 | `circle_return` | loco | vx 0.35, wz 0.7 for one circle | ends < 0.35 m from start; mean radius ≥ 0.3 m |
 | `goal_home` | loco | the circle, then P homing with body-frame creep inside 0.3 m | ends < 0.10 m from start; radius ≥ 0.3 m |
-| `push_gauntlet` | loco | vx 0.4 under 0.6–1.4 m/s kicks at 8 % per tick | ≥ 2.0 m covered; lateral ≤ 0.5 m; heading within 35° |
+| `push_gauntlet` | loco | vx 0.4 for 13 s under the referee's standard shoves (5 N for one tick, 1 % per tick), as in every scenario: not a hard-push test | ≥ 2.0 m covered; lateral ≤ 0.5 m; heading within 35° |
+| `kick_gauntlet` | on request (`--scenarios`) | the same walk under real kicks: the torso's velocity jumps 0.6–1.4 m/s in a random direction at 8 % per tick (about four a second) | as `push_gauntlet` |
 | `speed_ladder` | loco | vx 0.1 → 0.3 → 0.6 → 0.9 → 1.2 m/s, 4 s rungs | speed MAE ≤ 0.20 m/s over each rung's back half |
 | `pursuit` | loco | chase a target moving at 0.18 m/s | final gap ≤ 0.40 m |
 | `reversal` | loco | vx 0.5 → −0.3 → stop | velocity inside the band for 0.5 s within 2 s of each flip |
@@ -926,8 +950,8 @@ Pass criteria, in addition to not falling:
 | `recover_sit` | getup | start seated, command stand | held stand within 5 s; ≥ 85 % height at the end |
 | `recover_fallen` | getup | start from a settled ragdoll | held stand within 6 s; ≥ 85 % height at the end |
 
-(Heights are fractions of the plant's nominal torso height.) `handover_stand`
-and `walk_steps_L/R` exist behind `--scenarios` only, so they never move the comparable totals.
+(Heights are fractions of the plant's nominal torso height.) `handover_stand`,
+`kick_gauntlet` and `walk_steps_L/R` exist behind `--scenarios` only, so they never move the comparable totals.
 A run can ask for extra scenarios on its own default card with `train_mjx.py
 --eval-scenarios walk_steps_L,walk_steps_R` (recorded in `config.json`); the card
 then has more rows than its family's, and its total is not comparable with the
@@ -1110,6 +1134,24 @@ run the way the robot runs it (coast to π/2, 12 Hz shaper), it holds x1.5 loop 
 Until 2026-11-02 the profile held the walk14 (256, 256) student as a timing and parity
 test net (§6.1 of the firmware design); the timing does not depend on the weights.
 
+**`v6ar`**: a policy that drives the arms, on the robot's full plant
+(`build/v6/sim/bimo_biped_v6ar_meas.xml`, `--robot --robot-arms`): 16 policy
+joints, the 12 of `v6legs` then `L_shoulder, L_elbow, R_shoulder, R_elbow` (servos
+16, 17, 14, 15), the neck held at 0; frame 67, network 201 → 128 → 128 → 32. It
+carries an untrained test net (`tools/make_test_policy_run.py --out
+v6ar_getup_testnet` with the get-up recipe and `--servo-kp-scale asbuilt`)
+until a get-up trained at the robot's arm stiffness exists: every get-up run
+so far trained the neck and arms at × 1, which `servo_gains.h` refuses at
+compile time. Its ESP32 image also waits on the arms' calibration in the
+plant's frame ([firmware-design.md](firmware-design.md) §8). Through the SIL
+library (a local profile on its run) the w19k get-up student
+`robot_getup_w19k_s128r24an3` gets up as it does in python: SIL column
+2026-11-29, prone 8/8, prone-fall 8/8, supine-ph 7/8 (one seed not up by the
+deadline, no falls), against python's 8/8 on each; the firmware's net
+matches brax to 1e-6 on the library's own observations. To deploy a trained
+one: `make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name
+<run> --sil`.
+
 **`v6legs`**: the robot's legs-only body, `build/v6/sim/bimo_biped_v6legs.xml`,
 `--robot`, action map `full`. 12 policy joints in the sim's actuator order —
 `L_hip_yaw, L_hip_roll, L_hip_pitch, L_knee, L_ankle, L_ankle_roll`, then the
@@ -1240,6 +1282,7 @@ the obs-spec generator rebuild the same robot:
 | reward roles | every policy joint must resolve to a role (`joint_role` in both envs: the six per-leg roles, neck, shoulder, elbow) or the env refuses to build — a joint a plant adds is held or named, never trained unregularized by accident. The posture, dof-limit and imitation terms sum over every policy joint, so the ankle roll is in them; the imitation reference keeps the sole level in pitch and roll (`mimic_sole_level`, §5) |
 | mirror | `mirror.py` maps over the policy joints (`joints=env._act_names`, as `--w-mirror-loss` passes them) and maps an unprefixed joint onto itself |
 | referee | `eval_precision.py` recognises the robot's plant by its ankle rolls and IMU (and the head camera where the plant has a head): no pinned payload; `recover_sit` and `recover_fallen` are n/a (the robot gets up with the scripted arm sequence; legs alone cannot get this body up), `handover_stand` is n/a; every other scenario runs. n/a scenarios are listed in the scorecard and left out of the totals. `eval_ref.py` rebuilds the same world from `config.json` |
+| `grade.py` | runs a policy over the 12 leg joints on an armed plant too, neck and arms held (a legs-only run with `GRADE_XML=<armed plant>` gets the same holds): every probe, the compass and plants A–E. Its actuator, sole, play, sag and spring numbers were fitted on the 1.5 kg legs-only bench robot, so an armed grade ranks policies under a stated plant and is not calibrated; what carries over is in its docstring, and the table marks armed rows |
 | parity | `sim/mjx/parity_test.py` blocks R1–R3 gate the CPU/MJX arithmetic on the robot's plant — `planb` stiffness, the held neck, a 17-servo plant with the arms held, the sole-level reference, quantization, airborne and in stance; `--robot-only` runs just those. `tests/test_robot_plant.py` is the smoke test |
 
 **Open before Gate E:**

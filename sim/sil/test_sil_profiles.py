@@ -40,7 +40,8 @@ CHILD = r'''
 import json, os, sys
 import numpy as np
 ROOT = sys.argv[1]; run = sys.argv[2]
-sys.path[:0] = [os.path.join(ROOT, "sim"), os.path.join(ROOT, "sim", "mjx")]
+sys.path[:0] = [ROOT, os.path.join(ROOT, "sim"), os.path.join(ROOT, "sim", "mjx")]
+import paths
 import eval_precision as E
 run_dir = os.path.join(ROOT, "sim", "runs", run)
 cfg = json.load(open(os.path.join(run_dir, "config.json")))
@@ -67,7 +68,10 @@ else:
 lib.set_shaper(0.0)
 ad = H.SilActAdapter(lib, env, py_act=py)
 env.reset(seed=3)
-env.set_command(0.2, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+# a walk at 0.2 m/s; a get-up (every episode starts down) trained only on the
+# stand command, which is what it is fed
+getup = float(cfg.get("recover_mix") or 0.0) >= 1.0
+env.set_command(0.0 if getup else 0.2, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
 H.pin_gait_clock(env)
 for _ in range(25):
     a = ad(env._obs())
@@ -156,6 +160,15 @@ def test_profile_frozen_commands_are_the_training_values(profile):
     fd, nc = int(env.obs_frame), int(env._ncmd)
     off = fd - nc
     frozen = [i for i in range(nc) if std[off + i] <= 1e-5]
+    env.set_command(0.0, 0.0, 0.0, 1.0)
+    stand = np.array(env._cmd, dtype=np.float32)
+    if float(cfg.get("recover_mix") or 0.0) >= 1.0:
+        # a get-up: every episode starts down and is fed the stand command,
+        # not the sampler's draws, so a frozen channel holds the stand's value
+        assert frozen, "a get-up run varies every command channel"
+        for i in frozen:
+            assert stand[i] == mean[off + i], (i, stand[i], mean[off + i])
+        return
     draws = []
     for seed in range(40):
         env.reset(seed=seed)
@@ -172,6 +185,5 @@ def test_profile_frozen_commands_are_the_training_values(profile):
             assert np.ptp(draws[:, i]) > 0.0, (
                 f"cmd[{i}] varies in the normaliser but not in the sampler")
     # the walk policy's stand command is the trained one in every channel
-    env.set_command(0.0, 0.0, 0.0, 1.0)
     for i in frozen:
-        assert np.float32(env._cmd[i]) == mean[off + i]
+        assert stand[i] == mean[off + i]

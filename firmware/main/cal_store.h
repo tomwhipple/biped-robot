@@ -38,6 +38,15 @@ namespace robot {
 // indexed by the prototype's 10 policy joints; a v2 blob migrates to v3
 // exactly and automatically at boot (calMigrateV2), so the robot keeps its
 // calibration across the change.
+//
+// v4 (#368) has v3's layout; the version says every row is in the PLANT's
+// frame (zero_steps = the tick at plant 0). v3's arm rows (14-17) were in the
+// arms' own home frame (zero = the owner's folded home pose), and `home` now
+// drives the arms to a plant-frame angle (home_pose.h), so an arm row of
+// unknown frame is never driven: a v3 blob migrates at boot exactly for the
+// legs and the neck, with the arms kept (values intact, for `cal show`) but
+// NOT FITTED (calMigrateV3). An arm becomes fitted again only by `cal set`,
+// a plant-frame row typed in, or by loading a v4 blob saved after one.
 constexpr int kCalPad = 4 - (3 * obs::kNumBusJoints) % 4;   // 1..4
 struct CalBlob {
     uint32_t magic;          // kCalMagic
@@ -52,7 +61,21 @@ struct CalBlob {
 };
 
 constexpr uint32_t kCalMagic = 0x424D4331;   // "BMC1"
-constexpr uint16_t kCalVersion = 3;
+constexpr uint16_t kCalVersion = 4;
+
+// The arm joints (R/L shoulder and elbow): the rows whose frame changed in v4.
+constexpr bool isArmBusJoint(int b) {
+    return b >= 0 && b < obs::kNumBusJoints &&
+           (obs::detail::sameName(obs::kBusJointNames[b], "R_shoulder") ||
+            obs::detail::sameName(obs::kBusJointNames[b], "R_elbow") ||
+            obs::detail::sameName(obs::kBusJointNames[b], "L_shoulder") ||
+            obs::detail::sameName(obs::kBusJointNames[b], "L_elbow"));
+}
+
+// Mark the arm rows NOT FITTED, values kept: what a calibration whose arm
+// rows are not known to be in the plant's frame must look like (a v3 blob,
+// the defaults, `cal reset`). Nothing drives an unfitted servo.
+void calUnfitArms(obs::Calibration& cal);
 
 // Pure, host-testable: pack/unpack + integrity. Unpack returns false and
 // leaves `out` untouched on any mismatch, so a corrupt or stale blob falls
@@ -60,6 +83,12 @@ constexpr uint16_t kCalVersion = 3;
 void calPack(const obs::Calibration& cal, CalBlob& out);
 bool calUnpack(const CalBlob& blob, obs::Calibration& out);
 uint32_t calCrc32(const void* data, size_t len);
+
+// v3 -> v4 (the automatic boot migration, #368): a v3 blob passes every v4
+// check but its version, and unpacks with the arms NOT FITTED (calUnfitArms);
+// the legs and the neck exactly as stored.
+bool calUnpackV3(const CalBlob& blob, obs::Calibration& out);     // pure
+bool calMigrateV3(obs::Calibration& out);                         // ESP side
 
 // -- the prototype-era layouts ----------------------------------------------
 // v1 and v2 were indexed by the 10-DOF prototype's POLICY joint order, under
@@ -98,7 +127,7 @@ bool calMigrateV2(obs::Calibration& out);                         // ESP side
 // migration (CLI `cal migrate`). A v1 blob cannot prove which servo map it
 // was measured under, so boot rejects it unless it equals the as-built table;
 // otherwise a HUMAN verifies the values against docs/servo-map.md, and
-// `cal save` re-saves them as v3. The machine never trusts v1 on its own.
+// `cal save` re-saves them as v4. The machine never trusts v1 on its own.
 struct CalBlobV1 {
     uint32_t magic;
     uint16_t version;        // 1
@@ -120,7 +149,7 @@ bool calLoadV1(obs::Calibration& out);                            // ESP side
 bool calIsAsBuilt(const obs::Calibration& cal);
 
 // The v1 automatic path, called at boot when the v3 and v2 loads fail: v1
-// blob present AND equal to the as-built table -> adopt it and re-save as v3,
+// blob present AND equal to the as-built table -> adopt it and re-save as v4,
 // return true. Anything else -> false, robot boots uncalibrated, `run`
 // refuses.
 bool calMigrateV1(obs::Calibration& out);                         // ESP side

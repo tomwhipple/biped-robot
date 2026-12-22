@@ -6,6 +6,7 @@
 // task, so there is no cross-task state beyond the status atomics, each of
 // which has this file as its only writer.
 #include "wifi_link.h"
+#include "beacon.h"
 #include "timesync.h"
 
 #include <string.h>
@@ -22,7 +23,6 @@
 #include "linkproto/protocol.h"
 #include "lwip/sockets.h"
 #include "nvs.h"
-#include "power_rail.h"
 #include "shared.h"
 
 namespace robot {
@@ -105,18 +105,8 @@ void wifiLinkTask(void*) {
     };
     Commander cmdr = {};
     bool have_cmdr = false;
-    // The INA219's read count, as last seen, and when it last moved: the beacon's
-    // pack_mv is 0 once it has not moved for 1 s, whatever g_pack_mv still holds
-    // (housekeeping zeroes that, but not while a long CLI command blocks it).
-    uint32_t pack_reads_seen = 0;
-    int64_t pack_moved_us = -10 * 1000 * 1000;
-    // The g_joint_pose publish count of the last pose we beaconed. The loop
-    // publishes at 50 Hz and this beacons at 10 Hz, so while armed the count
-    // always moves between beacons; the same value twice means ctrl is
-    // benched (the CLI owns the bus, nothing is measured) and the beacon
-    // drops back to the classic frame rather than send a stale pose as if
-    // it were fresh. joints=() on the client is the honest "no pose".
-    uint32_t pose_seq_sent = 0;
+    // This channel's beacon and its freshness state (beacon.h).
+    Beacon beacon;
 
     for (;;) {
         if (!g_connected.load()) {
@@ -180,10 +170,10 @@ void wifiLinkTask(void*) {
             }
         }
 
-        // 10 Hz telemetry to whoever commanded last. Unlike the UART path
-        // this is NOT gated on kRun: UDP has no CLI text to interleave with,
-        // and a beacon you can hear while benched is what makes the link
-        // verifiable without arming the control loop.
+        // 10 Hz telemetry to whoever commanded last, in every mode: a beacon
+        // you can hear while benched is what makes the link verifiable
+        // without arming the control loop. (The UART tether's commander gets
+        // the same, link_task.cpp.)
         const int64_t now_us = esp_timer_get_time();
         if (have_cmdr && now_us >= next_tlm_us) {
             // Drift-free schedule: the task wakes every <=50 ms (the recv
@@ -193,100 +183,12 @@ void wifiLinkTask(void*) {
             // bursting to catch up.
             if (now_us - next_tlm_us > 500 * 1000) next_tlm_us = now_us;
             next_tlm_us += 100 * 1000;
-            linkproto::Telemetry t{};
-            t.seq_echo = g_telemetry.seq_echo.load();
-            t.state = static_cast<linkproto::LinkState>(g_telemetry.state.load());
-            // While benched, ctrl neither runs the watchdog nor publishes, so
-            // the snapshot is stale (boot default reads as LIVE). The CLI owns
-            // the bus and the link commands nothing: say BENCH, so the client
-            // knows an ARM edge (not a walk command) is what it needs to send.
-            if (g_mode_request.load() == Mode::kBench) {
-                t.state = linkproto::LinkState::kBench;
-                // ... and say WHY it is still benched. seq_echo is "the last
-                // command seq the loop applied"; benched it applied none, so
-                // this is the one state where the field has nothing to lose,
-                // which is exactly why the diagnostic rides there (protocol.h
-                // kDiag*, docs/control-channel.md). A commander that predates
-                // this still decodes the frame: no version, no length change.
-                t.seq_echo = linkproto::packDiag(
-                    false, g_cal_from_nvs.load(),
-                    static_cast<linkproto::ArmResult>(g_arm_result.load()));
-            }
-            t.vbat_v = g_telemetry.vbat_mv.load() / 1000.0f;
-            t.up_z = g_telemetry.up_z.load();
-            t.vx_est = g_telemetry.vx_est.load();
-            t.wz_est = g_telemetry.wz_est.load();
-            // Bit b = bus joint b (servo kBusServoId[b]), same as link_task.
-            t.servo_err = g_telemetry.servo_err.load();
-            t.loop_late_pct = g_telemetry.loop_late_pct.load();
-            // The wall-clock stamp (timesync.h): the assembly instant, or 0
-            // while SNTP has not answered yet. A pose frame below replaces
-            // it with the instant the joints were read.
-            t.t_us = timeNowUs();
-            // The long frame, REQUESTED and FRESH only (see Commander and
-            // pose_seq_sent above). Everything before this line is the
-            // classic body byte for byte; a commander that never asks gets
-            // exactly the 31 B classic frame. The request and the
-            // destination below are the same snapshot, so the long frame
-            // can only ever go to the address that asked for it.
-            if (cmdr.att) {
-                // Unlike the pose block there is no freshness gate: up_x/up_y
-                // come from the same publish() as up_z, which the base frame
-                // has always carried unconditionally. Gating them differently
-                // from the field beside them would be the surprise.
-                t.have_att = 1;
-                t.up_x = g_telemetry.up_x.load();
-                t.up_y = g_telemetry.up_y.load();
-            }
-            {
-                const uint32_t pr = g_pack_reads.load();
-                if (pr != pack_reads_seen) {
-                    pack_reads_seen = pr;
-                    pack_moved_us = now_us;
-                }
-            }
-            if (cmdr.pwr) {
-                // The battery (issue #109): the INA219's pack voltage, which
-                // the base frame's vbat (register 62, 0 with the servos off)
-                // is not, battguard's level, and power lite's pins. Every value
-                // is a single load: a torn read across them is a 10 Hz
-                // human/Pi-facing report, the TelemetrySnapshot rule.
-                t.have_pwr = 1;
-                t.pack_mv = now_us - pack_moved_us <= 1000 * 1000 ? g_pack_mv.load()
-                                                                  : uint16_t{0};
-                t.batt = static_cast<uint8_t>(battGuard().level());
-                uint8_t f = g_pack_guarding.load() ? linkproto::kPwrGuardPack : uint8_t{0};
-                if constexpr (rail::kFitted) {
-                    const rail::Snapshot r = rail::snapshot();
-                    f |= linkproto::kPwrLite;
-                    if (r.servo_en) f |= linkproto::kPwrServoEn;
-                    if (r.estop_pressed) f |= linkproto::kPwrEstop;
-                    if (r.estop_latched) f |= linkproto::kPwrEstopLatched;
-                    if (r.rail_valid) {
-                        f |= linkproto::kPwrRailValid;
-                        t.rail_mv = r.rail_mv;
-                    }
-                }
-                t.pwr_flags = f;
-            }
-            if (cmdr.pose) {
-                // Every bus joint, bus order; an unfitted servo reads 0.
-                float q[obs::kNumBusJoints];
-                uint32_t seq = 0;
-                int64_t read_us = 0;
-                if (g_joint_pose.read(q, seq, nullptr, &read_us) &&
-                    seq != pose_seq_sent) {
-                    pose_seq_sent = seq;
-                    memcpy(t.joints, q, sizeof t.joints);
-                    t.n_joints = static_cast<uint8_t>(linkproto::kNumJoints);
-                    t.t_us = timeFromBootUs(read_us);
-                }
-            }
-            // Sized for the long frame; the length on the wire is whatever
-            // encodeTelemetry RETURNED, in both places -- a hard-coded
-            // kTlmLen here truncates the long frame and every CRC fails.
+            // The commander's request and destination are the same snapshot,
+            // so a block can only ever go to the address that asked for it.
             uint8_t wire[linkproto::kTlmLenMax];
-            const size_t tlm_len = linkproto::encodeTelemetry(wire, t);
+            bool joints = false;
+            const size_t tlm_len = beacon.build(
+                wire, Beacon::Ask{cmdr.pose, cmdr.att, cmdr.pwr}, now_us, joints);
             sockaddr_in to = cmdr.addr;
             to.sin_port = lwip_htons(linkproto::kTlmPort);
             if (lwip_sendto(sock, wire, tlm_len, 0,
@@ -295,7 +197,7 @@ void wifiLinkTask(void*) {
                 g_tx_tlm.fetch_add(1);
                 // "carried joints", which is what the counter has always
                 // meant -- now true of the +attitude length too.
-                if (t.n_joints != 0) {
+                if (joints) {
                     g_tx_tlm_ext.fetch_add(1);
                 }
             }

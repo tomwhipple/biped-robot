@@ -4046,3 +4046,2609 @@ on >= 2 of 3 seeds; S if F>BR is held on all 3 counted seeds with x1.5 no worse 
 night combines it with the other's flag if that one showed its partial gain, else replicates it. **If neither holds, the
 volume line pauses** (no new variables on it): the recipe keeps M1 + whatever partial gain held, and the next nights go to the
 x1.5 margin on the volume recipe (the limit this table shows), which is a new line with its own count.
+
+### Night of 2026-11-23 (evaluated 2026-11-24)
+
+**#263, night 3: neither arm meets the pre-committed bar, and neither shows its partial gain. T (`--mimic-turn-ref`) passes
+on 0 of seeds 14 – 16. It holds fewer turn combinations than M1 at every counted seed, and two of its counted seeds fall 8/8
+at x1.5. S (`--cmd-slew 0.5,0.4,1.5`) passes on 1 of 3. Its x1.5 bit passes on D on 5 of 5 seeds, but its cut-off gain g\*
+is 1.6 on four of them: no more margin than M1. As pre-committed, the volume line pauses with M1 as its recipe. Tonight is
+night 1 of the x1.5 margin line on M1: three arms from the 11-24 diagnosis record.** Stride only; get-up stays parked.
+Nothing here needs Tom: the robot is still down (#297).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (039182d → 1f21d3e as main moved; origin verified before every
+job). T s5 (seed 19) was capped at 223M of 300M. S s5 (seed 19) fitted 104M (< 50 %) and stayed queued. It goes to
+`queue/held/` today (`WHY-1124-slew-s5-held.txt`), because S is closed. **No fixer runs.** Collection 05:51 – 06:07, no STALE
+REFEREE.
+
+**Merged / branched.** Nothing by me. Main gained three items:
+- #348 `--mimic-volume-cal` (opt-in; it calibrates the volume reference's stride travel to the command).
+- #349 `--moving-lift` (opt-in, #297).
+- The x1.5 margin diagnosis record (fce0fe2, `docs/design-v6/2026-11-24-volume-x15-margin.md`) and the 11-16 stance-tips
+  record.
+
+All are opt-in or records with default-path identity, and no run last night used them, so every comparison stands. grade.py
+is unchanged since 11-23, so M1's grades in `/tmp/plan1123/` are the control at the same code.
+
+**Grading.** grade.py on main, 8 seeds, SHAPE_HZ=8, on D (sag), A (as trained), B (play) and C (play + inset sole), plus
+`COMPASS=only` on D; outputs in `/tmp/plan1124/`. I also ran a gain ladder at x1.6 and x1.75 on D
+(`experiments/policy/x15-margin/run.sh`, 176 episodes, `/tmp/plan1124/ladder/`), because the record shows that x1.5 is one bit
+per student. g\* is the lowest gain at which the student falls ≥ 4/8; M1's g\* comes from the record's ladder. A compass probe
+is held when ≥ 6 of 8 grade seeds hold it. "turn-combo" counts seed-holds over the 8 compass probes that include a turn (of 64).
+A matches D on x1.5 within one fall everywhere.
+
+| student (seed) | compass held /18, D (seed-holds) | M1 same seed | turn-combo vs M1 | F>BR /8 | steps5 shift L-up / R-up, D | walk 0.3→stop dx2.5 (m) | fwd / back / side L / side R (m), turn L / R (deg), D | x1.5 falls D / C | g\* D (M1) |
+|---|---|---|---|---|---|---|---|---|---|
+| T prec99_…_vref_turn (14) | 10 (84) | 16 (127) | 24 vs 56 | 0 | −0.60 / +0.40 | 0.32 | +0.51 (1 fall) −0.74 +0.45 −0.46, +109 −134 | **8/8** / 0/8 | 1.5 (1.5) |
+| T _s1 (15) | 15 (120) | 18 (140) | 48 vs 60 | 8 | −0.56 / +0.30 | 0.41 | +0.81 −0.77 +0.41 −0.52, +136 −131 | **8/8** / 2/8 | 1.5 (1.7) |
+| T _s2 (16) | 14 (123) | 18 (143) | 52 vs 64 | 3 | −0.51 / +0.17 | 0.37 | +0.77 −0.60 +0.47 −0.46, +124 −141 | 0/8 / 8/8 | 1.75 (1.5) |
+| T _s3 (17, extra) | 17 (140) | 13 (108) | 60 vs 43 | 8 | −0.36 / +0.32 | 0.31 | +0.63 −0.76 +0.53 −0.49, +113 −123 | 0/8 / 8/8 | > 1.75 (1.6) |
+| T _s4 (18, extra) | 17 (139) | 12 (105) | 64 vs 44 | 8 | −0.58 / +0.40 | 0.40 | +0.77 −0.90 +0.48 −0.52, +133 −121 | 0/8 / 5/8 | 1.75 (1.7) |
+| T _s5 (19, 223M, extra) | 13 (114) | – | 47 | 4 | −0.50 / +0.39 | 0.38 | +0.78 −0.90 +0.48 −0.47, +122 −109 | 0/8 / 8/8 | 1.75 |
+| S prec100_…_vref_slew (14) | 17 (136) | 16 | 56 vs 56 | 8 | −0.42 / +0.37 | **0.29** | +0.54 −0.86 +0.50 −0.48, +98 −135 | 0/8 / 0/8 | 1.6 (1.5) |
+| S _s1 (15) | 14 (117) | 18 | 51 vs 60 | 0 | −0.56 / +0.31 | **0.30** | +0.51 (1 fall) −0.92 +0.54 −0.48, +122 −137 | 0/8 / 4/8 | 1.6 (1.7) |
+| S _s2 (16) | 17 (138) | 18 | 58 vs 64 | 8 | −0.50 / +0.60 | 0.40 | +0.89 −0.92 +0.46 −0.59, +99 −133 | 0/8 / 8/8 | 1.6 (1.5) |
+| S _s3 (17, extra) | 16 (128) | 13 | 56 vs 43 | 1 | −0.45 / +0.30 | **0.28** | +0.39 (**4 falls**) −0.85 +0.47 −0.56, +109 −126 | 2/8 / 8/8 | 1.6 (1.6) |
+| S _s4 (18, extra) | 15 (126) | 12 | 53 vs 44 | 1 | −0.51 / +0.45 | 0.40 | +0.91 −0.85 +0.48 −0.47, +111 −129 | 0/8 / 6/8 | 1.75 (1.7) |
+
+Every student keeps all six directions on D. Every card has `stand_10s` 8/8. WALKS needs dx2.5 ≥ 0.3 m; the bold entries
+fail it.
+
+**The pre-committed test** (11-23: an arm holds if in ≥ 2 of seeds 14 – 16 its student holds ≥ 16 compass probes AND keeps six
+dirs AND WALKS AND x1.5 ≤ 2/8 on D):
+- **T: 0 of 3.** Its counted seeds hold 10, 15 and 14 compass probes; seeds 14 and 15 fall 8/8 at x1.5. **Partial gain (turn
+  combos above M1 on ≥ 2 of 3): not met.** It is 32, 12 and 12 seed-holds below M1 on the counted seeds and +17 and +20 on
+  the extras 17 and 18. Paired compass against M1 over seeds 14 – 18: −6, −3, −4, +4, +5. The turn reference makes the seed
+  spread wider, not better. **Closed.**
+- **S: 1 of 3** (s2: 17, x1.5 0/8, WALKS). s0 has 17 and x1.5 0/8 but walks 0.291 m. s1 has 14 and walks 0.296 m.
+  **Partial gain (F>BR on all 3 and x1.5 no worse than M1 on ≥ 2): not met**, because F>BR is held on 2 of 3 seeds.
+  - The WALKS misses are by 4 – 9 mm. The slew ramps 0 → 0.3 m/s over 0.6 s, which takes ~0.09 m off dx2.5 before the gait
+    does anything. With that correction s0 would pass, and S would be 2 of 3.
+  - I am **not** counting that, because the correction comes after the result.
+  - Its forward travel is also weaker: dir fwd +0.54 and +0.51 at seeds 14 and 15, against M1's +0.74 and +0.75. Seed 17
+    falls 4/8 on dir fwd. The ramp explains ~0.09 m of that, not 0.2 m.
+  - The margin gain is one bit only. Every S seed passes x1.5 on D, but g\* is 1.6 on seeds 14 – 17 and 1.75 on 18. That is
+    a narrower spread than M1's (1.5 – 1.7) with the same median. On C, S falls 0, 4, 8, 8 and 6 of 8 (M1: 3, 8, 8, 0, 2).
+  - S is closed. The slew is still what the firmware will run on a slew-trained deploy (#266), and on this evidence it costs
+    little, so it is a candidate for the deploy cut, not for the training recipe.
+- Distil gap (card seed-passes of 160, teacher → student): T +6, +4, −9, +5, +3, +10; S 0, −2, +3, 0, +5. The median is +3. The
+  distil is not the limit.
+- Weight shift (D, a ranking aid only, rule 2): T's R-up shift is +0.17 – +0.40 and S's +0.30 – +0.60, against M1's +0.17 – +0.39.
+  No change.
+
+**Decision (rule 0 and rule 4, mine).**
+- The volume line has had its three nights with no hardware-confirmed gain and no arm at the bar, so it **pauses**. No new
+  variables go on it. M1 (`--mimic-volume-ref` on VW) stays the recipe.
+- T and S are closed. `--mimic-volume-cal` (#348) is a volume-line variable and waits too.
+- The margin line starts tonight (night 1 of 3 by rule 4). It runs the record's three ranked arms on M1, at M1's seeds:
+  - **L1** `--loop-gain-range 1.0,1.6`: the only lever that has moved g\* (prec35).
+  - **L2** `--loop-gain-range 1.0,1.3`: a smaller dose, which brackets L1.
+  - **L3** `--w-stand-home 0.05`: a stand-gated pull onto home, against the slow yaw/scissor drift.
+- I rebuilt the jobs once this morning. The first draft used S as the parent. I moved it back to M1, because S met the bar
+  only with a correction made after the result and its g\* is no better.
+- M1 already has five graded seeds and a ladder, so no control trains tonight. Its grades are the control.
+
+**Tonight (2026-11-24; queued, BRANCH=main, M1's recipe = warm start prec86, 300M + distil each, interleaved L1 → L2 → L3 per
+seed, most informative first):**
+
+| arm | runs (seeds 14 / 15 / 16; 17 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|
+| L1 | prec101_walk_sagdr_vol_i86_vref_lg16 (+ _s1, _s2; _s3) | M1 | `--loop-gain-range 1.0,1.6` | g\* ≥ 1.75 on ≥ 2 of 3 seeds; x1.5 ≤ 2/8 on D on 3 of 3 and on C on ≥ 2 of 3 |
+| L2 | prec102_walk_sagdr_vol_i86_vref_lg13 (+ …) | M1 | `--loop-gain-range 1.0,1.3` | g\* ≥ 1.6 on 3 of 3 (so x1.5 passes on D on 3 of 3) at M1's compass and turn |
+| L3 | prec103_walk_sagdr_vol_i86_vref_shome (+ …) | M1 | `--w-stand-home 0.05` | g\* ≥ 1.6 on ≥ 2 of 3 with compass ≥ M1's at the same seed |
+
+The queue holds 12 pairs. About 10.5 fit, so some of the seed-17 extras may stay queued. They do not count toward the
+criterion. Pre-flight passed 24/24. `fallback.job` stays M1 (seed 23).
+
+**Pre-committed.** All on D unless stated. Grading is grade.py plus the ladder at x1.5 / 1.6 / 1.75 / 2.0. WALKS uses the plain
+0.3 m, since no arm has a slew. An arm holds if its hypothesis is met on the seeds stated AND its cost guard holds: compass
+≥ 16 on ≥ 2 of 3 seeds, all six dir probes with no dir fwd falls, WALKS, and dir turn L / R ≥ 90° (prec35 lost ~45 % of its
+turn). For L2 the guard is tighter: compass within 1 probe and turn within 10 % of M1 at the same seed.
+- **If L1 or L2 holds**, it is the recipe's margin term. Next night it gets the stand band (`--cmd-stand-band 0.0005`, M2's
+  cost-free fix), and a deploy candidate is cut from it with a C-plant check.
+- **If L1 holds the margin but fails the cost guard while L2 meets both**, L2 is the term.
+- **If no arm moves g\* on ≥ 2 of 3 seeds**, the record's levers are spent. The next step is the record's untested guess, a
+  longer stand in training (it needs code), and it is stated as a guess.
+
+### Night of 2026-11-24 (evaluated 2026-11-25)
+
+**#263 x1.5 margin line, night 1 of 3. The loop-gain DR moves the margin a long way, and the stand pull does not. L1
+(`--loop-gain-range 1.0,1.6`) has g\* 2.0 on all four seeds (M1: 1.5 – 1.7) and is clean at x1.5 on D and C. L2 (1.0,1.3) has
+g\* 1.75 – 2.0 and walks. Neither passes its cost guard at loop gain 1.0: L1 never sidesteps right, does not WALK and turns
+less, and L2 loses 2 – 5 compass probes and 8 – 32 % of its turn on two of three seeds. A new probe changes the reading,
+though: walking under the gain. At gain 1.5, M1 falls on all 56 walking and direction episodes on each of its three seeds,
+L2 falls on 38 – 49, and L1 on 0 – 6.** Tonight is night 2. L1's margin is kept, and the arms try to keep side R. Stride
+only; get-up stays parked. Nothing here needs Tom: the robot is still down (#297).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (d4c01c9 → 2b086c3 as main moved; origin was verified before
+every job). L2 s3 (seed 17) was capped at 202M of 300M. L3 s3 (seed 17) fitted 90M (< 50 %) and stayed queued. It goes to
+`queue/held/` today (`WHY-1125-shome-s3-held.txt`), because L3 is closed. **No fixer runs.** Collection ran 05:54 – 06:09, with
+no STALE REFEREE.
+
+**Merged / branched.** Nothing by me except this record and `experiments/policy/x15-margin/grade_gain.py` (below). Main gained:
+- `--servo-thermal` (#350): opt-in. The nightly run advises using it as a grade term, not a training arm.
+- The #259 Round 7 record (#354): the weight-shift snap is a ~115 ms control-loop stall. No plant term or default changed.
+- The #297 tip re-read (#352).
+- Power-lite docs.
+
+None of these changes a default or grade.py, so every comparison stands. #259's latest item names no plant or grade change, so
+there is no new grading plant.
+
+**Grading.** grade.py on main, 8 seeds, SHAPE_HZ=8, on D (sag), A, B (play) and C (play + inset sole), plus `COMPASS=only` on
+D. The ladder ran at x1.6 / 1.75 / 2.0 on D (`experiments/policy/x15-margin/run.sh`, 264 episodes). Outputs are in
+`/tmp/plan1125/`. M1's rows are the 11-22/11-23 grades (`/tmp/plan1123/`, same grade code). A compass probe is held at >= 6/8.
+**New: the walking probes under the loop gain.** These are the six dir probes plus `walk 0.3 -> stop`, at out_gain 1.3 and 1.5:
+the x1.5 probe's own law, applied while walking (`grade_gain.py`, plant D, 56 episodes per student per gain). I added this
+probe after reading the results, so no pre-committed criterion uses it. It is reported, and it shapes tonight's pre-commit.
+
+| student (seed) | compass held /18 (seed-holds), D | M1 same seed | fwd / back / side L / side R (m), turn L / R (deg), D, gain 1.0 | walk dx2.5 (m) | x1.5 falls D / B / C | g\* D (M1) | walk+dir falls /56 at gain 1.3 / 1.5 | turn L / R at gain 1.3 |
+|---|---|---|---|---|---|---|---|---|
+| L1 prec101_…_vref_lg16 (14) | 11 (91) | 16 | +0.50 −0.61 +0.32 **−0.04**, +74 −38 | **0.26** | 0 / 0 / 0 | **2.0** (1.5) | 0 / 3 | +102 −65 |
+| L1 _s1 (15) | 9 (72) | 18 | +0.53 −0.53 +0.30 **−0.05**, +54 −92 | **0.26** | 0 / 0 / 0 | **2.0** (1.7) | 0 / 6 | +101 −118 |
+| L1 _s2 (16) | 9 (72) | 18 | +0.47 −0.48 +0.29 **−0.08**, +71 −82 | **0.25** | 0 / 0 / 0 | **2.0** (1.5) | 0 / 0 | +108 −65 |
+| L1 _s3 (17, extra) | 6 (47) | 13 | +0.29 −0.60 +0.07 **−0.04**, +55 −59 | **0.20** | 0 / 0 / 0 | 2.0 (1.6) | 0 / 3 | +105 −104 |
+| L2 prec102_…_vref_lg13 (14) | 17 (140) | 16 | +0.76 −0.56 +0.42 −0.39, +100 −93 | 0.35 | 0 / 2 / 2 | 1.75 (1.5) | 10 / 45 | +138 −101 |
+| L2 _s1 (15) | 15 (120) | 18 | +0.61 −0.68 +0.29 −0.40, +86 −111 | 0.35 | 0 / 8 / 8 | 2.0 (1.7) | 3 / 49 | +112 −124 |
+| L2 _s2 (16) | 13 (105) | 18 | +0.57 −0.73 +0.40 −0.10, +88 −97 | 0.30 | 0 / 3 / 1 | 2.0 (1.5) | 9 / 38 | +134 −112 |
+| L2 _s3 (17, 202M, extra) | 15 (117) | 13 | +0.71 −0.74 +0.44 −0.38, +83 −97 | 0.34 | 0 / 0 / 0 | 1.75 (1.6) | 1 / 46 | +104 −110 |
+| L3 prec103_…_vref_shome (14) | 18 (142) | 16 | +0.60 −0.69 +0.51 −0.50, +119 −106 | 0.33 | **8** / 1 / 0 | 1.5 (1.5) | 33 / 56 | +165 −41 |
+| L3 _s1 (15) | 14 (115) | 18 | +0.61 −0.89 +0.49 −0.50, +130 −120 | 0.36 | **8** / 0 / 1 | 1.5 (1.7) | 40 / 56 | +116 −54 |
+| L3 _s2 (16) | 17 (134) | 18 | +0.62 −0.80 +0.47 −0.44, +124 −131 | 0.38 | 0 / 1 / 1 | 1.75 (1.5) | 47 / 56 | +54 −51 |
+| M1 prec97_…_vref (14 / 15 / 16, control) | 16 / 18 / 18 | – | as 11-22 | 0.45 / 0.38 / 0.38 | 4/3/3, 0/8/8, 8/7/8 | 1.5 / 1.7 / 1.5 | **49 / 56, 45 / 56, 27 / 56** | +102 −43, +187 −21, +85 −49 |
+
+The ladder, falls at x1.6 / 1.75 / 2.0: L1 0/0/7, 0/0/8, 0/0/8, 0/1/8; L2 0/7/8, 0/0/8, 0/1/8, 0/8/8; L3 8/8/8, 8/8/8, 0/7/8.
+No student falls on a dir probe at gain 1.0, and stand_10s is 8/8 on every card.
+
+**The pre-committed test** (11-24):
+- **L1: the margin hypothesis holds, and the cost guard fails.** g\* is 2.0 on 3 of 3 counted seeds (the bar was >= 1.75 on 2 of
+  3). x1.5 is 0/8 on D and on C on 3 of 3. But:
+  - compass is 11, 9 and 9 (the guard needs >= 16 on 2 of 3);
+  - **dir side R is lost on every seed**: dy −0.04 to −0.08 m against an ideal of −0.60. Compass R, BR and FR are 0/8 on all
+    four seeds, at gain 1.0, 1.3 and 1.5 alike;
+  - it does not WALK (dx2.5 0.25 – 0.26 m);
+  - turn L is +54 to +74°.
+  **Not held.**
+- **L2: the margin hypothesis holds, and its tight cost guard fails.** g\* is 1.75, 2.0 and 2.0, and x1.5 is 0/8 on D on 3 of 3.
+  It walks on all four seeds and keeps all six directions (side R −0.10 on seed 16). But compass against M1 is +1, −3 and −5,
+  and the guard was within 1. Turn against M1 is −13 / −27 %, −32 / −8 % and −20 / −9 %, and the guard was within 10 %. On the
+  general guard (compass >= 16 and turn >= 90°) only seed 14 passes. **Not held.**
+- **L3: g\* moved on 1 of 3** (1.5, 1.5, 1.75). It holds the most compass probes (18 / 14 / 17), but two seeds fall 8/8 at x1.5.
+  **Closed.**
+- The clause "no arm moves g\* → the levers are spent" does not apply: the loop-gain DR moves g\* with the dose.
+- Distil gap (card seed-passes of 160, teacher → student): L1 +2, +1, +1, +1; L2 +1, −4, +6, +2; L3 −9, +3, 0. The distil is not
+  the limit.
+- Weight shift was not re-read. It is a ranking aid only (rule 2), and none of these arms targets it.
+
+**What the walking-under-gain probe shows (a reading added after the result; it uses the same law as x1.5).**
+- The gain-1.0 compass and dir probes reward a policy for a stroke sized for gain 1.0.
+- M1, the recipe the volume line kept, holds 16 – 18 compass probes at gain 1.0. Under gain 1.3 it falls on 27 – 49 of 56
+  walking episodes, and under 1.5 on all of them.
+- L1's smaller turn and its non-WALK at gain 1.0 come back under the gain: at 1.3 it turns +101 to +108° on turn L, walks
+  dx2.5 0.33 – 0.37 m and falls on 0 of 56; at 1.5 it falls on 0 – 6 of 56.
+- The cost of the gain DR at gain 1.0 is mostly the stroke rescaling, not lost ability. **The exception is side R, which L1 loses
+  at every gain.**
+- The robot's 1.5x was measured on a stand (11-02, before the fast-servo config, power lite and the #297 stall finding). Whether
+  it holds while walking is unmeasured.
+- It can be estimated by day from the 11-16 flight records (commanded vs achieved goal amplitude while stepping), with no robot
+  time. That is open work, not a question for Tom.
+
+**Decision (rule 0 and rule 4, mine).** The margin line has run 1 night, and tonight is night 2. The loop-gain DR is the lever.
+L1's dose gives the margin that survives walking at 1.5x, and its one hard loss is side R. Three arms, each against L1's recipe
+and each changing one thing, aim to keep side R at L1's margin:
+- **D1 `--loop-gain-range 1.0,1.45`** (prec104, parent M1): a dose between L2, which keeps side R and fails at 1.5x walking, and
+  L1, which is the reverse.
+- **W2 L1 warm-started from the L2 teacher at the same seed** (prec105, parent L1, `--init-from prec102_…_lg13{,_s1,_s2,_s3}`):
+  the start already sidesteps right and has half the gain DR.
+- **W1 L1 warm-started from the M1 teacher at the same seed** (prec106, parent L1, `--init-from prec97_…_vref{,_s1,_s2,_s3}`):
+  the start has the full compass at gain 1, with no gain DR.
+- W1 and W2 train 600M from prec86 in total, against L1's 300M. That is a confound of the warm start, and it is stated here.
+- M1 and L1 / L2 are the controls, with four graded seeds each. No control trains tonight.
+- `fallback.job` is now L2 (seed 23). The M1 one is `fallback.job.prec97-20261125`.
+
+**Tonight (2026-11-25; queued, BRANCH=main, 300M + distil each, interleaved D1 → W2 → W1 per seed, seeds 14 – 16 counted, 17
+extra):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| D1 | prec104_walk_sagdr_vol_i86_vref_lg145 (+ _s1, _s2; _s3) | M1 / L1 | `--loop-gain-range 1.0,1.45` | keeps side R, with walk+dir falls at gain 1.5 near L1's |
+| W2 | prec105_walk_sagdr_vol_i86_vref_lg16_il2 (+ …) | L1 | `--init-from` L2's teacher, same seed | L1's margin, and side R from the start |
+| W1 | prec106_walk_sagdr_vol_i86_vref_lg16_im1 (+ …) | L1 | `--init-from` M1's teacher, same seed | as W2, from a start with no gain DR |
+
+12 pairs; about 10.5 fit, so the last seed-17 extras may stay queued (not counted). Pre-flight passed 24/24.
+
+**Pre-committed** (plant D; grade.py + the ladder + `grade_gain.py` at 1.3 and 1.5). An arm holds if, in >= 2 of seeds 14 – 16,
+its student meets all of these:
+- (a) dir side R dy <= −0.25 m with 0 falls, at gain 1.0;
+- (b) <= 8/56 falls on walk + dir at gain 1.5;
+- (c) WALKS at gain 1.0 and 1.3;
+- (d) x1.5 stand <= 2/8;
+- (e) turn L / R >= 90° at gain 1.3;
+- (f) compass >= 14 at gain 1.0.
+
+(f) is two below the volume line's 16 because the gain-1.0 compass favours un-margined strokes (above). Under (a) – (f), L1
+fails (a), (c) and (f), L2 fails (b), and M1 fails (b), (d) and (e).
+- **If an arm holds:** it is the recipe's margin term. Next night it gets the stand band (`--cmd-stand-band 0.0005`), and a
+  deploy candidate is cut from it, with a C-plant check and the gain probes.
+- **If two hold:** the one with fewer falls at gain 1.5 wins.
+- **If none holds:** night 3 tests a stated cause of the side-R loss. The guess is the asymmetric foot-off sag (L 6.4 vs
+  R 2.9°): stepping right loads the left stance, which sags more, and the gain amplifies it. By day I will check that guess
+  with L1 graded on a mirrored sag before using the night on it.
+
+### Night of 2026-11-25 (evaluated 2026-11-26)
+
+**#263 x1.5 margin line, night 2 of 3. None of the three arms holds. All three lose the sidestep right: dir side R reaches
+<= −0.25 m on 1 of 9 counted seeds. That includes W2, which started from L2's teachers, and those teachers sidestep right. So a
+loop-gain DR of 1.45 or more does not just fail to learn side R from prec86; it unlearns it.** All three keep the x1.5 stand
+(0/8 on plants D, A, B and C, every seed). W1 is the cleanest under the gain while walking (1 – 2 of 56 falls at G 1.5). Nobody
+reaches the compass bar (best 12). Tonight is night 3, the line's last unless its stated cause holds: the mirror loss on L2 and on
+L1. Stride only; get-up stays parked. Nothing here needs Tom: the robot is still down (#297; the firmware fix is PR #355, not
+flashed).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (66d8627 → b05aa88 as main moved; origin verified before every
+job). D1 s3 (seed 17) was capped at 219M of 300M. W1 s3 (seed 17) fitted 100M (< 50 %) and stayed queued. It goes to
+`queue/held/` today (`WHY-1126-prec106-s3-held.txt`) because W1 is closed. **No fixer runs.** The collector was still refereeing
+the last teacher card (W2 seed 14) at 08:50. Every student card exists, and the grading below does not use the teacher cards.
+
+**Merged / branched.** Nothing by me except this record. Main gained the day's #137 checks (`2026-11-26-x15-line-checks.md`:
+not the sag; the loss is in L1's teachers; the left-lead habit), `walk_gain.py` and its record (walking, the robot's joint path
+reads G ≈ 1.0 against plant D; bar 1.25, margin 1.5), `track_host --id-wiggle`/`--polls-in-ss` (#297, #259) and pre-push test
+fixes. None of these changes a default, train_mjx or grade.py, so every comparison stands. #259's latest item names no new
+plant or grade change.
+
+**Grading.** grade.py on main, 8 seeds, SHAPE_HZ=8, on plants D (sag), A, B (play) and C (play + inset sole), plus
+`COMPASS=only` on D, `grade_gain.py` at G 1.25, 1.3 and 1.5 on D, and the stand ladder at x1.6 / 1.75 / 2.0 on D. g\* is
+defined as on 11-24: the first ladder gain with >= 4/8 falls, and 2.0 if none falls at 1.75. Outputs are in `/tmp/plan1126/`,
+with the table script `tab.py`. Controls (L1, L2, M1) are the 11-24 grades (`/tmp/plan1125/`, same grade code).
+
+| student (seed) | fwd / back / side L / **side R** (m), turn L / R (°), G 1.0 | WALKS (dx2.5, G 1.0) | compass held /18 (seed-holds) | x1.5 D/A/B/C | g\* | walk+dir falls /56 at G 1.25 / 1.3 / 1.5 | side R dy at G 1.25 | turn L / R at G 1.3 |
+|---|---|---|---|---|---|---|---|---|
+| D1 prec104_lg145 (14) | +0.58 −0.56 +0.32 **−0.34**, +81 −99 | yes (0.30) | 12 (96) | 0/0/0/0 | 1.75 | 0 / 0 / 10 | −0.40 | +128 −114 |
+| D1 _s1 (15) | +0.56 −0.51 +0.32 **−0.06**, +79 −96 | no (0.29) | 8 (67) | 0/0/0/0 | 2.0 | 0 / 0 / 12 | −0.04 | +118 −107 |
+| D1 _s2 (16) | +0.50 −0.51 +0.35 **−0.09**, +71 −96 | no (0.26) | 11 (86) | 0/0/0/0 | 1.75 | 0 / 3 / 20 | −0.10 | +100 −102 |
+| D1 _s3 (17, 219M, extra) | +0.47 −0.52 +0.04 **−0.12**, +85 −92 | no (0.24) | 6 (51) | 0/0/0/0 | 2.0 | 6 / 8 / 8 | −0.27 | +125 −99 |
+| W2 prec105_lg16_il2 (14) | +0.53 −0.56 +0.32 **−0.05**, +86 −64 | no (0.25) | 8 (66) | 0/0/0/0 | 2.0 | 7 / 7 / 4 | −0.05 | +120 −107 |
+| W2 _s1 (15) | +0.41 −0.58 +0.24 **−0.11**, +62 −96 | no (0.25) | 10 (82) | 0/0/0/0 | 2.0 | 0 / 0 / 2 | −0.13 | +111 −98 |
+| W2 _s2 (16) | +0.07 −0.69 +0.29 **−0.05**, +73 −46 | no (0.12) | 3 (27) | 0/0/0/0 | 2.0 | 8 / 6 / 11 | −0.06 | +111 −58 |
+| W2 _s3 (17, extra) | +0.24 −0.51 +0.33 **−0.04**, +70 −41 | no (0.20) | 8 (63) | 0/0/0/0 | 2.0 | 3 / 6 / 7 | −0.02 | +106 −62 |
+| W1 prec106_lg16_im1 (14) | +0.46 −0.54 +0.32 **−0.05**, +71 −98 | no (0.23) | 6 (50) | 0/0/0/0 | 2.0 | 0 / 0 / 2 | −0.02 | +109 −92 |
+| W1 _s1 (15) | +0.47 −0.50 +0.23 **−0.22**, +69 −104 | no (0.29) | 9 (69) | 0/0/0/0 | 1.75 | 2 / 2 / 1 | −0.33 | +101 −116 |
+| W1 _s2 (16) | +0.46 −0.59 +0.31 **−0.12**, +74 −68 | no (0.24) | 9 (77) | 0/0/0/0 | 2.0 | 0 / 0 / 2 | −0.16 | +116 −95 |
+| L1 prec101_lg16 (14 / 15 / 16, control) | side R −0.04 / −0.05 / −0.08 | no | 11 / 9 / 9 | 0/0/0/0 | 2.0 ×3 | – / 0, 0, 0 / 3, 6, 0 | −0.03 / −0.04 / −0.04 | +102 −65, +101 −118, +108 −65 |
+| L2 prec102_lg13 (14 / 15 / 16, control) | side R −0.39 / −0.40 / −0.10 | yes ×3 | 17 / 15 / 13 | 0/2/2, 0/8/8, 0/3/1 (D/B/C) | 1.75 / 2.0 / 2.0 | 0, 0, 2 / 10, 3, 9 / 45, 49, 38 | −0.41 / −0.42 / −0.13 | +138 −101, +112 −124, +134 −112 |
+
+No student falls on a dir probe at G 1.0, and stand_10s is 8/8 on every card. Distil gap (card seed-passes of 160, teacher →
+student): D1 +5, 0, −3, +1; W2 (s14 teacher card pending), 0, 0, +1; W1 −1, +2, +4. The distil is not the limit.
+
+**The pre-committed test** (11-25; plant D; an arm holds if >= 2 of seeds 14 – 16 meet all of (a) – (f)):
+
+| | (a) side R <= −0.25, 0 falls | (b) <= 8/56 at G 1.5 | (c) WALKS at G 1.0 and 1.3 | (d) x1.5 <= 2/8 | (e) turn >= 90° at G 1.3 | (f) compass >= 14 |
+|---|---|---|---|---|---|---|
+| D1 (dose 1.45) | 1 of 3 | 0 of 3 | 1 of 3 | 3 of 3 | 3 of 3 | 0 of 3 |
+| W2 (L1 warm from L2) | 0 of 3 | 2 of 3 | 0 of 3 | 3 of 3 | 2 of 3 | 0 of 3 |
+| W1 (L1 warm from M1) | 0 of 3 | 3 of 3 | 0 of 3 | 3 of 3 | 3 of 3 | 0 of 3 |
+
+**None holds.** The pre-committed branch is "night 3 tests a stated cause of the side-R loss". The cause guessed on 11-25 (the
+asymmetric foot-off sag) was ruled out by day: mirroring, removing or symmetrising the sag moves L1's side R by <= 0.05 m
+(`2026-11-26-x15-line-checks.md` §1). The day's §4 names the remaining cause.
+
+**What the night adds.**
+- **The gain DR unlearns the sidestep right, it does not just miss it.** W2's teachers started from L2's, which step right at
+  −0.39 / −0.40 / −0.10, and end at −0.05 / −0.11 / −0.05. W1 starts from M1 (−0.45 / −0.41 / −0.45) and ends at −0.05 /
+  −0.22 / −0.12. Under a gain DR up to 1.6, both lose it in 300M steps.
+- **The dose threshold sits between 1.3 and 1.45.** D1 (1.45) keeps side R on 1 of 4 seeds, L2 (1.3) on 3 of 4. D1 also
+  falls more while walking under G 1.5 (10 – 20 of 56) than L1 (0 – 6), so it is not a useful midpoint.
+- **Every arm is clean at G 1.25,** the bar the day's measurement supports. D1 0 / 0 / 0, W1 0 / 2 / 0, W2 7 / 0 / 8, where W2
+  falls on `back` only. The G 1.5 differences are about margin, not the bar.
+- **Every arm costs compass at G 1.0:** 3 – 12 held, against L2's 13 – 17 and M1's 16 – 18.
+
+**Decision (rule 0 and rule 4, mine).** The margin line has run two nights (11-24, 11-25) and tonight is its third. It has shown:
+- the loop-gain DR moves the x1.5 stand margin (g\* 1.75 – 2.0 on every dose, against M1's 1.5 – 1.7);
+- any dose of 1.45 or more costs the sidestep right on most seeds, even from a start that has it;
+- the robot's measured walking gain (joint path ≈ 1.0, bar 1.25) does not need more than L2's 1.3.
+
+So I stop raising the dose. **L2 (`--loop-gain-range 1.0,1.3`) is the line's margin recipe from today:** clean at G 1.25 on
+4/4 seeds, side R on 3/4, x1.5 0/8 on D on 4/4. Its open costs are side R on some seeds and compass at G 1.0. Tonight is the
+one more night rule 4 allows, testing the stated cause from §4 of the day's checks: the lineage's left-lead sidestep habit,
+which the gain DR exposes. Its fix is a symmetry term.
+- **X2 = L2 + `--w-mirror-loss 1.0`** (prec107). This is the candidate arm: it should keep side R on every seed and win back
+  compass.
+- **X1 = L1 + `--w-mirror-loss 1.0`** (prec108). This is the falsifier: if the habit is the cause, the mirror loss restores side
+  R even at dose 1.6.
+- Both add `--num-evals 12`, which changes only the evaluation count; pre-flight refuses a mirror-loss job at 16 or more evals
+  (fixer history on prec28 and prec71).
+- Only two arms, because the night tests one stated cause. Seeds 17 – 19 are extra replicates (not counted). The mirror loss
+  has a mixed record: it held on prec20 and prec33, and prec71's march went one-sided.
+- From today walking probes are graded at G 1.25 as the bar and G 1.5 as the margin (the day's `walk_gain.py` record). This is
+  pre-committed below, before tonight's results, unlike the 11-25 bar.
+- `fallback.job` stays L2 (seed 23): it is the line's recipe.
+
+**Tonight (2026-11-26; queued, BRANCH=main, 300M + distil each, interleaved X2 → X1 per seed; seeds 14 – 16 counted, 17 – 19
+extra):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| X2 | prec107_walk_sagdr_vol_i86_vref_lg13_mir (+ _s1, _s2; _s3 – _s5) | L2 | `--w-mirror-loss 1.0` (+ `--num-evals 12`) | side R on every seed, compass back toward M1, G 1.25 still clean |
+| X1 | prec108_walk_sagdr_vol_i86_vref_lg16_mir (+ …) | L1 | `--w-mirror-loss 1.0` (+ `--num-evals 12`) | the habit is the cause: side R comes back at L1's margin |
+
+12 pairs; about 10.5 fit, so the last extras may stay queued. Pre-flight passed 24/24.
+
+**Pre-committed** (plant D; grade.py, `COMPASS=only`, `grade_gain.py` at 1.25 and 1.5, the stand ladder). An arm holds if, in
+>= 2 of seeds 14 – 16, its student meets all of these:
+- (a) side R <= −0.25 m and side L >= +0.25 m, 0 falls, at G 1.0;
+- (b) <= 4/56 walk + dir falls at G 1.25;
+- (c) WALKS at G 1.0;
+- (d) x1.5 stand <= 2/8 and g\* >= 1.75;
+- (e) turn L / R >= 90° at G 1.25;
+- (f) compass >= 14.
+
+Report G 1.5 falls beside them as the margin. **Kill**, for either arm: side R >= −0.10 on 2 or more counted seeds.
+- **If X2 holds:** it is the recipe. Next night it gets the stand band (`--cmd-stand-band 0.0005`) and a deploy candidate is cut,
+  with the C-plant check and the gain probes, ready for when the robot is back (#297).
+- **If only X1 holds:** the mirror loss is the fix. Next night it goes on L2's dose, which is X2's recipe, at more seeds.
+- **If neither holds:** the margin line is parked at L2, with its side-R seed variance as a known cost. The next night goes to the
+  milestone order (#261 march, then stride) on L2's recipe, not to more margin variables.
+
+### Night of 2026-11-26 (evaluated 2026-11-27)
+
+**#263 x1.5 margin line, night 3 of 3. The stated cause held: the mirror loss brings back the sidestep right on every seed of both
+arms (dir side R −0.29 to −0.47 m on 11 of 11 students; −0.04 to −0.11 for L1, W1 and W2). Neither arm meets the pre-committed bar
+on 2 of 3 counted seeds, though. X2 (L2 + mirror) misses WALKS by 0.01 m on seeds 14 and 16, and its g\* falls to 1.6 on seeds 15
+and 16. X1 (L1 + mirror) keeps L1's margin, holds 0 walk + dir falls at G 1.25, and is better than L1 on every column, but it does not
+WALK at G 1.0 and holds 12 – 14 compass probes. As pre-committed, the margin line is parked (rule 4: three nights, no hardware
+gain).** I change one part of that branch, and say why below: the recipe it parks at is X2, not L2. Stride only; get-up stays
+parked. Nothing here needs Tom: the robot is still down (#297; the firmware fix is PR #355, open, not flashed).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (13e12c9 → 0571d35 as main moved; origin verified before every
+job). X2 s5 (seed 19) was capped at 162M of 300M. X1 s5 (seed 19) fitted 61M (< 50 %) and stayed queued. It goes to
+`queue/held/` today (`WHY-1127-prec108-s5-held.txt`) because X1 is closed. **No fixer runs.**
+
+**Two harness faults this morning, both fixed on main.**
+- **The collector hung for 26 h, so this morning's collection never ran.** Yesterday's collector (started 11-26 05:52) spun at 100 %
+  CPU on one teacher referee (`eval_precision.py --run-name robot_legs_prec105_…_il2 --render`) and held the collect lock. The
+  06:02 and 07:15 collectors exited on the lock. The process could not be inspected (ptrace is blocked), so the cause of the spin is
+  unknown. I killed it. The collector now runs every referee under `timeout` (`REFEREE_TIMEOUT_S`, default 3600 s; a normal
+  referee + render is ~3.5 min), and a timeout goes to the fixer like any other failure (d0f3fc1). It was restarted at ~09:00 for
+  the 22 runs of 11-26. W2 seed 14's teacher card is lost; the grading never used teacher cards.
+- **grade.py had been reading the wrong checkout since 89e89a2 (11-27 01:02).** `rec.MAIN` took "this checkout if it holds
+  hw_sessions/", and the planner worktree has a stray `hw_sessions/` (a tool's jsonl recordings). So every recording and every run in
+  the main checkout disappeared. Every probe of every student, the control included, "fell" 8/8 with nan. That first grade is in
+  `/tmp/plan1127/bad/`. `rec.MAIN` now prefers mira's main checkout when it holds `hw_sessions/` (this commit). The regrade below uses
+  the fix. Any grade run in a worktree between 01:02 and this commit should be redone.
+
+**Merged / branched.** Nothing else. Main gained the #259 / #297 records on right-stance snaps and left-hip trim compliance (records
+and analysis tools only), plus the gate-path change above. None of them changes a default, train_mjx or the plant. #259's latest
+item names no plant or grade change, so there is no new grading plant.
+
+**Grading.** grade.py on main + the `rec.MAIN` fix, 8 seeds, SHAPE_HZ=8, on plants D (sag), A, B (play) and C (play + inset sole),
+plus `COMPASS=only` on D, `grade_gain.py` at G 1.25 (the bar) and 1.5 (the margin) on D, and the stand ladder at x1.6 / 1.75 / 2.0
+on D. g\* is as defined on 11-24. Outputs are in `/tmp/plan1127/`, with the table script `tab.py`. The L1 and L2 controls are the
+11-24 grades (`/tmp/plan1125/`).
+
+| student (seed) | fwd / back / side L / **side R** (m), turn L / R (°), G 1.0 | WALKS (dx2.5) | compass /18 (seed-holds) | x1.5 D/A/B/C | ladder 1.6/1.75/2.0 → g\* | walk+dir falls /56 at G 1.25 / 1.5 | turn L / R at G 1.25 |
+|---|---|---|---|---|---|---|---|
+| X2 prec107_lg13_mir (14) | +0.58 −0.60 +0.43 **−0.42**, +91 −98 | no (0.29) | 15 (123) | 0/0/0/0 | 0/8/8 → 1.75 | 0 / 48 | +116 −129 |
+| X2 _s1 (15) | +0.68 −0.62 +0.38 **−0.39**, +65 −83 | yes (0.31) | 14 (118) | 0/0/0/0 | 8/8/8 → 1.6 | 5 (back) / 42 | +111 −116 |
+| X2 _s2 (16) | +0.58 −0.65 +0.44 **−0.43**, +84 −92 | no (0.30) | 16 (128) | **6**/5/0/0 | 8/8/8 → 1.6 | 5 (back) / 47 | +124 −124 |
+| X2 _s3 (17, extra) | +0.63 −0.64 +0.46 **−0.47**, +88 −99 | yes (0.32) | 17 (139) | 0/0/0/0 | 1/8/8 → 1.75 | 2 / 29 | +134 −119 |
+| X2 _s4 (18, extra) | +0.48 −0.66 +0.44 **−0.43**, +77 −102 | no (0.29) | 15 (118) | 0/0/5/2 | 8/8/8 → 1.6 | 0 / 35 | +113 −144 |
+| X2 _s5 (19, 162M, extra) | +0.65 −0.61 +0.36 **−0.38**, +91 −95 | yes (0.30) | 15 (123) | 0/0/1/1 | 8/8/8 → 1.6 | 3 / 53 | +124 −146 |
+| X1 prec108_lg16_mir (14) | +0.56 −0.56 +0.31 **−0.35**, +73 −80 | no (0.26) | 13 (108) | 0/0/0/0 | 0/0/8 → 2.0 | 0 / 4 | +106 −110 |
+| X1 _s1 (15) | +0.50 −0.59 +0.32 **−0.39**, +61 −81 | no (0.26) | 13 (100) | 0/0/0/0 | 0/0/8 → 2.0 | 0 / 0 | +106 −110 |
+| X1 _s2 (16) | +0.37 −0.59 +0.30 **−0.29**, +60 −75 | no (0.20) | 14 (115) | 0/0/0/0 | 0/1/8 → 2.0 | 0 / 0 | +94 −105 |
+| X1 _s3 (17, extra) | +0.47 −0.57 +0.32 **−0.37**, +69 −84 | no (0.24) | 12 (109) | 0/0/0/0 | 0/6/8 → 1.75 | 0 / 1 | +96 −109 |
+| X1 _s4 (18, extra) | +0.48 −0.63 +0.37 **−0.36**, +57 −83 | no (0.27) | 13 (107) | 0/0/0/0 | 0/6/8 → 1.75 | 0 / 8 | +93 −117 |
+| L2 prec102_lg13 (14 / 15 / 16, control) | side R −0.39 / −0.40 / −0.10 | yes ×3 | 17 / 15 / 13 | 0/0/0 on D | g\* 1.75 / 2.0 / 2.0 | 0, 0, 2 / 45, 49, 38 | – |
+| L1 prec101_lg16 (14 / 15 / 16, control) | side R −0.04 / −0.05 / −0.08 | no ×3 | 11 / 9 / 9 | 0/0/0 on D | g\* 2.0 ×3 | 0, 0, 0 / 3, 6, 0 | – |
+
+No student falls on a dir probe at G 1.0, and stand_10s is 8/8 on every card. Both arms stay 0 falls on side L and side R at G 1.25.
+The stride probes are mixed across seeds, as they were for L1 and L2. On D, stride1 0.6 refit falls are 0 on 5 of 6 X2 students and
+on 2 of 5 X1 students (X1 seeds 14, 16 and 18 fall 7 – 8 of 8).
+
+**The pre-committed test** (11-26; plant D; an arm holds if >= 2 of seeds 14 – 16 meet all of (a) – (f)):
+
+| | (a) side L/R, 0 falls | (b) <= 4/56 at G 1.25 | (c) WALKS at G 1.0 | (d) x1.5 <= 2/8 and g\* >= 1.75 | (e) turn >= 90° at G 1.25 | (f) compass >= 14 | seeds meeting all |
+|---|---|---|---|---|---|---|---|
+| X2 (L2 + mirror) | 3 of 3 | 1 of 3 | 1 of 3 | 1 of 3 | 3 of 3 | 3 of 3 | 0 (seed 14 misses only (c), 0.29 m) |
+| X1 (L1 + mirror) | 3 of 3 | 3 of 3 | 0 of 3 | 3 of 3 | 3 of 3 | 1 of 3 | 0 |
+
+**Kill** (side R >= −0.10 on 2 or more counted seeds): not triggered for either arm. **Neither holds.**
+
+**What the night shows.**
+- **The left-lead habit was the cause of the lost sidestep right.** With the mirror loss, side R is −0.29 to −0.47 on all 11 students,
+  at dose 1.3 and at dose 1.6, and side L stays +0.30 to +0.46. The 11-25 finding ("a gain DR >= 1.45 unlearns side R") was about
+  the lineage without the mirror loss.
+- **On L1 the mirror loss costs nothing measured.** Side R −0.04 → −0.35, compass 9 – 11 → 13 – 14, g\* 2.0 on all three counted
+  seeds, and 0 – 4 of 56 falls at G 1.5. Forward travel is unchanged (dx2.5 0.20 – 0.27). X1 is the cleanest student set under the
+  gain so far.
+- **On L2 the mirror loss buys side R and costs margin.** g\* is 1.6 on 4 of 6 seeds (L2: 1.75 – 2.0). There are 5 `back` falls at
+  G 1.25 on seeds 15 and 16, and seed 16 falls at x1.5 on D (6/8). Compass is unchanged (14 – 17 against L2's 13 – 17).
+- WALKS (dx2.5 >= 0.30 m at the 0.3 m/s walk command) is the bit both arms miss, by 0.01 – 0.10 m. The 4 s `dir fwd` travel is
+  about the same in both (+0.37 to +0.68).
+
+**Decision (rule 0 and rule 4, mine).** The margin line has run its three nights with no hardware-confirmed gain, so it is parked,
+as pre-committed: no more dose or margin variables. The branch said "parked at L2, with its side-R seed variance as a known cost". I
+change the recipe it parks at to **X2 = L2 + `--w-mirror-loss 1.0`**. A lost direction vetoes a stride candidate. The mirror loss
+removes that variance (side R on 6/6 X2 seeds against 3/4 for L2), while g\* above the 1.5 bar is margin, not a veto. Its cost
+(g\* 1.6 on 4/6 seeds, `back` falls at G 1.25 on 2/6) is written here as the recipe's known cost.
+
+The branch's next step was the milestone order (#261 march, then stride). #261 is closed: the robot marches on the scripted gait
+(#297). For stride, #259 has named no plant, so rule 2 makes any sim weight-transfer arm a ranking aid only. So tonight takes the
+deploy-readiness step that every branch of the last three plans named for the line's recipe, the stand band, plus replicates that
+size the candidate pool. That way a student is ready when the robot is back (#355 flashed; Tom's call).
+- **B = X2 + `--cmd-stand-band 0.0005`** (prec109), at X2's seeds 14 – 16, so it is paired with graded X2 students (no control has to
+  retrain).
+- **R = X2 replicates**, seeds 20 – 22 (counted, for X2's spread) and 23 – 25 (extra).
+- B seeds 17 – 19 are extras.
+- `fallback.job` is now X2 (seed 31). The L2 one is `fallback.job.prec102-20261127`.
+- **Today's best candidate in principle is X2 seed 18 (`robot_legs_prec107_…_lg13_mir_s4_s128r24`).** It has all six directions
+  at G 1.0 and 1.25, 0/56 at G 1.25, x1.5 0/8 on D and 2/8 on C, compass 15, stride1 0.6 refit 0 falls on D and C, and walk dx
+  0.42 at G 1.25 (0.29 at 1.0). It is an extra seed, so it is named, not cut.
+
+**Tonight (2026-11-27; queued, BRANCH=main, 300M + distil each, interleaved B → R; pre-flight passed 24/24):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| B | prec109_walk_sagdr_vol_i86_vref_lg13_mir_band (+ _s1, _s2; _s3 – _s5) | X2, same seed | `--cmd-stand-band 0.0005` | a stiller zero-command stand at no cost to directions, compass, G 1.25 or x1.5 |
+| R | prec107_walk_sagdr_vol_i86_vref_lg13_mir_s6 – _s8 (seeds 20 – 22; _s9 – _s11 extra) | X2 | none (seeds) | X2's spread on WALKS, g\* and G 1.25 `back` falls; candidate pool |
+
+**Pre-committed** (plant D unless stated; grade.py, `COMPASS=only`, `grade_gain.py` at 1.25 and 1.5, the stand ladder):
+- **B holds** if, on >= 2 of seeds 14 – 16, its student, against X2 at the same seed:
+  - has stand_10s 8/8;
+  - has stand goal jitter (`goal_rms_mean`, plant A) <= X2's;
+  - costs nothing: side L/R |dy| >= 0.25 with 0 falls at G 1.0 and 1.25; compass >= X2 − 2; walk + dir falls at G 1.25 <= X2 + 2;
+    x1.5 <= 2/8.
+  If B holds, the band joins the recipe. If it does not, the recipe stays X2.
+- **R**: X2 "walks" if >= 2 of seeds 20 – 22 WALK at G 1.0. Its margin cost holds if >= 2 of 3 have g\* 1.6. Both are reported
+  with the spread.
+- **Deploy candidate** (cut by day from every X2, R and B student; the robot is down, so this is only a branch and a record):
+  - all six directions at G 1.0 and 1.25, |side| >= 0.25, 0 falls;
+  - <= 2/56 walk + dir falls at G 1.25;
+  - x1.5 <= 2/8 on D and on C;
+  - compass >= 14;
+  - stride1 0.6 refit 0 falls on D and C;
+  - walk dx2.5 >= 0.30 m at G 1.0 or at G 1.25.
+  If two qualify, the one with fewer falls at G 1.5 wins.
+
+### Night of 2026-11-27 (evaluated 2026-11-28)
+
+**Deploy-readiness of X2, night 1. The stand band (B) does NOT hold: its stand goal jitter is at or below X2's on 1 of 3 paired
+seeds (15), and seed 15 also falls 5/8 at x1.5 on D. The recipe stays X2. The R replicates: X2 WALKS on 1 of seeds 20–22 (5 of 11
+X2 seeds overall), so WALKS stays X2's weak column; its margin cost (g\* 1.6) shows on 0 of seeds 20–22 (6 of 11 overall), and seed
+21 loses the sidestep right at G 1.0 (−0.10 m; 10 of 11 X2 seeds keep it). Five students meet the pre-committed deploy-candidate
+bar; by its tie-break (fewest falls at G 1.5) the candidate is B seed 14, `robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24`
+(15/56 at G 1.5).** A new grading plant from PR #358 (E, the left-side roll spring) shows that every X2 and B student loses
+left-going motion there. Tonight tests training on that spring. Nothing here needs Tom: the robot is still down (#297, PR #355
+open, not flashed).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (ea0ea76 → 400fe76 as #358 merged at 02:10; origin verified before
+every job). B s5 (seed 19) was capped at 173M of 300M. X2 s11 (seed 25) fitted 69M (< 50 %) and stayed queued; it is moved to the
+end of tonight (`queue/held/WHY-1127220023-prec107-s11-moved-to-end.txt`). **No fixer runs** overnight (yesterday's daytime fixer
+runs on the EGL render crash are recorded on 11-27; the referee now renders on Mesa, PR #357, and the collection ran clean).
+
+**Merged / branched.** Nothing by me. Main gained PR #358 (#6 gear compliance from the flight records): per-side
+`--roll-series-k` keys and grade terms (`GRADE_ROLL_SERIES=L_hip=10.3,L_ankle=11.3`). It changes no default. Its record says the
+left stance chain gives about twice as much as the right, and that in Round 8's replay of the 11-16 walks only the left pair
+(L hip 10.3, L ankle 11.3 N m/rad, right rigid) keeps both sides' snaps. All of it was measured on the original left yoke (broken
+11-16), so the values need re-measuring on the repaired robot. **I add it as grading plant E.** Rule 2 still applies: no #259 gate
+has passed, so it is a ranking aid.
+
+**Grading.** grade.py on main (400fe76), 8 seeds, SHAPE_HZ=8, on plants A, B, C, D (as on 11-27) and **E** =
+`GRADE_ROLL_SERIES=L_hip=10.3,L_ankle=11.3` (no sag term), plus `COMPASS=only`, `grade_gain.py` at G 1.25 / 1.5 and the stand ladder
+on D. X2 seeds 14–19 come from `/tmp/plan1127/`; tonight's E grade re-ran X2 seeds 14, 15, 16 and 18 as controls. Outputs, with
+`tab.py` and `cand.py`, are in `/tmp/plan1128/`.
+
+| student (seed) | fwd / back / side L / side R (m), turn L / R (°), D, G 1.0 | WALKS (dx2.5) | compass | x1.5 D/A/B/C | ladder 1.6/1.75/2.0 → g\* | G 1.25 / 1.5 falls /56 | stand jitter (A) | side L, turn L on **E** | x1.5 / stride1 0.6 on E |
+|---|---|---|---|---|---|---|---|---|---|
+| B band (14) | +0.58 −0.55 +0.39 −0.35, +88 −89 | no (0.29) | 17 | 0/0/0/0 | 3/8/8 → 1.6 | 0 / **15** | 0.0569 (X2 0.0465) | +0.23, +42 | 2 / 0 |
+| B _s1 (15) | +0.68 −0.73 +0.50 −0.49, +76 −110 | yes (0.32) | 15 | **5**/5/4/0 | 8/8/8 → 1.6 | 0 / 40 | 0.0492 (X2 0.0625) | +0.47, +52 | 6 / 7 |
+| B _s2 (16) | +0.58 −0.75 +0.42 −0.45, +68 −87 | yes (0.31) | 16 | 0/0/0/0 | 1/8/8 → 1.6 | 0 / 36 | 0.0605 (X2 0.0463) | +0.20, +59 | 2 / 0 |
+| B _s3 (17, extra) | +0.53 −0.63 +0.48 −0.39, +94 −92 | no (0.29) | 14 | 2/2/8/8 | 8/8/8 → 1.6 | 0 / 28 | 0.0587 (X2 0.0439) | +0.21, +60 | 7 / 0 |
+| B _s4 (18, extra) | +0.69 −0.60 +0.42 −0.47, +72 −111 | yes (0.32) | 15 | 0/0/8/8 | 8/8/8 → 1.6 | 5 (back) / 41 | 0.0624 (X2 0.0701) | +0.17, +53 | 8 / 0 |
+| B _s5 (19, 173M, extra) | +0.36 −0.67 +0.34 −0.31, +86 −93 | yes (0.31) | 12 | 0/0/0/0 | 0/8/8 → 1.75 | 0 / 21 | 0.0574 (X2 0.0469) | +0.24, +81 | 0 / 4 |
+| R X2 _s6 (20) | +0.65 −0.61 +0.38 −0.40, +91 −96 | yes (0.33) | 15 | 0/0/0/0 | 0/8/8 → 1.75 | 3 (back) / 45 | 0.0488 | +0.25, +75 | 0 / 2 |
+| R X2 _s7 (21) | +0.53 −0.66 +0.34 **−0.10**, +79 −95 | no (0.26) | 14 | 0/0/0/0 | 0/8/8 → 1.75 | 0 / 39 | 0.0490 | −0.01, +59 | 0 / 8 |
+| R X2 _s8 (22) | +0.50 −0.63 +0.36 −0.35, +87 −87 | no (0.28) | 14 | 0/0/0/0 | 0/8/8 → 1.75 | 0 / 22 | 0.0465 | +0.11, +70 | 0 / 0 |
+| R X2 _s9 (23, extra) | +0.60 −0.77 +0.43 −0.50, +76 −105 | yes (0.31) | 15 | 0/0/0/0 | 8/8/8 → 1.6 | 0 / 33 | 0.0514 | +0.26, +73 | 0 / 0 |
+| R X2 _s10 (24, extra) | +0.53 −0.68 +0.41 −0.38, +85 −98 | no (0.27) | 15 | 0/0/0/0 | 5/8/8 → 1.6 | 0 / 33 | 0.0465 | +0.30, +75 | 0 / 6 |
+| *X2 controls on E (14 / 15 / 16 / 18)* | | | | | | | | +0.13 / +0.20 / +0.31 / +0.08; +68 / +54 / +67 / +63 | 7 / 5 / 0 / 4; 7 / 0 / 0 / 0 |
+
+No student falls on a dir probe at G 1.0 on D or E. stand is 0 falls on every grade. The `stand jitter` column is `goal_rms_mean` on
+plant A (B against X2 at the same seed).
+
+**The pre-committed tests** (11-26 / 11-27):
+- **B holds** if, on >= 2 of seeds 14–16, stand_10s 8/8, jitter <= X2, and no cost. Jitter: seed 14 worse, 15 better, 16 worse
+  (1 of 3; extras: 1 of 3 better). Seed 15 also breaks the no-cost x1.5 <= 2/8 rule (5/8). **B does not hold. The recipe stays X2.**
+- **R:** X2 WALKS on 1 of seeds 20–22 → not held (overall 5 of 11 X2 seeds). The g\* 1.6 cost on 0 of 3 → not held (overall 6 of 11).
+- **Deploy candidates** (all six directions at G 1.0 and 1.25, <= 2/56 at G 1.25, x1.5 <= 2/8 on D and C, compass >= 14, stride1 0.6
+  refit 0 on D and C, walk dx >= 0.30 at G 1.0 or 1.25): **X2 seed 18 (s4), X2 seed 22 (s8), X2 seed 23 (s9), B seed 14, B seed 16
+  (s2)**. G 1.5 falls: 35, 22, 33, **15**, 36. **The candidate is B seed 14.** It was not cut to a deploy branch: the robot is down
+  and the planner does not touch the deployed policy. It is named here for when #355 is flashed and Tom calls a session.
+  On E it holds side L +0.23 and turn L +42°, x1.5 2/8. X2 seed 23 is the strongest on E (side L +0.26, 0 falls).
+
+**What the night shows.**
+- The stand band does not make the zero-command stand stiller in this plant's measure: jitter goes up on 4 of 6 paired seeds.
+  Not pre-committed, and seen post hoc: **B has fewer walk + dir falls at G 1.5**: 15 / 40 / 36 / 28 / 41 / 21 against X2's 48 / 42 /
+  47 / 29 / 35 / 53 at the same seeds (mean 30 vs 42), with 0 falls at G 1.25 on 5 of 6. Two of the five candidates are B students.
+  Tonight's arm B′ tests it at fresh seeds.
+- **Plant E (the left spring) takes away left-going motion.** On every X2 and B student, side L falls from +0.34 – +0.50 m (D) to
+  −0.01 – +0.47, mostly +0.1 – +0.3, and turn L from 68 – 94° to 42 – 81°. x1.5 on E falls 4 – 8 of 8 on 5 of 15 students that hold
+  0 – 2 on D. Right-going motion is barely touched (side R −0.09 to −0.47 on E). A soft left stance chain is what the plant adds, so the
+  likely cause is that the policies lean on left-stance roll stiffness to push off to the left. The sag DR (D) does not train for it,
+  because the sag is a release at lift-off, not a compliance under load.
+
+**Decision (rule 0, mine).**
+- The margin line stays parked (11-27). The deploy-readiness line had its first night. B is out of the recipe, as pre-committed.
+- **Arm S (new line, night 1): X2 with the roll-chain model swapped**, `--footoff-sag L=3.2:9.6,R=1.45:4.35` → `--roll-series-k
+  L_hip=8:14,L_ankle=8:20` (right rigid). The two flags are exclusive in the envs, so this is one variable: which model of the
+  roll chain the policy trains on. The DR brackets the flight-record fit (hip 10.3, CI 8.9–12.3; ankle 11.3, CI 8.4–28.7, clipped at 20)
+  and does not sit on E's exact values. Seeds 14–16 are counted, paired with graded X2 students; seeds 17–19 are extras.
+- **Arm B′: the stand band at seeds 20–22** (counted), paired with today's R students; seeds 23–24 are extras. It tests the post-hoc
+  G 1.5 observation.
+- X2 seed 25 (s11) runs last as an extra for the candidate pool. 12 pairs, interleaved S → B′.
+- `fallback.job` stays X2 (seed 31).
+
+**Tonight (2026-11-28; queued, BRANCH=main, 300M + distil each; pre-flight passed 24/24):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| S | `prec110_walk_lser_vol_i86_vref_lg13_mir` (+ _s1, _s2; _s3–_s5 extra), seeds 14–16 (17–19) | X2, same seed | `--footoff-sag …` → `--roll-series-k L_hip=8:14,L_ankle=8:20` | side L / turn L come back on E at no cost on D |
+| B′ | `prec109_…_mir_band_s6`–`_s8` (seeds 20–22; _s9, _s10 extra) | X2 (R), same seed | `--cmd-stand-band 0.0005` | fewer walk + dir falls at G 1.5, no cost at G 1.25 or in directions |
+| (extra) | `prec107_…_mir_s11` (seed 25) | X2 | none | candidate pool |
+
+**Pre-committed** (grade.py as today on A–E, compass, gain 1.25/1.5, ladder on D):
+- **S holds** if, on >= 2 of seeds 14–16, against X2 at the same seed:
+  - on E: side L dy >= +0.25 and turn L >= 60°, 0 dir falls, and x1.5 <= 2/8;
+  - on D (no cost): all six directions with 0 falls and |side| >= 0.25 at G 1.0 and 1.25; x1.5 <= 2/8; walk + dir falls at G 1.25
+    <= X2 + 2; compass >= X2 − 2.
+  If S holds, the left spring becomes the recipe's roll-chain model, D stays a grading plant, and the values get re-measured when the
+  robot is back (they come from the broken yoke). **Kill:** S loses a direction on D (|side| < 0.25 or a dir fall at G 1.0) on >= 2
+  counted seeds. Then the spring cannot replace the sag. The next step would be a plant that has both, which needs the env's
+  exclusivity lifted (daytime work).
+- **B′ holds** (the band joins the recipe as a margin term) if, on >= 2 of seeds 20–22, against R at the same seed (G 1.5: 45 / 39 /
+  22), its G 1.5 falls are <= X2 − 8, G 1.25 falls <= X2's, and it keeps all six directions at G 1.0 (seed 21's control has lost side R,
+  so for seed 21 the direction rule is B′'s alone).
+- The deploy-candidate rule is unchanged; tonight's students join the pool.
+
+### Night of 2026-11-28 (evaluated 2026-11-29)
+
+**Arm S (X2 trained on the left roll spring instead of the sag) does NOT hold. On plant E its side L is +0.20 / +0.21 / +0.29 m on the
+counted seeds 14–16 (X2 +0.13 / +0.20 / +0.31), so it misses the +0.25 bar on 2 of 3. Seed 16 then falls 7/8 at x1.5 on E, so 0 of 3
+seeds meet the bar. It is not killed: all six directions hold on D. It costs x1.5 on C and stride1. Parked after one night. B′ (the
+stand band at seeds 20–22) does NOT hold either: G 1.5 falls 42 / 32 / 31 against X2's 45 / 39 / 22. The band is out for good.
+No new deploy candidate. New finding: the most common deploy-candidate miss is a distillation gap, not a teacher gap.** Tonight
+tests DART distillation on the existing teachers. Nothing here needs Tom: the robot is still down (#297; PR #355 waits on his
+session).
+
+**The runner.** 11 teacher + distil pairs, all exit 0, on main (f552cbe → b34f83e; origin verified before every job). S s5 (seed 19)
+was capped at 158M of 300M. X2 s11 (seed 25) fitted 61M (< 50 %) and stayed queued for the second night; it is folded into tonight's
+replicate block (below). **No fixer runs** (the last fixer entry is 11-27).
+
+**Merged / branched.** Nothing by me. Main gained #359 (cleanup: two dead v5 sim scripts, stale cad/ references) and #361, the
+closed-loop slope record (`docs/design-v6/2026-11-29-closed-loop-slope.md`, #259 / #297). #361 runs the firmware's stance trim in the
+loop on the plant's roll. E gets only part of the robot's right-stance slope (+0.18 ± 0.15 against +0.48), and `grade` (D) gets
+the same (+0.17), "so whatever the loop adds is not E's". Only the sag plant has the robot's coupling in the loop, and it tips falsely.
+Its own words for grading and training: "nothing changes". So there is no new grading plant. It also weakens E as a training
+target, and that weighs in parking S.
+
+**Grading.** grade.py on main (b34f83e; grade.py unchanged since 400fe76), 8 seeds, SHAPE_HZ=8, plants A, B, C, D, E as on 11-28;
+`COMPASS=only` on D; `grade_gain.py` at G 1.25 / 1.5 on D and **at G 1.25 on E (new)**; the stand ladder on D. The X2 controls
+are the 11-27 / 11-28 grades, with the same grade.py and plants. Outputs, `tab.py` and the job generator `mkq.sh` are in `/tmp/plan1129/`.
+
+| student (seed) | fwd / back / side L / side R (m), turn L / R (°), D, G 1.0 | same on **E** | WALKS (dx2.5) | compass | x1.5 D/A/B/C/E | stride1 0.6 refit D/C/E | G 1.25 / 1.5 falls (D) /56 | G 1.25 on E /56 | ladder 1.6/1.75/2.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| S prec110_lser (14) | +0.57 −0.58 +0.43 −0.38, +55 −78 | +0.50 −0.52 **+0.20** −0.14, +54 −74 | yes (0.30) | 13 | 0/0/0/0/3 | 0/0/0 | 2 / 43 | 4 | 8/8/8 |
+| S _s1 (15) | +0.59 −0.63 +0.33 −0.34, +77 −92 | +0.45 −0.61 **+0.21** −0.29, +75 −108 | yes (0.30) | 13 | 0/0/1/2/1 | 7/8/4 | 0 / 32 | 0 | 0/5/8 |
+| S _s2 (16) | +0.57 −0.65 +0.31 −0.40, +71 −106 | +0.52 −0.60 +0.29 −0.32, +79 −106 | yes (0.31) | 13 | 0/0/3/4/**7** | 0/2/0 | 0 / 29 | 0 | 8/8/8 |
+| S _s3 (17, extra) | +0.54 −0.64 +0.37 −0.40, +98 −82 | +0.45 −0.61 +0.23 −0.29, +82 −87 | no (0.27) | 17 | 6/3/5/4/8 | 8/2/0 | 1 / 36 | 4 | 8/8/8 |
+| S _s4 (18, extra) | +0.63 −0.58 +0.33 −0.39, +82 −93 | +0.63 −0.55 +0.32 −0.27, +63 −90 | yes (0.31) | 15 | 0/0/8/8/1 | 1/0/5 | 0 / 53 | 0 | 8/8/8 |
+| S _s5 (19, 158M, extra) | +0.55 −0.62 +0.31 −0.43, +57 −103 | +0.71 −0.53 +0.23 −0.17, +46 −87 | yes (0.38) | 13 | 0/0/1/6/6 | 2/2/5 | 1 / 43 | 4 | 5/8/8 |
+| B′ band_s6 (20) | +0.56 −0.70 +0.47 −0.47, +92 −95 | +0.38 −0.64 +0.07 −0.42, +82 −88 | no (0.26) | 16 | 0/1/1/2/4 | 0/0/0 | 1 (back) / **42** | 1 | 1/8/8 |
+| B′ band_s7 (21) | +0.71 −0.63 +0.45 −0.55, +74 −105 | +0.63 −0.55 +0.41 −0.36, +84 −92 | yes (0.34) | 16 | 0/0/0/0/1 | 0/0/0 | 4 (back) / **32** | 0 | 6/8/8 |
+| B′ band_s8 (22) | +0.54 −0.65 +0.44 −0.52, +87 −94 | +0.51 −0.56 +0.34 −0.36, +64 −88 | no (0.28) | 14 | 0/0/0/0/0 | 5/7/5 | 0 / **31** | 0 | 8/8/8 |
+| B′ band_s9 (23, extra) | +0.56 −0.63 +0.42 −0.41, +75 −92 | +0.48 −0.50 +0.21 −0.32, +37 −82 | no (0.28) | 16 | 0/0/0/0/0 | 0/4/0 | 0 / 43 | 0 | 1/8/8 |
+| B′ band_s10 (24, extra) | +0.74 −0.76 +0.40 −0.44, +97 −98 | +0.63 −0.63 +0.28 −0.31, +68 −94 | yes (0.36) | 16 | 3/5/0/0/4 | 3/8/7 | 0 / 38 | 0 | 8/8/8 |
+| *X2 controls (14 / 15 / 16)* | turn L +91 / +65 / +84 | side L +0.13 / +0.20 / +0.31, turn L +68 / +54 / +67 | – | 15 / 14 / 16 | x1.5 E 7 / 5 / 0 | 0/4/7, 0/0/0, 0/0/0 | 0, 5, 5 / 48, 42, 47 | – | 0/8/8, 8/8/8, 8/8/8 |
+| *X2 controls (20 / 21 / 22)* | | side L +0.25 / −0.01 / +0.11 | – | 15 / 14 / 14 | x1.5 E 0 / 0 / 0 | 0/3/2, 8/8/8, 0/0/0 | 3, 0, 0 / 45, 39, 22 | – | 0/8/8 ×3 |
+
+No student falls on a dir probe at G 1.0 on D or on E. stand is 0 falls on every grade. B′ stand jitter (`goal_rms_mean`, A) is
+0.0669 / 0.0580 / 0.0557 against X2's 0.0488 / 0.0490 / 0.0465 at the same seeds. So the band raises jitter again, as on 11-27.
+
+**The pre-committed tests** (11-28):
+- **S holds** if, on >= 2 of seeds 14–16, E has side L >= +0.25, turn L >= 60°, 0 dir falls and x1.5 <= 2/8, and D shows no cost.
+  Seed 14 misses everything on E (+0.20, 54°, x1.5 3/8). Seed 15 misses side L (+0.21). Seed 16 meets the directions and misses x1.5
+  on E (7/8). That is **0 of 3. S does not hold.** No-cost on D also fails on seeds 14 and 16 (compass 13 against X2 15 / 16).
+  **Kill** (a direction lost on D on >= 2 counted seeds): **not triggered**, because sides are +0.31 to +0.43 and −0.34 to −0.40,
+  with 0 falls.
+- **B′ holds** if, on >= 2 of seeds 20–22, G 1.5 falls <= X2 − 8 (needs 37 / 31 / 14), G 1.25 <= X2's and six directions at G 1.0.
+  The G 1.5 falls are 42 / 32 / 31, so the G 1.5 rule meets on 0 of 3; seed 21 misses by one fall, and its G 1.25 is 4 against 0.
+  **B′ does not hold.**
+- **Deploy candidates:** none of tonight's 11 students qualify. Misses: S on compass, stride, x1.5 or dirs; B′ s6/s7 on `back`
+  falls at G 1.25; B′ s8/s9 on stride. The pool stays X2 s4 / s8 / s9, B 14, B 16. **The candidate stays B seed 14.**
+
+**What the night shows.**
+- **Training on the left spring narrows E's spread and does not lift it.** Over all 6 S seeds, side L on E is +0.20 to +0.32
+  (mean 0.25). Over 9 X2 seeds it is −0.01 to +0.31 (mean ≈ 0.18). Turn L on E is unchanged (46–82° against 54–75°). At G 1.25 the
+  S students do move left on E (+0.30 to +0.49), so the left motion is there but weak at G 1.0. The cost: x1.5 on C 4–8/8 on 4 of
+  6 S students, against 0–2 for X2, and stride1 0.6 refit falls on more seeds. Together with #361, which says E's in-loop behaviour
+  is not the robot's mechanism, the spring is not worth a second night as a training model. E stays a grading plant (ranking aid).
+- **The band's post-hoc G 1.5 gain does not replicate.** Over 11 paired seeds, B against X2 at G 1.5 is 15 / 40 / 36 / 28 / 41 / 21 /
+  42 / 32 / 31 / 43 / 38 against 48 / 42 / 47 / 29 / 35 / 53 / 45 / 39 / 22 / 33 / 33. Pre-committed seeds 20–22 go 0 of 3.
+- **NEW: the stride1 0.6 refit misses are a distillation gap.** This is the most common deploy-candidate miss: 16 of 28 X2 / B / S
+  students fail it on D or C. I graded 15 teachers on `stride1 0.6 refit` (D and C), `x1.5` and `stride1 0.3 robot` (`teachD/C.json`).
+  **All 10 X2 / B teachers I graded are 0/8 on D and on C.** Their students fall 3–16 of 16 on 7 of them: X2 seeds 14 (C 4), 17, 21; B seeds 15,
+  17, 22, 24. The teachers' x1.5 is not better than the students': seeds 18, 15 and 17 have teacher x1.5 on D of 7 / 7 / 6. So the
+  gap is specific to the stride onset: the one-cycle 0.6 m/s step, outside the trained 0.05–0.24 band. The teacher generalises to it
+  and the (128,128) student does not. The legs line has never distilled with DART (`--act-noise`); the get-up line's deployable
+  students were all `an3` (w12k / w19k_s128r24an3). Every distil so far has been the stock one (seed 0, noise 0, 24 rounds).
+
+**Decision (rule 0 and rule 4, mine).**
+- **S is parked** after one night: it missed on all three counted seeds, it costs x1.5 on C, and #361 removes its motivation.
+  If the robot's re-measured roll chain (#271, the new left yoke) shows a left-side give, revisit it as a plant with both the sag and
+  the spring, which needs the env's exclusivity lifted.
+- **The band is out** (B 11-27 and B′ 11-28 both fail). The recipe stays **X2**.
+- Rule 4 count: the deploy-readiness line on X2 has run 2 nights (11-27, 11-28) with no hardware gain possible (the robot is down).
+  Tonight is its third night. It tests a stated cause, the distillation gap, which touches no teacher variable. After tonight the
+  line stops adding variables until a robot session.
+- **Tonight, arm DA = DART distillation.** Each existing X2 / B / B′ teacher is re-distilled with `--act-noise 0.3`. Everything
+  else is the stock distil (seed 0, 24 rounds), so each DART student is paired with the stock student of the same teacher, and no
+  teacher retrains. The 7 gap pairs are counted for the effect, and the other 15 pairs for the no-cost rule.
+- **Arm DA6 = the dose:** `--act-noise 0.6` on the 7 gap pairs and on 3 candidates (X2 s4, X2 s8, B seed 14).
+- **Arm R = X2 teacher replicates**, seeds 25–32 (s11–s18; s11 is last night's leftover). Each gets the stock student AND a DART-0.3
+  student. These are extras for the candidate pool, not counted.
+- Order: the 32 distils first (~3.5 min each, about 2 h), then the 8 replicate blocks (~50 min each). The last one may stay queued.
+- `fallback.job` stays X2, renamed to seed 34 (`_s20`) so it cannot clash with tonight's s17 (the old one is
+  `/tmp/plan1129/fallback.prev`).
+
+**Tonight (2026-11-29; queued, BRANCH=main; 56 jobs = 32 distils + 8 × (teacher + 2 distils); pre-flight passed 56/56):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| DA | `<teacher>_s128r24an3` for X2 seeds 14–24, B 14–19, B′ 20–24 (22) | the stock `<teacher>_s128r24` | distil `--act-noise 0.3` | the student keeps the teacher's 0/8 on stride1 0.6 refit, at no cost |
+| DA6 | `<teacher>_s128r24an6` on the 7 gap teachers + X2 s4, s8, B 14 (10) | the stock student | distil `--act-noise 0.6` | dose: more noise closes more of the gap; or costs directions/margin |
+| R | `prec107_…_mir_s11`–`_s18` (seeds 25–32), each + `_s128r24` + `_s128r24an3` | X2 | none (seeds) | candidate pool; 8 more DART-vs-stock pairs (extra) |
+
+**Pre-committed** (plants as today; grade.py on A–E, compass, gain 1.25 / 1.5 on D, the ladder on D):
+- **DA holds** if both of these are true:
+  - **Effect:** on >= 5 of the 7 gap pairs, the an3 student's `stride1 0.6 refit` falls on D + C total <= 2 of 16 (stock: 4, 3, 16,
+    15, 6, 12, 11).
+  - **No cost:** on >= 15 of the 22 pairs, the an3 student against its stock twin keeps all six directions at G 1.0 (|side| >= 0.25,
+    0 falls), x1.5 on D and C each <= stock + 2, G 1.25 falls <= stock + 2, and compass >= stock − 2.
+  If DA holds, every legs distil job carries `--act-noise 0.3` from tomorrow, and the deploy-candidate pool is re-cut from the
+  an3 students. If the effect holds and the no-cost rule does not, the noise is a trade, and DA6 decides the dose. **Kill:** the
+  effect holds on <= 2 of 7. Then the gap is not state coverage, and the next step is the student's capacity or command coverage.
+- **DA6** reads as the dose. It "beats" an3 if it meets the effect on more gap pairs at the same no-cost count.
+- The deploy-candidate rule is unchanged, and it now applies to stock and DART students alike.
+
+### Night of 2026-11-29 (evaluated 2026-11-30)
+
+**DART distillation is KILLED: every one of the 40 DART students (`an3` and `an6`) stops walking. The stride1 0.6 "gap" it was
+meant to close was never a deployable command: the firmware clamps each link frame to the run's trained envelope, so a prec
+policy on the robot sees at most vx 0.24 m/s. At 0.24 m/s, all 30 X2 / B stock students and all 30 of their teachers are 0/8 on
+the refit stride, on D and on C. With that rule the deploy-candidate pool grows from 5 to 12 students. The candidate stays B seed
+14; the runner-up is the new X2 seed 28 (`_s14`).** Nothing here needs the robot. The robot is down until the power board is fixed (#362).
+
+**The runner.** 56 jobs, all exit 0, on main (19a8508 → 2cd3249; origin verified before every job). The 32 DART distils ran first,
+then 8 X2 teacher blocks (s11–s18, seeds 25–32), each with a stock and an an3 student. s18 was capped at 161M of 300M. Nothing was left
+queued. **No fixer runs** (the last fixer entry is 11-27).
+
+**Merged / branched.** Main gained #374 (the opt-in mass-split plant, gate Round 9). Its record says "tonight's training does not
+change". It changes grade.py's `shift_when_up` by 0.15–0.45, which is not a candidate criterion, so it adds no grading plant here. Main also gained
+#375, #378, #376 (arm deploy, `asbuilt` arms at 2.8×; no legs effect), #368 / #371 (arms and power docs), and the get-up track
+player (#84 step 1). I added **`stride1 0.24 refit`** to grade.py, on branch `grade/stride1-envelope` (PR on #137). It is the probe the firmware's
+`clampToEnvelope` turns `stride1 0.6` into (`kVFwdMax` = `cmd_v_range[1]` = 0.24, `tools/gen_envelope.py`). grade.py itself does not
+clamp. That is why `stride1 0.6` fed every prec policy a command 2.5× outside its band.
+
+**Grading.** grade.py on main 2cd3249 (+ the new probe), 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (`x1.5`, `stride1 0.6 refit`),
+`COMPASS=only` on D. `stride1 0.24 refit` was run on D and C for all 30 teachers, 30 stock students, 30 an3 and 10 an6 students. G 1.25 on D
+was run for the 8 new stock students, and G 1.5 on D for the 4 new candidates. Outputs, `pair.py`, `cand.py` and `mkq.sh` are in `/tmp/plan1130/`.
+
+| | stock student (30) | an3 student (30) | an6 student (10) |
+|---|---|---|---|
+| dir side L / side R at G 1.0, D | +0.33 to +0.50 / −0.10 to −0.55 | **−0.00 to +0.09 / −0.03 to −0.08** | −0.02 to +0.03 / ≤ 0.06 |
+| dir turn L at G 1.0, D | +65 to +98° | **−5 to +19°** | −27 to +2° |
+| WALKS (dx2.5 ≥ 0.30, D) | 16 of 30 | **0 of 30** | 0 of 10 |
+| stride1 0.24 refit D / C, falls | 0/0 on 30 of 30 | D 0 on 28 of 30, C 0 on 30 | 0/0 on 10 of 10 |
+| distil val_mse, round 23 (X2 s12) | 0.00045 | 0.0063 | 0.0138 (X2 s0) |
+| rollout falls per round (X2 s12) | ~450 | ~1400 | ~2300 |
+
+**The pre-committed test** (11-29):
+- **DA effect:** an3 `stride1 0.6 refit` D + C ≤ 2/16 on ≥ 5 of the 7 gap pairs. As written, it meets on 3 of 7 (X2 14, s3; B s3). But
+  those three students do not walk (side ±0.05 m, dx2.5 0.08–0.12), and a student that passes by not walking does not count
+  (the WALKS rule, 11-05). So it meets on **0 of 7**. **No cost:** 0 of 22 pairs (all lose directions). That triggers the **kill** (≤ 2 of 7).
+- **DA6** (noise 0.6) is worse on every column.
+- **R** (X2 seeds 25–32): stock students keep six directions on 8 of 8 at G 1.0 (side R −0.41 to −0.49). Compass is 13–17. x1.5 on D is 0/8 on 8 of 8 (C 8/8 on s17).
+  G 1.25 falls are 0 on 5 of 8 (s13 4, s17 6, s18 5).
+
+**Why DART failed here** (it worked for get-up): at noise 0.3 the noisy rollouts fall about 3× as often. The dataset fills with
+recovery states, and the (128,128) student fits the teacher 14× worse (val_mse). What it keeps is the stand. Get-up is quasi-static
+and tolerates the noise; a 0.75 Hz gait does not. I am not testing a smaller dose: the stride gap that motivated it is not a
+deployable command (below), and the teachers' x1.5 is not better than their students' (11-28).
+
+**What the night shows: the stride1 0.6 misses were a grading artefact, not a distillation gap.** The firmware clamps the link frame to
+the trained envelope before the observation (firmware/README.md, "The operator command's path"). For a prec policy, `stride1 0.6`
+on the robot is therefore a one-cycle 0.24 m/s stride. On that probe, all 30 teachers and all 30 stock students are 0/8 on D and on C. The 11-28 finding ("16 of 28 students miss") was out-of-envelope extrapolation of the student's command input,
+where the (512,256,128) teacher happens to generalise.
+
+**Deploy candidates, re-cut** (the 11-26 rule with `stride1 0.24 refit` D / C 0/8 in place of `stride1 0.6 refit`):
+
+| student (seed) | x1.5 D/C | G 1.25 / 1.5 falls | compass | dx2.5 G1.0/1.25 | stride1 0.6 D/C (info) |
+|---|---|---|---|---|---|
+| **B 14** (`prec109_…_band`) | 0/0 | 0 / **15** | 17 | 0.29 / 0.37 | 0/0 |
+| X2 28 (`prec107_…_s14`, new) | 0/0 | 0 / 18 | 16 | 0.33 / 0.41 | 0/0 |
+| X2 22 (`_s8`) | 0/0 | 0 / 22 | 14 | 0.28 / 0.39 | 0/0 |
+| X2 29 (`_s15`, new) | 0/0 | 0 / 22 | 14 | 0.29 / 0.38 | 3/0 |
+| B 22 (`band_s8`, new under the rule) | 0/0 | 0 / 31 | 14 | 0.28 / 0.37 | 5/7 |
+| X2 23, 24 (`_s9`, `_s10`) | 0/0 | 0 / 33 | 15 | 0.31 / 0.41, 0.27 / 0.34 | 0/0, 1/1 |
+| X2 18 (`_s4`), 30 (`_s16`) | 0/2, 0/0 | 0 / 35 | 15 | 0.29 / 0.42, 0.27 / 0.31 | 0/0 |
+| B 16 (`band_s2`) | 0/0 | 0 / 36 | 16 | 0.31 / 0.35 | 0/0 |
+| X2 26 (`_s12`, new) | 0/0 | 0 / 41 | 17 | 0.35 / 0.40 | 0/0 |
+| X2 14 (seed 14, new under the rule) | 0/0 | 0 / 48 | 15 | 0.29 / 0.31 | 0/4 |
+
+That is 12 candidates (9 X2, 3 B) of 30 stock students. The other 18 miss on directions / G 1.25 (12), x1.5 (6), compass (4) or WALKS (1); some miss several.
+
+**Decision (rule 0 and rule 4, mine).**
+- **DART is killed** on the legs line, as pre-committed. Legs distils stay stock (noise 0, seed 0, 24 rounds).
+- **The deploy-candidate rule now uses `stride1 0.24 refit`** (the firmware-clamped command). `stride1 0.6 refit` is still reported,
+  as information only. This is a correction of the grader to the firmware, not a new variable.
+- **The X2 line adds no variables** (rule 4: its 3 deploy-readiness nights are spent, and the robot is down, #362). Tonight is
+  replicates only. The plan sizes how much the **distil seed alone** moves a candidate verdict, and it grows the pool.
+- **Get-up stays parked** under Tom's 11-05 rule. #377 and #365 ask for get-up night slots, so I asked Tom on #137 whether the rule
+  may lift while stride has no sim variable left.
+- `fallback.job` stays X2, at seed 47 (`_s33`; the previous one is `/tmp/plan1130/fallback.prev`).
+
+**Tonight (2026-11-30; queued, BRANCH=main; 32 jobs = 8 distils + 12 × (teacher + distil); pre-flight passed 32/32):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| DS | `<teacher>_s128r24d1` for B 14, X2 28 / 22 / 29 / 26 (candidates) and X2 17 / 25, B 19 (near misses) | the stock `_s128r24` of the same teacher | none (distil `--seed 1`) | how often the distil seed alone flips a candidate verdict |
+| R | `prec107_…_mir_s21`–`_s32` (seeds 35–46), each + `_s128r24` | X2 | none (seeds) | candidate pool, EXTRA; the last block may stay queued |
+
+**Pre-committed:**
+- **DS:** if the seed-1 student's candidate verdict differs from the seed-0 student's on ≥ 3 of the 8 teachers, the distil is a
+  lottery. Then deploy selection distils each finalist teacher at least twice and takes the student that passes, and future replicate
+  blocks carry two distils. If it differs on ≤ 1 of 8, one distil per teacher is enough. On 2 of 8, run one more distil seed
+  on the same 8.
+- **R:** no test. Each new stock student is graded on the candidate rule above and added to the pool.
+
+### Night of 2026-11-30 (evaluated 2026-12-01)
+
+**The distil seed alone flips the deploy-candidate verdict on 4 of 8 teachers. That is the pre-committed "lottery" branch: from
+tonight every finalist teacher is distilled at least twice, and replicate blocks carry two distils. The flips are threshold noise
+(1–4 of 8 falls on `dir back` / `dir fwd` at G 1.25, compass 13 against the bar 14). The X2 seeds 35–44 add 6 new candidates.
+The candidate stays B seed 14 (seed-0 student, 15/56 at G 1.5).** Simulation only. The robot is down until the power board
+arrives (#362, #371).
+
+**The runner.** 28 jobs, all exit 0, on main 136f114 (origin verified before every job): 8 DS distils, then 10 X2 teacher + stock
+distil blocks (s21–s30, seeds 35–44). s30 was capped at 247M of 300M. s31 did not fit (106M of 300M) and stayed queued with s32; I
+moved both blocks to `queue/held/` and re-queued them under tonight's numbering with two distils each. **No fixer runs** (the last
+fixer entry is 11-27). Nothing merged or branched this morning: main has had no stride-relevant change since #384 (no open PR bears
+on stride; #383, #355, #360, #325 are firmware / host work for the robot's return).
+
+**Grading.** grade.py on main 136f114, 8 seeds, SHAPE_HZ=8: plant D (full SUB + `stride1 0.24 refit`), C (`x1.5`, `stride1 0.24 /
+0.6 refit`), `COMPASS=only` on D, G 1.25 and G 1.5 on D (walk + dir). I re-graded the 8 seed-0 students in the same pass: their
+numbers reproduce yesterday's exactly (B 14 G 1.5 15, X2 28 18, X2 22 22, X2 29 22, X2 26 41), so the grader is deterministic and
+the d0 / d1 differences below are the distil's. Outputs, `cand.py` and `mkq.sh` are in `/tmp/plan1201/`.
+
+**DS: seed-0 vs seed-1 distil of the same teacher** (candidate rule of 11-29: six directions at G 1.0 and 1.25, G 1.25 ≤ 2 falls,
+x1.5 D/C ≤ 2, compass ≥ 14, `stride1 0.24 refit` D/C 0, walk dx2.5 ≥ 0.30):
+
+| teacher | d0 verdict (G 1.25 / G 1.5 falls, compass) | d1 verdict (G 1.25 / G 1.5 falls, compass) | flip |
+|---|---|---|---|
+| B 14 (`band`) | pass (0 / 15, 17) | miss: dir back 3/8 at G 1.25 (3 / 12, 17) | **yes** |
+| X2 28 (`_s14`) | pass (0 / 18, 16) | miss: dir fwd 4/8 at G 1.25 (4 / 34, 15) | **yes** |
+| X2 22 (`_s8`) | pass (0 / 22, 14) | miss: dir back 1/8, compass 13, dx2.5 0.29 (1 / 42, 13) | **yes** |
+| X2 29 (`_s15`) | pass (0 / 22, 14) | pass (0 / 18, 15) | no |
+| X2 26 (`_s12`) | pass (0 / 41, 17) | pass (0 / 36, 15) | no |
+| X2 17 (`_s3`) | miss: dir back 2/8 at G 1.25 (2 / 29, 17) | **pass** (0 / 36, 18) | **yes** |
+| X2 25 (`_s11`) | miss: compass 13 (0 / 28) | miss: compass 13, dir fwd 2/8 (2 / 22) | no |
+| B 19 (`band_s5`) | miss: compass 12 (0 / 21) | miss: compass 12, dir back 4/8 (4 / 32) | no |
+
+All 16 students: x1.5 D/C 0/0, `stride1 0.24 refit` D/C 0/0, six directions at G 1.0 with no falls. The G 1.5 tie-break moves by
+3 to 20 falls of 56 between the two distils of one teacher (median 6.5). `stride1 0.6 refit` (information only) moves from 0/0 to 8/8
+on X2 28.
+
+**Verdict (pre-committed 11-29: ≥ 3 of 8 flips = the distil is a lottery).** 4 of 8. Every flip is a small fall count on one
+dir probe at G 1.25 or a compass point, so the per-student rule sits inside the distillation's noise. Deploy selection now distils
+each finalist teacher at least twice and takes the student that passes, and replicate blocks carry two distils.
+
+**R (X2 seeds 35–44, stock students).** Six directions at G 1.0 on 10 of 10 (side R −0.38 to −0.49 m); compass 13–17; x1.5 D 0/8 on
+10 of 10, C 0/8 on 9 (X2 38 3/8); `stride1 0.24 refit` D / C 0/0 on 10 of 10; G 1.25 0 falls on 8 of 10 (X2 35 4, X2 43 7; both on
+dir back); G 1.5 17–52. **New candidates: 6 of 10**: X2 41 (`_s27`) 21, X2 42 (`_s28`) 29, X2 39 (`_s25`) 31, X2 44 (`_s30`, teacher capped at 247M) 32,
+X2 37 (`_s23`) 34, X2 40 (`_s26`) 37. Misses: X2 35 and 43 (`_s21`, `_s29`: dir back at G 1.25), X2 36 (`_s22`: compass 13), X2 38 (`_s24`: x1.5 on C 3/8).
+
+**Deploy candidates** (students that pass; the 7 pool members from 11-29 that have only a seed-0 distil are not re-listed and keep
+their 11-29 numbers): B 14 d0 **15**; X2 29 d1 18 and d0 22 (**the only low-G 1.5 teacher with both students passing**); X2 28 d0 18;
+X2 41 21; X2 22 d0 22; X2 42 29; X2 39 31; X2 44 32; X2 37 34; X2 26 d1 36 and d0 41; X2 17 d1 36; X2 40 37. Teachers with
+at least one passing stock student: 19 of 40.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays B 14's seed-0 student** (`robot_legs_prec109_walk_sagdr_vol_i86_vref_lg13_mir_band_s128r24`). The student is
+  the artifact that gets flashed, and its grade is deterministic. But its sibling misses, and picking the best of many noisy students
+  favours luck. So I name **X2 29 (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18)** as the runner-up:
+  it is the only teacher in the low-G 1.5 group whose two distils both pass.
+- **The X2 training line adds no variables** (rule 4; the robot is down). Tonight is the second distils and replicates.
+- **Get-up stays parked.** Tom has not answered the 11-30 question on #137 (#377 / #365 night slots). I do not re-ask.
+- `fallback.job` is X2 at seed 56 (`_s42`), with a note to distil it twice. The previous one is in `/tmp/plan1201/fallback.prev`.
+
+**Tonight (2026-12-01; queued, BRANCH=main; 50 jobs = 17 distils + 11 × (teacher + 2 distils); pre-flight passed 50/50):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| DS2 | `<teacher>_s128r24d1` for the 7 pool teachers with one distil (X2 14, 18, 23, 24, 30; B 16, 22), the 6 new candidates (X2 37, 39, 40, 41, 42, 44) and the 4 near misses (X2 35, 36, 38, 43) | the stock `_s128r24` of the same teacher | none (distil `--seed 1`) | every finalist distilled twice; a second sample of the flip rate |
+| R | `prec107_…_mir_s31`–`_s41` (seeds 45–55), each + `_s128r24` + `_s128r24d1` | X2 | none (seeds) | candidate pool with two distils per teacher (EXTRA; the last block may stay queued) |
+
+**Pre-committed:**
+- **Flip rate**, over all teachers with two distils by tomorrow morning (the 8 above + 17 DS2 + the finished R blocks): if the two
+  verdicts agree on **≥ 75 %**, the per-student rule stands and selection takes the best passing student of a twice-distilled teacher.
+  If they agree on **< 75 %**, the rule is inside the distil noise. Then a teacher counts as a candidate only if **both** of its
+  students pass, ranked by their mean G 1.5 falls. And the next night tests one distillation variable aimed at the variance:
+  `--rounds 48` (24 now), two seeds each, on the same teachers.
+- **R:** no test. Each new teacher is graded on the candidate rule with both students.
+
+### Night of 2026-12-01 (evaluated 2026-12-02)
+
+**Over 34 teachers that each have two 24-round distils, the two students' deploy verdicts agree on only 20 (59 %). That is below the
+pre-committed 75 %, so a teacher now counts as a candidate only when BOTH of its students pass, ranked by their mean G 1.5 falls.
+14 teachers pass that way. The candidate becomes X2 29 (`_s15`; students 22 / 18 of 56 at G 1.5). B 14 drops out because its seed-1
+student misses. Tonight runs the pre-committed follow-up: `--rounds 48` distils, two seeds each, on the same 34 teachers.** Simulation
+only. The robot is down until the power board arrives (#362, #371).
+
+**The runner.** 44 jobs, all exit 0, on main 2e0b04c (origin verified before every job): the 17 DS2 distils, then 9 X2 blocks (s31–s39,
+seeds 45–53), each with a seed-0 and a seed-1 distil. s39 was capped at 216M of 300M. s40 did not fit (82M < 50 %), so it stayed queued with
+s41. I moved both blocks to `queue/held/` (WHY notes there) and re-queued them under tonight's numbering, after the test. **No fixer runs**
+(the last fixer entry is 11-27). **Nothing merged or branched.** Since 136f114, main gained only the #371 power-board bench records and the 12-01
+results card. No open PR bears on stride.
+
+**Grading.** grade.py on main 2e0b04c, 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (x1.5, `stride1 0.24 / 0.6 refit`), `COMPASS=only` on D,
+G 1.25 and G 1.5 on D (walk + dir). That covers the 35 new students plus the seed-0 students of the 7 pool teachers that had only partial 11-29 grades.
+No grader file has changed since 136f114, and those 7 reproduce their 11-29 numbers exactly (e.g. X2 18 x1.5 0/2, G 1.5 35; B 22 31).
+So the 12-01 grades of the other 26 students are reused. Outputs, `cand.py` and `pairs.py` are in `/tmp/plan1202/`.
+
+**The flip test** (the 11-29 candidate rule; 34 teachers = the 8 of 11-30 + the 17 DS2 + the 9 new blocks):
+
+| | teachers |
+|---|---|
+| both students pass | **14** |
+| one passes (flip) | **14**: 8 lose it on the seed-1 student, 6 gain it |
+| neither passes | 6 (X2 25, 35, 38, 46, 48; B 19) |
+| agreement | **20 / 34 = 59 %** (11-30's sample: 4 of 8 flips, 50 %) |
+
+What a flip misses on: a dir probe at G 1.25 (1–7 falls of 56) in 9, x1.5 on D or C (3–6 of 8) in 4, compass 13 in 3 (some miss several).
+**x1.5 flips too now** (X2 37 d1 5/0, X2 53 d0 5/3, B 16 d1 0/4, X2 18 d1 6/3), so the x1.5 margin is also inside the distil spread.
+Every one of the 68 students keeps six directions at G 1.0 with no falls, is 0/0 on `stride1 0.24 refit` D/C, and walks.
+**Their distil fit is the same:** final val_mse 0.00043–0.00054 on all 68. The students are not badly fitted. They differ by a few
+falls of 56 on probes whose bar is ≤ 2 falls.
+
+**Is it the grade or the distil? (checked this morning, CPU).** The G 1.25 bar allows no fall on any of the 48 dir episodes. With a
+per-episode fall rate of 1–2 %, two students with the same true rate would disagree about 47 % of the time. So I re-graded all 68 students
+at G 1.25 (walk + dir) with **16 seeds** (`/tmp/plan1202/gainD_1.25_16.*`, `an16.py`). Seeds 0–7 reproduce the 8-seed grades exactly
+(0 mismatches). Comparing seeds 0–7 with seeds 8–15:
+- **The same student** keeps its zero-fall verdict on 59 of 68. Its fall count moves by 0.44 on average. Students that fall do so on both halves:
+  X2 43 d0 7 + 7, X2 45 d1 3 + 7, X2 51 d0 4 + 3, B 19 d1 4 + 3, X2 28 d1 4 + 2, X2 49 d0 2 + 3.
+- **Two siblings** on the same seeds agree on 45 of 68, and their counts differ by 1.03 on average.
+- **So the G 1.25 flips are real differences between the two students**, not the grade sampling a marginal rate. The distil seed gives
+  students with different margins, and 8 seeds are enough to see them. That supports tonight's test of the distil itself. 16-seed
+  grading would not remove these flips (the x1.5 and compass flips were not re-graded).
+- 16 seeds, all 68: 50 students have 0 falls of 112, and 57 have ≤ 2.
+
+**New X2 blocks (seeds 45–53).** Both students pass: X2 47 (`_s33`, 38 / 40), X2 50 (`_s36`, 45 / 22), X2 52 (`_s38`, 38 / 38). Flips: X2 45, 49,
+51, 53. Neither: X2 46 (`_s32`: d0 side R −0.09 m), X2 48 (`_s34`: x1.5 D 8/8 on both students).
+
+**Deploy candidates under the new rule** (both students pass; mean G 1.5 falls of 56, d0 / d1):
+
+| teacher | mean | d0 / d1 | compass d0 / d1 |
+|---|---|---|---|
+| **X2 29** (`prec107_…_mir_s15`) | **20.0** | 22 / 18 | 14 / 15 |
+| X2 42 (`_s28`) | 20.5 | 29 / 12 | 17 / 16 |
+| X2 41 (`_s27`) | 27.5 | 21 / 34 | 16 / 17 |
+| X2 39 (`_s25`) | 30.5 | 31 / 30 | 15 / 15 |
+| X2 40 (`_s26`) | 31.0 | 37 / 25 | 16 / 15 |
+| X2 50 (`_s36`) | 33.5 | 45 / 22 | 18 / 16 |
+| X2 23 (`_s9`) | 34.5 | 33 / 36 | 15 / 18 |
+| X2 44 (`_s30`), B 22 (`band_s8`) | 35.5 | 32 / 39, 31 / 40 | 15 / 15, 14 / 14 |
+| X2 52 (`_s38`) | 38.0 | 38 / 38 | 17 / 18 |
+| X2 26 (`_s12`), X2 30 (`_s16`) | 38.5 | 41 / 36, 35 / 42 | 17 / 15, 15 / 16 |
+| X2 47 (`_s33`) | 39.0 | 38 / 40 | 18 / 17 |
+| X2 14 (`mir`) | 45.0 | 48 / 42 | 15 / 16 |
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate is X2 29's seed-1 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18 of 56 at G 1.5).
+  Of the two passing students of the best teacher, it has fewer G 1.5 falls. **The runner-up is X2 42** (`…_mir_s28_s128r24d1`, 12; mean 20.5).
+  B 14 is out: its seed-1 student misses on dir back at G 1.25.
+- **Tonight is the pre-committed variable**, D48: `--rounds 48` (the deployed recipe is 24), distil seeds 0 and 1, on all 34 teachers.
+  That is 68 CMD jobs (`<teacher>_s128r48`, `_s128r48d1`), ordered both-pass teachers first (by mean G 1.5), then flips, then neither. The
+  X2 s40 / s41 blocks follow. The X2 training line adds no variable (rule 4; the robot is down).
+- Get-up stays parked under the 11-05 rule. Tom has not answered the 11-30 question on #137, and I do not re-ask it.
+- `fallback.job` is unchanged (X2, seed 56, two distils).
+
+**Tonight (2026-12-02; queued, BRANCH=main; 74 jobs = 68 D48 distils + 2 × (X2 teacher + 2 distils); pre-flight passed 74/74):**
+
+| arm | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| D48 | `<teacher>_s128r48` (`--seed 0`) and `_s128r48d1` (`--seed 1`) for the 34 two-distil teachers | the 24-round student of the same teacher and distil seed | `--rounds 48` | does longer DAgger shrink the distil-seed spread? |
+| R | X2 `_s40`, `_s41` (seeds 54, 55), each + `_s128r24` + `_s128r24d1` | X2 | none (seeds) | candidate pool (extra; s41 may stay queued) |
+
+A 48-round distil is estimated at ~6.5 min (24 rounds take ~2.5 min of training plus the referee; past round ~15 the dataset is
+capped at 2M and a round is ~6 s). So the 68 distils take ~7.5 h. If they run slower, the R blocks stay queued and nothing in the
+test is lost.
+
+**Pre-committed (D48):**
+- On the teachers whose two 48-round students both finish: if their verdicts agree on **≥ 75 %**, AND the 48-round students pass at least
+  as often as the 24-round ones did on the same teachers (24-round: 42 of 68), the legs distil recipe becomes 48 rounds. Selection
+  stays "both students pass".
+- If they agree on **< 75 %**, more DAgger rounds do not shrink the spread. Selection then stays "both students pass", and the next
+  distil variable aims at the student's capacity or data, not the round count (decided that morning). Grading with more seeds is not the lever: this
+  morning's 16-seed check shows the G 1.25 flips are the students', not the grade's.
+- Either way, report each 48-round student's G 1.5 falls next to its 24-round sibling's. If 48 rounds lowers the mean, that is a
+  margin gain worth keeping even if the spread does not change.
+
+### Night of 2026-12-02 (evaluated 2026-12-03)
+
+**48 DAgger rounds do not shrink the distil-seed spread. The two 48-round students of a teacher agree on 22 of 34 deploy verdicts
+(65 %, bar 75 %), and they pass 40 of 68 times (24 rounds: 42 of 68). Their margin is unchanged (mean G 1.5 falls 32.8 vs 32.3 of 56)
+and their fit improves only slightly (mean val_mse 0.00048 → 0.00044). Pre-committed consequence: the round count is not the lever,
+the legs distil stays at 24 rounds, and selection stays "both students pass". Tonight tests the student's capacity and data as two
+arms on the same 34 teachers. With four students per teacher now, nine teachers pass on all four. The candidate stays X2 29's
+seed-1 student, and X2 41 becomes the runner-up.** Simulation only. The robot is down until the power board arrives (#362, #371).
+
+**The runner.** 71 jobs, all exit 0, on main a0d7928, with origin verified before every job: the 68 D48 distils (each ran all 48 rounds,
+~300 s of training, ~6 min per job), then the X2 s40 block (seed 54) with two 24-round distils. s41 did not fit (137M of 300M < 50 %).
+I moved its block to `queue/held/` (WHY note there) and re-queued it unchanged as 1203220137–139, after tonight's test. **No fixer runs**
+(the last fixer entry is 11-27). **Nothing merged or branched.** Since 2e0b04c, main gained only the 12-02 ledger and results card. Open PRs
+#383, #360, #355 and #325 are firmware and host work for the robot's return, and none of them bears on the sim stride.
+
+**Grading.** grade.py on main a0d7928, 8 seeds, SHAPE_HZ=8: plant D (full SUB), C (x1.5, `stride1 0.24 / 0.6 refit`), `COMPASS=only` on D,
+and G 1.25 / G 1.5 on D (walk + dir), for the 68 D48 students and the 2 X2 s40 students. The 24-round grades of 12-01 and 12-02 are
+reused (no grader file changed since). Outputs, `cand.py`, `pairs48.py` and `mkq.py` are in `/tmp/plan1203/`.
+
+**D48: 48 vs 24 rounds on the same 34 teachers** (the 11-29 candidate rule):
+
+| | 24 rounds (12-02) | 48 rounds (tonight) |
+|---|---|---|
+| teachers whose two students agree | 20 / 34 (59 %) | **22 / 34 (65 %)** |
+| students that pass | 42 / 68 | **40 / 68** |
+| teachers with both students passing | 14 | 14 (9 the same) |
+| mean G 1.5 falls (of 56) | 32.3 | 32.8 (31 students lower, 33 higher, 4 equal) |
+| mean sibling gap in G 1.5 | 7.5 | 6.8 |
+| mean final val_mse | 0.00048 | 0.00044 |
+
+- All 68 48-round students keep six directions at G 1.0 with no falls and are 0/0 on `stride1 0.24 refit` (D and C).
+- What the 28 misses miss on: a dir probe at G 1.25 (17, of which 9 also break the G 1.25 fall bar), compass 13 or 12 (12), x1.5 (6),
+  walk dx (1).
+- X2 53 (`_s39`): both 48-round students fall 8/8 at x1.5 on D (its 24-round students: 5/3 and 0/0).
+- **The same distil seed at 24 and at 48 rounds gives the same verdict on only 42 of 68 students (62 %)**, which is no better than
+  two siblings agree. For a teacher in the middle of the pool, a student's verdict is close to a coin toss at p ≈ 0.6.
+
+**Verdict (pre-committed 12-02): below 75 %, so more DAgger rounds do not shrink the spread.** The legs distil stays at 24 rounds. The
+48-round students do not lower G 1.5 either, so there is no margin gain to keep.
+
+**Four students per teacher.** The 34 teachers now each have two 24-round and two 48-round students. Pass counts per teacher: 4/4 nine,
+3/4 nine, 2/4 six, 1/4 seven, 0/4 three. Independent students at p = 0.59 would give about 4, 12, 12, 5 and 1. The excess at both ends
+says teachers differ: some are easy to distil within the bar and some are hard. So the teacher's pass rate over several students is
+the signal, and one student's verdict is not.
+
+| teacher (4/4 pass) | mean G 1.5 of 4 | r24 d0 / d1, r48 d0 / d1 |
+|---|---|---|
+| **X2 29** (`_s15`) | **23.0** | 22 / 18, 23 / 29 |
+| X2 41 (`_s27`) | 25.5 | 21 / 34, 20 / 27 |
+| X2 40 (`_s26`) | 31.8 | 37 / 25, 31 / 34 |
+| X2 52 (`_s38`) | 33.8 | 38 / 38, 24 / 35 |
+| B 22 (`band_s8`) | 34.8 | 31 / 40, 27 / 41 |
+| X2 23 (`_s9`) | 35.8 | 33 / 36, 33 / 41 |
+| X2 26 (`_s12`) | 38.8 | 41 / 36, 42 / 36 |
+| X2 47 (`_s33`) | 40.8 | 38 / 40, 40 / 45 |
+| X2 14 (`mir`) | 43.0 | 48 / 42, 44 / 38 |
+
+The 3/4 group includes the low-G 1.5 teachers X2 42 (`_s28`, mean 18.0: its r48 d0 student misses on dir back at G 1.25 and compass 13)
+and B 14 (`band`, 18.0: its r24 d1 student misses on dir back at G 1.25).
+
+**New X2 block (seed 54, `_s40`).** A flip: the seed-0 student misses on compass 13 (G 1.5 26); the seed-1 student passes (G 1.5 42).
+Six directions, x1.5 0/0 and `stride1 0.24 refit` 0/0 on both.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays X2 29's seed-1 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s15_s128r24d1`, 18 of 56 at G 1.5).
+  The deploy artifact stays a 24-round student. X2 29 is the only teacher with all four students passing and a mean G 1.5 below 25.
+- **The runner-up is X2 41** (`…_mir_s27_s128r24`, 21; mean of four 25.5). X2 42 drops out: one of its four students misses.
+- **Selection from now on:** a teacher counts when every one of its distilled students passes the 11-29 rule (two at least), ranked by their
+  mean G 1.5. This is the "both pass" rule applied to all the students we have, not a new bar.
+- **Tonight: the two pre-committed directions as two arms, on the same 34 teachers, two distil seeds each.** Each arm has one variable
+  against the stock 24-round student of the same teacher and seed:
+  - **C256** (capacity): `--hidden 256,256`. The student has 2.8× the parameters (114k), and this is the width that the int8 `v6legs256`
+    profile already deploys (docs/training.md §9). The SIL referee runs it in float (sil_net.cpp sizes its scratch from the net). A 24-round
+    (256,256) distil takes ~2.5 min, like the (128,128) one (walk14_s256r24: 138 s).
+  - **B4M** (data): `--buffer 4000000`. The FIFO now drops samples from round ~15 on (2M cap); 24 rounds collect ~3.1M samples, so a 4M
+    buffer keeps every DAgger sample. Host RAM, not GPU memory (distill_student.py keeps the buffer in numpy).
+  - Order: per teacher, C256 d0, d1, then B4M d0, d1. Teachers go in order of their four-student pass count, then mean G 1.5. If the night
+    runs short, both arms lose the same teachers.
+- The X2 training line adds no variable (rule 4; the robot is down). Get-up stays parked under the 11-05 rule. The 11-30 question
+  (#377 / #365) is still open, and I do not re-ask it.
+- `fallback.job` is unchanged (X2, seed 56, two distils).
+
+**Tonight (2026-12-03; queued, BRANCH=main; 139 jobs = 136 test distils + the X2 s41 block; pre-flight passed 139/139):**
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| C256 | `<teacher>_s256r24` (`--seed 0`), `_s256r24d1` (`--seed 1`) for the 34 teachers | the stock `_s128r24` / `_s128r24d1` of the same teacher | `--hidden 256,256` | the two students agree on ≥ 75 % of teachers |
+| B4M | `<teacher>_s128r24b4`, `_s128r24b4d1` | the same | `--buffer 4000000` | the same |
+| R | X2 `_s41` (seed 55) + `_s128r24` + `_s128r24d1` | X2 | none (seed) | candidate pool (extra; may stay queued) |
+
+At ~3–3.5 min per distil job the 136 take ~7.3 h, so the s41 block ends around 06:15.
+
+**Pre-committed (C256 and B4M, each on its own):**
+- **An arm wins** if its two students agree on **≥ 75 %** of the teachers where both finished AND it passes at least as often as the 24-round
+  stock students on the same teachers (42 of 68). Each student's G 1.5 is reported next to its stock sibling's.
+- **If C256 wins**, the next step is the deploy path, not more distils: grade its best both-pass students as int8 (the q8 GPTQ export, SIL
+  with the compiled-in net). A float (256,256) pass does not make it a hardware candidate until its int8 build passes the same rule.
+  The (128,128) candidate stays until then.
+- **If B4M wins**, the legs distil recipe takes `--buffer 4000000` (no deploy change).
+- **If both win**, the one with the higher pass count is adopted, and the next night combines them on the same teachers.
+- **If neither wins**, the spread is a property of the teacher, not of the distil recipe. I stop testing distil variables. Selection
+  stays "every student passes, at least two", and the remaining nights while the robot is down go to more X2 seeds, each distilled three
+  times, so that each teacher's pass rate is measured.
+
+### Night of 2026-12-03 (evaluated 2026-12-04)
+
+**Neither distil variable wins. A (256,256) student (C256) brings the two distil seeds of a teacher into agreement on 25 of 34 deploy
+verdicts (74 %, bar 75 %) but passes only 35 of 68 times (stock 24-round students on the same teachers: 42). A 4M buffer (B4M) agrees on
+19 of 34 (56 %) and passes 37 of 68. Pre-committed consequence: the spread is a property of the teacher, not of the distil recipe. I stop
+testing distil variables; the remaining nights while the robot is down go to more X2 seeds, each distilled three times. With eight
+students on each of the 34 teachers, four pass on all eight. X2 41 is one of them and becomes the candidate; X2 29 (7 of 8: one 4M-buffer
+student falls once on `stride1 0.24 refit`, plant C) becomes the runner-up.** Simulation only. The robot is down until the power board
+arrives (#362, #371).
+
+**The runner.** 136 jobs, all finished, on main f876dc8, origin verified before every job: per teacher C256 d0, d1, B4M d0, d1, in the
+order of 12-03. The X2 s41 block did not fit (37.6M of 300M < 50 %) and stays queued (1203220137–139) for tonight. **No fixer runs.**
+**Nothing merged or branched:** since a0d7928 main gained only the 12-03 ledger/results card, a cam_relay preset and a Pi design note; no
+grader, plant or training file changed. Open PRs #383, #360, #355, #325 are firmware/host work for the robot's return. The collector ended
+at 07:47, so this plan started at 07:48 and an early status went to #137 before 08:00.
+
+**Both variables took effect** (distill.jsonl, config.json): C256 students are 165→256→256→24 (val_mse 0.00041 vs stock 0.00048);
+B4M students end with 3.13M samples in the buffer instead of 2M (val_mse 0.00046).
+
+**Grading.** grade.py on main f876dc8, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), all 136 students. Stock 24-round grades from
+12-01 / 12-02 reused (no grader change). Outputs, `cand.py`, `arms.py`, `mkq.py` are in `/tmp/plan1204/`.
+
+| | stock 24 rounds | 48 rounds (12-02 night) | **C256** `--hidden 256,256` | **B4M** `--buffer 4000000` |
+|---|---|---|---|---|
+| teachers whose two students agree | 20 / 34 (59 %) | 22 / 34 (65 %) | **25 / 34 (74 %)** | **19 / 34 (56 %)** |
+| students that pass | 42 / 68 | 40 / 68 | **35 / 68** | **37 / 68** |
+| teachers with both students passing | 14 | 14 | 13 | 11 |
+| mean G 1.5 falls (of 56) | 32.3 | 32.8 | 35.4 (22 lower, 42 higher than the stock sibling) | 33.1 (28 lower, 34 higher) |
+| mean sibling gap in G 1.5 | 7.5 | 6.8 | 6.4 | 8.1 |
+| same verdict as the stock student of the same distil seed | — | 42 / 68 | 39 / 68 | 47 / 68 |
+| what the misses miss on | | | dirs 16, x1.5 12, compass 9, G 1.25 6, walk dx 3, stride 1 | dirs 19, compass 12, G 1.25 8, x1.5 5, stride 1, walk dx 1 |
+
+- C256's agreement is the highest of any recipe but comes from agreeing on failures as much as passes: it fails x1.5 on 12 students
+  (the 48-round students: 6), and its G 1.5 is worse on 42 of 68 students. A wider student is not a better student here.
+- B4M changes little: fit 4 % better, G 1.5 +0.9, agreement lower.
+
+**Verdict (pre-committed 12-02): neither arm wins** (C256: agreement 74 % < 75 % and passes 35 < 42; B4M: 56 % and 37 < 42). The legs
+distil recipe stays stock (24 rounds, (128,128), 2M buffer). The C256 int8 deploy path is not opened.
+
+**Eight students per teacher** (r24 d0/d1, r48 d0/d1, C256 d0/d1, B4M d0/d1). Pass counts: 8/8 four, 7/8 three, 6/8 eight, 5/8 two, 4/8
+seven, 3/8 two, 2/8 two, 1/8 five, 0/8 one. The two-humped shape (15 teachers at 6 or more of 8, 8 at 2 or fewer) is the
+teacher effect of 12-03 again, now on 272 students.
+
+| teacher (all 8 pass) | mean G 1.5 of 8 | stock r24 d0 / d1 |
+|---|---|---|
+| **X2 41** (`_s27`) | **25.6** | 21 / 34 |
+| X2 40 (`_s26`) | 33.1 | 37 / 25 |
+| B 22 (`band_s8`) | 36.9 | 31 / 40 |
+| X2 47 (`_s33`) | 40.5 | 38 / 40 |
+
+7/8: B 14 (`band`, mean 18.4; its r24 d1 misses on dir back at G 1.25), X2 29 (`_s15`, 25.9; its B4M d1 falls 1/8 on `stride1 0.24 refit`
+plant C), X2 26 (`_s12`, 38.8). X2 35 (`_s21`) is 0/8: every student misses the six-direction check at G 1.25 (4–8 falls there).
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes X2 41's seed-0 stock student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24`, G 1.5 21 of
+  56). X2 41 is the only teacher with all eight students passing and a mean G 1.5 below 30. This applies the 12-03 selection rule
+  ("a teacher counts when every one of its distilled students passes") to all the students we have. **The runner-up is X2 29**
+  (`_s15_s128r24d1`, G 1.5 18; mean of eight 25.9, a one-fall miss on a non-stock student). Robot tests stay Tom's call; with the robot down,
+  nothing is flashed.
+- **Stop testing distil variables** (pre-committed). Tonight is the pre-committed follow-up: X2 replicate seeds, each distilled three
+  times with the stock recipe, so each new teacher's pass rate is measured over three students.
+- The X2 training line adds no variable (rule 4; the robot is down). Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+- `fallback.job` moves to X2 seed 66 (`_s52`), after tonight's s41–s51 (the old one, seed 56, is tonight's `_s42`; saved as
+  `fallback.job.x2s42-20261204`).
+
+**Tonight (2026-12-04; queued, BRANCH=main; 44 jobs; pre-flight passed 44/44):**
+
+| jobs | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| 1203220137–140 | X2 `_s41` (seed 55) + `_s128r24`, `_s128r24d1`, `_s128r24d2` | X2 | none (seed) | candidate pool, 3 distils |
+| 1204220001–040 | X2 `_s42` … `_s51` (seeds 56–65), each + `_s128r24`, `d1`, `d2` (distil seeds 0, 1, 2) | X2 | none (seed) | the same |
+
+At ~42 min per teacher and ~3.5 min per distil a block takes ~53 min, so ~10 of the 11 blocks fit before 07:00; the rest stays queued for
+the next night. These are extra replicates with no pre-committed test of their own. A new teacher counts for the pool when all three of its
+students pass the 11-29 rule; it would displace X2 41 only with a lower mean G 1.5.
+
+### Nights of 2026-12-04, 12-05 and 12-06 (evaluated 2026-12-07)
+
+**Eleven new X2 teachers (seeds 55–65), three stock students each: 17 of 33 students pass the 11-29 rule (52 %; the stock rate on the
+34-teacher pool was 42 of 68, 62 %). Only one teacher passes on all three: X2 60 (`_s46`), mean G 1.5 28.0 of 56 (24 / 34 / 26). That is
+above X2 41's 25.6, so by the 12-04 rule the candidate stays X2 41's seed-0 student and X2 60 joins the all-pass pool behind X2 29. The
+lowest G 1.5 of any student so far, 9 of 56, is X2 65's seed-2 student (`_s51_s128r24d2`), but its seed-0 sibling falls 6/8 at x1.5 on
+plant C, so X2 65 does not count.** Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**What ran.** Night of 12-04: X2 `_s41` + three distils, then `_s42`–`_s49` with three distils each. `_s50` did not fit (138M of 300M).
+Night of 12-05: `_s50` and `_s51` with their distils (the queue then ran dry at 23:44, because no plan was made that morning). Night of
+12-06: only `ensure_queue.sh`'s five fallback teachers (`_s52_fb1206s1`–`s5`, seeds 101–105, ~42 min each), **with no distils**. All jobs
+exited 0 on main 841a269, with origin verified before every job. No fixer ran at night.
+
+**Why there were gaps.** The 12-05 morning plans were skipped by `usage-ok` (weekly Claude usage at 98 %), and the 12-06 ones because the
+token exporter was down. The collector's 01:37 plan on 12-07 queued tonight and pushed an `ensure_queue` fix, then hit the 5-hour usage
+limit at 01:54 before it had graded anything. Its fixer hit the same limit. That plan's grading had also failed: it passed `RUNS`
+space-separated, and grade.py splits on commas, so every number in `/tmp/plan1207/` is one broken variant ("FALLS 8" everywhere). I
+discarded it and re-graded with commas.
+
+**Merged: `ensure_queue` distils the fallback teachers** (d4e4ec1f, from that plan's `night/ensure-queue-distils`, which is now deleted).
+Each fallback `--robot` teacher is now followed by its stock `_s128r24` distil, and an empty queue (no plan at all) is filled with twelve
+teacher + distil pairs instead of five bare teachers. I tested it in a temp `NIGHT_DIR`: an empty queue gets 24 jobs, two queued jobs
+get six. Nothing else was merged. Open PRs #383, #360, #355 and #325 are firmware and host work for the robot's return. No grader, plant
+or training file has changed since a0d7928.
+
+**Grading.** grade.py on main, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6 refit`,
+play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 33 students. Outputs and `cand.py` are in
+`/tmp/plan1207b/`.
+
+| X2 seed (run) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| **60 (`_s46`)** | **3 / 3** | **24 / 34 / 26** (mean 28.0) | — |
+| 56 (`_s42`) | 2 / 3 | 31 / 42 / 43 | d2: x1.5 5/8 on D |
+| 58 (`_s44`) | 2 / 3 | 44 / 34 / 38 | d0: one dir fall at G 1.25 |
+| 62 (`_s48`) | 2 / 3 | 50 / 45 / 41 | d1: compass 13 |
+| 63 (`_s49`) | 2 / 3 | 18 / 28 / 36 | d1: 6 falls at G 1.25 |
+| 65 (`_s51`) | 2 / 3 | 25 / 37 / **9** | d0: x1.5 6/8 on C |
+| 59 (`_s45`) | 1 / 3 | 30 / 40 / 34 | d0: side L dy +0.23 (bar 0.25) and x1.5 4/8 on D; d1: 4 dir falls at G 1.25, compass 13 |
+| 61 (`_s47`) | 1 / 3 | 51 / 42 / 39 | d0, d2: dir falls at G 1.25 (1, 3) |
+| 55 (`_s41`) | 0 / 3 | 40 / 40 / 42 | all three: x1.5 (3/1, 8/0, 6/8 on D/C) |
+| 57 (`_s43`) | 0 / 3 | 38 / 38 / 42 | compass 13, 10, 13; d1 also side L dy −0.04, d2 a dir fall at G 1.25 |
+| 64 (`_s50`) | 0 / 3 | 34 / 28 / 40 | compass 13 on all three; d1 a dir fall at G 1.25; d2 x1.5 3/8 on C |
+
+- All 33 students are 0/0 on `stride1 0.24 refit` (D and C) and walk `walk 0.3 -> stop` (dx ≥ 0.28 m at G 1.0, ≥ 0.31 at G 1.25).
+- Per-teacher pass counts 3/3: 1, 2/3: 5, 1/3: 2, 0/3: 3. Independent students at p = 0.52 would give about 1.5, 4.4, 4.0 and 1.2.
+  With only three students per teacher, the teacher effect of 12-03 does not stand out, except that X2 55, 57 and 64 fail the same
+  check on every student (x1.5, compass, compass).
+- The 12-06 fallback teachers (`_s52_fb1206s1`–`s5`) have no students yet. They are distilled three times each first tonight.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate stays X2 41's seed-0 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s27_s128r24`, G 1.5 21). The
+  runner-up stays X2 29. X2 60 (`_s46`) is the third all-pass teacher by mean G 1.5. Robot tests stay Tom's call. With the robot down,
+  nothing is flashed.
+- **Tonight continues the replicate plan as the 01:40 queue wrote it, plus three more blocks to fill the night.** First the 15 distils of
+  the five 12-06 fallback teachers (seeds 0, 1, 2), then X2 `_s53`–`_s61` (seeds 67–75), each with three distils. These are extra
+  replicates with no pre-committed test. A teacher enters the pool when all three of its students pass, and it displaces X2 41 only with a
+  lower mean G 1.5.
+- **Rule 4, stated now so that tomorrow does not drift.** The replicate line adds no variable, so it is not a line "adding variables".
+  But 11 teachers bought one all-pass teacher and no new candidate. If tonight's 14 teachers (the five fallback teachers and nine new
+  seeds) also produce no teacher that displaces X2 41, the replicates stop. The night after that goes to something that can change the
+  pass rate (the teacher recipe), not more seeds of it. The robot's return also ends this line: then the next step is a robot run of the
+  candidate (Tom's call).
+- `fallback.job` moves to X2 seed 76 (`_s62`). The 01:40 one (seed 73) is tonight's `_s59` (saved as `fallback.job.x2s59-20261207`).
+  Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-07; queued, BRANCH=main; 51 jobs; pre-flight passed 51/51):**
+
+| jobs | runs | parent | variable | purpose |
+|---|---|---|---|---|
+| 1207015901–915 | `_s52_fb1206s1`–`s5` → `_s128r24`, `d1`, `d2` | the 12-06 fallback teachers | none (distil seeds 0, 1, 2) | grade the five teachers |
+| 1207015916–939 | X2 `_s53` … `_s58` (seeds 67–72), each + `_s128r24`, `d1`, `d2` | X2 | none (seed) | candidate pool (written at 01:40) |
+| 1207015940–951 | X2 `_s59` … `_s61` (seeds 73–75), the same | X2 | none (seed) | fills the night to 07:00 |
+
+About 53 min for the 15 distils, then ~53 min per block: the ninth block ends around 07:00, so the fit rule may leave `_s61` queued for
+the next night. If the plan finishes before 06:45, the runner restarts this morning and the fallback distils run first.
+
+#### Addendum 2026-12-07 (07:00): the first four fallback-teacher students
+
+After the morning plan the runner continued the night at 06:25. The first distil (`_s52_fb1206s1_s128r24`) exited 4: `night_distill.sh`
+refuses to start after ~06:20 (06:45 minus its 900 s referee reserve). The fixer re-queued it and gave all 15 fallback distils
+`DISTILL_BUDGET_S=600 DISTILL_EVAL_RESERVE_S=600`. That cap is a time budget, not a recipe change: all four students ran the stock 24 rounds
+(val_mse 0.00044–0.00050, X2 60's 0.00048). Four distils ran before the 06:45 start limit; the other 11 stay queued for tonight, ahead of
+the X2 blocks.
+
+Graded the same way as above (plants D and C, compass on D, G 1.25 / G 1.5 on D; outputs and `cand.py` in `/tmp/plan1207c/`):
+
+| fallback teacher (seed) | student | x1.5 D/C | G 1.25 | G 1.5 | compass | verdict |
+|---|---|---|---|---|---|---|
+| `fb1206s1` (101) | d0 `_s128r24` | 0/0 | 0 | 24 | 14 | pass |
+| | d1 | 0/0 | 1 (back −0.25 falls 1/8) | 37 | 15 | miss (dir fall at G 1.25) |
+| | d2 | 0/0 | 0 | 31 | 15 | pass |
+| `fb1206s2` (102) | d0 `_s128r24` | 0/0 | 0 | **20** | 16 | pass |
+
+All four are 0/0 on `stride1 0.24` and `0.6 refit` (D and C) and walk. Three of four pass (the 12-04–12-06 rate was 17/33).
+
+- **`fb1206s1` is 2 of 3**, so it does not enter the all-pass pool.
+- **`fb1206s2`'s seed-0 student has G 1.5 20 of 56**, the lowest of any passing seed-0 stock student so far (X2 41's is 21). Its d1 and
+  d2 siblings run first tonight. It displaces X2 41 only if both pass and the three students' mean G 1.5 is below 25.6 (the 12-04 rule).
+- No change to tonight's queue or to the candidate (X2 41's seed-0 student).
+
+**Merged (PR #389, 14109e9f):** the fixer's runner fix (`fix/runner-late-distill-stays-queued`, 604fa868): a stock distil that `night_distill.sh` would
+refuse is left queued (and the scan stops) instead of being consumed with exit 4. Jobs that set their own `DISTILL_*` budget still launch.
+Two new tests; `test_night_runner.py` + `test_night_continue.py` 32 pass. The runner installs it at 22:00.
+
+### Night of 2026-12-07 (evaluated 2026-12-08)
+
+**The 14 replicate teachers of 12-06 and 12-07 (the five fallback teachers and X2 seeds 67–74), three stock students each, pass the
+11-29 rule on 21 of 39 students (54 %). Four teachers pass on all three students (the nights before: one of eleven), and one of them
+displaces X2 41: the fallback teacher `_s52_fb1206s2` (seed 102), G 1.5 20 / 22 / 26, mean 22.7 of 56 (X2 41: 25.6 over eight). So the
+12-07 stop rule ("if none displaces X2 41, the replicates stop") did not fire. The candidate becomes `fb1206s2`'s seed-0 student. Tonight
+I start a test of the teacher recipe anyway, with the X2 replicates as its control arm: warm-starting from X2 41 (W), and a loop-gain
+range of 1.0–1.45 (LG).** Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 47 jobs, all exit 0, on main 534744d, with origin verified before every job: the 11 remaining fallback distils (22:01 –
+22:40), then X2 `_s53` – `_s60` (seeds 67–74), each with three distils (~53 min a block). `_s61` did not fit (127M of 300M < 50 %) and is
+re-queued tonight as the control's first seed. **No fixer ran** (the last fixer entry is 12-07 06:33). **Nothing merged or branched.**
+Since 3c8133c main gained only power-board docs (#385, #386). Open PRs: #392 (an opencv pin for the camera host) and #383, #360, #355,
+#325 (firmware and host work for the robot's return). None of them bears on the sim stride.
+
+**Grading.** grade.py on main 534744d, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for the 35 new students. The four students of
+the 12-07 addendum are reused. Outputs and `cand.py` are in `/tmp/plan1208/`.
+
+| teacher (seed) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| **`_s52_fb1206s2` (102)** | **3 / 3** | **20 / 22 / 26** (mean 22.7) | — |
+| `_s55` (69) | 3 / 3 | 29 / 25 / 27 (mean 27.0) | — |
+| `_s56` (70) | 3 / 3 | 19 / 33 / 27 (mean 26.3) | — |
+| `_s58` (72) | 3 / 3 | 26 / 24 / 36 (mean 28.7) | — |
+| `_s52_fb1206s1` (101) | 2 / 3 | 24 / 37 / 31 | d1: a back fall at G 1.25 (12-07) |
+| `_s52_fb1206s4` (104) | 2 / 3 | 42 / 26 / 24 | d2: compass 13 |
+| `_s52_fb1206s3` (103) | 1 / 3 | 39 / 26 / 33 | d0, d1: dir falls at G 1.25 (1, 2) |
+| `_s52_fb1206s5` (105) | 1 / 3 | 24 / 27 / 30 | d0, d1: one dir fall at G 1.25 |
+| `_s54` (68) | 1 / 3 | 51 / 46 / 51 | d0, d2: dir falls at G 1.25 (2, 1) |
+| `_s57` (71) | 1 / 3 | 33 / 39 / 36 | d0: compass 13; d1: 6 falls at G 1.25 |
+| `_s59` (73) | 1 / 3 | 37 / 43 / 31 | d0, d2: x1.5 on C 4/8, 3/8, compass 13 / 12, side R short (−0.23, −0.15 m) |
+| `_s60` (74) | 0 / 3 | 52 / 47 / 49 | d0, d1: x1.5 on C 5/8, 7/8; d0 compass 13; d2: 8 falls at G 1.25 |
+| `_s53` (67) | 0 / 3 | 55 / 56 / 55 | all three: side R falls 8/8 (dy −0.06 to −0.11), turn L +24 / +3 / −5°, compass 4–6, `stride1 0.24 refit` 5–8/8 |
+
+- 34 of 35 students are 0/0 on `stride1 0.24 refit` (D and C) and walk; the exception is `_s53`, a broken teacher: it has lost the step
+  right and the turn left that the mirror loss brought back on 11-26. It is the first X2 teacher of 25 since 12-04 to lose a direction.
+- Over the 25 replicate teachers since 12-04: 38 of 72 students pass (53 %), and 5 teachers pass on all three (20 %).
+- What the misses miss on, tonight's 17: dir falls at G 1.25 (11), compass (6), x1.5 on C (4), a lost direction (4, all `_s53` and `_s59`).
+  The same three checks as on every night since 11-29.
+
+**All-pass teachers by mean G 1.5:** `fb1206s2` 22.7 (3 students), X2 41 25.6 (8), `_s56` 26.3 (3), `_s55` 27.0 (3), X2 60 28.0 (3),
+`_s58` 28.7 (3), then the 12-03 pool (X2 40 33.1, B 22 36.9, X2 47 40.5; 8 each).
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes `fb1206s2`'s seed-0 student** (`robot_legs_prec107_walk_sagdr_vol_i86_vref_lg13_mir_s52_fb1206s2_s128r24`,
+  G 1.5 20 of 56; x1.5 0/0, six directions at G 1.0 and 1.25, compass 16, `stride1 0.24 / 0.6 refit` 0/0 on D and C). This is the 12-04
+  rule (all students pass, lowest mean G 1.5). Its evidence is three students against X2 41's eight, so **the runner-up is X2 41**, and if
+  the robot comes back before more students exist, both are graded again side by side. Robot tests stay Tom's call; nothing is flashed.
+- **The replicates continue, as the control arm of a teacher-recipe test.** The 12-07 stop rule did not fire. Seeds still find a better
+  teacher about once in 14, but they cannot raise the rate: 53 % of students and 20 % of teachers pass, and the misses are the same three
+  checks every night. Two teacher changes could raise it, and they share the night with three X2 seeds:
+  - **W** (`prec111_…_lg13_mir_w41`): X2 with `--init-from` X2 41's teacher instead of prec86. The question is whether the teacher effect
+    (12-03: some teachers distil within the bar on every student) survives 300M more steps at a new seed. X2 41 and not `fb1206s2` is the
+    parent, because eight passing students are better evidence of a good teacher than three. The confound is stated: W trains 600M from
+    prec86 in total, X2 300M. Warm-start continuations lost x1.5 margin before (11-05, walk19), so x1.5 is the check to watch.
+  - **LG** (`prec112_…_lg145_mir`): X2 with `--loop-gain-range 1.0,1.45` (X2: 1.0,1.3). Most misses are falls under gain (dir falls at
+    G 1.25, x1.5 on C). X1 (1.0,1.6 + mirror, 11-26) had 0 falls at G 1.25 but lost WALK and compass. 1.45 sits between the two. D1
+    (1.45 without the mirror loss, 11-25) lost the step right, which the mirror loss now fixes.
+  - **C**: X2 at the same seeds (75–77), which also count for the candidate pool.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+- `fallback.job` moves to X2 seed 78 (`_s64`). The old one (seed 76) is tonight's C seed (saved as `fallback.job.x2s62-20261208`).
+
+**Tonight (2026-12-08; queued, BRANCH=main; 44 jobs; pre-flight passed 44/44).** Each teacher is 300M and is followed by three stock
+distils (seeds 0, 1, 2). The order is W, LG, C per seed:
+
+| jobs | arm | runs (seeds 75 / 76 / 77; 78 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1208002201–244 | W | `prec111_walk_sagdr_vol_i86_vref_lg13_mir_w41` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--init-from` X2 41's teacher | the teacher effect is inherited |
+| | LG | `prec112_walk_sagdr_vol_i86_vref_lg145_mir` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--loop-gain-range 1.0,1.45` | fewer falls under gain at X2's compass and WALK |
+| | C | X2 `_s61`, `_s62`, `_s63` | X2 | none (seed) | the control, and three more pool teachers |
+
+At ~53 min a block, the nine counted blocks end around 06:00. W `_s3`'s teacher may fit but its distils will not (they stay queued,
+#389), and LG `_s3` stays queued.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule):
+- **An arm holds** if, on its three counted seeds, at least 7 of its 9 students pass AND at least 2 of its 3 teachers pass on all three
+  students. For comparison, the X2 replicates since 12-04 pass on 38 of 72 students (53 %) and 5 of 25 teachers (20 %), and C reports
+  tonight's X2 rate at the same seeds.
+- LG must also not cost what X1 cost: no more compass misses or WALK misses (walk dx < 0.30 at G 1.0 and 1.25) than C at the same seeds.
+- **If W holds**, the pool grows by warm-starting from all-pass teachers (each new teacher from a different all-pass parent), and seed
+  replicates from prec86 stop.
+- **If LG holds**, `--loop-gain-range 1.0,1.45` replaces 1.0,1.3 in the recipe, and the next night replicates it at three new seeds.
+- **If both hold**, the next night combines them (LG's recipe warm-started from an all-pass teacher), with each as its control.
+- **If neither holds**, the pass rate is a property of the X2 recipe that these two levers do not move. The night after goes to seed
+  replicates as fill, and the plan says what else could move it.
+- **Any teacher** in any arm displaces `fb1206s2` when all three of its students pass and their mean G 1.5 is below 22.7.
+
+### Night of 2026-12-08 (evaluated 2026-12-09)
+
+**The teacher-recipe test: neither arm meets its pre-committed bar, but LG (`--loop-gain-range 1.0,1.45`) misses it by one student and
+one teacher, against a control that had a bad night. LG: 6 of 9 students pass and 1 of 3 teachers on all three; W (warm start from X2
+41): 5 of 9 and 0 of 3; C (X2 at the same seeds): 2 of 9 and 0 of 3. LG's students fall far less under gain: mean G 1.5 9.0 of 56
+(W 26.1, C 34.4; every LG student ≤ 12). LG's seed-75 teacher passes on all three students with mean G 1.5 10.7, below `fb1206s2`'s
+22.7, so by the 12-08 rule it becomes the candidate teacher. W is dropped; LG gets one more night at three new seeds against C.**
+Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main eddafc0, with origin verified before every job: W, LG, C per seed (75, 76, 77), each
+teacher followed by three stock distils (~42 min a teacher, ~3 min a distil). C `_s63` was capped to 267M of 300M by the fit rule. The
+W and LG seed-78 extras did not fit (96M < 50 %) and stayed queued. **No fixer ran.** **Nothing merged or branched:** main since 534744d
+gained only Pi / bipedd / power-board work (#385, #393, #394, #395); no grader, plant or training file changed. Open PRs #383, #360,
+#355, #325 are firmware and host work for the robot's return. The variables took effect (config.json: W `init_from` X2 41's teacher
+`_s27`; LG `loop_gain_range` [1.0, 1.45]). Students: val_mse 0.00043–0.00052 (stock range).
+
+**Grading.** grade.py on main eddafc0, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs, `cand.py`,
+`mkq.py` and `plan.json` are in `/tmp/plan1209/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| **LG 75 (`prec112_…_lg145_mir`)** | **3 / 3** | **12 / 9 / 11** (mean 10.7) | — |
+| LG 76 (`_s1`) | 2 / 3 | 5 / 12 / 4 | d0: compass 13 |
+| LG 77 (`_s2`) | 1 / 3 | 11 / 8 / 9 | d0: compass 13; d1: one dir fall at G 1.25 |
+| W 75 (`prec111_…_w41`) | 2 / 3 | 44 / 36 / 29 | d1: side L dy −0.07, compass 13, walk dx 0.25 / 0.27 |
+| W 76 (`_w41_s1`) | 1 / 3 | 13 / 25 / 24 | d1, d2: x1.5 6/5 and 5/7 on D/C |
+| W 77 (`_w41_s2`) | 2 / 3 | 19 / 29 / 16 | d1: walk dx 0.26 / 0.26 |
+| C 75 (X2 `_s61`) | 1 / 3 | 19 / 46 / 26 | d0: compass 13, walk dx 0.27 / 0.26; d1: compass 13 |
+| C 76 (X2 `_s62`) | 0 / 3 | 36 / 40 / 46 | compass 11 / 12 / 10; d1 x1.5 8/8 on C; d2 three dir falls at G 1.25 |
+| C 77 (X2 `_s63`) | 1 / 3 | 35 / 31 / 31 | d1: x1.5 6/8 on D; d2: one dir fall at G 1.25 |
+
+| arm | students | all-pass teachers | mean G 1.5 | compass misses | WALK misses | x1.5 misses |
+|---|---|---|---|---|---|---|
+| **LG** | **6 / 9** | 1 / 3 | **9.0** | 2 | 0 | 0 |
+| W | 5 / 9 | 0 / 3 | 26.1 | 1 | 2 | 2 |
+| C | 2 / 9 | 0 / 3 | 34.4 | 5 | 1 | 2 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). None lost a direction.
+- **C is a low control:** 2 of 9 against the X2 pool's 38 of 72 (53 %) since 12-04. LG's 6 of 9 (67 %) is above both, but by less
+  against the pool than against tonight's C.
+- **LG's G 1.5 is not fully independent of its training range:** it trains at loop gain up to 1.45, X2 up to 1.3. Still, G 1.25 (inside
+  both ranges) is 0 falls on 8 of 9 LG students, and LG has none of X1's costs (11-26: WALK and compass): its compass and WALK misses (2,
+  0) are fewer than C's (5, 1), as the 12-08 guard required.
+- **W costs x1.5 margin**, as warm-starts did before (11-05, walk19): two of W 76's students fail x1.5. W's students are no better than
+  X2's pool. The teacher effect is not inherited by continuing training from a good teacher.
+
+**Verdict (pre-committed 12-08).** An arm held with ≥ 7 of 9 students and ≥ 2 of 3 all-pass teachers. **W: 5, 0 — not held. LG: 6, 1 —
+not held** (by one student and one teacher). By the letter, "neither holds". The written consequence ("the night after goes to seed
+replicates as fill") would discard the largest difference this line has measured (G 1.5 9.0 vs 34.4 at the same seeds, 6/9 vs 2/9).
+
+**Decision (rule 0 and rule 4, mine).**
+- **W is dropped.** Its seed-78 extra goes to `queue/held/` (WHY note there).
+- **LG gets one more night** (rule 4: one more night to test a stated cause; the LG line has now run one night): three new seeds
+  (79–81) against C at the same seeds. **Pre-committed now:** LG is adopted (1.0,1.45 replaces 1.0,1.3 in the recipe and in
+  `fallback.job`, and X2 seed replicates stop) if, over its six counted seeds (75–77 and 79–81), **at least 13 of 18 students and 3 of 6
+  teachers pass** the 11-29 rule, **and** LG beats C at the same six seeds on both counts, with no more compass or WALK misses than C. If
+  not, LG teachers stay in the candidate pool like any other and the recipe stays X2; the following night then tests the next lever for
+  the remaining misses (compass), not more seeds. Seeds 78 and 82 run as extras for both arms and are reported, not counted.
+- **The candidate becomes LG seed 75's d1 student** (`robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s128r24d1`): its teacher
+  passes on all three students with mean G 1.5 10.7 (below `fb1206s2`'s 22.7, the 12-08 rule), and of the three, d1 is the one with 0
+  falls on every stride1 probe (`0.24` and `0.6 refit`, D and C; d0 has 1/1 at 0.6), G 1.5 9 of 56, compass 17, x1.5 0/0, six directions
+  at G 1.0 and 1.25. I choose d1 over the seed-0 convention because it misses nothing anywhere. **The runner-up is `fb1206s2`'s seed-0
+  student**, then X2 41's. Three students is thin evidence; if the robot returns before tonight's LG seeds are graded, the three are
+  graded again side by side. Robot tests stay Tom's call; nothing is flashed.
+- `fallback.job` moves to LG seed 83 (`prec112_…_lg145_mir_s8`); the old one (X2 seed 78) is saved as `fallback.job.x2s64-20261209`.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-09; queued, BRANCH=main; 40 jobs; pre-flight passed 40/40).** Each teacher is 300M, recipe byte-identical to last
+night's LG or C job except `--out` / `--seed`, followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seed) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1209002201–224 | LG | `prec112_…_lg145_mir_s4` (79), `_s5` (80), `_s6` (81) | X2, same seed | `--loop-gain-range 1.0,1.45` | ≥ 13/18 students and ≥ 3/6 teachers pass over seeds 75–77 + 79–81, more than C |
+| (interleaved) | C | X2 `_s65` (79), `_s66` (80), `_s67` (81) | X2 | none (seed) | the control at the same seeds |
+| 1209002225–240 | extras | LG `_s3` (78), C `_s64` (78), LG `_s7` (82), C `_s68` (82) | as above | as above | reported, not counted |
+
+Order LG, C per seed, counted seeds first. At ~53 min a block the six counted blocks end around 03:20 and the ten blocks around 06:50;
+the fit rule will leave the last one or two queued.
+
+### Night of 2026-12-09 (evaluated 2026-12-10)
+
+**LG (`--loop-gain-range 1.0,1.45`) is not adopted. On the three new counted seeds it passes as many students as the control (2 of 9
+each, 0 of 3 teachers each), so over its six counted seeds it has 8 of 18 students and 1 of 6 teachers against a bar of 13 and 3. The
+recipe stays X2. LG keeps its margin under gain (mean G 1.5 3.0 on seeds 79–81, C 39.3), but it loses on the compass, as X2 does. LG's
+extra seed 82 passes on all three students with mean G 1.5 8.0, so by the 12-08 rule its teacher becomes the candidate. Tonight tests
+the pre-committed next lever for the compass: the compass misses are under-turning, and `--w-heading 0.5` targets exactly that.**
+Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 05879d9 → 042c260 (origin verified before every job; one fetch at 04:57 failed on DNS
+and the retry passed). LG `_s7` (seed 82) was capped to 274M of 300M by the fit rule. The X2 extra `_s68` (seed 82) did not fit (104M
+< 50 %) and stayed queued; this morning it went to `queue/held/` (WHY note there), because the LG test is decided on its counted seeds.
+**No fixer ran.** **Nothing merged or branched:** main since eddafc0 gained bipedd, flight-export and link-twin work for the robot's
+return (robo-control #12, #132, #134); no grader, plant or training file changed. Open PRs #383, #360, #355, #325 are firmware and host
+work. Config check: LG `loop_gain_range` [1.0, 1.45], C [1.0, 1.3]. Students: val_mse 0.00042–0.00052 (stock range).
+
+**Grading.** grade.py on main 042c260, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs, `cand.py`,
+`wz.py`, `mkq.py` and `plan.json` are in `/tmp/plan1210/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|
+| LG 79 (`prec112_…_lg145_mir_s4`) | 0 / 3 | 6 / 3 / 3 | all: compass 12 / 12 / 11 and back falls at G 1.25 (8, 5, 6); d0 walk dx 0.23 / 0.30 (just under 0.30) |
+| LG 80 (`_s5`) | 1 / 3 | 4 / 0 / 5 | d0: walk dx 0.28 / 0.28; d2: compass 12 |
+| LG 81 (`_s6`) | 1 / 3 | 2 / 3 / 1 | d1: one back fall at G 1.25; d2: compass 13, walk dx 0.26 / 0.30 (just under 0.30) |
+| C 79 (X2 `_s65`) | 1 / 3 | 43 / 37 / 24 | d1: compass 13, back falls 2 at G 1.25; d2: one back fall at G 1.25 |
+| C 80 (X2 `_s66`) | 0 / 3 | 48 / 49 / 45 | all: compass 13 and dir falls at G 1.25 (back 8, 2, 3; d2 also side R 1) |
+| C 81 (X2 `_s67`) | 1 / 3 | 35 / 42 / 31 | d0: one back fall at G 1.25; d2: x1.5 5 / 8 on D / C |
+| *extra* LG 78 (`_s3`) | 0 / 3 | 9 / 9 / 7 | all: compass 11 / 12 / 10 |
+| *extra* C 78 (X2 `_s64`) | 2 / 3 | 30 / 40 / 30 | d0: compass 13, back falls 5 at G 1.25 |
+| ***extra* LG 82 (`_s7`, 274M)** | **3 / 3** | **9 / 12 / 3** (mean 8.0) | — |
+
+| arm, counted seeds | students | all-pass teachers | compass misses | WALK misses | x1.5 misses | G 1.25 dir misses |
+|---|---|---|---|---|---|---|
+| LG 75–77 | 6 / 9 | 1 / 3 | 2 | 0 | 0 | 1 |
+| LG 79–81 | 2 / 9 | 0 / 3 | 5 | 3 | 0 | 4 |
+| **LG six seeds** | **8 / 18** | **1 / 6** | 7 | 3 | 0 | 5 |
+| C 75–77 | 2 / 9 | 0 / 3 | 5 | 1 | 2 | 2 |
+| C 79–81 | 2 / 9 | 0 / 3 | 4 | 0 | 1 | 6 |
+| **C six seeds** | **4 / 18** | **0 / 6** | 9 | 1 | 3 | 8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). None lost a direction at G 1.0. The new G 1.25 miss is `dir back -0.25`:
+  every G 1.25 dir fall tonight is on back (one side R), on both arms.
+- **LG's margin replicates; its pass rate does not.** Mean G 1.5 over the six counted seeds: LG 6.0, C 36.9. G 1.5 is not a criterion
+  of the 11-29 rule, so the margin does not show in the pass count. What fails LG is the compass (7 of 18) and WALK (3), and LG turns
+  less at G 1.0 (dir turn L +57 to +76° on seeds 79–81, C +80 to +91°).
+- **The control is low again:** X2 at seeds 75–81 passes 4 of 18 students, against the X2 pool's 38 of 72 (53 %) from 12-04 to 12-07.
+  Nothing in the code changed. Two nights at 22 % against four at 53 % reads as seed spread across the pool, not a regression, but it
+  means the pool's 53 % overstates what a fresh X2 seed gives.
+
+**What the compass misses are.** Over the 54 students of 12-08 and 12-09, the probes most missed are F turn, FL turn, FR turn and R
+turn (the turning probes while walking), then FL. On the forward + turn segments the policy turns too slowly: the achieved yaw rate is a
+median 0.44 (X2) and 0.45 (LG) of the commanded 0.4 rad/s (`wz.py`), and the probe needs 0.5–1.5. Direction and speed mostly hold
+(speed ratio median 0.85–0.95). The training reward's yaw-rate kernel is `exp(-((wz − c)/0.5)²)`: at c = 0.4 a half-rate turn still
+earns 85 % of it, so nothing pushes the policy to turn fully while walking. The integrated-heading kernel (`--w-heading`, off in
+every prec recipe since prec30) makes the facing error accumulate until it is paid back.
+History: prec23 (11-07, `--w-heading 1.0` on prec16) overshot turns and lost x1.5; prec30 (`0.3`) kept x1.5 but moved yaw drift only
++38 → +28°. Both were single seeds on a recipe without the gain DR, the volume reference or the mirror loss.
+
+**Verdict (pre-committed 12-09).** LG adopted if ≥ 13 of 18 students and ≥ 3 of 6 teachers over seeds 75–77 + 79–81 pass, more than C.
+**LG: 8 and 1. Not adopted.** By the same commitment, LG teachers stay in the candidate pool and the recipe stays X2; tonight tests the
+next lever for the compass, not more seeds.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The candidate becomes LG seed 82's d2 student** (`robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s7_s128r24d2`): its teacher
+  passes on all three students with mean G 1.5 8.0, below LG 75's 10.7 (the 12-08 rule). Of its three students, d2 has the fewest
+  falls at G 1.5 (3 of 56), compass 14, x1.5 0/0, six directions at G 1.0 and 1.25, `stride1 0.24 refit` 0/0 on D and C, and one fall
+  of 8 on `stride1 0.6 refit` on D (d1: 0/1, G 1.5 12). Caveats: the teacher trained 274M, not 300M, and compass 14 is at the bar.
+  **Runner-up: LG 75's d1**, then `fb1206s2`'s seed-0 student. Robot tests stay Tom's call; nothing is flashed.
+- **Lines (rule 4).** The teacher-recipe line (W, LG) has run two nights with no hardware-confirmed gain; it stops here with LG as a
+  pool recipe, not the recipe. The compass line starts tonight (night 1).
+- **Tonight: `--w-heading 0.5`** on X2 (H) and on LG (HL), against X2 (C) at the same seeds. 0.5 sits between prec30's 0.3, which did
+  little, and prec23's 1.0, which overshot. HL is LG + one variable: if the heading kernel brings LG's compass back, LG's margin comes
+  with it. C is the control at the same seeds.
+- The X2 extra at seed 82 is held (see the runner). `fallback.job` moves to H at seed 87 (`prec113_…_h05_s4`); the old one (LG seed 83)
+  is saved as `fallback.job.lg145s8-20261210`.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-10; queued, BRANCH=main; 40 jobs; pre-flight passed 40/40).** Each teacher is 300M, byte-identical to last night's
+LG (HL) or C job (H, C) except `--out` / `--seed` and the variable, followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 83 / 84 / 85; 86 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1210002201–240 | H | `prec113_walk_sagdr_vol_i86_vref_lg13_mir_h05` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--w-heading 0.5` | forward + turn segments turn ≥ 0.65 of the command; compass misses ≤ 2 of 9 |
+| | HL | `prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05` (+ `_s1`, `_s2`) | LG, same seed | `--w-heading 0.5` | as H, with LG's G 1.5 margin kept |
+| | C | X2 `_s69`, `_s70`, `_s71` | X2 | none (seed) | the control at the same seeds |
+
+Order H, HL, C per seed, counted seeds first, then H seed 86. At ~53 min a block the nine counted blocks end around 06:00; the extra
+may be capped or stay queued.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule):
+- **An arm holds** if, on its three counted seeds, (a) the forward + turn compass segments reach a median yaw-rate ratio ≥ 0.65
+  (X2 0.44, LG 0.45); (b) at most 2 of its 9 students miss the compass; (c) at least as many students pass as C at the same seeds;
+  and (d) no more x1.5 or G 1.25 misses than C, and dir turn L / R at G 1.0 no larger than 150° (the overshoot guard, prec23).
+- **If H holds**, `--w-heading 0.5` joins the X2 recipe and `fallback.job`, and the next night replicates it at three new seeds
+  against C. **If HL holds**, LG + heading becomes the recipe candidate and is replicated the same way. **If both hold**, the next
+  night replicates HL against H.
+- **If neither holds**, read (a): if the ratio rose but the students fall or lose other checks, the dose is wrong (one more night at
+  another dose, rule 4); if the ratio did not rise, the turn is limited by the reference, not the reward (the volume reference's turn
+  differential is 0.028·wz, about 0.011 rad of hip pitch at 0.4 rad/s), and the next lever is the reference.
+- **Any teacher** in any arm displaces LG 82 as the candidate when all three of its students pass and their mean G 1.5 is below 8.0.
+
+### Night of 2026-12-10 (evaluated 2026-12-11)
+
+**The heading kernel (`--w-heading 0.5`) does not fix the compass. Neither arm holds. The forward + turn yaw-rate ratio falls on H
+(0.35) and stays below the control on HL (0.49; C 0.57); H passes 4 of 9 students, HL 5 of 9, C 4 of 9. The 12-09 fallback ("the
+next lever is the reference") points at a lever already closed on 11-23 (`--mimic-turn-ref`), and tonight's data argue against it:
+on the same reference C seed 71 turns 0.74–1.00 and HL seed 84 turns 0.71–0.80. HL seed 84 passes on all three students with mean
+G 1.5 5.3, below LG 82's 8.0, so its d1 student is the new candidate. LG's margin under gain replicates for the third night (HL mean
+G 1.5 5.4, H 35.9, C 34.8). Tonight narrows the yaw-rate kernel itself (`--track-w-sigma 0.25`, new opt-in flag, on main).**
+Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main f98c941 (origin verified before every job). All nine teachers trained the full 300M
+(~42 min each); each was followed by three stock distils (~3 min). H's seed-86 extra (`prec113_…_h05_s3`) fitted 144M of 300M (< 50 %)
+and stayed queued; this morning it went to `queue/held/` (WHY note there), because H is closed. **No fixer ran.** **Merged:** my
+`--track-w-sigma` flag (below). Nothing else: main since 042c260 gained only link-twin and power-board docs (#371); no grader, plant or
+training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on stride. Config check: H
+`w_heading` 0.5 with loop gain [1.0, 1.3]; HL 0.5 with [1.0, 1.45]; C no heading, [1.0, 1.3]. Students: val_mse 0.00042–0.00052
+(stock range).
+
+**Grading.** grade.py on main f98c941, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs, `cand.py`,
+`wz.py`, `wzrun.py` (per student) and `mkq.py` are in `/tmp/plan1211/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd+turn yaw ratio d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|
+| H 83 (`prec113_…_lg13_mir_h05`) | 1 / 3 | 19 / 29 / 37 | 0.48 / 0.27 / 0.50 | d0, d1: compass 13 |
+| H 84 (`_h05_s1`) | 0 / 3 | 44 / 37 / 35 | 0.43 / 0.12 / 0.52 | d0: one dir fall at G 1.25; d1: G 1.25 6 falls, compass 12; d2: x1.5 0 / 7 on D / C |
+| H 85 (`_h05_s2`) | 3 / 3 | 43 / 34 / 45 | 0.27 / 0.24 / 0.00 | — |
+| HL 83 (`prec114_…_lg145_mir_h05`) | 2 / 3 | 6 / 3 / 4 | 0.24 / 0.23 / 0.42 | d0: compass 13 |
+| **HL 84 (`_h05_s1`)** | **3 / 3** | **7 / 3 / 6** (mean 5.3) | **0.80 / 0.71 / 0.71** | — |
+| HL 85 (`_h05_s2`) | 0 / 3 | 9 / 6 / 5 | 0.48 / 0.47 / 0.40 | all: dir falls at G 1.25 (2, 7, 6); d1 compass 13 |
+| C 83 (X2 `_s69`) | 0 / 3 | 39 / 19 / 36 | 0.38 / 0.36 / 0.27 | all: compass 12 / 11 / 13; d1 loses side L at G 1.0 (dy −0.12) |
+| C 84 (X2 `_s70`) | 2 / 3 | 50 / 47 / 48 | 0.37 / 0.32 / 0.47 | d0: one dir fall at G 1.25 |
+| C 85 (X2 `_s71`) | 2 / 3 | 22 / 27 / 25 | 0.79 / 0.74 / 1.00 | d2: x1.5 0 / 8 on D / C |
+
+| arm | students | all-pass teachers | fwd+turn ratio (median) | compass misses | WALK misses | x1.5 misses | G 1.25 misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|
+| H | 4 / 9 | 1 / 3 | 0.35 | 3 | 0 | 1 | 2 | 35.9 |
+| HL | 5 / 9 | 1 / 3 | 0.49 | 2 | 0 | 0 | 3 | 5.4 |
+| C | 4 / 9 | 0 / 3 | 0.57 | 3 | 0 | 1 | 1 | 34.8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). Dir turn L / R at G 1.0 stay under the 150° overshoot guard (largest:
+  H, −119°). HL turns less on the 4 s dir probe at G 1.0 (+63 to +84°; C +75 to +88°).
+- **The yaw-rate ratio is a property of the teacher, not of the arm.** The three students of a teacher agree to within ~0.2, and the
+  teachers of one arm spread from 0.1 to 1.0. The arm medians (0.35–0.57) are inside that spread; C alone moved 0.44 → 0.57 between
+  nights with nothing changed.
+- **Why the heading kernel did not help (my reading, untested):** the kernel is `exp(-(head_err/0.25)²)`. A policy that under-turns
+  by 0.2 rad/s builds 0.5 rad of heading error in 2.5 s, where the kernel pays ~2 % and has almost no gradient. It saturates exactly
+  in the chronic case it was meant for. The rate kernel never saturates, but at width 0.5 rad/s a half-rate turn still earns 85 %.
+
+**Verdict (pre-committed 12-10).** An arm holds if (a) its forward + turn ratio ≥ 0.65, (b) ≤ 2 of 9 compass misses, (c) passes ≥ C,
+(d) no more x1.5 or G 1.25 misses than C and dir turns ≤ 150°. **H: (a) 0.35 no, (b) 3 no — not held. HL: (a) 0.49 no, (d) 3 G 1.25
+misses against C's 1 — not held.** The ratio did not rise, so by the 12-10 text the next lever would be "the reference".
+
+**Decision (rule 0 and rule 4, mine).**
+- **I do not follow the 12-10 fallback to the reference.** The turn reference (`--mimic-turn-ref`) was tested on 11-23 (T arm, seeds
+  14–18) and closed: it widened the seed spread. The 12-10 entry did not cite that. And two teachers tonight turn fully on the current
+  reference, so the reference does not cap the turn.
+- **Tonight is the compass line's night 2: the rate kernel's width.** `--track-w-sigma 0.25` (default 0.5) pays a half-rate turn 53 %
+  instead of 85 %, with a gradient at every step. This is the cause the 12-09 analysis named. The flag is new: opt-in, default
+  bit-exact, MJX env and CPU twin, `tests/test_track_w_sigma.py`, pushed to main this morning. Arms: K = X2 + sigma, KL = LG + sigma
+  (LG's margin now replicates three nights: mean G 1.5 9.0, 3.0, 5.4 against 34–39), and C = X2, at seeds 86–88.
+- **H is closed** (the heading kernel at 0.5). HL is not adopted either. Its teachers stay in the candidate pool.
+- **The candidate becomes HL seed 84's d1 student** (`robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1`): its
+  teacher passes on all three students with mean G 1.5 5.3, below LG 82's 8.0 (the 12-08 rule). d1 has G 1.5 3 of 56, compass 16, yaw
+  ratio 0.71, x1.5 0/0, `stride1 0.24` and `0.6 refit` 0/0 on D and C, six directions at G 1.0 and 1.25. **Runner-up: LG 82's d2**, then
+  LG 75's d1. Robot tests stay Tom's call; nothing is flashed.
+- `fallback.job` moves to K at seed 90 (`prec115_…_tw25_s4`); the old one (H seed 87) is saved as `fallback.job.h05s4-20261211`.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked.
+
+**Tonight (2026-12-11; queued, BRANCH=main; 48 jobs).** Each teacher is 300M, byte-identical to last night's C job (X2) except
+`--out` / `--seed`, the loop-gain range (KL: 1.0,1.45) and the variable, followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 86 / 87 / 88; 89 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1211002201–236 | K | `prec115_walk_sagdr_vol_i86_vref_lg13_mir_tw25` (+ `_s1`, `_s2`; `_s3`) | X2, same seed | `--track-w-sigma 0.25` | forward + turn segments turn ≥ 0.65 of the command; compass misses ≤ 2 of 9 |
+| | KL | `prec116_walk_sagdr_vol_i86_vref_lg145_mir_tw25` (+ `_s1`, `_s2`; `_s3`) | LG, same seed | `--track-w-sigma 0.25` | as K, with LG's G 1.5 margin kept |
+| | C | X2 `_s72`, `_s73`, `_s74` (`_s75`) | X2 | none (seed) | the control at the same seeds |
+| 1211002237–248 | extras | K, KL, C at seed 89 | as above | as above | reported, not counted |
+
+Order K, KL, C per seed, counted seeds first. At ~53 min a block the nine counted blocks end around 06:00; the extras will mostly stay
+queued (the fit rule), and run first tomorrow night if no plan replaces them.
+
+**Pre-committed** (plants and checks as above; a student passes by the 11-29 rule; "G 1.25 misses" = students that fail the G 1.25
+fall count or lose a direction at G 1.25):
+- **An arm holds** if, on its three counted seeds, (a) the forward + turn compass segments reach a median yaw-rate ratio ≥ 0.65 over its
+  9 students, **and** at least 2 of its 3 teachers have a student median ≥ 0.65 (the ratio is a teacher property, so the median alone
+  can be carried by one seed); (b) at most 2 of its 9 students miss the compass; (c) at least as many students pass as C at the same
+  seeds; (d) no more x1.5 misses and no more WALK misses than C, at most one more G 1.25 miss than C, and dir turn L / R at G 1.0 no
+  larger than 150° (the overshoot guard). (d) is looser on G 1.25 than on 12-10 by one, because 0–3 misses per arm is within seed
+  spread; I set it before the result.
+- **If K holds**, `--track-w-sigma 0.25` joins the X2 recipe and `fallback.job`, and the next night replicates it at three new seeds
+  against C. **If KL holds**, LG + sigma becomes the recipe candidate and is replicated the same way. **If both hold**, the next night
+  replicates KL against K.
+- **If neither holds:** if (a) rose (arm median ≥ 0.65) but other checks fail, the dose is wrong, and one more night runs at 0.35
+  (the line's night 3, rule 4). If (a) did not rise, reward shaping does not move the turn: the compass line parks after two nights, and
+  the night after goes to selection (more seeds of the pool recipe that has the margin, LG, graded for the turn) instead of a new
+  reward variable.
+- **Any teacher** in any arm displaces HL 84 as the candidate when all three of its students pass and their mean G 1.5 is below 5.3.
+
+### Night of 2026-12-11 (evaluated 2026-12-12)
+
+**Narrowing the yaw-rate kernel (`--track-w-sigma 0.25`) does not raise the turn either. Neither arm holds. Pooled forward + turn
+yaw-rate ratio: K 0.49, KL 0.30, C 0.49 (bar 0.65); median of the student medians: K 0.22, KL 0.23, C 0.45. One teacher of nine
+in the sigma arms reaches 0.65 (K seed 87, 0.62–0.85). On LG the narrow kernel costs the turn outright: KL misses the compass on 8
+of 9 students and passes 1 of 9. K passes 5 of 9 (C 4 of 9) on the other checks. The pre-committed branch applies: (a) did not rise,
+so the compass reward line parks after two nights, and tonight is a selection night on LG. LG's margin under gain replicates for the
+fourth night (KL mean G 1.5 6.8; K 35.2, C 27.3). HL 84 d1 stays the candidate.** Simulation only. The robot is still waiting on
+the power board (#362, #371).
+
+**The runner.** 36 jobs (9 teachers at 300M, ~42 min each, plus three stock distils each), all exit 0, on main 9db6e60 then 322e4dd
+(origin verified before every job). 322e4dd is `tools/venv_check.py` only (#409); no grader, plant or training file changed. The
+seed-89 extras (12 jobs) did not fit (05:42, 136M of 300M) and went to `queue/held/` this morning (`WHY-1211-extras-seed89.txt`).
+**No fixer ran** (last fixer entry 12-07). **Merged / branched:** nothing. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware /
+host) do not bear on stride. Config check: K `track_w_sigma` 0.25 with loop gain [1.0, 1.3]; KL 0.25 with [1.0, 1.45]; C default.
+
+**Grading.** grade.py on main 322e4dd, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, and G 1.25 / G 1.5 on D (walk + dir), for all 27 students. Outputs and scripts
+(`cand.py`, `wz.py`, `wzrun.py`, `mkq.py`) in `/tmp/plan1212/`. (A first grading pass at 06:10 got a space-separated `RUNS` and
+graded nothing; it was rerun at 06:11 with the comma list. Only the rerun is used.)
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd+turn yaw ratio d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|
+| K 86 (`prec115_…_lg13_mir_tw25`) | 1 / 3 | 51 / 52 / 45 | 0.09 / 0.12 / 0.34 | d0: G 1.25 4 falls + dir; d1: G 1.25 10 falls, compass 13 |
+| K 87 (`_tw25_s1`) | 1 / 3 | 40 / 38 / 42 | 0.85 / 0.77 / 0.62 | d1, d2: G 1.25 6 / 3 falls + dir |
+| K 88 (`_tw25_s2`) | 3 / 3 | 12 / 21 / 16 (mean 16.3) | 0.13 / 0.22 / 0.16 | — |
+| KL 86 (`prec116_…_lg145_mir_tw25`) | 0 / 3 | 9 / 7 / 7 | 0.15 / 0.08 / 0.21 | all compass (10 / 12 / 10); d0, d2 G 1.25 3 / 5 falls |
+| KL 87 (`_tw25_s1`) | 1 / 3 | 2 / 4 / 2 (mean 2.7) | 0.42 / 0.36 / 0.43 | d0, d2: compass 13 |
+| KL 88 (`_tw25_s2`) | 0 / 3 | 9 / 11 / 10 | 0.31 / 0.21 / 0.23 | all compass (13 / 12 / 11); d2 G 1.25 3 falls |
+| C 86 (X2 `_s72`) | 0 / 3 | 31 / 36 / 32 | 0.34 / 0.45 / 0.43 | d0, d2: G 1.25 3 falls + dir, d2 compass 13; d1: WALK (dx 0.28 / 0.29) |
+| C 87 (X2 `_s73`) | 1 / 3 | 29 / 30 / 25 | 0.44 / 0.57 / 0.41 | d0: dir at G 1.25; d1: x1.5 0 / 5 on D / C |
+| C 88 (X2 `_s74`) | 3 / 3 | 18 / 23 / 22 (mean 21.0) | 0.61 / 0.52 / 0.62 | — |
+
+| arm | students | all-pass teachers | fwd+turn ratio pooled / student median | teachers ≥ 0.65 | compass misses | WALK misses | x1.5 misses | G 1.25 misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|
+| K | 5 / 9 | 1 / 3 | 0.49 / 0.22 | 1 / 3 | 1 | 0 | 0 | 4 | 35.2 |
+| KL | 1 / 9 | 0 / 3 | 0.30 / 0.23 | 0 / 3 | 8 | 0 | 0 | 3 | 6.8 |
+| C | 4 / 9 | 1 / 3 | 0.49 / 0.45 | 0 / 3 | 1 | 1 | 1 | 3 | 27.3 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C). Dir turn L / R at G 1.0 stay under the 150° guard (largest: K, −111°).
+- **The teacher still decides the turn.** Within a teacher the three students agree to ~0.2; K's teachers are bimodal (0.77 vs
+  0.1–0.2). Last night's C teachers spread 0.4–0.6, the night before 0.3–1.0.
+- **Why the narrower kernel did not help (my reading, untested):** at width 0.25 a policy that does not turn at a 0.4 rad/s command
+  earns exp(−(0.4/0.25)²) = 8 % and a gradient of ~1.0 per rad/s; at width 0.5 it earns 53 % with a gradient of ~1.7. The 12-11 entry's
+  "a gradient at every step" holds only near the target: far from it the narrow kernel is flatter. That fits K's bimodality: teachers
+  that start turning are pulled in (seed 87), those that don't stay put (86, 88).
+
+**Verdict (pre-committed 12-11).** K: (a) no (0.49 pooled, 0.22 student median, 1 of 3 teachers ≥ 0.65); (b) 1 compass miss, yes;
+(c) 5 ≥ 4, yes; (d) x1.5 0 vs 1, WALK 0 vs 1, G 1.25 4 vs 3 (within one), turns ≤ 150°, yes. **Not held, on (a) alone.** KL: (a) no,
+(b) 8 no, (c) 1 < 4 no. **Not held.** No teacher displaces HL 84 (K 88 and C 88 pass on all three students with mean G 1.5 16.3 and
+21.0, above 5.3).
+
+**Decision (rule 0 and rule 4, mine).**
+- **The compass reward line parks** (two nights: `--w-heading 0.5` on 12-10, `--track-w-sigma 0.25` on 12-11), by the 12-10
+  pre-commit. What it has shown: neither reward reshaping moves the arm-level forward + turn ratio; the ratio is set per teacher
+  (0.1–1.0 within every arm); the narrow kernel widens that spread and on LG lowers it. What it has not shown: why a teacher ends up
+  turning or not (an initialisation or early-curriculum effect is the obvious guess; untested). Both flags stay on main, opt-in.
+  The sigma flag is closed at 0.25; I do not run 0.35 (that branch was for "(a) rose but other checks fail").
+- **Tonight is the selection night** the 12-10 pre-commit names: nine more LG teachers (`--loop-gain-range 1.0,1.45`, prec112's job
+  byte-identical except `--out` / `--seed`), seeds 89–97, three stock students each. No variable. LG is the pool recipe with the
+  margin: over four nights its arms' mean G 1.5 is 9.0, 3.0, 5.4, 6.8 (HL / KL included) against 27–39 for X2. The prior for a hit:
+  of the eight LG teachers so far (seeds 75–82, graded 12-09 / 12-10), one turns ≥ 0.65 (seed 75: 0.68–0.79) and one nearly (76:
+  0.59–0.73); four are below 0.4.
+- **Get-up** stays parked under the 11-05 rule. #377 / #365 are not re-asked. `fallback.job` moves to LG seed 98
+  (`prec112_…_lg145_mir_s17`); the old one (K seed 90) is saved as `fallback.job.tw25s4-20261212`.
+
+**Tonight (2026-12-12; queued, BRANCH=main; 36 jobs, preflight PASSED 0 bad of 36).**
+
+| jobs | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| 1212002201–236 | `robot_legs_prec112_walk_sagdr_vol_i86_vref_lg145_mir_s8` … `_s16` (seeds 89–97), each + `_s128r24`, `d1`, `d2` | LG (prec112) | none (seed draw) | some LG teachers turn ≥ 0.65 with all three students passing |
+
+**Pre-committed** (plants and checks as on 12-11; a student passes by the 11-29 rule):
+- **A teacher displaces HL 84 d1 as the candidate** if all three of its students pass, its student median forward + turn ratio is
+  ≥ 0.65, and their mean G 1.5 is ≤ 5.3 (HL 84's). If several do, the lowest mean G 1.5 wins; the candidate is its student with the
+  fewest G 1.5 falls. A teacher that passes on all three and turns ≥ 0.65 but with mean G 1.5 in 5.3–10 is the runner-up.
+- **Report** the LG distribution over all 17 seeds (75–82, 89–97): teachers ≥ 0.65, all-pass teachers, and both together. If
+  fewer than 2 of the 9 new teachers turn ≥ 0.65, selection on LG is too slow to be the method, and the next night tests a cause of the
+  per-teacher turn (stated in that morning's entry) instead of more seeds.
+
+### Night of 2026-12-12 (evaluated 2026-12-13)
+
+**Selection on LG did not find a teacher that turns: 0 of 9 new teachers reach a forward + turn ratio of 0.65 (best 0.64). But the
+ratio itself was the wrong measure.** The compass "turn" probes command only LEFT turns (`COMPASS_W` +0.4), and **every teacher since
+prec86 yaws RIGHT when walking straight forward** (−0.05 to −0.41 rad/s; and left, +0.04 to +0.17, walking backward). Commanded to
+turn RIGHT while walking forward (`COMPASS_W=-0.4`), the same students reach 0.51–1.12 of the command. Seed 90's students, for
+example, turn left at 0.01–0.23 and right at 0.92–1.02. Over tonight's 27 students the straight-forward yaw rate predicts the left
+ratio (r = 0.68). With the left and right ratios averaged, the teachers span 0.51–0.77 (left only: 0.16–0.64). **What two nights of
+compass work called "the per-teacher turn" is mostly a per-teacher forward yaw bias, always to the right.** Under it the turn itself
+is ~0.6 of the command and fairly even across teachers. Re-graded with right turns, the parked reward arms read differently: HL (LG +
+`--w-heading 0.5`) has the best symmetric turn of any arm (0.67, 3 of 3 teachers ≥ 0.65), and no arm reduces the bias. The candidate
+does not change. Tonight tests whether the asymmetric sag DR causes the bias (on HL) and replicates HL. LG's margin under gain holds for
+the fifth night (mean G 1.5 7.0). Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 82bd900 (origin verified before every job). The last teacher (`_s16`, seed 97) was capped
+by the fit rule to 207M of 300M; its students are graded like the others, with that noted. **No fixer ran** (last entry 12-07).
+**Merged / branched:** nothing. Main since 322e4dd gained only `tools/venv_check` in the pre-push gate (#409), a dead-code removal
+and doc links; no grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on
+stride.
+
+**Grading.** grade.py on main 82bd900, 8 seeds, SHAPE_HZ=8: plant D (full SUB, `sag_L=6.4,sag_R=2.9`), C (x1.5, `stride1 0.24 / 0.6
+refit`, play + inset sole), `COMPASS=only` on D, G 1.25 / G 1.5 on D (walk + dir), and **new this morning: `COMPASS=only COMPASS_W=-0.4`
+on D** (forward headings turning right) for tonight's 27 students and for the 54 students of 12-10 / 12-11 (H, HL, K, KL, C). Outputs and
+scripts (`cand.py`, `pool.py`, `armsym.py`, `bias.py`, `mkq.py`) are in `/tmp/plan1213/`. "fwd wz" = median yaw rate (rad/s) over the
+straight-forward compass segments; "L" / "R" = median achieved / commanded yaw rate on the forward compass segments turning left / right;
+"sym" = (L + R) / 2.
+
+| LG seed (run `prec112_…_lg145_mir_…`) | students passing | G 1.5 d0 / d1 / d2 | fwd wz d0 / d1 / d2 | L d0 / d1 / d2 | R d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|---|
+| 89 (`_s8`) | 2 / 3 | 1 / 1 / 1 | −0.08 / −0.05 / −0.02 | 0.51 / 0.60 / 0.91 | 0.61 / 0.58 / 0.55 | d0: compass 13 |
+| 90 (`_s9`) | **3 / 3** | 26 / 7 / 4 (mean 12.3) | −0.23 / −0.24 / −0.23 | 0.23 / 0.01 / 0.20 | 1.01 / 1.02 / 0.92 | — |
+| 91 (`_s10`) | 1 / 3 | 2 / 7 / 19 | −0.13 / −0.22 / −0.16 | 0.41 / 0.34 / 0.50 | 0.75 / 0.82 / 0.76 | d1: compass 12; d2: one dir fall at G 1.25 |
+| 92 (`_s11`) | **3 / 3** | **0 / 1 / 0** (mean 0.3) | −0.06 / −0.09 / −0.10 | 0.62 / 0.43 / 0.43 | 0.51 / 0.62 / 0.61 | — |
+| 93 (`_s12`) | 2 / 3 | 6 / 5 / 14 | −0.24 / −0.10 / −0.11 | 0.46 / 0.49 / 0.54 | 0.66 / 0.82 / 0.54 | d1: compass 12 |
+| 94 (`_s13`) | 0 / 3 | 7 / 2 / 13 | −0.12 / −0.20 / −0.10 | 0.57 / 0.49 / 0.56 | 0.98 / 0.72 / 0.81 | all compass (9 / 11 / 11); d1, d2 G 1.25 3 / 4 falls |
+| 95 (`_s14`) | 0 / 3 | 21 / 22 / 7 | −0.14 / −0.18 / −0.11 | 0.16 / 0.15 / 0.44 | 0.95 / 1.12 / 1.03 | all compass 12; d0 one dir fall at G 1.25 |
+| 96 (`_s15`) | 1 / 3 | 3 / 1 / 0 | −0.15 / −0.21 / −0.10 | 0.58 / 0.64 / 0.78 | 0.83 / 0.90 / 0.86 | d0, d2: compass 13 |
+| 97 (`_s16`, 207M) | 0 / 3 | 8 / 8 / 3 | −0.23 / −0.25 / −0.21 | 0.35 / 0.22 / 0.28 | 0.65 / 0.80 / 0.79 | all compass 11 |
+
+- 12 of 27 students pass (11-29 rule); 2 of 9 teachers pass on all three (seeds 90, 92). 14 of the 15 misses include the compass (the
+  left-turn probes). All 27 are 0/0 on `stride1 0.24 refit` (D and C), x1.5 0/0 on D and C, and none misses WALK. Mean G 1.5 7.0 of 56.
+- **Seed 92 (`_s11`) has the best margin under gain measured on this line:** G 1.5 0 / 1 / 0 with all three students passing. Its
+  turn is weak both ways (L 0.43–0.62, R 0.51–0.62, sym 0.53) and its forward bias is small (−0.06 to −0.10).
+- **Seed 89 (`_s8`) has the smallest bias** (−0.02 to −0.08). Its left and right ratios are equal (0.60 / 0.58): with no bias, a
+  forward turn here reaches ~0.6 of the command.
+
+**The bias, checked on six students (seeds 75, 76, 78, 79, 81 and HL 84 d1; compass F / F turn, 8 seeds):**
+- It is in the policy, not the grading plant. The straight-forward yaw rate is the same on the nominal plant (no sag terms): seed 79
+  −0.37 on both, seed 75 −0.12 / −0.09. It is also unchanged with the L ankle-roll zero error removed (`zoff_La=0`): seed 79 −0.34. The
+  mirrored sag (`sag_L=2.9,sag_R=6.4`) roughly halves it (seed 79 −0.20, others −0.01 to −0.07).
+- It is long-standing. Every family since prec86 drifts right walking forward (family medians −0.03 to −0.20; prec86 itself −0.09).
+  The mirror loss (prec107 on) did not remove it (−0.14 with, −0.03 to −0.19 without).
+- It is not inherited from the init. The W arm (12-08: X2 warm-started from X2 41, whose students sit at −0.05 to −0.14) gave teachers
+  at −0.20, −0.12 and −0.14.
+
+**The parked reward arms, re-graded with right turns (forward segments, plant D; teacher values in brackets):**
+
+| arm (night) | fwd wz | L | R | sym (teachers) |
+|---|---|---|---|---|
+| H, X2 + `--w-heading 0.5` (12-10) | −0.25 | 0.27 | 0.98 | 0.62 (0.73, 0.72, 0.45) |
+| **HL, LG + `--w-heading 0.5` (12-10)** | −0.23 | 0.47 | 0.84 | **0.67 (0.65, 0.77, 0.66)** |
+| C, X2 (12-10) | −0.19 | 0.38 | 0.81 | 0.63 (0.63, 0.52, 0.80) |
+| K, X2 + `--track-w-sigma 0.25` (12-11) | −0.18 | 0.22 | 0.68 | 0.49 |
+| KL, LG + `--track-w-sigma 0.25` (12-11) | −0.20 | 0.23 | 0.82 | 0.51 |
+| C, X2 (12-11) | −0.13 | 0.45 | 0.71 | 0.60 |
+| LG (12-12, nine seeds) | −0.14 | 0.46 | 0.80 | 0.58 (0.51–0.77; 2 of 9 ≥ 0.65) |
+
+- The narrow rate kernel lowers the symmetric turn as well (K / KL 0.49 / 0.51 against C 0.60). Its closure stands.
+- The heading kernel does not reduce the bias (H −0.25, HL −0.23 against C −0.19). On LG it gives the best symmetric turn so far:
+  all three HL teachers are at ≥ 0.65, against 2 of 9 LG teachers tonight. That is one night of three seeds, read after the fact. It
+  needs a replicate before it counts.
+
+**Verdict (pre-committed 12-12).** No teacher displaces HL 84 d1: none has a left ratio ≥ 0.65. The two all-pass teachers turn 0.20
+(seed 90) and 0.43 (seed 92). On the symmetric measure they are at 0.56 and 0.53, so neither would displace it there either. **The
+candidate stays HL seed 84's d1** (`robot_legs_prec114_walk_sagdr_vol_i86_vref_lg145_mir_h05_s1_s128r24d1`: sym 0.77 on its teacher,
+fwd wz −0.12 on its own student, G 1.5 3 of 56). LG over all 17 seeds (75–82, 89–97), on the left ratio: 1 teacher ≥ 0.65 (seed 75), 4 all-pass
+teachers (75, 82, 90, 92), 1 both. **0 of the 9 new teachers turned ≥ 0.65, below the pre-committed 2, so selection on LG stops and
+tonight tests a cause.**
+
+**Decision (rule 0 and rule 4, mine).**
+- **The stated cause: a forward yaw bias, always to the right, set per teacher.** The left-turn probes read it as a turn deficit.
+  Tonight's test asks whether the asymmetric foot-off sag DR (`--footoff-sag L=3.2:9.6,R=1.45:4.35`, the robot's 11-16 asymmetry)
+  trains it. That is the only systematic left/right asymmetry in the training recipe; every other DR term is symmetric. The mirrored
+  grading plant halving the bias points the same way. A symmetric sag DR is not the robot's measured plant, so this arm is a cause
+  test and not a recipe candidate unless it also passes on D.
+- **The test is built on HL, not LG.** The symmetric re-grade makes HL the strongest recipe on turning (0.67, 3 of 3 teachers), and it
+  is the candidate's recipe. So the arms are SH = HL + symmetric sag, HL replicated at new seeds (SH's parent, and the replicate the HL
+  result needs), and LG as the control.
+- **The compass grading changes from this morning on:** every student is graded with right turns too (`COMPASS_W=-0.4`, forward
+  headings), and "fwd wz" is reported. The 11-29 pass rule is unchanged tonight so the counts stay comparable. Its compass criterion
+  counts left-turn probes and so carries the bias; I note that in the table, and changing the rule is a later decision.
+- The compass reward line stays parked for new reward variables. HL is replicated, not extended. `--track-w-sigma` stays closed.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked. `fallback.job` moves to HL at seed 102
+  (`prec114_…_h05_s8`); the old one (LG seed 98) is saved as `fallback.job.lg145s17-20261213`.
+
+**Tonight (2026-12-13; queued, BRANCH=main; 48 jobs, preflight PASSED 0 bad of 48).** Each teacher is 300M and byte-identical to LG's
+12-12 job except `--out` / `--seed` and the arm's variable; each is followed by three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 98 / 99 / 100; 101 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1213002201–236 | SH | `prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05` (+ `_s1`, `_s2`; `_s3`) | HL, same seed | `--footoff-sag L=2.3:7.0,R=2.3:7.0` (symmetric, same mean sag) | the straight-forward yaw bias goes to ~0 |
+| | HL | `prec114_…_lg145_mir_h05_s4`, `_s5`, `_s6` (`_s7`) | HL | none (seed) | the symmetric turn replicates (≥ 0.65 on 2 of 3 teachers) |
+| | C | LG `prec112_…_lg145_mir_s17`, `_s18`, `_s19` (`_s20`) | LG | none (seed) | the control at the same seeds |
+| 1213002237–248 | extras | SH, HL, C at seed 101 | as above | as above | reported, not counted |
+
+Order SH, HL, C per seed, counted seeds first. At ~52 min a block the nine counted blocks end around 06:00. The extras will mostly not
+fit, and run first tomorrow night if no plan replaces them.
+
+**Pre-committed** (plants and checks as on 12-12 plus the right-turn compass; a student passes by the 11-29 rule):
+- **(a) The sag DR is the cause** if SH's 9-student median fwd wz is within ±0.05 rad/s **and** at least 2 of 3 SH teachers (median of
+  their students) are within ±0.08, while HL at the same seeds has a median ≤ −0.10. If HL itself is within ±0.05, the test is void
+  (no bias to remove), and it is re-run at three new seeds.
+- **(b) HL replicates** if at least 2 of its 3 new teachers have sym ≥ 0.65 **and** its 9-student median sym is above C's at the same
+  seeds, with no more x1.5 or WALK misses than C and at most one more G 1.25 miss.
+- **If (a) holds:** the asymmetric sag DR trains the bias. The next night weighs how to keep the robot's measured asymmetry without
+  the yaw cost, and SH is graded as a recipe candidate (it must also pass on D). **If (a) fails:** the sag DR is not the cause, and the
+  next candidate is the imitation reference. On a CPU day first, I replay `--mimic-volume-ref` open-loop on the plant and measure its
+  forward yaw before any night is spent on it.
+- **If (b) holds**, HL replaces LG as the recipe (it is already `fallback.job`). If not, LG stays the recipe and HL teachers stay in
+  the pool.
+- **A teacher displaces HL 84 d1** if all three of its students pass, their median sym is ≥ 0.65, their median |fwd wz| is ≤ 0.10, and
+  their mean G 1.5 is ≤ 5.3. If several do, the lowest mean G 1.5 wins.
+
+### Night of 2026-12-13 (evaluated 2026-12-14)
+
+**A symmetric sag DR does not remove the forward yaw bias (SH −0.17 rad/s, HL −0.16, C −0.15), and HL does not replicate its turn
+(1 of 3 teachers at sym ≥ 0.65). Both pre-committed tests fail. The bias also does not come from the imitation reference (#137, the
+open-loop check run overnight) or the plant's non-mirrored leg CoMs (re-grade this morning). It does follow the init: the lineage
+root prec16 has no bias (+0.00), and the four prec86 seeds trained from it split both ways (−0.21, +0.11, +0.16, −0.06). Every
+teacher since 11-17 has warm-started from prec86 seed 0, the −0.21 one. Tonight tests whether the bias is inherited from that init,
+with no new code: LG warm-started from the left-biased prec86 seed 2 (IL) and from the least-biased seed 3 (IZ), against LG (C).**
+HL 84 d1 stays the candidate. Simulation only. The robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 8bd43e9 (origin verified before every job). The seed-101 extras (12 jobs) did not fit
+(05:52, 100M of 300M). This morning they went to `queue/held/` (`WHY-1213-extras-seed101.txt`), because both tests are decided on
+the counted seeds. **No fixer ran** (last entry 12-07). **Merged / branched:** nothing. Since 82bd900, main gained only the 12-13
+results card and this ledger; no grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware /
+host) do not bear on stride. Config check: SH `footoff_sag` L = R = [2.3, 7.0] with `w_heading` 0.5; HL the asymmetric sag with
+`w_heading` 0.5; C the asymmetric sag, no heading; all loop gain [1.0, 1.45].
+
+**Grading.** grade.py on main 8bd43e9, 8 seeds, SHAPE_HZ=8, on plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5, `stride1 0.24 /
+0.6 refit`, play + inset sole). Also `COMPASS=only` (left turns) and `COMPASS=only COMPASS_W=-0.4` (right turns), both on D, and G 1.25
+/ G 1.5 on D (walk + dir). That covers all 27 students. Outputs and scripts (`cand.py`, `bias.py`, `mkq.py`, `run.sh`) are in
+`/tmp/plan1214/`. "fwd" = median yaw rate (rad/s, + = left) on the straight-forward compass segments; L / R = achieved / commanded
+yaw rate turning left / right while walking forward; sym = (L + R) / 2.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| SH 98 (`prec117_walk_sagsym_vol_i86_vref_lg145_mir_h05`) | 1 / 3 | 3 / 8 / 2 | −0.27 / −0.16 / −0.19 | 0.82 / 0.79 / 0.81 | d0: dir at G 1.25; d2: WALK + dir at G 1.25 |
+| SH 99 (`_h05_s1`) | 1 / 3 | 4 / 8 / 0 | −0.09 / −0.17 / −0.19 | 0.29 / 0.50 / 0.50 | d0, d1: compass 13 |
+| SH 100 (`_h05_s2`) | **3 / 3** | 3 / 5 / 11 (mean 6.3) | −0.17 / −0.09 / −0.09 | 0.65 / 0.84 / 0.60 | — |
+| HL 98 (`prec114_…_lg145_mir_h05_s4`) | 1 / 3 | 9 / 15 / 8 | −0.21 / −0.20 / −0.23 | 0.71 / 0.85 / 0.72 | d0: compass 13; d1: compass 13, side L lost at G 1.0 (dy +0.11) |
+| HL 99 (`_h05_s5`) | 2 / 3 | 1 / 2 / 7 | −0.03 / −0.16 / −0.11 | 0.63 / 0.48 / 0.44 | d2: dir at G 1.25 |
+| HL 100 (`_h05_s6`) | 2 / 3 | 2 / 2 / 0 | −0.16 / −0.13 / −0.14 | 0.60 / 0.60 / 0.57 | d1: compass 13 |
+| C 98 (LG `_s17`) | **3 / 3** | 3 / 12 / 6 (mean 7.0) | −0.21 / −0.20 / −0.11 | 0.70 / 0.68 / 0.80 | — |
+| C 99 (LG `_s18`) | 2 / 3 | 2 / 1 / 2 | −0.14 / −0.15 / −0.12 | 0.57 / 0.40 / 0.58 | d0: G 1.25 8 falls + dir |
+| C 100 (LG `_s19`) | 2 / 3 | 1 / 0 / 10 | −0.15 / −0.17 / −0.40 | 0.51 / 0.69 / 0.77 | d0: G 1.25 5 falls + dir |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | sym (median; teachers ≥ 0.65) | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|
+| SH | 5 / 9 | 1 / 3 | −0.17 (−0.19, −0.17, −0.09) | 0.65 (2 / 3) | 2 | 1 | 0 | 2 | 4.9 |
+| HL | 5 / 9 | 0 / 3 | −0.16 (−0.21, −0.14, −0.14) | 0.60 (1 / 3) | 3 | 0 | 0 | 2 | 5.1 |
+| C | 7 / 9 | 1 / 3 | −0.15 (−0.20, −0.15, −0.15) | 0.68 (2 / 3) | 0 | 0 | 0 | 2 | 4.1 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D and C. Dir turn L / R at G 1.0 stay under the 150°
+  guard (largest: SH, −103°). LG's margin under gain holds for the sixth night (all three arms at mean G 1.5 4.1–5.1 of 56).
+- Backward walking yaws left in every arm (SH +0.03, HL +0.17, C +0.10 median): the same right-forward / left-backward pattern as on
+  12-12. Under the symmetric sag it is smaller backward (+0.00 to +0.10) but unchanged forward.
+
+**Verdict (pre-committed 12-13).**
+- **(a) The sag DR is not the cause.** SH's 9-student median is −0.17 (bar ±0.05), and 0 of its 3 teachers are within ±0.08 (−0.19, −0.17,
+  −0.09). HL at the same seeds is −0.16 (≤ −0.10), so the test is valid. **Not held.**
+- **(b) HL does not replicate.** 1 of 3 new teachers is at sym ≥ 0.65 (bar 2), and its median sym 0.60 is below C's 0.68. **Not held.**
+  LG stays the recipe. HL's 12-12 result (3 of 3 teachers) was one night and three seeds, read after the fact; it does not repeat.
+- **No teacher displaces HL 84 d1.** SH 100 passes on all three students with sym 0.65 and |fwd| 0.09, but its mean G 1.5 is 6.3 (bar
+  5.3). C 98 passes on all three with mean G 1.5 7.0 and fwd −0.20.
+
+**The cause, checked on CPU this morning and overnight (rule 4: what the line has and has not shown).**
+- **Not the imitation reference.** The open-loop check (#137 comment, 12-14 ~01:28, `/tmp/ref137/`) found the reference exactly
+  mirror-symmetric (≤ 5e-14°) and its open-loop yaw on a symmetric plant ≤ 0.02 rad/s. The asymmetric sag turns the open-loop
+  reference LEFT going forward, the opposite sign to the teachers. The 12-13 fallback ("the next candidate is the imitation
+  reference") is therefore closed without spending a night.
+- **Not the plant's non-mirrored leg CoMs.** That check also found that the as-built leg links are copies, not mirror images (hip
+  CoM y = +5.0 mm on both sides, thigh and shin +1.8, ankle block +1.3; torso −1.0). I built a plant with the right leg's CoMs and
+  inertia frames mirrored and the torso centred (`build/v6/sim/bimo_biped_v6legs_meas_sole_commir.xml` in the planner worktree, not
+  committed). I re-graded six students on it, compass only, plant D otherwise. fwd moved by at most 0.016 (e.g. LG s19 d2 −0.395 →
+  −0.379, HL 84 d1 −0.229 → −0.225).
+- **It follows the init.** Compass (left turns), on the nominal meas-sole plant (no sag terms), 8 seeds:
+
+  | student | init | fwd | back | L |
+  |---|---|---|---|---|
+  | prec16 `_s128r24` (root) | — | **+0.00** | −0.04 | 0.88 |
+  | prec72 `walk_pp` seeds 0 / 1 / 2 (play plant, no sag) | prec16 line | −0.17 / +0.10 / −0.16 | +0.10 / +0.18 / +0.13 | 0.36 / 0.75 / 0.68 |
+  | prec86 `walk_sagdr` seed 0 (seed 14) | prec16 | **−0.21** | +0.14 | 0.53 |
+  | prec86 `_s1` (seed 15) | prec16 | +0.11 | +0.05 | 0.92 |
+  | prec86 `_s2` (seed 16) | prec16 | **+0.16** | +0.14 | 1.02 |
+  | prec86 `_s3` (seed 17) | prec16 | −0.06 | +0.06 | 0.69 |
+
+  The forward yaw is a symmetry break whose sign is set per training seed. Every job since 11-17 has `--init-from
+  robot_legs_prec86_walk_sagdr`, i.e. seed 0. That is how one seed's right drift became "every teacher since prec86". The W arm
+  (12-08, warm-started from an X2 student at −0.05 to −0.14) gave −0.12 to −0.20, which fits a right-biased basin that warm starts
+  do not leave. What this has not shown: that the sign actually transfers through a 300M warm start. Tonight tests that.
+- **A grading note.** HL 84 d1 reads fwd −0.23 on today's compass grade (8 seeds, plant D). The 12-13 entry gave it −0.12, from the
+  `biasR_D` run. I did not resolve the difference this morning. The candidate rule's |fwd| ≤ 0.10 bar would not hold for it on
+  today's number either way. It stays the candidate on its margin and turn.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The sag-DR cause is closed** (SH, one night, three seeds: no change). The bias line has run one night (12-13). Tonight is its
+  second, testing a stated cause (the init), so rule 4's three-night stop does not bite yet.
+- **Tonight: the init test.** Three arms, LG's 12-13 job byte-identical except `--out`, `--seed` and the arm's `--init-from`:
+  **IL** = LG warm-started from `robot_legs_prec86_walk_sagdr_s2` (fwd +0.16, left), **IZ** = from `robot_legs_prec86_walk_sagdr_s3`
+  (fwd −0.06), **C** = LG (prec86 seed 0). The prec86 seeds share prec86's recipe exactly (only `seed` differs in config.json), so
+  the warm starts are drop-in. No new code.
+- HL is not adopted (b). The heading kernel stays parked. Its teachers stay in the candidate pool.
+- **The compass pass rule** stays the 11-29 one tonight (left-turn probes) so counts stay comparable. If the init test holds, the
+  next morning changes it to the symmetric measure, because the left-only probe then reads an artefact of one checkpoint.
+- Get-up stays parked under the 11-05 rule. #377 / #365 are not re-asked. `fallback.job` moves to LG at seed 107 (`prec112_…_s25`);
+  the old one (HL seed 102) is saved as `fallback.job.h05s8-20261214`.
+
+**Tonight (2026-12-14; queued, BRANCH=main; 48 jobs, preflight PASSED 0 bad of 48).** Each teacher is 300M and is followed by three
+stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 103 / 104 / 105; 106 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1214002201–236 | IL | `prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2` (+ `_s1`, `_s2`; `_s3`) | LG | `--init-from robot_legs_prec86_walk_sagdr_s2` | the bias is inherited: fwd flips to > 0 |
+| | IZ | `prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3` (+ `_s1`, `_s2`; `_s3`) | LG | `--init-from robot_legs_prec86_walk_sagdr_s3` | an unbiased init keeps \|fwd\| ≤ 0.08 |
+| | C | LG `prec112_…_lg145_mir_s21`, `_s22`, `_s23` (`_s24`) | LG | none (seed) | the control at the same seeds (fwd ≤ −0.10) |
+| 1214002237–248 | extras | IL, IZ, C at seed 106 | as above | as above | reported, not counted |
+
+Order IL, IZ, C per seed, counted seeds first. At ~52 min a block the nine counted blocks end around 06:00.
+
+**Pre-committed** (plants and checks as on 12-13; a student passes by the 11-29 rule):
+- **(i) The bias is inherited** if IL's 9-student median fwd is > +0.05 **and** at least 2 of its 3 teachers (median of their students)
+  are > 0, while C's median is ≤ −0.10. If C is within ±0.05, the test is void (no bias to compare), and it is re-run at new seeds.
+- **(ii) IZ is a usable unbiased init** if its 9-student median |fwd| is ≤ 0.08, at least 2 of 3 teachers are within ±0.10, and it
+  passes at least as many students as C, with no more x1.5 or WALK misses and at most one more G 1.25 miss.
+- **If (i) holds:** the bias is the init's. If (ii) also holds, IZ's init becomes the recipe's (LG + `--init-from …_s3`), it is
+  replicated the next night at three new seeds against C, and the compass rule changes to the symmetric measure. If (ii) fails, the
+  next night tries an init from prec16 (the unbiased root), after a CPU check that the recipe warm-starts from it.
+- **If (i) fails** (IL also yaws right): the bias is trained, not inherited. On a CPU day first I mirror-test the MJX env step
+  (mirrored state + mirrored action → mirrored next state and reward) before another night is spent. That would be the line's night 3,
+  so after it the line stops by default (rule 4).
+- **A teacher displaces HL 84 d1** if all three of its students pass, their median sym is ≥ 0.65, their median |fwd| is ≤ 0.10, and
+  their mean G 1.5 is ≤ 5.3. If several do, the lowest mean G 1.5 wins.
+
+### Night of 2026-12-14 (evaluated 2026-12-15)
+
+**The forward yaw bias is not inherited from the init. LG warm-started from the left-yawing prec86 seed 2 (IL) still yaws right
+(teachers −0.11 / −0.14 / −0.07 rad/s), as does LG from prec86 seed 3 (IZ, −0.12 / −0.17 / −0.27) and LG itself (C, −0.25 / −0.09
+/ −0.12). Both pre-committed tests fail: the recipe trains the bias, whatever the start. As pre-committed, the bias line spends no
+night until the MJX env step is mirror-tested on CPU (#413, `agent:daytime`). Tonight replicates the three arms at new seeds instead,
+with no new variable, because IL passed the most students (6 / 9 vs C 3 / 9).** HL 84 d1 stays the candidate. Simulation only; the
+robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 1541569 (origin verified before every job). The last counted teacher (C `_s23`) was capped
+by the fit rule at 260M of 300M. The seed-106 extras (12 jobs, 1214002237–248) did not fit (05:54, 91M of 300M) and stay queued: they
+run first tonight and now count (below). **No fixer ran** (last entry 12-07). **Merged / branched:** nothing; main has gained only the
+12-14 card and ledger since 8bd43e9, and no grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325
+(firmware / host) do not bear on stride. Config check: the three arms' job lines are identical except `--out`, `--seed` and
+`--init-from` (asserted by `/tmp/plan1215/mkq.py`).
+
+**Grading.** As on 12-14: grade.py on main 1541569, 8 seeds, SHAPE_HZ=8, plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5,
+`stride1 0.24 / 0.6 refit`, play + inset sole); `COMPASS=only` (left turns) and `COMPASS=only COMPASS_W=-0.4` (right turns) on D; G 1.25 /
+G 1.5 on D (walk + dir). All 27 students. Outputs and scripts in `/tmp/plan1215/`. fwd / L / R / sym as defined on 12-13.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| IL 103 (`prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2`) | **3 / 3** | 3 / 5 / 5 (mean 4.3) | −0.14 / −0.11 / −0.11 | 0.33 / 0.29 / 0.36 | — |
+| IL 104 (`_i86s2_s1`) | 1 / 3 | 8 / 4 / 0 | −0.02 / −0.14 / −0.19 | 0.54 / 0.62 / 0.61 | d0: G 1.25 8 falls + dir; d2: compass 13 |
+| IL 105 (`_i86s2_s2`) | 2 / 3 | 10 / 10 / 21 | +0.00 / −0.10 / −0.07 | 0.87 / 0.77 / 0.71 | d2: compass 10, side L short at G 1.0 (dy +0.18) |
+| IZ 103 (`prec119_…_lg145_mir_i86s3`) | 1 / 3 | 3 / 5 / 2 | −0.17 / −0.12 / −0.05 | 0.72 / 0.76 / 0.70 | d0: G 1.25 8 falls + dir; d1: G 1.25 3 falls + dir |
+| IZ 104 (`_i86s3_s1`) | 2 / 3 | 1 / 4 / 6 | −0.18 / −0.17 / −0.14 | 0.66 / 0.67 / 0.65 | d2: compass 13 |
+| IZ 105 (`_i86s3_s2`) | 1 / 3 | 0 / 0 / 0 | −0.27 / −0.27 / −0.23 | 0.56 / 0.60 / 0.47 | d1, d2: compass 12 / 13 |
+| C 103 (LG `_s21`) | 0 / 3 | 0 / 14 / 18 | −0.23 / −0.25 / −0.30 | 0.50 / 0.55 / 0.51 | compass 13 / 13 / 12 |
+| C 104 (LG `_s22`) | 2 / 3 | 15 / 12 / 3 | −0.20 / −0.04 / −0.09 | 0.54 / 0.40 / 0.35 | d0: G 1.25 6 falls + dir |
+| C 105 (LG `_s23`, 260M) | 1 / 3 | 3 / 6 / 8 | −0.18 / −0.06 / −0.12 | 0.64 / 0.66 / 0.63 | d0, d2: compass 13 |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | sym (median; teachers ≥ 0.65) | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|
+| IL | **6 / 9** | 1 / 3 | −0.11 (−0.11, −0.14, −0.07) | 0.61 (1 / 3) | 2 | 0 | 0 | 2 | 7.3 |
+| IZ | 4 / 9 | 0 / 3 | −0.17 (−0.12, −0.17, −0.27) | 0.66 (2 / 3) | 3 | 0 | 0 | 2 | **2.3** |
+| C | 3 / 9 | 0 / 3 | −0.18 (−0.25, −0.09, −0.12) | 0.54 (0 / 3) | 5 | 0 | 0 | 1 | 8.8 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D and C. No WALK misses.
+- Backward walking yaws left again in every arm (median +0.08 to +0.11), except IL 105, whose three students yaw right backward
+  (−0.06 to −0.08) and are the straightest forward (−0.10 to +0.00) with the best turns (sym 0.71–0.87).
+- C this night is weaker than C on 12-13 (3 / 9 vs 7 / 9 passing, same recipe, other seeds): the spread between nights of the same arm
+  is as large as the spread between arms. IL's 6 / 9 is one night.
+
+**Verdict (pre-committed 12-13).**
+- **(i) The bias is inherited: not held.** IL's 9-student median is −0.11 (bar > +0.05), and 0 of its 3 teachers is > 0. C is −0.18
+  (≤ −0.10), so the test is valid. A +0.16 start ends at −0.11 after 300M: the recipe trains the bias. What the init did change is the
+  spread: IL is the least biased arm, and its seed 105 is nearly straight.
+- **(ii) IZ is a usable unbiased init: not held.** Its median |fwd| is 0.17 (bar 0.08) and 1 of 3 teachers is within ±0.10. It passes more
+  students than C (4 vs 3) and has the best margin under gain (mean G 1.5 2.3 vs 8.8), which is reported, not acted on.
+- **No teacher displaces HL 84 d1.** Only IL 103 passes on all three students, and its median sym is 0.33.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The bias line pauses, as pre-committed.** It has run two nights (12-13 sag DR, 12-14 init); both causes are closed. The 12-13 plan said
+  that if (i) failed, the MJX env step is mirror-tested on CPU before another night is spent. That is #413, labelled `agent:daytime` (the
+  08:15 run): the LG env with nominal DR and symmetric sag, a state and its mirror stepped with mirrored actions, every reward term and
+  the reference compared. Why that test: the command sampler is sign-symmetric (checked this morning: `_sample_cmd_ext`, `volume_cmd`),
+  and the mirror loss forces an equivariant policy, so an env asymmetry would push every seed the same way, which is what the
+  three arms show. If #413 finds an asymmetric term, its fix gets the line's third night. If the env is mirror-exact, the line stops
+  (rule 4) and the bias is handled by grading (the symmetric turn measure) rather than training.
+- **Tonight: a replicate, not a variable.** IL, IZ and C again, byte-identical to 12-14 except `--out` / `--seed`, at seeds 106 (already
+  queued from 12-14), 107 and 108 (counted), and 109 (extra). No new code, no new flag. It checks whether IL's pass count and IZ's
+  margin are real; a single night has not been enough to tell (C went 7 / 9 → 3 / 9 between two nights).
+- **The compass pass rule** stays the 11-29 one (left turns) so counts stay comparable; the symmetric measure is reported beside it.
+- Get-up stays parked under the 11-05 rule. `fallback.job` moves to IL at seed 110 (`prec118_…_i86s2_s7`); the old one (LG seed 107)
+  is saved as `fallback.job.lg145s25-20261215`.
+
+**Tonight (2026-12-15; BRANCH=main; 48 jobs = the 12 seed-106 jobs left from 12-14 + 36 new; preflight PASSED 0 bad of 48).** Each teacher
+is 300M with three stock distils (seeds 0, 1, 2):
+
+| jobs | arm | runs (seeds 106 / 107 / 108; 109 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1214002237–248 | IL, IZ, C | `…_i86s2_s3`, `…_i86s3_s3`, LG `_s24` (seed 106) | LG | as below | as below |
+| 1215002201–224 | IL | `prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s4`, `_s5` (`_s6` extra) | LG | `--init-from robot_legs_prec86_walk_sagdr_s2` | IL passes more students than C |
+| | IZ | `prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s4`, `_s5` (`_s6` extra) | LG | `--init-from robot_legs_prec86_walk_sagdr_s3` | IZ has more margin under gain than C |
+| | C | LG `prec112_…_lg145_mir_s25`, `_s26` (`_s27` extra) | LG | none (seed) | the control at the same seeds |
+| 1215002225–236 | extras | IL, IZ, C at seed 109 | as above | as above | reported, not counted |
+
+At ~52 min a block, the nine counted blocks end around 06:00; the seed-109 extras will mostly wait for the next night.
+
+**Pre-committed** (plants and checks as on 12-14; a student passes by the 11-29 rule; counted seeds 106–108):
+- **(P) IL's lead holds** if IL passes at least 2 more of its 9 students than C does, and at least 2 of its 3 teachers have ≥ 2 passing
+  students. If it holds, IL's init (`--init-from robot_legs_prec86_walk_sagdr_s2`) becomes the recipe's. If not, LG stays.
+- **(Q) IZ's margin holds** if IZ's mean G 1.5 is at least 3 below C's, and at least 2 of its 3 teachers have a mean G 1.5 below C's
+  median teacher. If (Q) holds and (P) does not, IZ's init becomes the recipe's; if both hold, the arm with more passing students
+  over the two nights.
+- **The bias** (fwd per arm) is reported; it decides nothing tonight. The next bias-line step comes from #413.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-15 (evaluated 2026-12-16)
+
+**IL's lead replicates: LG warm-started from prec86 seed 2 passes 7 / 9 students at seeds 106–108, against the control's 2 / 9 (over
+the two nights 13 / 18 vs 5 / 18), and all three IL teachers have at least two passing students. Pre-committed test (P) holds, so IL's
+init (`--init-from robot_legs_prec86_walk_sagdr_s2`) becomes the recipe's. IZ's margin under gain does not repeat (Q fails: mean G 1.5
+10.3 vs C 8.4, it was 2.3 on 12-14). #413 found the MJX env step mirror-exact. It located the trained part of the forward yaw in the
+mirror loss's residual (π's own share −0.11 on a symmetric grader). Removing the grader's L ankle-roll zero (−2.12°) moves this
+morning's students only 0.00–0.07. Tonight is the bias line's third and last night (rule 4). It tests the trained share on the IL
+recipe, `--w-mirror-loss` 10 and 3 against IL's 1.0.** HL 84 d1 stays
+the candidate. Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main af85083 (origin verified before every job). The last counted teacher (C `_s26`) was capped
+by the fit rule at 270M of 300M. The seed-109 extras (12 jobs, 1215002225–236) did not fit (05:52, 100M of 300M). They are held this
+morning (`queue/held/WHY-1215-extras-seed109.txt`): both tests are decided on the counted seeds. **No fixer ran** (last entry 12-07).
+**Merged / branched:** nothing by me. Main gained #414 (`sim/mjx/env_mirror.py`, `tests/test_env_mirror.py`, the mirror-image policy
+writer and a symmetrized-plant XML writer) on 12-15. It is test and analysis code: no training, plant or grader file changed, so
+comparisons with earlier nights hold. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on stride.
+
+**Grading.** As on 12-15: grade.py on main af85083, 8 seeds, SHAPE_HZ=8, plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5,
+`stride1 0.24 / 0.6 refit`, play + inset sole); `COMPASS=only` (left turns) and `COMPASS=only COMPASS_W=-0.4` (right turns) on D; G 1.25 /
+G 1.5 on D (walk + dir). New this morning, reported beside D (#413's caution): the compass on D with `zoff_La=0`, the fit plant's L
+ankle-roll zero removed ("fwd z0"). All 27 students. Outputs and scripts in `/tmp/plan1216/`. fwd / L / R / sym as defined on 12-13.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| IL 106 (`prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s3`) | 2 / 3 | 3 / 1 / 7 | −0.29 / −0.25 / −0.23 | 0.69 / 0.63 / 0.73 | d0: compass 12 |
+| IL 107 (`_i86s2_s4`) | **3 / 3** | 2 / 4 / 1 (mean 2.3) | −0.19 / −0.17 / −0.14 | 0.41 / 0.45 / 0.48 | — |
+| IL 108 (`_i86s2_s5`) | 2 / 3 | 1 / 0 / 1 | −0.11 / −0.16 / −0.13 | 0.54 / 0.61 / 0.63 | d0: compass 13 |
+| IZ 106 (`prec119_…_lg145_mir_i86s3_s3`) | **3 / 3** | 9 / 14 / 11 (mean 11.3) | −0.11 / −0.05 / −0.17 | 0.68 / 0.77 / 0.71 | — |
+| IZ 107 (`_i86s3_s4`) | 1 / 3 | 15 / 10 / 9 | −0.03 / −0.15 / −0.11 | 0.84 / 0.83 / 0.85 | d0: dir at G 1.25; d1: G 1.25 4 falls + dir |
+| IZ 108 (`_i86s3_s5`) | 1 / 3 | 13 / 0 / 12 | −0.12 / −0.11 / −0.16 | 0.68 / 0.64 / 0.57 | d0: side L short at G 1.0 (dy +0.16), compass 12; d2: compass 13 |
+| C 106 (LG `_s24`) | 0 / 3 | 3 / 5 / 13 | −0.24 / −0.23 / −0.29 | 0.60 / 0.49 / 0.47 | compass 11 / 12 / 13 |
+| C 107 (LG `_s25`) | 0 / 3 | 12 / 8 / 20 | −0.21 / −0.15 / −0.19 | 0.49 / 0.61 / 0.58 | compass 11 / 12 / 13 |
+| C 108 (LG `_s26`, 270M) | 2 / 3 | 4 / 6 / 5 | −0.10 / −0.06 / −0.09 | 0.70 / 0.57 / 0.65 | d2: G 1.25 4 falls + dir |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | fwd z0 (median; teachers) | sym (median; teachers ≥ 0.65) | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| IL | **7 / 9** | 1 / 3 | −0.17 (−0.25, −0.17, −0.13) | −0.13 (−0.21, −0.07, −0.12) | 0.61 (1 / 3) | 2 | 0 | 0 | 0 | **2.2** |
+| IZ | 5 / 9 | 1 / 3 | −0.11 (−0.11, −0.11, −0.12) | −0.04 (−0.04, −0.09, −0.04) | 0.71 (2 / 3) | 2 | 0 | 0 | 3 | 10.3 |
+| C | 2 / 9 | 0 / 3 | −0.19 (−0.24, −0.19, −0.09) | −0.20 (−0.34, −0.20, −0.12) | 0.58 (1 / 3) | 6 | 0 | 0 | 1 | 8.4 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D (one C student 0/1 on plant C, within the bar). No WALK
+  misses.
+- C's six compass misses are left turns (L 0.06–0.36 on `_s24` / `_s25`, while their right turns reach 0.82–0.93): the right drift
+  eats the left turn, as on 12-13. IL's left turns are 0.30–0.50 and IZ's 0.50–1.01.
+- **Over the two nights** (seeds 103–108): IL 13 / 18 students, 5 of 6 teachers with ≥ 2 passing; IZ 9 / 18; C 5 / 18. Mean G 1.5: IL
+  7.3 then 2.2, IZ 2.3 then 10.3, C 8.8 then 8.4. The pass count repeats; the margin ranking does not.
+
+**Verdict (pre-committed 12-15).**
+- **(P) IL's lead holds.** IL passes 7 of 9 students, C 2 of 9 (bar: at least 2 more), and all 3 IL teachers have ≥ 2 passing students
+  (bar: 2 of 3). **Held.** IL's init becomes the recipe's: the recipe is now LG with `--init-from robot_legs_prec86_walk_sagdr_s2`.
+  Why it helps is not shown: IL still yaws right (−0.17), so it is not the bias. It is a better start for this recipe, measured on 18
+  students over two nights.
+- **(Q) IZ's margin holds: not held.** IZ's mean G 1.5 is 10.3 against C's 8.4 (bar: at least 3 below). The 12-14 margin was one night.
+- **No teacher displaces HL 84 d1.** IL 107 and IZ 106 pass on all three students. IL 107's median sym is 0.45 (bar 0.65). IZ 106's median
+  |fwd| is 0.11 (bar 0.10) and its mean G 1.5 is 11.3 (bar 5.3).
+
+**#413 (CPU, 12-15, merged as #414), what it settles for the bias line.**
+- The MJX env step is mirror-exact: state ≤ 1.4e-11 over 50 steps, every reward term ≤ 1.2e-9, reference ≤ 9e-16. The command sampler
+  is symmetric (12-15). So no env term pushes every seed the same way.
+- On the grading plant D, student π (`…_s21_s128r24`) reads −0.23 and its exact mirror image π_M −0.17. The env share is
+  (π + π_M)/2 = −0.20 and the policy's own share is −0.03. Most of the env share is the fit plant's L ankle-roll zero
+  (`zoff_La` −2.12°): with it removed the env share is −0.08. With the grader fully symmetric, the policy share is −0.11. That is the
+  mirror loss's residual (equivariance error 0.026 rms at w = 1).
+- The training zero-offset DR is uniform ±2° per servo (`env_mjx.py`, `zero_offset_deg`), so the grader's −2.12° lies just outside
+  anything a teacher has seen.
+- This morning's z0 compass (table above) is the same measure without that one term. It moves the arm medians by +0.04 (IL), +0.07
+  (IZ) and −0.01 (C); the largest single student moves by 0.13. For these policies the offset is a small share of their own forward
+  yaw. A wider zero-offset DR could at most close that share, so I dropped the ZO arm (`--zero-offset-deg 3`) I had drafted, before
+  preflight was final. IZ is nearly straight on z0 (−0.04, teachers −0.04 / −0.09 / −0.04, sym 0.75): its students' right drift on D
+  comes mostly from the offset. That is reported, not acted on: IZ passes 9 / 18 over two nights.
+
+**Decision (rule 0 and rule 4, mine).**
+- **IL's init joins the recipe** (P, pre-committed). Tonight's control is IL.
+- **The bias line gets its third and last night.** The 12-13 pre-commit said that if the env was mirror-exact, the line would stop and the
+  bias would be left to grading. That was written before #413 located the policy's share in the mirror loss's residual, which one
+  existing flag tests. Rule 4 allows one more night to test a stated cause, so I give it that night. After it the line adds no more
+  variables whatever the result, and the bias is reported on the symmetric measure and the z0 compass.
+- The weight 10 is #413's suggestion. Only w = 1.0 has ever been run (prec20, 11-08, onward), so the second arm is the dose between them
+  (w = 3). It tells whether the effect scales, and it is the fallback if 10 costs passes. On 12-15 the teachers' `sym_loss` ended at
+  0.003 (pre-tanh MSE, ~0.055 rms) at w = 1.
+- Get-up stays parked under the 11-05 rule. `fallback.job` moves to IL at seed 115 (`prec118_…_i86s2_fb1216`); the old one (IL seed 110)
+  is saved as `fallback.job.il-s7-20261216`.
+
+**Tonight (2026-12-16; BRANCH=main; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher is 300M with three stock distils (seeds 0,
+1, 2). Order MW, M3, C per seed, counted seeds first.
+
+| jobs | arm | runs (seeds 111 / 112 / 113; 114 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1216002201–236 | MW | `prec120_walk_sagdr_vol_i86s2_lg145_mir10` (+ `_s1`, `_s2`; `_s3`) | IL | `--w-mirror-loss 10` (was 1.0) | a tighter equivariance removes the policy's share of the forward yaw and evens the L / R turns, with no loss of passes |
+| | M3 | `prec121_walk_sagdr_vol_i86s2_lg145_mir3` (+ `_s1`, `_s2`; `_s3`) | IL | `--w-mirror-loss 3` (was 1.0) | the dose: part of MW's effect, with less risk to the passes |
+| | C | IL `prec118_…_i86s2_c111`, `_c112`, `_c113` (`_c114`) | IL | none (seed) | the control at the same seeds |
+| 1216002237–248 | extras | MW, M3, C at seed 114 | as above | as above | reported, not counted |
+
+At ~52 min a block the nine counted blocks end around 06:00; the seed-114 extras will mostly wait.
+
+**Pre-committed** (plants and checks as today, including the z0 compass; a student passes by the 11-29 rule; counted seeds 111–113):
+- **(M) A stronger mirror loss removes the trained share** for an arm (MW or M3) if all of these hold:
+  - its 9-student median fwd z0 is at least 0.05 closer to zero than C's;
+  - at least 2 of its 3 teachers (median of their students) are closer to zero than C's median teacher;
+  - its median fwd on D is no further from zero than C's;
+  - it passes at least as many students as C minus one, with no more x1.5 or WALK misses.
+  z0 is the bar because #413 puts the policy's share there (−0.11), while on D an exactly equivariant policy would still read about −0.20.
+- **If M holds** for one arm, its weight joins the recipe. If it holds for both, the weight with more passing students joins (on a tie,
+  the lower). If neither holds, the line stops (rule 4) and the weight stays 1.0. Either way the line adds no further variable. The
+  forward yaw on D is then a matter of the robot's L ankle-roll calibration and the fixed left-first start phase, and it is judged on
+  the symmetric measure. Both are items for the next hardware session, not questions now.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-16 (evaluated 2026-12-17)
+
+**A stronger mirror loss does not remove the forward yaw. Neither arm holds (M). At w = 10 (MW) the yaw is larger than the control's
+(z0 −0.09 vs −0.03), and the turns become lopsided (left 0.33, right 0.81 on D). At w = 3 (M3) the students are as straight as the
+control's (z0 −0.02 vs −0.03) and pass the most of any arm (8 / 9 vs 6 / 9), but by the pre-committed bar that is not a gain. The
+control (IL, seeds 111–113) is the straightest arm so far (D −0.06), so across three nights IL's forward yaw ran −0.11, −0.17 and
+−0.06: it is seed spread, not a trained constant. The bias line stops here (rule 4, third night). The mirror-loss weight stays 1.0.
+Tonight resumes the volume line with its one waiting lever, `--mimic-volume-cal` (#348), against IL.** HL 84 d1 stays the candidate.
+Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, all exit 0, on main 294cd8b (origin verified before every job). The last counted teacher (C `_c113`) was capped
+by the fit rule at 259M of 300M. The seed-114 extras (12 jobs, 1216002237–248) did not fit (05:53, 96M of 300M). They are held this
+morning (`queue/held/WHY-1216-extras-seed114.txt`): (M) is decided on the counted seeds and the line has stopped. **No fixer ran** (last
+entry 12-07). **Merged / branched:** nothing. Main since af85083 gained only the 12-16 card and ledger; no grader, plant or training
+file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear on stride.
+
+**Grading.** As on 12-16, on main 294cd8b: grade.py, 8 seeds, SHAPE_HZ=8, plant D (full SUB, `sag_L=6.4,sag_R=2.9`) and C (x1.5,
+`stride1 0.24 / 0.6 refit`, play + inset sole); the compass with left turns (`COMPASS=only`) and right turns (`COMPASS_W=-0.4`) on D and
+on z0 (D with `zoff_La=0`); G 1.25 / G 1.5 on D (walk + dir). All 27 students. Outputs and scripts in `/tmp/plan1217/` (`speed.py` is
+new: the compass segments' median speed ratio, achieved / commanded, per arm). fwd / L / R / sym as defined on 12-13, on D unless
+marked z0.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|
+| MW 111 (`prec120_walk_sagdr_vol_i86s2_lg145_mir10`) | 2 / 3 | 1 / 0 / 5 | −0.12 / −0.15 / −0.16 | 0.58 / 0.52 / 0.60 | d1: compass 13 |
+| MW 112 (`_mir10_s1`) | 0 / 3 | 0 / 0 / 5 | −0.16 / −0.12 / −0.09 | 0.57 / 0.53 / 0.48 | compass 13 / 13 / 13 |
+| MW 113 (`_mir10_s2`) | **3 / 3** | 0 / 2 / 0 (mean 0.7) | −0.20 / −0.16 / −0.13 | 0.50 / 0.61 / 0.58 | — |
+| M3 111 (`prec121_walk_sagdr_vol_i86s2_lg145_mir3`) | **3 / 3** | 1 / 9 / 5 (mean 5.0) | −0.11 / −0.07 / −0.09 | 0.41 / 0.48 / 0.45 | — |
+| M3 112 (`_mir3_s1`) | **3 / 3** | 1 / 3 / 2 (mean 2.0) | −0.06 / −0.01 / −0.07 | 0.63 / 0.53 / 0.54 | — |
+| M3 113 (`_mir3_s2`) | 2 / 3 | 7 / 2 / 4 | −0.29 / −0.33 / −0.23 | 0.65 / 0.60 / 0.41 | d0: compass 13 |
+| C 111 (IL `prec118_…_i86s2_c111`) | **3 / 3** | 1 / 2 / 0 (mean 1.0) | −0.06 / −0.04 / −0.12 | 0.59 / 0.52 / 0.52 | — |
+| C 112 (IL `_c112`) | 1 / 3 | 8 / 10 / 4 | −0.02 / −0.05 / −0.12 | 0.55 / 0.50 / 0.67 | d1, d2: side R short at G 1.0 (dy −0.24 / −0.23) |
+| C 113 (IL `_c113`, 259M) | 2 / 3 | 6 / 6 / 1 | −0.05 / −0.10 / −0.08 | 0.44 / 0.51 / 0.49 | d1: compass 13 |
+
+| arm | students | all-pass teachers | fwd (9-student median; teachers) | fwd z0 (median; teachers) | sym (median; teachers ≥ 0.65) | L / R on D | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| MW (w 10) | 5 / 9 | 1 / 3 | −0.15 (−0.15, −0.12, −0.16) | −0.09 (−0.09, −0.06, −0.12) | 0.57 (0 / 3) | 0.33 / 0.81 | 4 | 0 | 0 | 0 | **1.4** |
+| M3 (w 3) | **8 / 9** | 2 / 3 | −0.09 (−0.09, −0.06, −0.29) | −0.02 (+0.04, −0.02, −0.27) | 0.53 (0 / 3) | 0.40 / 0.55 | 1 | 0 | 0 | 0 | 3.8 |
+| C (IL) | 6 / 9 | 1 / 3 | −0.06 (−0.06, −0.05, −0.08) | −0.03 (−0.03, −0.06, −0.02) | 0.52 (0 / 3) | 0.58 / 0.50 | 1 | 0 | 0 | 2 | 4.2 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` (D and C) and x1.5 0/0 on D and C. No WALK misses.
+- Compass speed ratio (achieved / commanded, median over segments, D): forward 0.93 / 1.00 / 0.96 (MW / M3 / C), backward 0.94 / 1.00 /
+  0.99, **sideways 0.77 / 0.78 / 0.72**, diagonal 0.81 / 0.83 / 0.81, turning 0.78 for all three. Within the training band the robot-like
+  grader under-travels sideways by about a quarter, while the volume reference over-travels sideways by 1.44x (2026-11-24 record).
+- **IL over three nights** (seeds 103–108, 111–113): 19 / 27 students. Its forward yaw on D: −0.11, −0.17, −0.06.
+
+**Verdict (pre-committed 12-16).**
+- **(M) MW: not held.** fwd z0 −0.09 against C's −0.03 is further from zero (bar: 0.05 closer); 0 of 3 teachers are closer than C's median
+  teacher; fwd on D −0.15 vs −0.06. It passes 5 students (bar ≥ 5). What w = 10 did: the margin under gain is the best of any arm so far
+  (mean G 1.5 1.4), and the turns went lopsided (right turns 0.81 of command, left 0.33), the opposite of the hypothesis.
+- **(M) M3: not held.** fwd z0 −0.02 against −0.03 (bar 0.05 closer); 1 of 3 teachers closer; fwd on D −0.09 vs −0.06. It passes 8 of 9,
+  the most of the three arms, but one night at three seeds; that is reported, not acted on.
+- **Neither holds**, so by the pre-commit the line stops and the weight stays 1.0. The test was weak this night because the control itself
+  was nearly straight: the forward yaw of a single IL night is as large as the spread between nights. The forward yaw on D is left to the
+  robot's L ankle-roll calibration and the fixed left-first start phase (items for the next hardware session, not questions now) and is
+  judged on the symmetric measure and z0.
+- **No teacher displaces HL 84 d1.** Teachers with all three students passing: MW 113 (sym 0.58, |fwd| 0.16), M3 111 (sym 0.45), M3 112
+  (sym 0.54, |fwd| 0.06, mean G 1.5 2.0), C 111 (sym 0.52, |fwd| 0.06, mean G 1.5 1.0). All miss the sym ≥ 0.65 bar.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The bias line is closed** after three nights (12-13 sag DR, 12-14 / 12-15 init, 12-16 mirror loss). What it showed: the env is
+  mirror-exact (#413); the yaw is a per-seed symmetry break plus the grader's L ankle-roll zero, not a constant the recipe trains; IL's init
+  is a better start (19 / 27). What it has not shown: any training change that makes the yaw smaller than seed spread.
+- **Tonight resumes the volume line (#263) with its one waiting lever, `--mimic-volume-cal`** (#348, merged 11-24, parity R28, never trained).
+  The volume line paused on 11-24 after three nights; rule 4 allows a night to test a stated cause, and this is the cause that record
+  left: the reference's stride travel is fixed gains that over-travel the command (1.23x fore-aft, 1.44x lateral). This morning's speed
+  ratios put the grader's sideways travel at 0.72–0.78 of the command, so the lateral mismatch between the reference and the velocity
+  term is the largest. One variable, no new code. Why not M3, which passed the most students: the pre-commit says it does not join, and
+  a single night of passes has not repeated in this campaign (IZ 12-14, HL 12-12).
+- **Two arms**, VC (IL + `--mimic-volume-cal`) and C (IL), three counted seeds (116–118) and three extra (119–121). The extras are reported
+  and kept as a second check: if V holds on the counted seeds but reverses on the extras that finish, it is not adopted.
+- Get-up stays parked under the 11-05 rule. `fallback.job` moves to IL at seed 122 (`prec118_…_i86s2_fb1217`); the old one (IL seed 115)
+  is saved as `fallback.job.il-fb1216-20261217`.
+
+**Tonight (2026-12-17; BRANCH=main; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher is 300M with three stock distils (seeds 0,
+1, 2). Order VC, C per seed, counted seeds first.
+
+| jobs | arm | runs (seeds 116 / 117 / 118; 119 / 120 / 121 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1217002201–248 | VC | `prec122_walk_sagdr_vol_i86s2_lg145_vcal` (+ `_s1`, `_s2`; `_s3`–`_s5`) | IL | `--mimic-volume-cal` (added) | a reference whose travel matches the command stops the imitation and velocity terms disagreeing, so the sideways / diagonal speed ratio rises toward 1, with no loss of passes |
+| | C | IL `prec118_…_i86s2_c116`–`_c118` (`_c119`–`_c121`) | IL | none (seed) | the control at the same seeds |
+
+At ~51 min a block the six counted blocks end around 03:10; about three of the six extra blocks will fit before 07:00.
+
+**Pre-committed** (plants and checks as today; a student passes by the 11-29 rule; counted seeds 116–118):
+- **(V) The calibrated reference helps** if all of these hold:
+  - VC's 9-student median sideways compass speed ratio (D) is at least 0.05 above C's, and its diagonal ratio is no more than 0.02 below C's;
+  - at least 2 of its 3 teachers (median of their students) have a sideways ratio above C's median teacher;
+  - it passes at least as many students as C minus one, with no more x1.5, WALK or dir misses than C.
+- **If V holds** (and does not reverse on the extras that finish), `--mimic-volume-cal` joins the recipe and `fallback.job`. **If VC's
+  sideways ratio is at least 0.05 below C's**, the over-travel was helping and the lever is closed. **Otherwise** it is closed too, with
+  no change to the recipe. Either way the volume line adds no further variable without a new stated cause.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-17 (evaluated 2026-12-18)
+
+**Calibrating the volume reference's stride (`--mimic-volume-cal`) does not raise the sideways speed: 0.75 of the command on both arms
+(bar: +0.05). (V) is not held and the lever is closed. Both arms pass 4 of 9 students. Pooled over four nights, what the recipe
+loses on the compass is almost only walking + turning: the straight headings hold 88–100 % of their probes, the left-turning ones 17–94 %, and
+nearly every lost segment turns at less than half the commanded rate. Tonight tests a stated cause of that, the reference that holds
+the hip yaws at home: `--mimic-turn-ref` (#347) on the recipe, against the recipe.** HL 84 d1 stays the candidate. Simulation only; the
+robot is still waiting on the power board (#362, #371).
+
+**The runner.** 37 job starts, 36 jobs finished with exit 0, on main 1c6b68c and, from 05:08, 1745672 (origin verified before every job).
+The first launch of VC 116 crashed at 22:02 with a GPU out-of-memory error. **One fixer ran** (22:02–22:05): the camera-watcher-wichita
+describer had loaded qwen2.5vl (4.9 GB) onto the GPU just after the launch. It moved the partial run to `…_vcal_oom0` and re-queued the
+job, which then trained in full. `vision_pause.sh` pauses only the classifier, so this can happen again on any night. I did not change
+it: pausing a camera service is Tom's call. The extra VC 120 was capped at 222M of 300M. C seed 120 did not fit (05:59, 74M of 300M); the 12
+leftover jobs are held (`queue/held/WHY-1217-extras-seeds119-121.txt`).
+
+**Merged / branched.** Nothing by me. Main gained leg odometry (#88, PR #415: host code, a C++ twin not wired into the firmware, docs) and an
+ESP-IDF path fix. No grader, plant or training file changed. Open PRs #408 (CAD), #383, #360, #355, #325 (firmware / host) do not bear
+on stride.
+
+**Grading.** As on 12-17, on main 1745672: grade.py, 8 seeds, SHAPE_HZ=8, plants D and C, the compass with left and right turns on D and
+z0, and G 1.25 / 1.5 on D. All 27 students: VC 116–120, C 116–119. Outputs and scripts in `/tmp/plan1218/` (new: `ana.py` speed ratios and
+yaw per teacher, `hold.py` share of turn probes held, `where.py` where the compass is lost). "side" = sideways speed, achieved /
+commanded, on D.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | side d0 / d1 / d2 | fwd d0 / d1 / d2 | sym d0 / d1 / d2 | what the misses miss on |
+|---|---|---|---|---|---|---|
+| VC 116 (`prec122_walk_sagdr_vol_i86s2_lg145_vcal`) | 1 / 3 | 12 / 1 / 0 | 0.69 / 0.72 / 0.66 | −0.03 / −0.11 / −0.13 | 0.54 / 0.45 / 0.46 | d1, d2: compass 12 / 13 |
+| VC 117 (`_vcal_s1`) | **3 / 3** | 1 / 11 / 6 (mean 6.0) | 0.82 / 0.83 / 0.84 | −0.04 / −0.05 / −0.01 | 0.59 / 0.56 / 0.58 | — |
+| VC 118 (`_vcal_s2`) | 0 / 3 | 10 / 1 / 0 | 0.77 / 0.75 / 0.73 | −0.10 / −0.12 / −0.12 | 0.60 / 0.57 / 0.56 | all: compass 13 |
+| *VC 119 (`_vcal_s3`), extra* | 0 / 3 | 0 / 0 / 1 | 0.58 / 0.55 / 0.59 | −0.14 / −0.06 / −0.18 | 0.54 / 0.64 / 0.60 | all: side L lost at G 1.0 (dy −0.07 / −0.19 / −0.16); d0, d2 compass 13 |
+| *VC 120 (`_vcal_s4`, 222M), extra* | **3 / 3** | 0 / 0 / 0 (mean 0.0) | 0.59 / 0.64 / 0.65 | −0.01 / −0.02 / −0.14 | 0.56 / 0.64 / 0.51 | — |
+| C 116 (IL `prec118_…_i86s2_c116`) | 2 / 3 | 3 / 25 / 0 | 0.75 / 0.78 / 0.82 | −0.07 / −0.13 / −0.10 | 0.71 / 0.57 / 0.70 | d1: compass 13 |
+| C 117 (IL `_c117`) | 1 / 3 | 4 / 1 / 5 | 0.75 / 0.73 / 0.77 | −0.22 / −0.19 / −0.27 | 0.62 / 0.60 / 0.65 | d0: compass 13 and one fall at G 1.25; d2: compass 12 |
+| C 118 (IL `_c118`) | 1 / 3 | 10 / 11 / 26 | 0.74 / 0.74 / 0.80 | −0.17 / −0.22 / −0.24 | 0.49 / 0.47 / 0.46 | d0, d1: compass 11 / 13 |
+| *C 119 (IL `_c119`), extra* | 1 / 3 | 4 / 4 / 0 | 0.68 / 0.69 / 0.71 | −0.14 / −0.14 / −0.16 | 0.61 / 0.68 / 0.67 | d0, d2: compass 13 / 12 |
+
+| arm (counted seeds 116–118) | students | side (9-student median; teachers) | diagonal | turn probes held, L + R | fwd D / z0 | sym | compass misses | WALK | x1.5 | G 1.25 / dir misses | mean G 1.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| VC | 4 / 9 | 0.75 (0.69, 0.83, 0.75) | 0.85 | 0.51 (0.36, 0.66, 0.51) | −0.10 / −0.11 | 0.56 | 5 | 0 | 0 | 0 | 4.7 |
+| C (IL) | 4 / 9 | 0.75 (0.78, 0.75, 0.74) | 0.83 | 0.66 (0.67, 0.68, 0.62) | −0.19 / −0.12 | 0.60 | 5 | 0 | 0 | 1 | 9.4 |
+
+- All 27 students are 0/0 on `stride1 0.24 refit` and x1.5 on D and C, 0/8 on push 0.4 and `steps5 0.3 robot`. No WALK misses.
+- IL over four nights (seeds 103–108, 111–113, 116–118): 23 / 36 students. This was its weakest night (4 / 9).
+
+**Verdict (pre-committed 12-17).**
+- **(V) Not held.** VC's median sideways ratio is 0.746 against C's 0.754 (bar +0.05), and 1 of its 3 teachers is above C's median teacher
+  (bar 2). Its diagonal ratio (+0.02), its passes (4 vs 4) and its other misses meet their bars. The two extras point the other way
+  (0.58, 0.64, against 0.69 for C's extra), and seed 119 lost sidestep left. **`--mimic-volume-cal` is closed, no change to the recipe.**
+- What this shows: the reference's 1.44x lateral over-travel is not what limits the sideways speed. With the reference at 1.00x the
+  policies step sideways just as short. What it does not show is what does limit it.
+- **No teacher displaces HL 84 d1.** VC 117 and VC 120 pass on all three students, at sym 0.58 and 0.56 (bar 0.65).
+
+**Where the recipe loses the compass (read after the result; `where.py`).** All 39 IL students graded 12-15 to 12-18, compass with left
+turns on D, 312 episodes per probe:
+- turning left while walking L / FL / F / R / FR holds 17 / 27 / 39 / 46 / 56 %; BL / BR / B hold 87 / 94 / 94 %.
+- Straight: F, B, BL, BR, FR 100 %, L 98 %, R 95 %, FL 88 %. The heading changes hold 97 and 100 %.
+- The lost turn segments are nearly all "turns at less than half the commanded rate". Nobody falls.
+
+**The stated cause, and a check of it on stored students this morning.** The imitation reference holds both hip yaws at home (11-22 record,
+finding 5), so `--w-mimic 1.5` pays against the joint that turns the body. `--mimic-turn-ref` yaws the soles with the command. It was closed
+on 11-23 (T arm, on M1) because two of three counted seeds fell at x1.5 and the compass count spread widely. The recipe has since gained the
+loop-gain DR and the mirror loss, and x1.5 is 0/0 on all 27 students. I re-graded T and its parent M1 at the same seeds (14–18, one student
+each) on today's compass with left and right turns on D:
+
+| students | L / R turn, achieved / commanded (all headings) | turn probes held, L + R | straight probes held |
+|---|---|---|---|
+| M1 (5) | 0.90 / 0.65 | 466 / 640 (73 %) | 356 / 400 (89 %) |
+| T = M1 + `--mimic-turn-ref` (5) | 0.87 / 0.79 | 508 / 640 (79 %) | 358 / 400 (90 %) |
+| IL, tonight's C 116–119 (12) | 0.50 / 0.68 | 968 / 1536 (63 %) | 944 / 960 (98 %) |
+
+- The turn reference raised M1's turn rate modestly (the left / right mean is higher on 4 of 5 seeds: 0.83 vs 0.77 pooled) and cost no
+  straight walking. The share of turn probes held is mixed: lower on seeds 14–16 (0.62 / 0.71 / 0.85 vs 0.71 / 0.90 / 0.89), higher on 17 and
+  18 (0.80 / 0.98 vs 0.52 / 0.62).
+- The current recipe turns less than M1 did. Three things changed between them (loop-gain DR, mirror loss, init) and the seeds differ, so
+  this table does not say which one costs the turn. The 11-25 record points at the loop-gain DR (L1's smaller turn).
+- The effect on M1 is inside the teacher spread (0.52–0.90). The check makes the test worth one night; it does not predict that it holds.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The calibration lever is closed** and the volume line's waiting list is empty.
+- **Tonight re-opens `--mimic-turn-ref` for one night, on the recipe**, for the stated cause above. The flag was closed on another recipe for
+  a failure (x1.5) that this recipe does not have. It is one variable, merged and parity-tested (R27). If it does not hold, it is closed for
+  good and no further reward or reference variable goes at the turn without robot data.
+- **Two arms, four counted seeds each** instead of three. The turn share is a teacher property with a spread of 0.49–0.75 over 13 IL
+  teachers, so a fourth seed buys more than a third arm. Eight blocks end by about 05:10.
+- `fallback.job` stays IL at seed 122 (unused so far). Get-up stays parked under the 11-05 rule.
+
+**Tonight (2026-12-18; BRANCH=main; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher is 300M with three stock distils (seeds 0,
+1, 2). Order TR, C per seed, counted seeds first.
+
+| jobs | arm | runs (seeds 123 / 124 / 125 / 126; 127 / 128 extra) | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1218002201–248 | TR | `prec123_walk_sagdr_vol_i86s2_lg145_turn` (+ `_s1`–`_s3`; `_s4`, `_s5`) | IL | `--mimic-turn-ref` (added) | a reference that turns lets the policy use its hip yaws, so more of the walk + turn probes hold, with no loss of straight walking or margin |
+| | C | IL `prec118_…_i86s2_c123`–`_c126` (`_c127`, `_c128`) | IL | none (seed) | the control at the same seeds |
+
+**Pre-committed** (plants and checks as today; a student passes by the 11-29 rule; counted seeds 123–126; "turn share" = the share of the 16
+walk + turn compass probes held on D, eight headings turning left and eight turning right, 8 seeds each, from `hold.py`):
+- **(T) The turn reference helps** if all of these hold:
+  - TR's turn share, pooled over its 12 students, is at least 0.10 above C's;
+  - at least 3 of its 4 teachers are above 0.64 (the median of the 13 IL teachers so far);
+  - its straight share is no more than 0.03 below C's;
+  - it passes at least as many students as C minus one, with no more x1.5 or WALK misses than C, at most one more G 1.25 / dir miss, and a
+    mean G 1.5 no more than 5 above C's (T's failure on 11-23 was margin).
+- **If (T) holds** and does not reverse on the extras that finish, it is replicated the next night at new seeds before it joins the recipe.
+- **If (T) does not hold**, the flag is closed. If the turn share rose by 0.10 but a margin check failed, that is written down as the
+  price of the turn and the flag is still closed.
+- **If fewer than four counted seeds of either arm finish**, (T) is read on the seeds both arms have, with at least 3, and 2 of 3 teachers.
+- **A teacher displaces HL 84 d1** by the 12-13 rule (all three students pass, median sym ≥ 0.65, median |fwd| ≤ 0.10, mean G 1.5 ≤ 5.3).
+
+### Night of 2026-12-18 (evaluated 2026-12-19)
+
+**The turn test is unfinished: the torso-v9 and get-up jobs (#417) used most of the night, so only one full pair of the four ran. On that
+pair (seed 123) the turn reference holds 72 % of the walk + turn probes against the recipe's 57 %. One seed decides nothing; the test
+continues tonight. On the v9 body, weaker training kicks give the first walking students that pass that line's bar (2 of 3, one teacher
+seed); its replicate runs first tonight. Correction: my "0/0 on `stride1 0.24 refit`, D and C" since 12-10 counted falls only. Guard trips
+are common there.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 34 jobs launched from 22:02 to 05:58, all with scorecards; the nine teachers exited 0; origin verified before every job. Order:
+v9 a1 / a1_lab / a1_labc and get-up x4k (22:02–01:48), then legs and v9 alternating. Three legs teachers finished: TR 123, C 123 and TR 124.
+TR 124 was capped at 206M of 300M. Two pre-flight fixers and two referee fixers ran on the afternoon and evening of 12-18
+(`night/fixer.log`); their causes are fixed on main (below). No night job needed one.
+
+**Merged / branched.** Nothing by me. Main gained the lab world (#419, PR #420) and three harness fixes: a `BRANCH=` run is refereed on
+the code it trained on (#422, #424), and pre-flight checks such a job in its own branch's tree (#423). `walker_env.py` and `env_mjx.py` changed for
+the lab world. Control: C 116 d0, re-graded today, is identical to yesterday on the five checks compared (D, C, G 1.5, the compass on D and z0), so the grades are comparable.
+Open: #425 (v9 walking) and #421 (v9 get-up) stay branches; tonight's v9 jobs run with `BRANCH=sim/walk-v9`.
+
+**Get-up ran despite the 11-05 rule.** The fixer log records Tom asking for get-up on the new body with GPU time on 12-18 (#417), which is
+newer. That work has its own record (#417, PR #421); I neither graded nor queued get-up.
+
+**Legs line, grading** as on 12-18, main 7c9257de, outputs in `/tmp/plan1219/`.
+
+| arm, seed (run) | students passing | G 1.5 d0 / d1 / d2 | turn share | straight | fwd yaw (D) | sym | 0.24 stride trips D / C (of 24) | what the misses miss on |
+|---|---|---|---|---|---|---|---|---|
+| TR 123 (`prec123_walk_sagdr_vol_i86s2_lg145_turn`) | 1 / 3 | 1 / 6 / 2 | **0.72** | 0.96 | −0.33 | 0.67 | 10 / 16 | d0: one fall at G 1.25; d1: four |
+| C 123 (IL `prec118_…_i86s2_c123`) | 2 / 3 | 16 / 15 / 12 | 0.57 | 0.99 | −0.25 | 0.67 | 0 / 0 | d1: compass 13 |
+| *TR 124 (`_turn_s1`, 206M of 300M)* | 0 / 3 | 13 / 12 / 8 | 0.45 | 0.86 | −0.18 | 0.41 | 24 / 24 | all: compass 13 / 11 / 10 |
+
+- All nine: 0 falls on `stride1 0.24 refit` (D, C), x1.5 0 falls (D, C), push 0.4 0/8. No WALK misses.
+- TR 123 gains on turning left while walking right or front-right (47 / 48 vs 0 / 48) and turning right while walking back or back-right (40 / 48 vs
+  0 / 48). It loses turning right while walking right (8 / 24 vs 24 / 24). Turning left while walking forward or left stays lost on both (0 / 48 vs 3 / 48). It walks nearer the commanded speed (forward 1.03 vs 0.82, diagonal 0.86 vs 0.74) and drifts right more.
+
+**Verdict (pre-committed 12-18): (T) cannot be read.** It needs at least three seeds of each arm; there is one full pair.
+
+**Correction: guard trips on `stride1 0.24 refit`.** The entries from 12-10 to 12-18 and my #137 comments say "0/0 (D and C)". That is falls on D /
+falls on C. The flail guard's trips were in the files and I did not report them. Re-read from the stored grades (`retrip.py`):
+
+| evaluated | passing students | of them no body-rate trip (D, C) | of them no trip at all |
+|---|---|---|---|
+| 12-11 | 13 | 8 | 1 |
+| 12-12 | 10 | 4 | 2 |
+| 12-13 | 12 | 8 | 2 |
+| 12-14 | 17 | 12 | 3 |
+| 12-15 | 13 | 9 | 3 |
+| 12-16 | 14 | 13 | 6 |
+| 12-17 | 19 | 15 | 10 |
+| 12-18 | 12 | 11 | 6 |
+
+- Most trips are `pose`. The 11-06 note explains those on slow clocks (the closing step outlasts the guard's 0.3 s pose hold); I did not
+  re-check that today. Body-rate trips are the ones that stopped the robot in November.
+- **HL 84, the candidate since 12-11, trips body rate on plant C on all three students (6, 8 and 6 of 8; d1 is 8 of 8).** On D it has none
+  (d2: 4 pose trips). By the standing ranking (first: stride1 without trips) it should not have led.
+- Of 17 teachers whose three students all pass, two have no trip on either plant: M3 112 (`prec121_…_mir3_s1`; G 1.5 2.0, fwd −0.06, sym 0.54)
+  and VC 117 (`prec122_…_vcal_s1`; G 1.5 6.0, fwd −0.04, sym 0.58).
+- **Head-to-head this morning** (`h2h.sh`; M3 112 was picked from the table above, so I re-ran both teachers at 24 episodes, the 8 stored seeds plus 16
+  new). Trips over the three students, falls 0 everywhere:
+
+  | probe | M3 112, D | HL 84, D | M3 112, C | HL 84, C |
+  |---|---|---|---|---|
+  | `stride1 0.24 refit` | 3 / 72 | 13 / 72 | **0 / 72** | **50 / 72** |
+  | `stride1 0.3 robot` | 0 / 72 | 5 / 72 | 3 / 72 | 19 / 72 |
+  | `steps5 0.3 robot` | **0 / 72** | **72 / 72** (pose) | 71 / 72 | 65 / 72 |
+  | `walk 0.3 -> stop robot` | 30 / 72 (pose) | 72 / 72 (pose) | 72 / 72 | 65 / 72 |
+
+- **On plant C neither teacher walks five steps without a body-rate trip** (peak rate about 2, guard 1.5). The five-step robot probes had been
+  graded on D only, so this was not visible either. I have not checked the other teachers for it.
+
+**The torso-v9 walking line** (#417, PR #425; record `docs/design-v6/2026-12-18-walk-v9.md` on `sim/walk-v9`). Its session graded it on the CPU
+referee against its own bar; I checked the scorecards and did not re-grade. grade.py does not run on the armed plant.
+- Cause found there: 86 % of training episodes ended in a fall after a velocity kick, because the recipe's kick carries 66 % more momentum on the
+  2.5 kg body. b1 scales it (`--kick-range 0.06,0.6`).
+- b1 (seed 84): students d0 and d1 pass the bar, d2 and the teacher miss on `lab_wander` (4/8). The bar allows 2 falls of 8 on the 1 m line and
+  d0 / d1 use both. The swing is 1.4 cm, against the 3 cm rule, and the walk about 0.1 m/s.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The turn test continues to its pre-committed size.** Pair 124 leaves the counted set because its TR teacher had 206M of 300M steps; pair 127
+  takes its place. I decided this at 06:33, before any compass result of TR 124 existed (the job comments carry it). Dropping it happens to favour
+  TR, so the verdict is also read with pair 124 in.
+- **The v9 replicate (b1r, seed 85) runs first, and I added seed 86 (b1r2)** so that b1 has the three seeds rule 3 asks for.
+- **The candidate moves from HL 84 d1 to M3 112 d1** (`robot_legs_prec121_walk_sagdr_vol_i86s2_lg145_mir3_s1_s128r24d1`). This overrides the 12-13
+  displacement rule, after seeing the data: M3 112 misses that rule's turn bar (sym 0.54 against 0.65), and HL 84 was chosen for its turn. A
+  stride without a guard trip comes first in the standing ranking and in the milestone order, and turning comes later. d1 has the fewest trips of the three. Nothing
+  is flashed. The recipe does not change (the mirror weight stays 1.0).
+- **Trips are reported beside falls from now on**, and the five-step robot probe is graded on plant C too. The student pass rule stays as it is until (T) is read, for comparability.
+- `fallback.job` stays IL at seed 122.
+
+**Tonight (2026-12-19; 44 jobs; preflight PASSED 0 bad of 44).** Each teacher 300M with three stock distils. At last night's pace (about
+51 min per legs block, 55 per v9 block) the counted blocks end near 05:00; the extras fill the rest and the last will not fit.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1219220001–004 | v9 b1r | `robot_v9_walk_b1r_labc` | b1 recipe | none (seed 85) | ≥ 2 of 3 students pass the v9 bar again |
+| 1219220101–124 | TR and C, alternating | TR `…_turn_s2` / `_s3` / `_s4`; C `…_c125` / `_c126` / `_c127` | IL | `--mimic-turn-ref` / none | as 12-18 |
+| 1219220125–128 | v9 b1r2 | `robot_v9_walk_b1r2_labc` | b1 recipe | none (seed 86) | as b1r |
+| 1219220129–140 | extras | C 124, TR 128, C 128 | IL | | C 124 completes pair 124; seed 128 reported, not counted |
+
+**Pre-committed.**
+- **(T)** as on 12-18, on seeds 123, 125, 126, 127: TR's pooled turn share ≥ C's + 0.10; ≥ 3 of 4 TR teachers above 0.64; straight share no
+  more than 0.03 below C's; passes ≥ C's minus one; no more x1.5 or WALK misses; at most one more G 1.25 / dir miss; mean G 1.5 no more than 5 above
+  C's. **If including pair 124 reverses any of these, (T) is not held.** If it holds, it is replicated at new seeds before it joins the recipe; if
+  not, the flag is closed for good. With fewer than four counted pairs it is read on at least three, and 2 of 3 teachers.
+- **(B) b1 replicates** if at least one of b1r and b1r2 has ≥ 2 of 3 students passing the bar written in the b1r job file (two of three seeds
+  with b1 itself). Both are reported either way.
+
+### Night of 2026-12-19 (evaluated 2026-12-20)
+
+**The turn reference does not help: over four seeds it holds 64 % of the walk + turn probes against the recipe's 62 % (bar: +10 points), and it
+costs straight walking. (T) is not held and `--mimic-turn-ref` is closed for good. The v9 b1 result does not replicate: no student of
+its two new seeds passes that line's gate. New: five-step walks trip the body-rate guard on plant C because the robot spins about the
+vertical, and that needs the roll play and the inset sole together; the training plant never shows the policy the two together. Tonight
+tests two remedies, and a higher step on v9. The candidate moves to IZ seed 106 d2.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 32 jobs from 22:00 to 06:02, all with scorecards; the eight teachers exited 0; origin verified before every job; no fixer ran. v9 b1r2 was capped
+at 225M of 300M. The extras (IL 124, TR 128, IL 128) did not fit and are held (`queue/held/WHY-1219-extras-124-128.txt`).
+
+**Merged / branched.** Nothing by me. Main gained the leg odometry (#88), floor friction per zone and 45° cables (#419), `grade.py` on an armed plant (#427) and
+test fixes. `grade.py` changed, so I re-graded C 123 d0: identical to yesterday on every probe graded on both days. #425, #421, #418 stay open.
+
+**Grading** as on 12-19, main 38800691, outputs in `/tmp/plan1220/`. New: `steps5 0.3 robot` and `walk 0.3 -> stop robot` on plant C too.
+
+| arm, seed | students passing | turn share | straight | mean G 1.5 | `stride1 0.24 refit` trips D / C (of 24) | misses |
+|---|---|---|---|---|---|---|
+| TR 123 (12-18) | 1 / 3 | 0.72 | 0.96 | 3.0 | 10 / 16 | G 1.25 / dir ×3 |
+| TR 125 (`_turn_s2`) | 0 / 3 | 0.55 | 0.74 | 4.0 | 0 / 4 | compass 13 / 12 / 13; side L short (+0.17 to +0.18) on all three |
+| TR 126 (`_turn_s3`) | 2 / 3 | 0.70 | 0.95 | 2.3 | 0 / 0 | d2: compass 10, side L, WALK |
+| TR 127 (`_turn_s4`) | 3 / 3 | 0.60 | 1.00 | 8.7 | 0 / 0 | — |
+| C 123 (12-18) | 2 / 3 | 0.57 | 0.99 | 14.3 | 0 / 0 | compass ×1 |
+| C 125 (IL `_c125`) | 2 / 3 | 0.63 | 1.00 | 2.7 | 0 / 4 | d1: compass 11 |
+| C 126 (IL `_c126`) | 1 / 3 | 0.68 | 0.93 | 4.3 | 24 / 23 | d0: WALK; d1: compass 13 |
+| C 127 (IL `_c127`) | 2 / 3 | 0.62 | 0.90 | 12.0 | 8 / 14 | d0: compass 11, side L short |
+| **TR, counted** | 6 / 12 | **0.643** | 0.912 | 4.5 | 10 / 20 of 96 | compass 4, WALK 1, x1.5 0, G 1.25 / dir 7 |
+| **C, counted** | 7 / 12 | **0.624** | 0.956 | 8.3 | 32 / 41 of 96 | compass 4, WALK 1, x1.5 0, G 1.25 / dir 1 |
+
+- No falls at x1.5, push 0.4 or `stride1 0.24 refit` on any of the 18 new students.
+
+**Verdicts (pre-committed 12-18 / 12-19).**
+- **(T) Not held.** Turn share +0.02 (bar +0.10); 2 of 4 teachers above 0.64 (bar 3); straight −0.04 (bar −0.03); 7 G 1.25 / dir misses against 1 (bar +1). Passes,
+  x1.5, WALK and G 1.5 meet their bars. With TR 124 in, the turn share is 0.605. **The flag is closed for good, and no further reward or
+  reference variable goes at the turn without robot data** (12-18 decision).
+- **(B) Not held.** The gate of the b1r job file, students only (falls of 8; upright / passes of 8; metres in 10 s at 0.12 / 0.18 / 0.24 m/s):
+
+| student | line_1m | steps L / R | push | lab_wander | lab_route | in range (≥ 0.85 m) | gate |
+|---|---|---|---|---|---|---|---|
+| b1r d0 | 5 | 1 / 1 | 5 | 4 | 7 | 0.73 / 0.76 / 0.75 | no |
+| b1r d1 | 5 | 1 / 1 | 5 | 5 | 6 | 0.85 / 0.92 / 0.96 | no |
+| b1r d2 | 2 | 1 / 1 | 2 | 5 | 7 | 0.79 / 0.84 / 0.88 | no |
+| b1r2 d0 | 2 | 1 / 1 | 2 | 7 | 7 | 0.75 / 0.81 / 0.82 | no (distance only) |
+| b1r2 d1 | 1 | 1 / 1 | 1 | 5 | 7 | 0.63 / 0.71 / 0.76 | no |
+| b1r2 d2 | 1 | 1 / 1 | 1 | 4 | 6 | 0.76 / 0.84 / 0.86 | no |
+
+  Stand 8/8 everywhere. The b1 recipe is at 2 passing students of 9. Pooled over the nine: 128 falls in 576 walking episodes, lab_wander upright 47 / 72,
+  median swing peak 1.3 cm. The training eval length did replicate (311, 307, 324), so the weaker kicks do what they were meant to do; that is not enough for the gate.
+
+**Why five-step walks trip the guard on plant C** (the open point of 12-19).
+- All 243 stored students of 12-11 to 12-20 (81 teachers), `steps5 0.3 robot` + `walk 0.3 -> stop robot` on C, 8 seeds (`c5/ana.py`): **16 have no body-rate
+  trip on steps5, 9 on both probes, and 3 of those also pass the student rule.** It is not one arm's fault: rate trips on steps5 run from 46 % (symmetric sag, 9 students) to 100 % (tw25) of walks, IL 62 %.
+- The rate is about z. Median peak over last night's students on steps5: 1.5–2.0 rad/s about z and 0.5 about x and y on C; 0.7–0.8 about z on D.
+- It takes two causes together. Rate trips of 8, same policies, by plant terms (`fac/`):
+
+| student | D (sag) | play only | inset sole only | sag + inset sole | C (play + inset sole) |
+|---|---|---|---|---|---|
+| IL 125 d0 | 0 | 0 | 0 | 0 | 6 |
+| IL 126 d2 | 0 | 7 | 0 | 0 | 2 |
+| IL 127 d0 | 0 | 1 | 3 | 4 | 7 |
+| TR 127 d1 | 0 | 0 | 0 | 0 | 0 |
+| TR 125 d0 | 0 | 2 | 4 | 4 | 8 |
+| M3 112 d1 (the candidate) | 0 | 0 | 0 | 0 | 23 of 24 |
+
+  Four of the six trip mainly or only with both terms. IL 126 d2 is the exception (the play alone is enough) and TR 127 d1 never trips. Six students, picked to
+  span the range, so this shows a mechanism and not its frequency.
+- Which plant is right is open. D replays the 11-16 robot walks best and the robot's yaw per stride in November was larger than the simulation's. A policy that is clean on both is the safe choice.
+
+**The candidate.** I re-ran the three rule-passing trip-free students and the 12-19 candidate on 24 seeds (`h2h.sh`). The three were picked from 243 on seeds
+0–7, so the 16 new seeds are the fair test. Rate trips / any trip, summed over the four probes (64 walks per cell); no falls:
+
+| student | D | C |
+|---|---|---|
+| **IZ 106 d2** (`robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2`) | **0 / 0** | **4 / 4** |
+| IZ 106 d0 | 0 / 15 | 0 / 8 |
+| MW 113 d0 (`prec120_…_mir10_s2_s128r24`) | 0 / 59 | 2 / 59 |
+| M3 112 d1 (candidate since 12-19) | 0 / 1 | 33 / 33 |
+
+- **The candidate is now IZ 106 d2.** Compass 16, x1.5 0/0, G 1.25 0, G 1.5 11 falls of 56 against M3 112 d1's 3: it has less margin at high gain, and that is the price. Its sibling d1 trips 8 of 8 on C, so this is one
+  student and not a property of its teacher. Nothing is flashed.
+
+**Decision (rule 0 and rule 4, mine).**
+- The turn line ends. `--mimic-volume-cal` and `--mimic-turn-ref` are both closed; the recipe stays IL.
+- **New line: the yaw spin on plant C.** Two remedies run side by side, each one variable on IL: train on the plant that spins (PC), or keep the plant and train with yaw kicks (YK; the flag dates from
+  11-06, and no finished job carries it).
+- PC's known risk: `prec72_walk_ppsi`, an older recipe on this same plant, lost its sidesteps and fell 8/8 at x1.5 on D. The pass rule (graded on D and C) is the guard.
+- **v9 gets its third night with one variable, the reference lift 2 → 3 cm (V3).** Its record says the body topples forward from double support with swings of 1 to 1.5 cm and no catch step, and the 3 cm rule
+  wants the lift anyway. If V3 is not held, flag changes on b1 stop and the catch step gets an analysis first.
+- The control for PC and YK is the 17 stored IL teachers, and for V3 the nine b1 students, so no control night is spent.
+- `fallback.job` stays IL at seed 122. Get-up stays out of my queue.
+
+**Tonight (2026-12-20; 48 jobs; preflight PASSED 0 bad of 48).** Each teacher 300M with three stock distils. About 51 min per legs block and 58 per v9 block: the nine counted blocks end
+near 06:00, the first extra may fit and the rest will not.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1220220101 + | PC | `prec124_walk_ppsi_vol_i86s2_lg145` (+ `_s1`, `_s2`; seeds 129–131; `_s3` extra) | IL | training plant: `--footoff-sag` → `--roll-play-deg L_hip=4:10,R_hip=6:10,L_ankle=2:3,R_ankle=0:2 --sole-in-mm L=8,R=-12` | a policy that meets the spin in training stops it |
+| 1220220105 + | YK | `prec125_walk_sagdr_vol_i86s2_lg145_yk` (+ `_s1`, `_s2`; seeds 129–131; `_s3` extra) | IL | `--yaw-kick-range 0.5,2.5 --yaw-kick-prob 0.03` | a policy that has to catch yaw spins damps them on any plant |
+| 1220220109 + | V3 | `robot_v9_walk_c1_labc` (+ `_s1`, `_s2`; seeds 84–86, as b1; `BRANCH=sim/walk-v9`) | v9 b1 | `--mimic-lift 0.02 --swing-height 0.025` → `0.03` / `0.035` | a higher step gives the body its catch step: higher swings, fewer falls |
+| 1220220145 + | C | IL `_c129` | IL | none (seed 129) | extra, reported, not counted |
+
+**Pre-committed.** "Rate share" = the share of `steps5 0.3 robot` and `walk 0.3 -> stop robot` walks on plant C with a body-rate trip (16 per student). IL: 0.61 pooled, teachers 0.27–1.00, median 0.54, 1 of 17 at or below 0.30.
+- **(P), for PC and YK separately, holds if all of these do:** rate share ≤ 0.40 pooled over its 9 students; ≥ 2 of 3 teachers ≤ 0.30; ≥ 4 of 9 students pass the 11-29 rule (IL 31 of 51); at most one x1.5 miss and one WALK miss;
+  straight share ≥ 0.90; body-rate trips on `steps5 0.3 robot` on D ≤ 0.15 of walks (IL seeds 123 and 125–127: 0.08).
+- An arm that holds is replicated at new seeds before it joins the recipe. If both hold, the lower rate share goes first, and they are not combined until each has replicated. If neither holds, the next step is the mechanism (which contact turns, at which phase), not another flag.
+- **(V3) holds if** the median swing peak is ≥ 2.0 cm on ≥ 2 of 3 teachers' students (b1 1.0–1.5), falls over the eight walking scenarios are ≤ 128 of 576, and ≥ 4 of 9 students pass the b1r gate (b1 2 of 9).
+- With fewer than three seeds of an arm, its verdict waits for the missing seed.
+
+### Night of 2026-12-20 (evaluated 2026-12-21)
+
+**Neither remedy for the yaw spin holds, and the higher v9 step does nothing. Training on plant C (PC) makes the recipe stand still: its zero trips
+come from a policy that does not walk. Yaw kicks (YK) leave the rate share where it was. The reference lift of 3 cm (V3) does not raise the
+swing, not even in the teachers. New this morning: the IL teachers spin on plant C as often as their students do (0.59 against 0.60, 23
+teachers), and teacher seeds of one recipe span 0.00 to 1.00. Tonight tests whether the five clean teachers pass that to students distilled
+on plant C.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs from 22:00 to 06:08, all with scorecards; the nine teachers exited 0; origin verified before every job; no fixer ran. V3 seed 86
+(`robot_v9_walk_c1_labc_s2`) was capped at 200M of 300M. The extras PC 132 and YK 132 did not fit; I moved them to `queue/held/`
+(`WHY-1221-pc-yk-s3.txt`) because neither arm continues. IL 129 stays queued.
+
+**Merged / branched.** Main gained the varied lab room per training environment and its CPU midphase fix (#419). Neither touches `grade.py`; the control
+C 123 d0 re-grades identically to 12-20 on every C probe (x1.5 0/0, stride1 0.6 3/8, 0.24 0/0, steps5 0/5, walk → stop 0/8). Mine: PR "Distil: --env-set
+may set a BimoMJXEnv parameter the teacher's config.json leaves out" (below; tonight's DC jobs need it).
+
+**Grading** as on 12-20, main 13f3e485, outputs in `/tmp/plan1221/` (`run.sh`, `cand.py`, `verdictP.py`, `tch.sh`, `v9gate.py`).
+
+| arm, seed | students passing | rate share on C (of 16 per student) | D steps5 rate trips | straight | fwd / side L / turn L in 4 s (d0) | misses |
+|---|---|---|---|---|---|---|
+| PC 129 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.03 m / +0.00 m / +25° | dirs, compass 0, WALK ×3 |
+| PC 130 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.02 / +0.03 / +40° | dirs, compass 0, WALK ×3 |
+| PC 131 | 0 / 3 | 0 / 0 / 0 | 0 | 0.00 | +0.02 / +0.03 / +38° | dirs, compass 0, WALK ×3, x1.5 ×1 |
+| YK 129 | 3 / 3 | 4 / 5 / 6 | 0 | 1.00 | +0.48 / +0.34 / +73° | — |
+| YK 130 | 0 / 3 | 16 / 11 / 12 | 0 | 1.00 | +0.59 / +0.36 / +50° | compass 13 ×3 |
+| YK 131 | 1 / 3 | 16 / 16 / 16 | 1 of 24 | 1.00 | +0.54 / +0.39 / +55° | compass 13 / 12 |
+| C 123 d0 (control) | — | 8 | 0 | — | +0.45 / +0.33 / +62° | — |
+
+- **PC's teachers stand too**: `line_1m` 0/8, `sidestep_L` 0/8, `walk_steps` min peak 0.0 cm, stand 8/8 (scorecards). The training swing clearance falls from 1.1–1.5 to 0.8–1.0
+  over the run. Peak yaw rate on C 0.06–0.16 rad/s (IL 1.5). The plant that spins teaches this recipe to stop stepping, not to step without spinning.
+
+**Verdicts (pre-committed 12-20).**
+- **(P) PC: not held.** Rate share 0.00 and D trips 0.00 meet their bars, but 0 of 9 students pass (bar 4), 9 WALK misses (bar 1), straight 0.00 (bar 0.90).
+- **(P) YK: not held.** Rate share 0.71 (bar 0.40; IL 0.61); teachers 0.31 / 0.81 / 1.00 (bar: 2 of 3 ≤ 0.30); passes 4 of 9, WALK 0, x1.5 0, straight 1.00, D 0.01 meet theirs.
+  Seed 129 alone looks like a remedy; 130 and 131 are as bad as the worst IL teachers.
+- **(V3): not held.** From the collector's scorecards (8 seeds, 8 walking scenarios, same counting as 12-20; b1 + b1r + b1r2 recount to 128 of 576):
+
+| | median swing peak, students (teachers' 3) | falls, 8 walking scenarios | students passing the b1r gate |
+|---|---|---|---|
+| b1 (2 cm), seeds 84–86 | 1.0–1.5 cm | 128 / 576 | 2 / 9 |
+| **V3 (3 cm)**, seeds 84–86 | 1.42 / 1.15 / 1.24 cm (bar ≥ 2.0 on 2 of 3) | **165 / 576** (bar ≤ 128) | **0 / 9** on the scorecard terms alone (bar 4) |
+
+  The teachers do not lift higher either (median peak 1.42 / 1.38 / 1.28 cm, b1's teacher 1.44); both flags reached their config.json. I did not run the in-range speed probe: the gate already fails on
+  the scorecard terms. As pre-committed, **flag changes on v9 b1 stop**; the missing catch step gets an analysis first (#417).
+
+**Mechanism: is the spin in the teacher or in the distil?** The 23 stored IL and IZ teachers, `steps5 0.3 robot` + `walk 0.3 -> stop robot` on C, 8 seeds (`tch.sh`):
+- Teachers' rate share 0.59 pooled (median 0.75); their students' 0.60. Teacher vs the mean of its three students: correlation 0.65. **The spin is mostly the teacher's.**
+- It is a seed lottery inside one recipe: 0.00 (IL s2), 0.06 (IZ 106, IZ s4), 0.12 (IL c113, IL s5) up to 1.00 (IL base, IL c117).
+- Students of the five clean teachers still average 0.45 (15 students; 8 pass the 11-29 rule), from 0.00 to 1.00 under one teacher (IL s5: 0.00 / 0.94 / 0.62).
+  So the distil loses part of what a clean teacher has. The distil never sees plant C: its student rollouts run on the teacher's sag plant.
+
+**Decision (rule 0 and rule 4, mine).**
+- PC and YK close. The yaw-spin line has had one night; I do not add another teacher flag to it. The pre-committed next step is the mechanism, and this morning's part of
+  it (teacher vs student) points to the distil as the cheapest lever to test.
+- **DC (distil on C):** re-distil the five clean teachers with the student's rollouts on plant C (`--env-set footoff_sag=null roll_play_deg=… sole_in_mm=…`; the teacher
+  labels every state as before). It needs no new training and no teacher flag; each student pairs with a stock student at the same distil seed. distill_student refused keys the
+  teacher's config.json leaves out, so I extended `--env-set` to any BimoMJXEnv parameter (opt-in; test in `tests/test_distill_student.py`; merged to main before the queue).
+  Caveat: the student's config.json records plant C, so its collector scorecard is on C; grade.py is unaffected (its plant is set by GRADE_PLANT_TERMS).
+- **Contrast:** the same for two teachers that trip on C (IL c112, c119: 0.94; their stock students 1.00). If they come out clean, the distil plant matters even for a spinning teacher.
+- The rest of the night is IL at new seeds (129–135): candidate pool, controls at new seeds, and each teacher gets three plant-C distils besides its stock three (the DC test out of sample).
+- v9: no job tonight. The catch-step analysis is daytime work on #417.
+- `fallback.job` stays IL (seed 122). Get-up stays out of my queue.
+
+**Tonight (2026-12-21; 70 jobs; preflight PASSED 0 bad of 70).** About 3.5 min per distil and 63 min per IL block with six distils: DC ends near 23:15, five or six of the seven IL blocks fit.
+
+| jobs | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1220215001–015 | DC | `<teacher>_s128r24pc`, `pcd1`, `pcd2` of IL c113, IL s2, IL s5, IZ 106, IZ s4 | the stored teacher | distil rollouts on plant C (stock: the teacher's sag plant) | a student that sees plant C states keeps its clean teacher's C behaviour |
+| 1220215016–021 | DC contrast | same, of IL c112, IL c119 | the stored teacher | as DC | reported, not counted: a spinning teacher's labels should not fix the spin |
+| 1220220145 + | C | IL `_c129` with 3 stock + 3 plant-C distils | IL | none (seed 129) | extra; DC out of sample |
+| 1220220152 + | C | IL `_c130` … `_c135`, same | IL | none (seeds 130–135) | extra; DC out of sample |
+
+**Pre-committed (DC).** Counted: the 15 plant-C students of the five clean teachers, against their 15 stock students (C rate share 0.45 pooled, 8 of 15 pass the 11-29 rule).
+- **(DC) holds if all of these do:** C rate share ≤ 0.20 pooled; ≥ 4 of 5 teachers' plant-C triplets at or below the stock triplet; ≥ 6 of 15 pass the 11-29 rule (graded on D and C as always);
+  at most one x1.5 miss; straight share ≥ 0.90; D `steps5 0.3 robot` rate trips ≤ 0.15 of walks.
+- If it holds: plant-C distils of C-clean teachers become the candidate pipeline (grade teachers on C first), and the out-of-sample IL 129–135 rows say how often a fresh teacher qualifies.
+- If it does not: the distil plant is not the lever; the next step is where the spin starts in the clean teachers' own walks (contact, phase), by day.

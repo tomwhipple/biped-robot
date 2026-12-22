@@ -17,7 +17,7 @@ with schemdraw.Drawing(show=False) as d:
     elm.Battery().at((0, 3.6)).up().length(3.0).label("3S LiPo\n9.0–12.6 V\nJ1 XT60", loc="bottom", ofst=0.3)
     elm.Line().at((0, 6.6)).up().length(TOP - 6.6)
     elm.Line().at((0, 3.6)).down().length(2.6)
-    elm.RBox().at((0, 1.0)).right().length(3.0).label("BMS 3S (ShillehTek CF-3SJH25A-C)\nB- in (W1), P- out (W2)", loc="bottom")
+    elm.RBox().at((0, 1.0)).right().length(3.0).label("BMS 3S (BatterySpace PCB-LI3S10A)\nB- in (W1), P- out (W2)", loc="bottom")
     elm.Line().at((3.0, 1.0)).right().length(1.6)
     elm.Ground().at((4.6, 1.0)).label("P- = system GND", loc="bottom", fontsize=9)
     elm.Label().at((0.3, 2.0)).label("J2 balance lead → BMS taps W3–W5", loc="right", fontsize=8)

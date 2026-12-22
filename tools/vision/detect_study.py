@@ -57,7 +57,6 @@ def mk(up,**kw):
     p.minMarkerPerimeterRate=0.02;p.adaptiveThreshWinSizeMax=63;p.adaptiveThreshWinSizeStep=6;p.errorCorrectionRate=.6
     for k,v in kw.items(): setattr(p,k,v)
     return cv2.aruco.ArucoDetector(tagdefs.DICT,p)
-import types
 for label,kw in {'base':{}, 'ppc2':{'perspectiveRemovePixelPerCell':2}, 'ppc2,margin.05':{'perspectiveRemovePixelPerCell':2,'perspectiveRemoveIgnoredMarginPerCell':0.05},'ppc8':{'perspectiveRemovePixelPerCell':8,'perspectiveRemoveIgnoredMarginPerCell':0.2}}.items():
     d=mk(1,**kw)
     for cname in ('frontal','tilt60'):
