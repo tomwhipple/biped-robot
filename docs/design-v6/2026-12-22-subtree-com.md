@@ -94,6 +94,35 @@ Listed, not rewritten.
 - `walk_dL_300ms` in the friction-DR record; the CoM margins in the one-leg sim fit and the roll-balance README, where
   the plant's torso was scaled.
 
+## Re-grade of the weight-shift verdicts (2026-12-22, daytime)
+
+115 stored students, main 425e02c6 against this fix: the same probes, plants and 8 seeds as the planner's cards, CPU
+only. The old code gives the ledger's steps5 numbers for prec91 back to the digit. Every run:
+[subtree_com_regrade.md](../../experiments/policy/weight-transfer-gate/results/subtree_com_regrade.md).
+
+**No verdict changes. The numbers behind them do.**
+
+| verdict | published on | on the true CoM |
+|---|---|---|
+| the clock-reference line is finished (prec91, 11-20) | 1 of 3 seeds ≥ 0.6 on both feet (s14, −0.64 / +0.73 on D) | **stands, more clearly: 0 of 8** (s14 −0.49 / +0.44; best weaker foot of the 24 DW / DS / GD students 0.44) |
+| dwell against sway (11-21: by ≥ 0.10 on both feet, 8 seeds, D) | +0.10 / +0.01 | **stands, not held:** +0.03 / +0.08 |
+| "no recipe variable moves the shift" (inset sole, 11-17) | 0.3–0.6 on C | **stands against the 0.6 bar:** 0 of 28 walking students (prec72–84) reach it on both feet, on C or D. One is at the bar on D: prec83 s2, −0.63 / +0.60 rounded |
+| walk-shift not held (prec42–51, as trained) | best weaker foot 0.58 (prec49, steps5) | **stands:** best 0.46 (prec48); prec49 is −0.56 / +0.42 |
+| the march's shift half (prec52–60, 68–75, 88–90, 93) | 0.53–0.81 on the one foot that lifts | **stands:** 0.56–0.94 (as trained). Every march is still one-sided, which the CoM never touched |
+
+- The seed-to-seed scatter on D was partly this error: over GD's eight seeds the R-up shift ran 0.34–0.68, and runs 0.27–0.40 now.
+- On D the sway and the dwell do raise the shift a little over GD (median L-up / R-up 0.36 / 0.32 → 0.43 / 0.33 → 0.46 / 0.42),
+  well below the bar.
+- **What a re-grade cannot settle:** the runs whose reward read the CoM (`w_walk_shift`, `w_march_unload`, `w_march_both`)
+  were also trained on the wrong one. "That reward term does not move the shift" is therefore not tested on a correct
+  term. Their cards are right now; the hypothesis is open.
+- **No fall flips. On the foot-off sag plant and the plain one the walks are the same but for the CoM columns. On the plants
+  with roll play they are not:** 156 of 192 walks on C (prec86 / 91 / 92) end at another yaw, by 3.9° at the median and 56°
+  at most. That is rounding, not physics: `qacc` agrees to 4e-14 on 400 states of a walk on C, and adding 1e-12 rad to the
+  joints once under the *old* code moves 159 of 192 walks by 3.7° at the median (1 of 192 on D). So one walk's yaw on a
+  play plant is not a repeatable number across builds, and the C columns above carry that scatter as well as the fix.
+- The probes command 0.3 m/s, above the trained band, as the published ones did.
+
 ## The fix
 
 - `walker_env.refresh_subtree_mass(model)` at every CPU reset, after the last mass edit. The compiled masses come back
