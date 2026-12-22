@@ -1,0 +1,16 @@
+# walk_ref_analytic grid  (2026-12-22; params defaults)  draws 64 (seeds 3000..3063)
+
+scenario     falls     ok   fwd m  lat m yaw deg |yaw| med  hip roll % ank roll %   any % >80% s  fall dirs / seeds
+(ok: no fall and fwd: >= 0.8 m; stop: still (< 0.02 m/s over the last s) after >= 0.25 m; back / side / turn: >= 2/3 of the commanded (saturated) travel or yaw. Load: |torque| / stall per draw's peak, median / max over the draws; >80% s: the longest continuous time any servo's duty load is above 80 %)
+stand         0/64  64/64    0.02  -0.00      -0         2       15/38      17/34   35/56   0.00   []
+fwd_0.12      5/64  48/64    0.81   0.00       3        24       38/55      63/78   63/78   0.18  BBBLR [3015, 3029, 3039, 3047, 3056]
+fwd_0.18      8/64  55/64    0.99   0.00       4        25       36/61      63/79   63/79   0.28  BBBBLRRR [3015, 3029, 3039, 3046, 3047, 3049, 3053, 3056]
+fwd_0.24      8/64  55/64    0.99   0.00       4        25       36/61      63/79   63/79   0.28  BBBBLRRR [3015, 3029, 3039, 3046, 3047, 3049, 3053, 3056]
+start_stop    5/64  58/64    0.32  -0.02      -7        12       37/55      62/78   62/79   0.20  BBBRR [3015, 3039, 3042, 3047, 3056]
+back_0.08     6/64  23/64   -0.43   0.06       2        20       37/54      64/78   65/79   0.22  BFFLRR [3025, 3034, 3039, 3049, 3053, 3056]
+side_L        0/64   0/64    0.00   0.28      13        14       38/52      65/81   65/81   0.16   []
+side_R        0/64   0/64    0.02  -0.15     -13        12       45/64      65/80   66/80   0.28   []
+turn_L        3/64  19/64   -0.04   0.03     143       164       35/49      64/79   64/80   0.12  FFF [3004, 3015, 3039]
+turn_R        3/64  22/64    0.01  -0.03    -145       161       33/48      63/79   64/79   0.12  FFF [3004, 3015, 3039]
+
+(40 s)

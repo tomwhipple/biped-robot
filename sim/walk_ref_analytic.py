@@ -1,0 +1,1144 @@
+"""Analytic walking reference for the torso-v9 armed body (#417, 2026-12-22).
+
+The get-up on this body was solved as "an analytic sequence that stands open loop, recorded,
+then a residual policy on top" (getup_ref_analytic.py, train_mjx --rise-ref-residual). This is
+the same structure for walking: a parametric gait generator, planned in task space and turned
+into the 12 leg-joint targets by the leg's analytic IK (the math of v6_kin.leg_ik /
+pose_from_feet, written once for numpy and jax: `xp`), indexed by the env's own gait clock
+(phase, gait frequency) and command (vx, vy, wz).
+
+The gait (all lengths in m, the ankle-roll points relative to the torso origin, level heading
+frame; the policy's phase convention: the LEFT foot swings while sin(phase) > 0):
+
+  timing     each half cycle is a step: double support (DS) for `ds` of it, centred on phase 0
+             (R lands at -ds pi/2, L lifts at +ds pi/2) and on phase pi (L lands, R lifts); the
+             swing in between, (1 - ds) / (2 f) s.
+  lateral    the zero-moment point (ZMP) sits `zmp_in` inboard of the stance sole's centre in
+             single support and moves across in DS: a trapezoid. The centre of mass (CoM) is the
+             periodic linear-inverted-pendulum (LIPM) answer to it, harmonic by harmonic:
+             com_k = zmp_k / (1 + (k w Tc)^2), w = 2 pi f, Tc = sqrt(z_com / g); the pelvis
+             carries com / kappa_y (the legs move less than the trunk). `sway_gain` scales it,
+             `sway_lead` advances it (the servo chain's delay).
+  sagittal   the stance foot sweeps back under the body at the commanded speed (uniform), plus
+             `zmp_x_beta` times the LIPM correction that holds the ZMP on the stance sole's centre
+             in single support (the same harmonic filter on the step's sawtooth). The swing foot
+             returns on a minimum-jerk profile. The CoM sits `com_x` ahead of the sole centre at
+             stand (solved on the plant's kinematics: the trunk offset), the torso pitched
+             forward by `pitch`.
+  lift       sin^2 of the swing's progress, apex `lift_slow` for a slow command down to `lift` at
+             the largest (the knee's 180 deg/s budget is shared by the lift and the stride). The
+             swing ankle is capped at +-38 deg (`ankle_max`: the +-40 policy range less 2): in the
+             air that tips the toe down a few degrees; a stance foot never needs it (limits()).
+  sag        the foot-off sag (walker_env footoff_sag, measured on the robot): the stance leg's
+             roll joints pushed back by `sag_L` / `sag_R` deg x its load share (feed-forward).
+  sidestep   the stance foot sweeps sideways, offset outward by half the sweep (the leading foot
+             steps out, the trailing one closes to the nominal width, never across).
+  turn       each sole yaws about the body centre (hip yaw), toe-out by half the sweep.
+  crouch     the pelvis `drop` below straight legs while walking, `stand_drop` at stand.
+  arms       not part of the reference: the env holds them at the folded rest (held_joints).
+
+Transitions: an engagement state e = (sway, step), both 0..1. A walk command first brings the
+sway (and the crouch) in over `t_sway_on` s, then the step (stride, lift) over `t_step_on` s; a
+stop takes the step out over `t_step_off`, then the sway over `t_sway_off`. The command the
+generator uses is first-order filtered (`t_cmd`). Saturation: one scale on (vx, vy, wz) so each
+stays within its max (`vx_max`, `vx_back`, `vy_max`, `wz_max`), the command's direction kept.
+
+Feedback (optional, `--feedback`; fb_step): what a firmware could run on the IMU. The tilt (pitch,
+roll from the up vector) relative to a baseline that adapts while standing and freezes while
+stepping (the mount error and the stand's own lean drop out), plus Tc x the gyro rate, low-passed
+or not ("capture tilt"); it drives the stance ankles' pitch (fb_ka) and roll (fb_kr) and the torso
+pitch (fb_kh, against the lean). Foot placement from it (fb_kx / fb_ky) is implemented but off:
+it made every grid worse (docs/design-v6/2026-12-22-walk-ref-analytic.md).
+
+Evaluated the same way in numpy (the CPU env, this module's runs) and jax (env_mjx): ref_q(K,
+phase, freq, cmd3, eng2, xp). K is a dict of constants made once from the parameters and the
+plant (make_consts) and stored in the reference npz (load_consts), so the envs never re-derive
+physics.
+
+    E="CUDA_VISIBLE_DEVICES= JAX_PLATFORMS=cpu MUJOCO_GL=egl"
+    env $E .venv/bin/python sim/walk_ref_analytic.py nominal [--feedback]   # one walk, clean plant
+    env $E .venv/bin/python sim/walk_ref_analytic.py limits                 # joint demands per command
+    env $E .venv/bin/python sim/walk_ref_analytic.py grid --s0 3000 [--feedback]   # 64 referee draws
+    env $E .venv/bin/python sim/walk_ref_analytic.py lean | audit
+    env $E .venv/bin/python sim/walk_ref_analytic.py film --out F.png --view side|front
+    env $E .venv/bin/python sim/walk_ref_analytic.py record --out sim/walk_ref_v6ar.npz
+"""
+from __future__ import annotations
+
+import math
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)
+
+G = 9.81
+# the arms' folded rest (mjx/robot_plant.HOLD_DEG): the reference's statics are solved with it
+HOLD_DEG = {"neck_yaw": 0.0, "L_shoulder": -15.0, "L_elbow": -95.0, "R_shoulder": -15.0, "R_elbow": -95.0}
+JOINTS = ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle", "ankle_roll")
+LEG_JOINTS = tuple(f"{s}_{j}" for s in "LR" for j in JOINTS)
+N_HARM = 7          # odd harmonics kept in the lateral sway (1, 3, ..., 13); sagittal: 1..N_HARM
+
+# The gait's parameters (see the module docstring). The defaults are the chosen gait
+# (docs/design-v6/2026-12-22-walk-ref-analytic.md section 2 gives the reason for each).
+PARAMS = dict(
+    ds=0.1,              # double-support fraction of each step
+    drop=0.0225,         # pelvis below straight legs while walking, m
+    stand_drop=0.0,      # ... at stand (straight legs: the policy's default pose)
+    pitch=0.0,           # torso forward pitch while walking, rad
+    com_x=0.0,           # CoM ahead of the sole centre at stand (walking crouch), m
+    y_foot=0.0,          # ankle points this much wider than the hips (each side), m
+    zmp_in=0.012,        # single-support ZMP this far inboard of the stance sole centre, m
+    sway_gain=0.85,      # x the LIPM sway
+    sway_lead=0.0,       # rad of phase the sway leads the step timing
+    zmp_x_beta=0.5,      # 0: uniform trunk speed; 1: ZMP held on the sole centre in single support
+    lift=0.02,           # swing apex at the largest command, m (ankle point above its stance height)
+    lift_slow=0.03,      # ... at a slow one (the cube of the command's fraction of its max between)
+    sag_L=3.0, sag_R=0.0,  # foot-off sag feed-forward per STANCE side, deg (walker_env footoff_sag)
+    sag_ankle_share=0.3,    # ... its share at the ankle roll (the rest at the hip roll)
+    swing_match=0.0,     # 1: the swing foot leaves / lands at the stance sweep's speed; 0: min-jerk at rest
+    ankle_max=0.6632,    # |ankle pitch| cap, rad (38 deg: the +-40 policy range less 2 deg). In swing
+                         # the cap tips the toe down (the foot is in the air); stance must not need it
+                         # (limits() reports the stance demand unclipped)
+    vx_max=0.15,         # m/s forward: the knee's 180 deg/s at f 0.7-0.8 (`limits`); a faster command
+                         # walks at this (saturate)
+    vx_back=0.10,        # m/s backward
+    vy_max=0.10,         # m/s sideways (reach: 0.107)
+    wz_max=0.70,         # rad/s (hip yaw speed: 1.37)
+    t_sway_on=0.7, t_step_on=0.5, t_step_off=0.3, t_sway_off=0.6,   # engagement ramps, s
+    t_cmd=0.25,          # command filter time constant, s
+    # -- the optional feedback (--feedback; fb_step): the IMU's tilt relative to its stand value
+    # (the baseline adapts while the step is off, frozen while stepping: the mount error and the
+    # stand's own lean drop out) and the gyro's rate, combined capture-point style
+    # (dev + Tc rate), drive the swing foot's landing spot, the stance ankles and the torso pitch
+    fb_kx=0.0,           # sagittal foot placement, x z_com (m per rad of capture tilt); 0: it hurt
+    fb_ky=0.0,           # lateral foot placement, same
+    fb_ka=0.5,           # stance ankle pitch, rad per rad (toe down when falling forward)
+    fb_kr=0.5,           # stance ankle roll, rad per rad
+    fb_kh=0.5,           # torso pitch, rad per rad of tilt (the hip strategy, against the lean)
+    fb_tau=1.0,          # baseline time constant at stand, s
+    fb_tau_walk=0.0,     # ... while stepping (0: frozen)
+    fb_lp=0.0,           # low-pass on the capture tilt, s (0: none)
+    fb_dx_max=0.04, fb_dy_max=0.03, fb_a_max=0.15,   # clips: m, m, rad
+    stand_band=0.05,     # |cmd| above this is "moving" (the env's cmd_stand_band: its clock's gate)
+)
+
+
+def smoothstep(x, xp=np):
+    x = xp.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def min_jerk(u, xp=np):
+    u = xp.clip(u, 0.0, 1.0)
+    return u * u * u * (10.0 - 15.0 * u + 6.0 * u * u)
+
+
+# --------------------------------------------------------------------------- constants
+def _trapezoid_coefs(ds, n=N_HARM):
+    """odd sine coefficients of the unit trapezoid wave: +1 on [ds pi/2, pi - ds pi/2], linear
+    across the DS windows centred on 0 and pi, odd and half-wave symmetric"""
+    a = 0.5 * math.pi * ds
+    ks = np.arange(1, 2 * n, 2, dtype=float)
+    if a <= 0.0:
+        return ks, 4.0 / (math.pi * ks)
+    return ks, 4.0 / (math.pi * ks) * np.sin(ks * a) / (ks * a)
+
+
+def _sawtooth_coefs(ds, n=N_HARM, m=4096):
+    """the step's sagittal ZMP relative to uniform body motion, for a stride of 1 per step, as a
+    Fourier series in theta = 2 phase (DS centred on theta 0): in single support the ZMP stays on
+    the stance sole while the body passes it at constant speed (the body is over the sole at
+    mid-stance, theta +-pi); in DS it moves to the next sole, 1 ahead. Odd, zero mean.
+    Returns (k, a_k, b_k): rel(theta) = sum a_k cos(k theta) + b_k sin(k theta) (a_k ~ 0)."""
+    th = (np.arange(m) + 0.5) / m * 2 * np.pi - np.pi
+    a = math.pi * ds                                            # DS half-width in theta
+    if a > 0:
+        zmp = np.clip((th + a) / (2 * a), 0.0, 1.0)             # old sole 0 -> new sole 1 across the DS
+    else:
+        zmp = (th > 0).astype(float)
+    body = th / (2 * np.pi) + 0.5                               # over the old sole at -pi, the new at +pi
+    rel = zmp - body
+    rel = rel - rel.mean()
+    ks = np.arange(1, n + 1, dtype=float)
+    ak = np.array([2.0 * np.mean(rel * np.cos(k * th)) for k in ks])
+    bk = np.array([2.0 * np.mean(rel * np.sin(k * th)) for k in ks])
+    return ks, ak, bk
+
+
+def plant_statics(P, xml=None):
+    """the plant's numbers the gait needs, from its kinematics with the arms at the folded rest:
+    CoM height at the walking crouch, kappa (CoM shift per pelvis shift, feet planted), and the
+    trunk x offset that puts the stand CoM `com_x` ahead of the sole centre"""
+    import mujoco
+    import paths
+    xml = xml or paths.resolve_plant("bimo_biped_v6ar_meas_sole.xml")
+    m = mujoco.MjModel.from_xml_path(xml)
+    d = mujoco.MjData(m)
+    geo = geometry()
+    names = [m.joint(j).name for j in range(m.njnt)]
+
+    def com_rel(pel_x, pel_y, drop, pitch):
+        """CoM relative to the midpoint of the two sole centres, feet at nominal stance"""
+        fz = geo["z_ankle0"] + drop
+        feet = [np.array([-pel_x, s * (geo["hip_sep"] / 2 + P["y_foot"]) - pel_y, fz]) for s in (1.0, -1.0)]
+        q = np.zeros(12)
+        for i, (s, f) in enumerate(zip((1.0, -1.0), feet)):
+            q[6 * i:6 * i + 6] = _ik_np(geo, f, s, 0.0, pitch)
+        d.qpos[:] = 0.0
+        d.qpos[2] = 1.0
+        d.qpos[3:7] = [math.cos(pitch / 2), 0.0, math.sin(pitch / 2), 0.0]
+        for j, nm in enumerate(LEG_JOINTS):
+            d.qpos[m.joint(nm).qposadr[0]] = q[j]
+        for nm, v in HOLD_DEG.items():
+            if nm in names:
+                d.qpos[m.joint(nm).qposadr[0]] = math.radians(v)
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_comPos(m, d)
+        com = d.subtree_com[0].copy()
+        gl, gr = m.geom("L_sole").id, m.geom("R_sole").id
+        sole = 0.5 * (d.geom_xpos[gl] + d.geom_xpos[gr])
+        sole[2] -= m.geom_size[gl][2]                       # the sole's bottom face
+        return com - sole
+
+    drop, pitch = P["drop"], P["pitch"]
+    # trunk offset for com_x (fixed point on x)
+    xt = 0.0
+    for _ in range(30):
+        c = com_rel(xt, 0.0, drop, pitch)
+        err = P["com_x"] - c[0]
+        xt += err
+        if abs(err) < 1e-7:
+            break
+    c0 = com_rel(xt, 0.0, drop, pitch)
+    eps = 0.005
+    kx = (com_rel(xt + eps, 0.0, drop, pitch)[0] - com_rel(xt - eps, 0.0, drop, pitch)[0]) / (2 * eps)
+    ky = (com_rel(xt, eps, drop, pitch)[1] - com_rel(xt, -eps, drop, pitch)[1]) / (2 * eps)
+    # the same at the stand crouch (no pitch): its own trunk offset, so stand and walk both hold com_x
+    xs = 0.0
+    for _ in range(30):
+        c = com_rel(xs, 0.0, P["stand_drop"], 0.0)
+        err = P["com_x"] - c[0]
+        xs += err
+        if abs(err) < 1e-7:
+            break
+    z_com = float(c0[2])
+    return dict(x_trunk=float(xt), x_trunk_stand=float(xs), kappa_x=float(kx), kappa_y=float(ky),
+                z_com=z_com, mass=float(m.body_subtreemass[0]))
+
+
+def geometry():
+    """leg geometry of the v6 body (gen_plant_v6.DesignParams; == the v9 armed plant: the test
+    checks it by forward kinematics on bimo_biped_v6ar_meas_sole.xml)"""
+    from gen_plant_v6 import DesignParams
+    p = DesignParams()
+    return dict(hip_sep=p.hip_sep, hip_z=p.hip_z, d_yaw_roll=p.d_yaw_roll, d_roll_pitch=p.d_roll_pitch,
+                thigh=p.thigh, shank=p.shank, d_ankle=p.d_ankle, roll_h=p.roll_h,
+                foot_y_off=p.foot_y_off, foot_len=p.foot_len, foot_w=p.foot_w,
+                foot_cx=p.foot_toe - p.foot_len / 2,
+                # ankle-roll point below the torso origin with straight legs
+                z_ankle0=-(p.hip_z * 0 + p.d_yaw_roll + p.d_roll_pitch + p.thigh + p.shank + p.d_ankle))
+
+
+def make_consts(P=None, xml=None):
+    """everything ref_q needs, as plain floats / small float64 arrays"""
+    P = dict(PARAMS, **(P or {}))
+    geo = geometry()
+    st = plant_statics(P, xml)
+    Tc = math.sqrt(st["z_com"] / G)
+    ks, bk = _trapezoid_coefs(P["ds"])
+    kx, ax, bx = _sawtooth_coefs(P["ds"])
+    # the lateral ZMP target in single support: the stance sole centre, `zmp_in` inboard
+    zmp_y = geo["hip_sep"] / 2 + P["y_foot"] + geo["foot_y_off"] - P["zmp_in"]
+    K = dict(P)
+    K.update(geo)
+    K.update(st)
+    K.update(Tc=Tc, zmp_y=zmp_y, ky_h=ks, by_h=bk, kx_h=kx, ax_h=ax, bx_h=bx)
+    return K
+
+
+# --------------------------------------------------------------------------- IK (xp-generic)
+def leg_ik(K, v, side, yaw, sole_pitch, xp=np):
+    """v6_kin.leg_ik + pose_from_feet for one leg, vectorised over leading dims: v (..., 3) is the
+    ankle-roll point in the PELVIS frame (torso origin), side +1 L / -1 R, yaw the foot's yaw
+    relative to the pelvis (the hip yaw joint), sole_pitch the sole's pitch relative to the
+    pelvis (+ toe down). The forward knee. Out of reach is clipped to the straight leg."""
+    hx, hy, hz = 0.0, side * K["hip_sep"] / 2, K["hip_z"]
+    rx, ry, rz = v[..., 0] - hx, v[..., 1] - hy, v[..., 2] - hz
+    c, s = xp.cos(yaw), xp.sin(yaw)
+    dx = c * rx + s * ry                    # Rz(-yaw) into the yawed leg frame
+    dy = -s * rx + c * ry
+    dz = rz + K["d_yaw_roll"]               # from the hip roll axis point
+    phi = xp.arctan2(dy, -dz)
+    rho = xp.sqrt(dy * dy + dz * dz)
+    px = dx
+    pz = -rho + K["d_ankle"] + K["d_roll_pitch"]
+    L1, L2 = K["thigh"], K["shank"]
+    D = xp.sqrt(px * px + pz * pz)
+    D = xp.clip(D, abs(L1 - L2) + 1e-6, L1 + L2 - 1e-9)
+    alpha = xp.arctan2(px, -pz)
+    gamma = xp.arccos(xp.clip((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1.0, 1.0))
+    beta = math.pi - xp.arccos(xp.clip((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1.0, 1.0))
+    q_hip = -(alpha + gamma)
+    q_knee = -beta
+    q_ankle = sole_pitch + q_knee - q_hip
+    yaw = yaw + 0.0 * phi
+    return xp.stack([yaw, phi, q_hip, q_knee, q_ankle, -phi], axis=-1)
+
+
+def _ik_np(geo, foot, side, yaw, pitch):
+    """one leg, numpy, level heading frame foot point -> joints with the pelvis pitched by `pitch`"""
+    c, s = math.cos(pitch), math.sin(pitch)
+    f = np.asarray(foot, float)
+    vp = np.array([c * f[0] - s * f[2], f[1], s * f[0] + c * f[2]])    # Ry(-pitch) f
+    return np.asarray(leg_ik(geo, vp, side, yaw, -pitch, np))
+
+
+# --------------------------------------------------------------------------- the reference
+def eng_step(K, eng, moving, dt, xp=np):
+    """the engagement state's update for one control tick: sway in first, then the step; out in
+    the reverse order. eng (..., 2), moving (...) bool / 0-1"""
+    s, l = eng[..., 0], eng[..., 1]
+    s_up = xp.minimum(s + dt / K["t_sway_on"], 1.0)
+    l_up = xp.where(s >= 1.0, xp.minimum(l + dt / K["t_step_on"], 1.0), l)
+    l_dn = xp.maximum(l - dt / K["t_step_off"], 0.0)
+    s_dn = xp.where(l <= 0.0, xp.maximum(s - dt / K["t_sway_off"], 0.0), s)
+    mv = moving > 0.5 if not isinstance(moving, bool) else moving
+    return xp.stack([xp.where(mv, s_up, s_dn), xp.where(mv, l_up, l_dn)], axis=-1)
+
+
+def cmd_step(K, cmdf, cmd3, dt, xp=np):
+    """first-order filter on the command the generator walks to"""
+    k = 1.0 - math.exp(-dt / K["t_cmd"]) if K["t_cmd"] > 0 else 1.0
+    return cmdf + k * (cmd3 - cmdf)
+
+
+def is_moving(K, cmd3, xp=np):
+    b = K["stand_band"]
+    return (xp.abs(cmd3[..., 0]) > b) | (xp.abs(cmd3[..., 1]) > b) | (xp.abs(cmd3[..., 2]) > b)
+
+
+def saturate(K, cmd3, xp=np):
+    """one scale on (vx, vy, wz) keeps the sum of their fractions of each max within 1 (a
+    combined command shares the legs' reach and speed: each axis' limit was found alone); the
+    direction is kept"""
+    vx, vy, wz = cmd3[..., 0], cmd3[..., 1], cmd3[..., 2]
+    vxm = xp.where(vx >= 0.0, K["vx_max"], K["vx_back"])
+    r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]
+    sc = 1.0 / xp.maximum(r, 1.0)
+    return vx * sc, vy * sc, wz * sc
+
+
+def _wrap(a, xp=np):
+    return xp.mod(a + math.pi, 2 * math.pi) - math.pi
+
+
+def trap_wave(K, phase, xp=np):
+    """the unit trapezoid of the step timing: +1 while L swings (R alone on the floor), -1 while R
+    swings, linear across the double supports"""
+    a = 0.5 * math.pi * K["ds"]
+    p = _wrap(phase, xp)
+    s = xp.where(p >= 0.0, 1.0, -1.0)
+    ap = xp.abs(p)
+    m = xp.minimum(ap, math.pi - ap)                # distance to the nearest DS centre (0 or pi)
+    return s * (xp.clip(m / a, 0.0, 1.0) if a > 0 else 1.0 + 0.0 * m)
+
+
+def sway_profile(K, phase, freq, xp=np):
+    """the pelvis' lateral offset at phase (before the engagement gain): toward the stance foot"""
+    w = 2 * math.pi * xp.maximum(freq, 0.3)
+    ph = phase + K["sway_lead"]
+    tot = 0.0
+    for i in range(len(K["ky_h"])):
+        k = float(K["ky_h"][i])
+        tot = tot + float(K["by_h"][i]) * xp.sin(k * ph) / (1.0 + (k * w * K["Tc"]) ** 2)
+    # L swings for sin(phase) > 0: the CoM goes over the right sole (-y)
+    return -K["sway_gain"] * K["zmp_y"] * tot / K["kappa_y"]
+
+
+def surge_profile(K, phase, freq, stride, xp=np):
+    """the pelvis' fore-aft offset from uniform motion (LIPM share zmp_x_beta) for a step of
+    `stride` m: periodic per step (theta = 2 phase)"""
+    w2 = 4 * math.pi * xp.maximum(freq, 0.3)
+    th = 2.0 * phase
+    tot = 0.0
+    for i in range(len(K["kx_h"])):
+        k = float(K["kx_h"][i])
+        g = 1.0 / (1.0 + (k * w2 * K["Tc"]) ** 2)
+        # the CoM's deviation = the ZMP's harmonic x the LIPM gain, minus the ZMP itself is the
+        # pendulum's lead: com_k = zmp_k g_k (the body path relative to uniform motion)
+        tot = tot + g * (float(K["ax_h"][i]) * xp.cos(k * th) + float(K["bx_h"][i]) * xp.sin(k * th))
+    return K["zmp_x_beta"] * stride * tot / K["kappa_x"]
+
+
+def swing_u(K, phase, xp=np):
+    """per leg (L, R): (swinging (..., 2) bool, swing progress u (..., 2) 0..1)"""
+    ds = K["ds"]
+    a0 = 0.5 * math.pi * ds
+    sw, us = [], []
+    for off in (0.0, math.pi):
+        psi = _wrap(phase + off, xp)
+        sw.append((psi >= a0) & (psi <= math.pi - a0))
+        us.append(xp.clip((psi - a0) / (math.pi * (1.0 - ds)), 0.0, 1.0))
+    return xp.stack(sw, axis=-1), xp.stack(us, axis=-1)
+
+
+def ref_feet(K, phase, freq, cmd3, eng, xp=np, fb=None):
+    """task space: per leg (L, R) the ankle-roll point (level heading frame, torso origin) and
+    the foot yaw; plus the pelvis pitch. Returns (pos (..., 2, 3), yaw (..., 2), pitch (...)).
+    fb: the feedback's outputs (fb_out), or None"""
+    gs = smoothstep(eng[..., 0], xp)
+    gl = smoothstep(eng[..., 1], xp)
+    vx, vy, wz = saturate(K, cmd3, xp)
+    # the swing apex: `lift_slow` for a slow command, down to `lift` at the largest (the knee's speed
+    # budget is shared between the lift and the stride): r = the command's fraction of its max
+    vxm = xp.where(vx >= 0.0, K["vx_max"], K["vx_back"])
+    r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]   # as saturate: <= 1
+    lift_amp = K["lift_slow"] - (K["lift_slow"] - K["lift"]) * xp.clip(r, 0.0, 1.0) ** 3
+    f = xp.maximum(freq, 0.3)
+    ds = K["ds"]
+    a0 = 0.5 * math.pi * ds
+    t_st = (1.0 + ds) / (2.0 * f)                     # stance duration
+    Sx, Sy, Sw = vx * t_st * gl, vy * t_st * gl, wz * t_st * gl
+    stride = vx / (2.0 * f) * gl                       # body travel per step
+    drop = K["stand_drop"] + (K["drop"] - K["stand_drop"]) * gs
+    xt = K["x_trunk_stand"] + (K["x_trunk"] - K["x_trunk_stand"]) * gs
+    pitch = K["pitch"] * gs
+    if fb is not None:
+        pitch = pitch + fb["pitch"]
+    oy = sway_profile(K, phase, f, xp) * gs
+    ox = surge_profile(K, phase, f, stride, xp)
+    pos, yaws = [], []
+    for i, (side, off) in enumerate(((1.0, 0.0), (-1.0, math.pi))):
+        psi = _wrap(phase + off, xp)
+        swing = (psi >= a0) & (psi <= math.pi - a0)
+        u = xp.clip((psi - a0) / (math.pi * (1.0 - ds)), 0.0, 1.0)
+        w = xp.mod(psi - (math.pi - a0), 2 * math.pi) / (math.pi * (1.0 + ds))
+        # the swing foot leaves and lands at the stance sweep's speed (zero speed over the ground),
+        # accelerations zero at both ends: a quintic, -1/2 -> +1/2
+        r = K["swing_match"] * (1.0 - ds) / (1.0 + ds)
+        xi =xp.where(swing, -0.5 - r * u + (1.0 + r) * min_jerk(u, xp), 0.5 - xp.clip(w, 0.0, 1.0))
+        lift = xp.where(swing, lift_amp * gl * xp.sin(math.pi * u) ** 2, 0.0)
+        yaw = Sw * xi + side * 0.5 * xp.abs(Sw)
+        y0 = side * (K["hip_sep"] / 2 + K["y_foot"])
+        cy, sy = xp.cos(yaw), xp.sin(yaw)
+        bx, by = -sy * y0, cy * y0                     # Rz(yaw) (0, y0): the sole yaws about the body centre
+        x = bx - xt + Sx * xi - ox
+        y = by + Sy * xi + side * 0.5 * xp.abs(Sy) - oy
+        if fb is not None:
+            x = x + fb["foot"][..., i, 0]
+            y = y + fb["foot"][..., i, 1]
+        z = K["z_ankle0"] + drop + lift + 0.0 * x
+        pos.append(xp.stack([x, y, z], axis=-1))
+        yaws.append(yaw)
+    return xp.stack(pos, axis=-2), xp.stack(yaws, axis=-1), pitch
+
+
+def ref_q(K, phase, freq, cmd3, eng, xp=np, clip=True, fb=None):
+    """the 12 leg-joint targets (L hip_yaw .. ankle_roll, then R), rad. clip: the ankle pitch
+    capped at +-ankle_max (in swing that tips the toe down). fb: fb_out(...) or None"""
+    pos, yaws, pitch = ref_feet(K, phase, freq, cmd3, eng, xp, fb)
+    c, s = xp.cos(pitch), xp.sin(pitch)
+    if fb is not None:
+        sw, _ = swing_u(K, phase, xp)
+    out = []
+    for i, side in enumerate((1.0, -1.0)):
+        f = pos[..., i, :]
+        vp = xp.stack([c * f[..., 0] - s * f[..., 2], f[..., 1], s * f[..., 0] + c * f[..., 2]], axis=-1)
+        q = leg_ik(K, vp, side, yaws[..., i], -pitch, xp)
+        sag = K["sag_L"] if side > 0 else K["sag_R"]
+        if sag != 0.0:
+            # the foot-off sag's feed-forward: this leg's rolls pushed back by the sag expected at
+            # its load share (the step's trapezoid: 1 alone on the floor, 0 in the air)
+            sh = 0.5 - side * 0.5 * trap_wave(K, phase, xp) * smoothstep(eng[..., 1], xp)
+            a = K["sag_ankle_share"]
+            r = math.radians(sag) * sh * side
+            q = xp.concatenate([q[..., :1], q[..., 1:2] + ((1.0 - a) * r)[..., None], q[..., 2:5],
+                                q[..., 5:6] + (a * r)[..., None]], axis=-1)
+        if fb is not None:
+            st = xp.where(sw[..., i], 0.0, 1.0)
+            q = xp.concatenate([q[..., :4], q[..., 4:5] + (st * fb["ankle"])[..., None], q[..., 5:6]
+                                + (st * fb["ankle_roll"])[..., None]], axis=-1)
+        if clip:
+            am = K["ankle_max"]
+            q = xp.concatenate([q[..., :4], xp.clip(q[..., 4:5], -am, am), q[..., 5:]], axis=-1)
+        out.append(q)
+    return xp.concatenate(out, axis=-1)
+
+
+def stance_mask(K, phase):
+    """(..., 2) True where the leg (L, R) is in stance (DS included)"""
+    a0 = 0.5 * math.pi * K["ds"]
+    out = []
+    for off in (0.0, math.pi):
+        psi = _wrap(np.asarray(phase) + off, np)
+        out.append(~((psi >= a0) & (psi <= math.pi - a0)))
+    return np.stack(out, axis=-1)
+
+
+# --------------------------------------------------------------------------- the feedback
+def fb_init(shape=(), xp=np):
+    """the feedback's state: tilt baseline (pitch, roll), per-foot placement offsets (x, y), and
+    whether the baseline has been seeded"""
+    z = xp.zeros(shape)
+    return dict(base=xp.zeros(tuple(shape) + (2,)), foot=xp.zeros(tuple(shape) + (2, 2)),
+                cap=xp.zeros(tuple(shape) + (2,)), seeded=z)
+
+
+def tilt_of_up(up, xp=np):
+    """(pitch forward +, roll right +) from the IMU's up vector (the torso z axis in a level,
+    yaw-free frame: trim_kernel.up_from_quat, x forward, y left)"""
+    return xp.arcsin(xp.clip(up[..., 0], -1.0, 1.0)), -xp.arcsin(xp.clip(up[..., 1], -1.0, 1.0))
+
+
+def fb_step(K, s, up, gyro, phase, freq, eng, dt, xp=np):
+    """one control tick of the feedback: s the state (fb_init), up the IMU up vector, gyro the
+    body rates (rad/s; x roll right +, y pitch forward +), eng the engagement state.
+    Returns (new state, outputs for ref_q's fb)"""
+    pitch, roll = tilt_of_up(up, xp)
+    tilt = xp.stack([pitch, roll], axis=-1)
+    seeded = s["seeded"] > 0.5
+    base = xp.where(seeded[..., None], s["base"], tilt)
+    stepping = eng[..., 1] > 0.0
+    tau = xp.where(stepping, K["fb_tau_walk"], K["fb_tau"])
+    k = xp.where(tau > 0.0, dt / xp.maximum(tau, dt), 0.0)
+    base = base + k[..., None] * (tilt - base)
+    dev = tilt - base
+    rate = xp.stack([gyro[..., 1], gyro[..., 0]], axis=-1)
+    cap_now = dev + K["Tc"] * rate                     # capture-point tilt (rad): (pitch, roll)
+    # low-passed: the gait's own per-step rocking (+-2-3 deg at the step rate) is not a fall
+    kl = dt / max(K["fb_lp"], dt) if K["fb_lp"] > 0 else 1.0
+    cap = xp.where(seeded[..., None], s["cap"] + kl * (cap_now - s["cap"]), cap_now * 0.0)
+    gl = smoothstep(eng[..., 1], xp)
+    z = K["z_com"]
+    dx = xp.clip(K["fb_kx"] * z * cap[..., 0], -K["fb_dx_max"], K["fb_dx_max"]) * gl
+    dy = xp.clip(-K["fb_ky"] * z * cap[..., 1], -K["fb_dy_max"], K["fb_dy_max"]) * gl
+    tgt = xp.stack([dx, dy], axis=-1)                  # where the next foot should land
+    sw, u = swing_u(K, phase, xp)
+    # the swing foot closes the gap to the target along the min-jerk profile; a stance foot holds
+    u0 = xp.clip(u - (dt * xp.maximum(freq, 0.3) * 2.0 / (1.0 - K["ds"]))[..., None], 0.0, 1.0)
+    m1, m0 = min_jerk(u, xp), min_jerk(u0, xp)
+    a = xp.clip((m1 - m0) / xp.maximum(1.0 - m0, 1e-6), 0.0, 1.0)
+    a = xp.where(sw, a, 0.0)
+    foot = s["foot"] + a[..., None] * (tgt[..., None, :] - s["foot"])
+    am = K["fb_a_max"]
+    out = dict(foot=foot,
+               ankle=xp.clip(K["fb_ka"] * cap[..., 0], -am, am) * gl,
+               ankle_roll=xp.clip(K["fb_kr"] * cap[..., 1], -am, am) * gl,
+               pitch=xp.clip(-K["fb_kh"] * dev[..., 0], -am, am) * gl)
+    return dict(base=base, foot=foot, cap=cap, seeded=xp.ones_like(s["seeded"])), out
+
+
+def cycle(K, cmd3, freq=0.75, n=None, dt=0.02, clip=True):
+    """one steady gait cycle (engagement 1) sampled every dt: (phase (n,), q (n, 12))"""
+    n = n or int(round(1.0 / (freq * dt)))
+    ph = _wrap(np.arange(n) * 2 * math.pi / n, np)
+    q = ref_q(K, ph, freq, np.broadcast_to(np.asarray(cmd3, float), (n, 3)), np.ones((n, 2)), clip=clip)
+    return ph, q
+
+
+def limits(K, cmd3, freq=0.75, lo=None, hi=None, dt=0.005):
+    """the reference's demands over one steady cycle (the clipped targets the robot gets):
+    peak joint speed per joint (deg/s), the range used per joint (deg), the knee's least flexion
+    (deg; the leg's reach), the stance ankle's demand unclipped (deg, the largest |ankle pitch|
+    a stance foot needs to stay flat), the swing toe's tip-down from the ankle cap (deg) and,
+    given the policy range (lo, hi rad), the least margin to it (deg)"""
+    n = int(round(1.0 / (freq * dt)))
+    ph, q = cycle(K, cmd3, freq, n=n, dt=dt)
+    _, qu = cycle(K, cmd3, freq, n=n, dt=dt, clip=False)
+    st = stance_mask(K, ph)
+    dq = np.diff(np.concatenate([q, q[:1]]), axis=0) / dt
+    ank_u = qu[:, [4, 10]]
+    out = dict(speed=np.degrees(np.abs(dq).max(0)), qmin=np.degrees(q.min(0)), qmax=np.degrees(q.max(0)),
+               knee_min_flex=float(np.degrees(-q[:, [3, 9]].max())),
+               stance_ankle=float(np.degrees(np.abs(np.where(st, ank_u, 0.0)).max())),
+               toe_tip=float(np.degrees(np.abs(np.where(~st, ank_u - q[:, [4, 10]], 0.0)).max())))
+    if lo is not None:
+        out["margin"] = float(np.degrees(min((q - lo).min(), (hi - q).min())))
+    return out
+
+
+class WalkRef:
+    """the reference's state machine for one env (numpy): call step(cmd3, phase, freq) once per
+    control tick, before the action is applied; returns the joint targets"""
+
+    def __init__(self, K, dt=0.02, feedback=False):
+        self.K, self.dt, self.feedback = K, dt, bool(feedback)
+        self.reset()
+
+    def reset(self):
+        self.eng = np.zeros(2)
+        self.cmdf = np.zeros(3)
+        self.fbs = fb_init()
+
+    def step(self, cmd3, phase, freq, up=None, gyro=None):
+        """up / gyro: the IMU (feedback mode only)"""
+        cmd3 = np.asarray(cmd3, float)[:3]
+        mv = bool(is_moving(self.K, cmd3))
+        self.cmdf = cmd_step(self.K, self.cmdf, cmd3, self.dt)
+        self.eng = eng_step(self.K, self.eng, mv, self.dt)
+        fb = None
+        if self.feedback:
+            self.fbs, fb = fb_step(self.K, self.fbs, np.asarray(up, float), np.asarray(gyro, float),
+                                   phase, freq, self.eng, self.dt)
+        return ref_q(self.K, phase, freq, self.cmdf, self.eng, fb=fb)
+
+
+# --------------------------------------------------------------------------- record / load
+SCALAR_KEYS = None      # set by record: the float constants in K, in a fixed order
+ARRAY_KEYS = ("ky_h", "by_h", "kx_h", "ax_h", "bx_h")
+PHASE_CONVENTION = ("phase = the env's gait clock (walker_env _gait_phase / env_mjx gait_phase), rad in "
+                    "[-pi, pi), advancing 2 pi f dt per control tick after the action; the LEFT foot "
+                    "swings while sin(phase) > 0, the right while sin(phase) < 0; double support is "
+                    "centred on phase 0 (R lands, L lifts) and pi (L lands, R lifts), ds/2 of a half "
+                    "cycle each side. Stand: the clock coasts to clock_stand_coast and holds.")
+BINS = ((0.0, 0.0, 0.0), (0.08, 0.0, 0.0), (0.12, 0.0, 0.0), (0.15, 0.0, 0.0), (-0.08, 0.0, 0.0),
+        (0.0, 0.08, 0.0), (0.0, -0.08, 0.0), (0.0, 0.0, 0.5), (0.0, 0.0, -0.5))
+
+
+def consts_to_arrays(K):
+    keys = sorted(k for k, v in K.items() if isinstance(v, (int, float)) and not isinstance(v, bool))
+    return keys, np.array([float(K[k]) for k in keys])
+
+
+def record(path, K, freq=0.75, n_phase=64):
+    """the reference as an npz: the constants (all ref_q needs; load_consts rebuilds K) and, for
+    inspection and tests, one steady cycle per command bin at `freq` (n_phase samples)"""
+    import json
+    keys, vals = consts_to_arrays(K)
+    ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
+    cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
+                          np.ones((n_phase, 2))) for b in BINS])
+    params = {k: K[k] for k in PARAMS}
+    np.savez(path, consts_keys=np.array(keys), consts_vals=vals,
+             **{k: np.asarray(K[k], float) for k in ARRAY_KEYS},
+             params_json=np.array(json.dumps(params, sort_keys=True)),
+             joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
+             bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
+             version=np.array("walk_ref_analytic 2026-12-22"))
+    return path
+
+
+def load_consts(path):
+    """K from a recorded npz (the envs' entry point: no plant, no mujoco)"""
+    z = np.load(path, allow_pickle=False)
+    K = {str(k): float(v) for k, v in zip(z["consts_keys"], z["consts_vals"])}
+    for k in ARRAY_KEYS:
+        K[k] = np.asarray(z[k], float)
+    return K
+
+
+# --------------------------------------------------------------------------- evaluation
+# The referee's CPU env, built as eval_precision.make_env builds it for the b1 runs (the run's
+# config.json: as-built gains, quantised ticks, the firmware shaper and goal speed, the sole
+# pads, backlash, joint friction, the domain randomisation incl. +-2 deg zero offsets, torso
+# mass +-25 %, CoM shifts). One addition (pad_mu): the CPU env's floor-friction draw does not
+# reach the sole pads (their own friction wins the contact), so each draw sets the pads' and
+# soles' sliding friction to U(0.3, 0.7) -- the referee's contact_mu range.
+# a verbatim copy of robot-mjx sim/runs/robot_v9_walk_b1_labc/config.json (the b1 runs' env; the
+# referee builds its env from it), kept here so the grids and the tests run anywhere
+DEFAULT_CFG = os.path.join(HERE, "walk_ref_referee_b1_config.json")
+_ENV_CACHE = {}
+
+# name: (schedule [(t_end s, (vx, vy, wz))], ok rule); a 1 s stand first everywhere
+SCENARIOS = {
+    "stand": ([(10.0, (0, 0, 0))], "stand"),
+    "fwd_0.12": ([(1.0, (0, 0, 0)), (11.0, (0.12, 0, 0))], "fwd"),
+    "fwd_0.18": ([(1.0, (0, 0, 0)), (11.0, (0.18, 0, 0))], "fwd"),
+    "fwd_0.24": ([(1.0, (0, 0, 0)), (11.0, (0.24, 0, 0))], "fwd"),
+    "start_stop": ([(1.0, (0, 0, 0)), (5.0, (0.12, 0, 0)), (10.0, (0, 0, 0))], "stop"),
+    "back_0.08": ([(1.0, (0, 0, 0)), (11.0, (-0.08, 0, 0))], "back"),
+    "side_L": ([(1.0, (0, 0, 0)), (11.0, (0, 0.08, 0))], "side"),
+    "side_R": ([(1.0, (0, 0, 0)), (11.0, (0, -0.08, 0))], "side"),
+    "turn_L": ([(1.0, (0, 0, 0)), (11.0, (0, 0, 0.5))], "turn"),
+    "turn_R": ([(1.0, (0, 0, 0)), (11.0, (0, 0, -0.5))], "turn"),
+}
+
+
+def referee_env(secs, nominal=False, cfg_path=None):
+    import json
+    sys.path.insert(0, os.path.join(HERE, "mjx"))
+    import eval_precision as EP
+    import paths
+    cfg_path = cfg_path or DEFAULT_CFG
+    key = (round(secs, 3), bool(nominal), cfg_path)
+    if key not in _ENV_CACHE:
+        cfg = json.load(open(cfg_path))
+        _ENV_CACHE[key] = EP.make_env(cfg, secs, nominal, paths.resolve_plant(cfg["xml_path"]))
+    return _ENV_CACHE[key]
+
+
+def imu_signals(env):
+    """what the firmware's IMU gives (walker_env's IMU model: the per-episode mount misalignment
+    and gyro bias; no per-tick noise): (up, gyro)"""
+    import trim_kernel as TK
+    up = TK.up_from_quat(env.data.qpos[3:7])
+    gyro = np.array(env.data.qvel[3:6], float)
+    if getattr(env, "imu_obs", False):
+        up = env._imu_R @ up
+        gyro = gyro + env._imu_gyro_bias
+    return up, gyro
+
+
+def inv_full(env, q):
+    """the full action map's inverse: the action whose target is q (clipped to the policy range)"""
+    d0, hi, lo = env._default, env._hi, env._lo
+    return np.clip(np.where(q >= d0, (q - d0) / np.maximum(hi - d0, 1e-9),
+                            (q - d0) / np.maximum(d0 - lo, 1e-9)), -1, 1).astype(np.float32)
+
+
+def set_pad_mu(env, mu):
+    for g in [g for pads in env._pad_gids for g in pads] + list(env._sole_gids):
+        env.model.geom_friction[g, 0] = mu
+
+
+def draw_mu(seed):
+    return float(np.random.default_rng(seed + 77777).uniform(0.3, 0.7))
+
+
+def _yaw(q):
+    return math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+
+
+def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=None, overload=False,
+            film=False, cfg_path=None):
+    """one episode on the referee's env: the reference's targets through the full action map.
+    sched [(t_end, cmd3)]. Returns the outcome (fell, its time and direction, the travel in the
+    start heading's frame, the yaw change, the end speed) and optionally the overload report
+    and the qpos film."""
+    secs = sched[-1][0]
+    env = referee_env(secs, nominal, cfg_path)
+    env.reset(seed=seed)
+    if zero_off is not None:
+        env._zero_off = np.asarray(zero_off, float)
+    if mu and not nominal:
+        set_pad_mu(env, draw_mu(seed))
+    meter = view = None
+    if overload:
+        import eval_precision as EP
+        meter, view = EP.overload_meter(env)
+    wr = WalkRef(K, env.control_dt, feedback=feedback)
+    dt = env.control_dt
+    n = int(round(secs / dt))
+    p0 = env.data.qpos[:2].copy()
+    psi0 = _yaw(env.data.qpos[3:7])
+    yaw_acc, yaw_prev = 0.0, psi0
+    fell, t, frames, vel = False, 0.0, [], []
+    for i in range(n):
+        t = i * dt
+        cmd = next(c for te, c in sched if t < te - 1e-9)
+        env.set_command(float(cmd[0]), float(cmd[1]), float(cmd[2]), 1.0, 0.0)
+        if feedback:
+            up, gyro = imu_signals(env)
+            q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro)
+        else:
+            q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq)
+        if film:
+            frames.append(env.data.qpos.copy())
+        _, _, term, _, info = env.step(inv_full(env, q))
+        if meter is not None:
+            import eval_precision as EP
+            EP.overload_tick(meter, view, dt)
+        y = _yaw(env.data.qpos[3:7])
+        yaw_acc += (y - yaw_prev + math.pi) % (2 * math.pi) - math.pi
+        yaw_prev = y
+        vel.append(np.array(env.data.qvel[:2]))
+        if term:
+            fell = True
+            break
+    d = env.data.qpos[:2] - p0
+    c, s = math.cos(psi0), math.sin(psi0)
+    R = env.data.xmat[env._torso_bid].reshape(3, 3)
+    pitch = math.degrees(-math.asin(max(-1.0, min(1.0, R[2, 0]))))
+    roll = math.degrees(math.atan2(R[2, 1], R[2, 2]))
+    dirn = ""
+    if fell:
+        dirn = ("F" if pitch > 0 else "B") if abs(pitch) >= abs(roll) else ("R" if roll > 0 else "L")
+    v_end = float(np.mean([np.hypot(*v) for v in vel[-int(1.0 / dt):]])) if vel else 0.0
+    out = dict(seed=seed, fell=fell, t=round(t + dt, 2), dir=dirn, fwd=float(c * d[0] + s * d[1]),
+               lat=float(-s * d[0] + c * d[1]), dist=float(np.hypot(*d)), yaw=math.degrees(yaw_acc),
+               v_end=v_end)
+    if meter is not None:
+        out["overload"] = meter.report()
+    if film:
+        frames.append(env.data.qpos.copy())
+        out["film"] = (env, frames)
+    return out
+
+
+def ok_of(r, sched, rule, K):
+    """the grid's pass rule per scenario kind (no fall in every one)"""
+    if r["fell"]:
+        return False
+    walk = [(te, c) for te, c in sched if any(abs(x) > 0 for x in c)]
+    if rule == "stand":
+        return True
+    if rule == "fwd":                      # the brief's: >= 0.8 m in the 10 s
+        return r["dist"] >= 0.8
+    if rule == "stop":
+        return r["v_end"] < 0.02 and r["fwd"] >= 0.25
+    te, c = walk[0]
+    t0 = sched[0][0]
+    vx, vy, wz = saturate(K, np.asarray(c, float))
+    want = 2.0 / 3.0 * (te - t0)
+    if rule == "back":
+        return -r["fwd"] >= want * abs(float(vx))
+    if rule == "side":
+        return math.copysign(1.0, c[1]) * r["lat"] >= want * abs(float(vy))
+    if rule == "turn":
+        return math.copysign(1.0, c[2]) * math.radians(r["yaw"]) >= want * abs(float(wz))
+    raise ValueError(rule)
+
+
+_POOL_K = {}
+
+
+def _grid_job(a):
+    Pkey, seed, scen, feedback, overload = a
+    if Pkey not in _POOL_K:
+        _POOL_K[Pkey] = make_consts(dict(Pkey))
+    K = _POOL_K[Pkey]
+    sched, rule = SCENARIOS[scen]
+    r = rollout(K, seed, sched, feedback=feedback, overload=overload)
+    r["ok"] = ok_of(r, sched, rule, K)
+    if overload:
+        rep = r.pop("overload")
+        r["load"] = {j: (v["peak_torque"], v["cont_max_duty"]) for j, v in rep.items()}
+    return r
+
+
+def grid(P, scens, n=64, s0=1000, feedback=False, workers=12, overload=True):
+    """robustness grid: per scenario, n randomised draws (seeds s0..s0+n-1)"""
+    from multiprocessing import Pool
+    Pkey = tuple(sorted((P or {}).items()))
+    out = {}
+    with Pool(workers) as pool:
+        for sc in scens:
+            rs = pool.map(_grid_job, [(Pkey, s, sc, feedback, overload) for s in range(s0, s0 + n)])
+            out[sc] = rs
+    return out
+
+
+def grid_lines(res, title):
+    lines = [title, "",
+             f"{'scenario':<11} {'falls':>6} {'ok':>6}  {'fwd m':>6} {'lat m':>6} {'yaw deg':>7} {'|yaw| med':>9}"
+             f"  {'hip roll %':>10} {'ank roll %':>10} {'any %':>7} {'>80% s':>6}  fall dirs / seeds",
+             "(ok: no fall and fwd: >= 0.8 m; stop: still (< 0.02 m/s over the last s) after >= 0.25 m; back / side / "
+             "turn: >= 2/3 of the commanded (saturated) travel or yaw. Load: |torque| / stall per draw's peak, "
+             "median / max over the draws; >80% s: the longest continuous time any servo's duty load is above 80 %)"]
+    for sc, rs in res.items():
+        n = len(rs)
+        falls = [r for r in rs if r["fell"]]
+        ok = sum(r["ok"] for r in rs)
+        fwd = np.mean([r["fwd"] for r in rs]); lat = np.mean([r["lat"] for r in rs])
+        yaw = np.mean([r["yaw"] for r in rs]); ayaw = np.median([abs(r["yaw"]) for r in rs])
+        hr = ar = mx = c80 = "-"
+        if "load" in rs[0]:
+            def mm(sel):
+                per = [100 * max(v[0] for j, v in r["load"].items() if sel(j)) for r in rs]
+                return f"{np.median(per):.0f}/{max(per):.0f}"
+            hr = mm(lambda j: j.endswith("hip_roll"))
+            ar = mm(lambda j: j.endswith("ankle_roll"))
+            mx = mm(lambda j: True)
+            c80 = f"{max(v[1] for r in rs for v in r['load'].values()):.2f}"
+        dirs = "".join(sorted(r["dir"] for r in falls))
+        lines.append(f"{sc:<11} {len(falls):>3}/{n:<2} {ok:>3}/{n:<2}  {fwd:>6.2f} {lat:>6.2f} {yaw:>7.0f} {ayaw:>9.0f}"
+                     f"  {hr:>10} {ar:>10} {mx:>7} {c80:>6}  {dirs} {[r['seed'] for r in falls][:12]}")
+    return lines
+
+
+def limits_lines(K, lo, hi):
+    """the reference's demands per command bin and gait frequency"""
+    lines = [f"{'command (vx, vy, wz)':<22} {'f':>4}  {'peak deg/s (joint)':>20} {'stance ankle':>12} {'toe tip':>7} "
+             f"{'knee flex':>9} {'margin':>6}  ranges used, deg (L leg: yaw roll pitch knee ankle aroll)"]
+    for b in BINS:
+        for f in (0.7, 0.75, 0.8):
+            L = limits(K, b, f, lo, hi)
+            j = int(np.argmax(L["speed"]))
+            rng = " ".join(f"{a:+.0f}..{c:+.0f}" for a, c in zip(L["qmin"][:6], L["qmax"][:6]))
+            lines.append(f"{str(tuple(b)):<22} {f:>4.2f}  {L['speed'].max():>12.0f} ({LEG_JOINTS[j][2:]:<9}) "
+                         f"{L['stance_ankle']:>12.1f} {L['toe_tip']:>7.1f} {L['knee_min_flex']:>9.1f} {L['margin']:>6.1f}  {rng}")
+    return lines
+
+
+def command_max(K, lo, hi, spd=180.0, ankle=38.0, flex=15.0, tip=8.0):
+    """per axis, the largest command whose steady cycle keeps every joint below `spd` deg/s, the
+    stance ankle within `ankle`, the knee bent >= `flex` and the swing toe tipped <= `tip` deg
+    at every gait frequency of the env's range; with the binding limit just past it"""
+    K = dict(K, vx_max=1.0, vx_back=1.0, vy_max=1.0, wz_max=5.0, lift_slow=K["lift"])   # at the fast lift
+    out = []
+    for name, ax, top in (("vx forward", 0, 0.4), ("vx backward", 0, -0.4), ("vy", 1, 0.3), ("wz", 2, 2.5)):
+        def chk(v):
+            c = [0.0, 0.0, 0.0]
+            c[ax] = v
+            Ls = [limits(K, c, f, lo, hi) for f in (0.7, 0.75, 0.8)]
+            why = []
+            if max(L["speed"].max() for L in Ls) > spd:
+                why.append("joint speed")
+            if max(L["stance_ankle"] for L in Ls) > ankle:
+                why.append("stance ankle")
+            if min(L["knee_min_flex"] for L in Ls) < flex:
+                why.append("reach (knee straight)")
+            if max(L["toe_tip"] for L in Ls) > tip:
+                why.append("toe tip")
+            return why, Ls
+        a, b = 0.0, top
+        for _ in range(14):
+            mid = 0.5 * (a + b)
+            if not chk(mid)[0]:
+                a = mid
+            else:
+                b = mid
+        why, Ls = chk(b)
+        out.append((name, a, why, max(L["speed"].max() for L in chk(a)[1])))
+    return out
+
+
+def lean_study(K, feedback=False, secs=11.0):
+    """the zero-offset lean, one joint group at a time on the clean plant: both ankles (or hip
+    pitches, knees) offset by -2 / +2 deg; the static CoM shift at stand and the 0.12 m/s walk"""
+    import mujoco
+    env = referee_env(secs, True)
+    names = list(env._servo_names)
+    rows = []
+    for grp in ("ankle", "hip_pitch", "knee", "all pitch"):
+        for off in (-2.0, 2.0):
+            z = np.zeros(len(names))
+            for i, nm in enumerate(names):
+                if (grp == "all pitch" and nm[2:] in ("ankle", "hip_pitch", "knee")) or nm[2:] == grp:
+                    z[i] = math.radians(off)
+            # static: the physical pose (reference + offset, arms folded) with the soles flat; the
+            # CoM in the L sole's frame (the body turns rigidly onto the flat soles)
+            m = env.model
+            d = mujoco.MjData(m)
+            st = []
+            for eng in ((0.0, 0.0), (1.0, 0.0)):              # the stand, the walking crouch (DS)
+                q = ref_q(K, 0.0, 0.75, np.zeros(3), np.array(eng))
+                d.qpos[:] = 0.0
+                d.qpos[3] = 1.0
+                for nm, v in zip(LEG_JOINTS, q):
+                    d.qpos[m.joint(nm).qposadr[0]] = v + z[names.index(nm)]
+                for nm, v in HOLD_DEG.items():
+                    d.qpos[m.joint(nm).qposadr[0]] = math.radians(v)
+                mujoco.mj_kinematics(m, d)
+                mujoco.mj_comPos(m, d)
+                g = env._sole_gids[0]
+                Rs = d.geom_xmat[g].reshape(3, 3)
+                st.append(float((Rs.T @ (d.subtree_com[0] - d.geom_xpos[g]))[0]))
+            r1 = rollout(K, 0, SCENARIOS["fwd_0.12"][0], feedback=feedback, nominal=True, zero_off=z)
+            rows.append((grp, off, st[0], st[1], r1["fell"], r1["t"], r1["dir"], r1["dist"]))
+    return rows
+
+
+# --------------------------------------------------------------------------- film / audit
+def film(K, out, cmd=(0.12, 0.0, 0.0), view="side", cycles=2, n=16, feedback=False):
+    """a contact sheet of `cycles` steady gait cycles on the bare floor (clean plant), rendered on
+    the CPU (getup_v9_study.render_film: Mesa llvmpipe through EGL)"""
+    import getup_v9_study as GS
+    GS.FILM_VIEWS.setdefault("front", 180.0)
+    t_settle = 1.0 + K["t_sway_on"] + K["t_step_on"] + 1.5
+    f = 0.75
+    secs = t_settle + cycles / f
+    sched = [(1.0, (0, 0, 0)), (secs, tuple(cmd))]
+    r = rollout(K, 0, sched, feedback=feedback, nominal=True, film=True)
+    env, frames = r["film"]
+    k0 = int(round(t_settle / env.control_dt))
+    fl = GS.Film()
+    fl.env, fl.qpos = env, frames[k0:]
+    fl.label = [f"cmd {cmd[0]:+.2f},{cmd[1]:+.2f},{cmd[2]:+.2f}"] * len(fl.qpos)
+    title = (f"walk_ref_analytic {'feedback' if feedback else 'open loop'}: {cycles} cycles at f = {env._gait_freq:.2f} Hz, "
+             f"cmd {tuple(cmd)}, view {view}, clean plant, bare floor")
+    GS.render_film(fl, out, n=n, view=view, title=title)
+    return r, frames[k0:], env
+
+
+def foot_clearance(env, frames):
+    """per swing: the lowest sole-pad point's apex above the floor and the lowest pad height while
+    the foot moves forward (scuff check), from the rollout's qpos; and the soles' pitch at
+    touchdown (deg)"""
+    import mujoco
+    m = env.model
+    d = mujoco.MjData(m)
+    pads = env._pad_gids
+    zs, pit = [], []
+    for qp in frames:
+        d.qpos[:] = qp
+        mujoco.mj_kinematics(m, d)
+        row = []
+        for s in range(2):
+            pz = min(d.geom_xpos[g][2] - m.geom_size[g][0] for g in pads[s])
+            row.append(pz)
+        zs.append(row)
+        pit.append([math.degrees(math.asin(-d.geom_xmat[env._sole_gids[s]].reshape(3, 3)[2, 0])) for s in range(2)])
+    zs, pit = np.array(zs), np.array(pit)
+    out = []
+    for s in range(2):
+        z = zs[:, s]
+        up = z > 0.002
+        # swings: maximal runs of `up`
+        i = 0
+        while i < len(z):
+            if up[i]:
+                j = i
+                while j < len(z) and up[j]:
+                    j += 1
+                if j < len(z) and i > 0:
+                    out.append(dict(side="LR"[s], apex_mm=1000 * float(z[i:j].max()), frames=j - i,
+                                    td_pitch_deg=float(pit[j, s])))
+                i = j
+            else:
+                i += 1
+    return out
+
+
+def audit(K, frames_by_cmd, xml=None):
+    """the proxy self-collision audit (getup_v9_study.Plant: every proxy pair on different links,
+    beyond the zero pose's design overlap) over the reference's steady cycles per command bin
+    and the simulated frames; plus the least arm-to-leg proxy clearance"""
+    import getup_v9_study as GS
+    import paths
+    P = GS.Plant(xml or paths.resolve_plant("bimo_biped_v6ar_meas_sole.xml"))
+    m = P.m
+    arm = P.arm_mask(P.pairs)
+    legs = {b for b in range(m.nbody) if P.bname[b][:2] in ("L_", "R_") and b not in P.arm_set}
+    al = np.array([(a in P.arm_set and b in legs) or (b in P.arm_set and a in legs) for a, b in P.pairs[:, 2:4]])
+    rows = []
+
+    import mujoco
+    ft = np.zeros(6)
+    alp = P.pairs[al]
+
+    def one(q):
+        ex = P.self_pen(q, P.pairs, P.base)
+        P.set_q(q)
+        # the true distance (Plant._dist caps it at 1 mm: it only looks for penetration)
+        dist = np.array([mujoco.mj_geomDistance(m, P.d, int(g1), int(g2), 0.3, ft) for g1, g2 in alp[:, :2]]) \
+            if len(alp) else np.array([np.inf])
+        i = int(np.argmax(ex))
+        return float(ex.max()), GS._pair_str(P, P.pairs[i], ex[i]) if ex.max() > 0 else "", float(dist.min())
+
+    for b in BINS:
+        ph = _wrap(np.arange(64) * 2 * math.pi / 64, np)
+        qs = ref_q(K, ph, 0.75, np.broadcast_to(np.asarray(b, float), (64, 3)), np.ones((64, 2)))
+        worst = (0.0, "", np.inf)
+        for q in qs:
+            qd = {nm: math.degrees(v) for nm, v in zip(LEG_JOINTS, q)}
+            qd.update(HOLD_DEG)
+            e = one(qd)
+            worst = (max(worst[0], e[0]), e[1] if e[0] >= worst[0] and e[1] else worst[1], min(worst[2], e[2]))
+        rows.append(("reference " + str(tuple(b)), *worst))
+    for name, (env, frames) in frames_by_cmd.items():
+        names = [env.model.joint(j).name for j in range(env.model.njnt)]
+        adr = [int(env.model.jnt_qposadr[j]) for j in range(env.model.njnt)]
+        worst = (0.0, "", np.inf)
+        for qp in frames:
+            qd = {nm: math.degrees(qp[a]) for nm, a in zip(names, adr) if nm in P.qadr}
+            e = one(qd)
+            worst = (max(worst[0], e[0]), e[1] if e[0] >= worst[0] and e[1] else worst[1], min(worst[2], e[2]))
+        rows.append(("simulated " + name, *worst))
+    return rows
+
+
+# --------------------------------------------------------------------------- CLI
+def _params(items):
+    P = {}
+    for it in items or []:
+        k, _, v = it.partition("=")
+        if k not in PARAMS:
+            raise SystemExit(f"unknown parameter {k!r}")
+        P[k] = float(v)
+    return P
+
+
+def main(argv=None):
+    import argparse
+    import time
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("nominal", "limits", "grid", "lean", "record", "film", "audit"):
+        p = sub.add_parser(name)
+        p.add_argument("--set", nargs="*", default=[], help="parameter overrides k=v")
+        p.add_argument("--feedback", action="store_true")
+        if name == "grid":
+            p.add_argument("--scen", default=",".join(SCENARIOS))
+            p.add_argument("--n", type=int, default=64)
+            p.add_argument("--s0", type=int, default=1000)
+            p.add_argument("--workers", type=int, default=12)
+        if name == "record":
+            p.add_argument("--out", default=os.path.join(HERE, "walk_ref_v6ar.npz"))
+        if name == "film":
+            p.add_argument("--out", required=True)
+            p.add_argument("--view", default="side")
+            p.add_argument("--cmd3", default="0.12,0,0")
+            p.add_argument("--n", type=int, default=16)
+        if name == "nominal":
+            p.add_argument("--cmd3", default="0.12,0,0")
+            p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
+    a = ap.parse_args(argv)
+    P = _params(a.set)
+    t0 = time.time()
+    K = make_consts(P)
+    hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
+           f"params {dict(sorted(P.items())) or 'defaults'})")
+    if a.cmd == "nominal":
+        c = tuple(float(x) for x in a.cmd3.split(","))
+        r = rollout(K, max(a.seed, 0), [(1.0, (0, 0, 0)), (11.0, c)], feedback=a.feedback, nominal=a.seed < 0,
+                    overload=True)
+        rep = r.pop("overload")
+        print(hdr)
+        print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()})
+        top = sorted(rep.items(), key=lambda kv: -kv[1]["peak_torque"])[:6]
+        print("peak |torque| / stall:", ", ".join(f"{j} {100 * v['peak_torque']:.0f}%" for j, v in top))
+    elif a.cmd == "limits":
+        env = referee_env(11.0, True)
+        print(hdr)
+        print("constants:", {k: round(K[k], 5) for k in ("x_trunk", "x_trunk_stand", "kappa_x", "kappa_y", "z_com",
+                                                         "Tc", "zmp_y", "mass")})
+        print()
+        print("\n".join(limits_lines(K, env._lo, env._hi)))
+        print()
+        print("largest command per axis within: joints <= 180 deg/s, stance ankle <= 38 deg, knee bent >= 15 deg, "
+              "swing toe tipped <= 8 deg, at f = 0.70 / 0.75 / 0.80:")
+        for name, v, why, pk in command_max(K, env._lo, env._hi):
+            print(f"  {name:<12} {v:+.3f}  (peak {pk:.0f} deg/s there; just past it: {', '.join(why)})")
+    elif a.cmd == "grid":
+        res = grid(P, a.scen.split(","), n=a.n, s0=a.s0, feedback=a.feedback, workers=a.workers)
+        print("\n".join(grid_lines(res, hdr + f"  draws {a.n} (seeds {a.s0}..{a.s0 + a.n - 1})")))
+        print(f"\n({time.time() - t0:.0f} s)")
+    elif a.cmd == "lean":
+        print(hdr)
+        print("static: CoM ahead of the sole centre (mm, soles flat; the pads span -61 .. +61 mm about it)")
+        print("walk: 0.12 m/s for 10 s on the clean plant with only this offset")
+        print(f"{'zero offset (both legs)':<26} {'stand':>7} {'crouch':>7}  {'walk 0.12':>18}")
+        for grp, off, s0_, s1_, f1, t1, d1, dist in lean_study(K, a.feedback):
+            print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
+                  f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
+    elif a.cmd == "record":
+        print(record(a.out, K))
+    elif a.cmd == "film":
+        c = tuple(float(x) for x in a.cmd3.split(","))
+        r, frames, env = film(K, a.out, c, a.view, n=a.n, feedback=a.feedback)
+        print(hdr)
+        print("fell" if r["fell"] else "walked", a.out)
+        for s in foot_clearance(env, frames):
+            print(f"  swing {s['side']}: apex {s['apex_mm']:.1f} mm (lowest pad), {s['frames']} ticks in the air, "
+                  f"sole pitch at touchdown {s['td_pitch_deg']:+.1f} deg")
+    elif a.cmd == "audit":
+        fr = {}
+        for b in ((0.12, 0, 0), (0.15, 0, 0), (0, 0.08, 0), (0, 0, 0.5)):
+            r = rollout(K, 0, [(1.0, (0, 0, 0)), (8.0, b)], feedback=a.feedback, nominal=True, film=True)
+            fr[str(b)] = r["film"]
+        print(hdr)
+        print(f"{'poses':<34} {'self-pen. beyond design mm':>26}  {'arm-leg clearance mm':>20}  worst pair")
+        for name, ex, pair, cl in audit(K, fr):
+            print(f"{name:<34} {1000 * ex:>26.1f}  {1000 * cl:>20.1f}  {pair}")
+    print(f"# {time.time() - t0:.0f} s", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
+
