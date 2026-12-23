@@ -428,6 +428,8 @@ def ref_feet(K, phase, freq, cmd3, eng, xp=np, fb=None):
         r = K["swing_match"] * (1.0 - ds) / (1.0 + ds)
         xi =xp.where(swing, -0.5 - r * u + (1.0 + r) * min_jerk(u, xp), 0.5 - xp.clip(w, 0.0, 1.0))
         lift = xp.where(swing, lift_amp * gl * xp.sin(math.pi * u) ** 2, 0.0)
+        if fb is not None and "lift" in fb:             # v2: the halt's brace scales the lift
+            lift = lift * fb["lift"]
         yaw = Sw * xi + side * 0.5 * xp.abs(Sw)
         y0 = side * (K["hip_sep"] / 2 + K["y_foot"])
         cy, sy = xp.cos(yaw), xp.sin(yaw)
@@ -582,6 +584,8 @@ def resolve_walk_ref(spec):
         return None
     if spec == "analytic":
         return WALK_REF_DEFAULT
+    if spec == "analytic2":
+        return WALK_REF_V2
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -601,15 +605,22 @@ def env_setup(spec, act_names, gait_clock, stand_band):
     return K, np.array([LEG_JOINTS.index(n) for n in names])
 
 
-def wref_init(shape=(), xp=np):
-    return xp.zeros(tuple(shape) + (WREF_N,))
+def wref_n(K):
+    """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2"""
+    return WREF_N + (WREF_V2_EXTRA if K.get("v2") else 0)
+
+
+def wref_init(shape=(), xp=np, n=None):
+    return xp.zeros(tuple(shape) + (WREF_N if n is None else n,))
 
 
 def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
     """one control tick of the reference for an env: s (..., WREF_N) its state, cmd3 the
     command the policy sees (vx, vy, wz), phase / freq the env's gait clock (before this tick's
     advance), up / gyro the IMU (feedback only). Returns (new s, the 12 leg targets in
-    LEG_JOINTS order)"""
+    LEG_JOINTS order). A version-2 K (K['v2']) runs wref_step2 (its state is wref_n(K) long)"""
+    if K.get("v2"):
+        return wref_step2(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp)
     eng, cmdf = s[..., 0:2], s[..., 2:5]
     mv = is_moving(K, cmd3, xp)
     cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
@@ -627,6 +638,148 @@ def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
     return xp.concatenate([eng, cmdf, rest], axis=-1), q
 
 
+# --------------------------------------------------------------------------- version 2
+# The analytic controller v2 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 15): v1's gait
+# and feedback plus reactions that use only what the robot senses (the IMU's up vector and gyro).
+# A new name and npz (`analytic2`, sim/walk_ref_v6ar_v2.npz); v1 (`analytic`) is untouched: its K
+# has no 'v2' key, so wref_step runs v1's code.
+#   halt         walking forward, a sustained backward pitch (the tilt from the stand baseline, low-
+#                passed at hb_lp, optionally + hb_kg Tc x the pitch rate) past hb_on = the forward
+#                progress is blocked (a wall or furniture pushing back): the forward command is
+#                ramped out and replaced by a back-off at hb_ret, the swing lift cut by hb_lift (a
+#                brace), turning and sidestep kept, for hb_t s, then ramped back in (a retry); a
+#                command change releases it at once; armed only after hb_arm s of stepping (the
+#                walk's onset lean is not a wall)
+#   catch step   (off: cs_kx 0) the capture tilt beyond a dead band moves the swing foot's landing
+#                spot; measured, it made the wander and the grids worse (section 15)
+#   tracking     the generator walks k x the command on the axes it under-delivers (k_vy; k_back,
+#                k_wz measured and left at 1)
+V2_PARAMS = dict(
+    v2=1.0,
+    hb_on=-1.0,          # rad: the detector under this while walking forward -> halt. -1 (57 deg): OFF, the
+                         # default: measured it moved falls from the walls to the cables (section 15.2);
+                         # -0.052 (-3.0 deg) is the tested setting
+    hb_lp=0.3,           # s: the detector's low-pass on the pitch deviation (+ hb_kg Tc pitch rate)
+    hb_kg=0.0,           # the gyro's weight in it (1: the capture tilt; 0: the tilt alone, measured best)
+    hb_vmin=0.02,        # m/s: "walking forward" = the command's vx above this
+    hb_arm=3.0,          # s: stepping this long (since the stand) before the halt may trigger
+    hb_t=1.0,            # s: the halt's hold before a retry (re-triggered while the lean lasts)
+    hb_rise=0.2,         # s: ramp in
+    hb_fall=0.5,         # s: ramp out (the retry)
+    hb_ret=0.05,         # m/s: back-off while halted
+    hb_lift=0.7,         # 0..1: the share of the swing lift taken out while halted (1: feet stay down)
+    hb_cmd_band=0.03,    # a command change (|d vx| + |d vy| + |d wz| / 5) beyond this releases the halt
+    cs_kx=0.0,           # x z_com: catch-step landing offset per rad of capture tilt beyond the band (0: off)
+    cs_ky=0.0,           # ... lateral
+    cs_dead_x=0.10,      # rad: capture tilt dead band, sagittal
+    cs_dead_y=0.10,      # rad: ... lateral
+    cs_dx_max=0.06,      # m: the catch step's largest offset, sagittal
+    cs_dy_max=0.03,      # m: ... lateral
+    cs_halt=0.0,         # 1: the catch step only while the halt is on (scaled by h)
+    k_vy=1.3,            # tracking gains: vy, backward vx, wz walked = k x the (filtered) command
+    k_back=1.0,
+    k_wz=1.0,
+)
+WREF_V2_EXTRA = 7       # the halt: level h, timer, the command at the trigger (3), the detector's low-pass, arming time
+WALK_REF_V2 = os.path.join(HERE, "walk_ref_v6ar_v2.npz")
+
+
+def _deadzone(c, d, xp=np):
+    return xp.where(c > d, c - d, xp.where(c < -d, c + d, 0.0 * c))
+
+
+def fb_step2(K, s, up, gyro, phase, freq, eng, dt, xp=np, hprev=None):
+    """v2's feedback tick: v1's fb_step (baseline, capture tilt, stance ankles, torso pitch) with the
+    landing spot from the dead-banded capture tilt (the catch step). Returns (state, outputs,
+    the capture tilt (..., 2), the tilt deviation (..., 2))"""
+    pitch, roll = tilt_of_up(up, xp)
+    tilt = xp.stack([pitch, roll], axis=-1)
+    seeded = s["seeded"] > 0.5
+    base = xp.where(seeded[..., None], s["base"], tilt)
+    stepping = eng[..., 1] > 0.0
+    tau = xp.where(stepping, K["fb_tau_walk"], K["fb_tau"])
+    k = xp.where(tau > 0.0, dt / xp.maximum(tau, dt), 0.0)
+    base = base + k[..., None] * (tilt - base)
+    dev = tilt - base
+    rate = xp.stack([gyro[..., 1], gyro[..., 0]], axis=-1)
+    cap_now = dev + K["Tc"] * rate
+    kl = dt / max(K["fb_lp"], dt) if K["fb_lp"] > 0 else 1.0
+    cap = xp.where(seeded[..., None], s["cap"] + kl * (cap_now - s["cap"]), cap_now * 0.0)
+    gl = smoothstep(eng[..., 1], xp)
+    z = K["z_com"]
+    dx = xp.clip(K["cs_kx"] * z * _deadzone(cap[..., 0], K["cs_dead_x"], xp),
+                 -K["cs_dx_max"], K["cs_dx_max"]) * gl
+    dy = xp.clip(-K["cs_ky"] * z * _deadzone(cap[..., 1], K["cs_dead_y"], xp),
+                 -K["cs_dy_max"], K["cs_dy_max"]) * gl
+    if K["cs_halt"] > 0 and hprev is not None:         # the catch step only while halted
+        dx, dy = dx * hprev, dy * hprev
+    tgt = xp.stack([dx, dy], axis=-1)
+    sw, u = swing_u(K, phase, xp)
+    u0 = xp.clip(u - (dt * xp.maximum(freq, 0.3) * 2.0 / (1.0 - K["ds"]))[..., None], 0.0, 1.0)
+    m1, m0 = min_jerk(u, xp), min_jerk(u0, xp)
+    a = xp.clip((m1 - m0) / xp.maximum(1.0 - m0, 1e-6), 0.0, 1.0)
+    a = xp.where(sw, a, 0.0)
+    foot = s["foot"] + a[..., None] * (tgt[..., None, :] - s["foot"])
+    am = K["fb_a_max"]
+    out = dict(foot=foot,
+               ankle=xp.clip(K["fb_ka"] * cap[..., 0], -am, am) * gl,
+               ankle_roll=xp.clip(K["fb_kr"] * cap[..., 1], -am, am) * gl,
+               pitch=xp.clip(-K["fb_kh"] * dev[..., 0], -am, am) * gl)
+    return dict(base=base, foot=foot, cap=cap, seeded=xp.ones_like(s["seeded"])), out, cap, dev
+
+
+def halt_step(K, h, tmr, ctr, xl, arm, x, cmd3, eng, dt, xp=np):
+    """the halt's tick: (level h, timer, the command at the trigger (..., 3), the detector's low-pass,
+    the arming time) -> their new values. x: the detector's input, the pitch deviation from the
+    stand baseline (+ hb_kg Tc x the pitch rate), rad, + forward"""
+    xl = xl + dt / max(K["hb_lp"], dt) * (x - xl)
+    walking = eng[..., 1] > 0.5
+    arm = xp.where(walking, xp.minimum(arm + dt, K["hb_arm"]), 0.0)
+    trig = (xl < K["hb_on"]) & (cmd3[..., 0] > K["hb_vmin"]) & walking & (arm >= K["hb_arm"] - 0.5 * dt)
+    dc = (xp.abs(cmd3[..., 0] - ctr[..., 0]) + xp.abs(cmd3[..., 1] - ctr[..., 1])
+          + xp.abs(cmd3[..., 2] - ctr[..., 2]) / 5.0)
+    tmr = xp.where(trig, K["hb_t"], xp.where(dc > K["hb_cmd_band"], 0.0, xp.maximum(tmr - dt, 0.0)))
+    ctr = xp.where(trig[..., None], cmd3, ctr)
+    h = xp.where(tmr > 0.0, xp.minimum(h + dt / K["hb_rise"], 1.0), xp.maximum(h - dt / K["hb_fall"], 0.0))
+    return h, tmr, ctr, xl, arm
+
+
+def wref_step2(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
+    """v2's tick (wref_step's signature). State: v1's (WREF_N) then the halt's (WREF_V2_EXTRA): its
+    level h, timer, the command at the trigger (3), the detector's low-pass, the arming time.
+    Without the feedback v2 is v1's open loop with the tracking gains (the halt needs the IMU)"""
+    eng, cmdf = s[..., 0:2], s[..., 2:5]
+    mv = is_moving(K, cmd3, xp)
+    cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
+    eng = eng_step(K, eng, mv, dt, xp)
+    rest = s[..., 5:WREF_N]
+    ext = s[..., WREF_N:WREF_N + WREF_V2_EXTRA]
+    fb = None
+    cmdw = cmdf
+    if feedback:
+        lead = s.shape[:-1]
+        fbs = dict(base=s[..., 5:7], foot=xp.reshape(s[..., 7:11], lead + (2, 2)), cap=s[..., 11:13],
+                   seeded=s[..., 13])
+        fbs, fb, cap, dev = fb_step2(K, fbs, up, gyro, phase, freq, eng, dt, xp, hprev=ext[..., 0])
+        rest = xp.concatenate([fbs["base"], xp.reshape(fbs["foot"], lead + (4,)), fbs["cap"],
+                               fbs["seeded"][..., None]], axis=-1)
+        x = dev[..., 0] + K["hb_kg"] * K["Tc"] * gyro[..., 1]
+        h, tmr, ctr, xl, arm = halt_step(K, ext[..., 0], ext[..., 1], ext[..., 2:5], ext[..., 5], ext[..., 6], x,
+                                         cmd3, eng, dt, xp)
+        ext = xp.concatenate([h[..., None], tmr[..., None], ctr, xl[..., None], arm[..., None]], axis=-1)
+        # the halt takes the forward command out and backs off at hb_ret (turn and sidestep kept)
+        vx = cmdf[..., 0]
+        vx = vx - h * (xp.maximum(vx, 0.0) + K["hb_ret"])
+        cmdw = xp.concatenate([vx[..., None], cmdf[..., 1:]], axis=-1)
+        fb = dict(fb, lift=1.0 - K["hb_lift"] * h)
+    # the tracking gains (item D): the generator walks k x the command on the axes it under-delivers;
+    # saturate() still caps the sum of the fractions
+    g = xp.stack([xp.where(cmdw[..., 0] < 0.0, K["k_back"], 1.0), cmdw[..., 1] * 0.0 + K["k_vy"],
+                  cmdw[..., 2] * 0.0 + K["k_wz"]], axis=-1)
+    q = ref_q(K, phase, freq, cmdw * g, eng, xp, fb=fb)
+    return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
+
+
 class WalkRef:
     """the reference's state machine for one env (numpy): call step(cmd3, phase, freq) once per
     control tick, before the action is applied; returns the joint targets"""
@@ -636,7 +789,7 @@ class WalkRef:
         self.reset()
 
     def reset(self):
-        self.s = wref_init()
+        self.s = wref_init(n=wref_n(self.K))
 
     def step(self, cmd3, phase, freq, up=None, gyro=None):
         """up / gyro: the IMU (feedback mode only). The envs' wref_step, so a rollout here is
@@ -673,13 +826,13 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    params = {k: K[k] for k in PARAMS}
+    params = {k: K[k] for k in (dict(PARAMS, **V2_PARAMS) if K.get("v2") else PARAMS)}
     np.savez(path, consts_keys=np.array(keys), consts_vals=vals,
              **{k: np.asarray(K[k], float) for k in ARRAY_KEYS},
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic 2026-12-22"))
+             version=np.array("walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
     return path
 
 
@@ -795,7 +948,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=bool(feedback))
+    extra = (dict(walk_ref="analytic2" if K.get("v2") else "analytic", walk_ref_residual=0.15,
+                  walk_ref_feedback=bool(feedback))
              if via_env else None)
     env = referee_env(secs, nominal, cfg_path, extra, chain)
     obs, _ = env.reset(seed=seed)
@@ -1147,11 +1301,11 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items):
-    P = {}
+def _params(items, v2=False):
+    P = dict(V2_PARAMS) if v2 else {}
     for it in items or []:
         k, _, v = it.partition("=")
-        if k not in PARAMS:
+        if k not in PARAMS and not (v2 and k in V2_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1166,6 +1320,7 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("--set", nargs="*", default=[], help="parameter overrides k=v")
         p.add_argument("--feedback", action="store_true")
+        p.add_argument("--v2", action="store_true", help="the analytic controller v2 (V2_PARAMS; section 15)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1177,7 +1332,7 @@ def main(argv=None):
                            help="add the measured servo response (referee_env chain), e.g. sts2026:8, "
                                 "or an eval_precision --servo-chain name (measured, train-slow, ...)")
         if name == "record":
-            p.add_argument("--out", default=os.path.join(HERE, "walk_ref_v6ar.npz"))
+            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz)")
         if name == "film":
             p.add_argument("--out", required=True)
             p.add_argument("--view", default="side")
@@ -1187,7 +1342,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set)
+    P = _params(a.set, a.v2)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1227,7 +1382,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out, K))
+        print(record(a.out or (WALK_REF_V2 if a.v2 else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
         r, frames, env = film(K, a.out, c, a.view, n=a.n, feedback=a.feedback)

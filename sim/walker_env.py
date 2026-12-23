@@ -3394,7 +3394,7 @@ class BimoWalkerEnv(gym.Env):
                                    * self.imu_noise)
         if self._wr_K is not None:
             import walk_ref_analytic as _wra
-            self._wref = _wra.wref_init()        # stand, the command filter at 0, feedback unseeded
+            self._wref = _wra.wref_init(n=_wra.wref_n(self._wr_K))   # stand, the command filter at 0, feedback unseeded
             self._wr_q = None
         self._step_i = 0
         if self.command_mode:

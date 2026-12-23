@@ -387,7 +387,7 @@ class State(NamedTuple):
     th_t: jax.Array           # (n_servo,) servo temperature, degC (sim/servo_thermal.py); (0,) when
                               # servo_thermal is off
     th_off: jax.Array         # (n_servo,) 1 = cut off over temperature (latched); (0,) when off
-    wref: jax.Array           # (WREF_N,) the analytic walking reference's state (walk_ref_analytic
+    wref: jax.Array           # (wref_n(K),) the analytic walking reference's state (walk_ref_analytic
                               # wref_step: engagement, command filter, feedback); (0,) when off
 
 
@@ -3359,7 +3359,7 @@ class BimoMJXEnv:
         feedback unseeded); (0,) when walk_ref is off"""
         if self._wr_K is None:
             return jp.zeros((0,), dtype=jp.float32)
-        return jp.zeros((self._wra.WREF_N,), dtype=jp.float32)
+        return jp.zeros((self._wra.wref_n(self._wr_K),), dtype=jp.float32)
 
     def _walk_ref_tick(self, state):
         """the analytic walking reference's tick (mirror of walker_env._walk_ref_tick): (its new
