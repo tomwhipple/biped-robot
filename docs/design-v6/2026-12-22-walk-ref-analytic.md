@@ -1947,6 +1947,321 @@ branch:
   wall reaction. Re-record the npz under a new name first (`walk_ref: analytic2` resolves at run time, as
   v1's does).
 
+## 16. Arm deflection as the wall signal (2026-12-23; `--walk-ref analytic3`)
+
+**Question.** §15 constrained the controller to the policy observation. The robot has more: the four arm
+servos (STS3215, shoulder and elbow, position-held at the folded rest) report their present position, and load,
+in the same 50 Hz SYNC READ as the legs. The folded forearm is what touches a wall first (§15.2). Does it deflect
+its servos measurably, early and without false alarms, and does v2's halt + back-off, triggered by it, pass the
+gate?
+
+**Answer: yes, on the referee's 8 seeds, with a thin margin on 64.** v3 (= v2 + the arm-triggered reaction)
+passes the b1r gate under both `off` and `measured`: `lab_wander` 7/8 upright on both, every other term as v2.
+- **The 64-seed wander sample** is 48/64 upright on both chains (v2: 32/64 and 28/64). That is 75 %, the gate's
+  own 6-of-8 rate, so a fresh 8-seed draw passes wander about 2 times in 3.
+- **`lab_route` is unchanged from v2.** Under `measured` it is 45/64 (70 %), below the gate's rate. The arms
+  never fire there: it is not a wall problem.
+- **False triggers:** none on the upright robot in 512 open-floor and kicked episodes on the two chains.
+- **The policy observation is unchanged** (165 inputs). v1 and v2 are bit-identical.
+
+### 16.1 The arm model in the env (checked first)
+
+- **The arms are servos in the plant.** In the b1 config (`walk_ref_referee_b1_config.json`) they are
+  `held_joints`: the shoulders at −15°, the elbows at −95°, and the neck at 0.
+- **They run through the same servo model as the legs.** Every actuator is in `walker_env`'s servo vector, which
+  runs the target chain, the PD law clamped to the torque–speed envelope, and the backlash deadzone (0.7° in the
+  referee).
+- **Their gain is the legs'.** `servo_kp_scale` 2.8 is applied to the arms as to the legs (`asbuilt`: the arms
+  run at the factory P 32 like the rest).
+- **The chain changes nothing for a constant target.** `--servo-chain`'s dead time and lag act on the target,
+  and a held joint's target never changes. Under any chain the hold is the PD on a constant goal, with backlash.
+- **No quantised reading existed for them.** The arms are not in the policy observation. v3 reads them as the
+  observation reads the legs: the joint less the calibration offset, at encoder ticks (`_wref_arm`, both
+  envs; 0.088°/tick).
+- **Two differences from the robot:**
+  - **The elbow rest.** The firmware's home is −100°, the fold hard stop (`firmware/main/home_pose.h`), where
+    the plant holds −95°. On the robot a push from the front loads the elbow's stop, not its servo. So v3 does
+    not use the elbows (below).
+  - **The shoulder rest** (−15°) is itself an estimate on the robot (#368).
+- **The MJX training env** (R3's flags, `--floor-contacts feet`): one forearm collider (contype 6) per arm can
+  touch all 43 world geoms. So the reaction can fire in training.
+
+### 16.2 Measured: deflection, baseline, detection (CPU env, 64 wander seeds, 288 open-floor episodes, both chains)
+
+The open-floor episodes are line_1m, walk_steps L/R, push_gauntlet, probe 0.12/0.24 and turn_180 on 32 seeds,
+plus probe 0.12 under velocity kicks of 0.03–0.3 and 0.06–0.6 m/s (training-style `push_kick`, p 0.02/tick).
+The baseline is the encoder reading less an EMA of itself, τ 1 s, after the arms have settled (t ≥ 4 s).
+
+- **Walking baseline** (no world contact within 1 s; `off` and `measured` alike, kicks included):
+  - shoulder: std 0.02°, p99 0.07–0.08°, max 0.20–0.30° (2–3 ticks);
+  - elbow: std 0.03°, p99 0.14–0.17°, max 0.25°.
+  - The arms do not swing with the gait: they are held, and the torso's accelerations move them less than a
+    tick or two.
+- **Settling after a reset.** The arms drop about 2° in the first 0.1 s and the elbows creep 0.7° over about
+  3 s, inside the backlash. With the detector armed at 3 s, a 3-tick threshold fired on 50 of 288 open-floor
+  episodes, all at t = 3–4 s. Armed at 4 s: none.
+  - The robot holds its arms long before it walks. The firmware arms the detector a few seconds after the arm
+    goal is set.
+- **At a wall** (first arm contacts after ≥ 1 s without any contact):
+  - contact force median 11–14 N, lasting 0.04–0.1 s: the forearm taps and bounces;
+  - the hit side's shoulder moves 0.34–0.51° (median) within 0.1 s, p25 0.10–0.22°, up to 2.6°;
+  - the elbow moves about 0.1°.
+  - The force is mostly backward and sideways (median 8 N and 7 N). The shoulder's pitch axis sees the
+    backward part; a glancing, sideways tap barely moves it.
+  - Contacts load one arm: requiring both shoulders catches 1–3 of 60.
+- **Modelled servo torque** (shoulder):
+  - walking 0.075 N·m, the gravity hold (3 % of stall), p99 0.095 N·m;
+  - contacts median 0.42 N·m (14 %).
+  - The real servo's Present Load (register 60, 0.1 % duty, sign in bit 10) is its own P law on goal − present:
+    0.8 % × (|e| + 1) for |e| ≥ 2 steps, a ±1-step dead band (§ gear-compliance 2026-11-28, 2.18 M holds).
+    It carries nothing that the position error does not, so v3 reads the position.
+
+**Detection** (fire when the rule's deflection ≥ the threshold for `per` ticks, while walking with a forward
+command, t ≥ 4 s). *Arm events* are the first arm contacts after ≥ 1 s free, detected within 0.5 s.
+*False triggers* are counted on the open floor, per 10 s of walking, and in the room as fires with no world
+contact in [−0.3, +0.1] s. Rule *|shoulder|* is either shoulder, either direction, `per` 1:
+
+| threshold (ticks) | off: detected / median / p90 delay | off: false open (episodes of 288) / room | meas: detected / median / p90 | meas: false open / room |
+|---|---|---|---|---|
+| 0.18° (2) | 42/59, 0.02 s, 0.20 s | 0.031/10 s (6) / 0.039 | 46/60, 0.02, 0.10 | 0.036 (7) / 0.027 |
+| 0.26° (3) | 39/59, 0.02, 0.22 | 0 / 0.026 | 44/60, 0.02, 0.17 | 0 / 0.014 |
+| **0.35° (4, chosen)** | **37/59, 0.02, 0.22** | **0 / 0.007** | **39/60, 0.02, 0.21** | **0 / 0** |
+| 0.44° (5) | 34/59, 0.02, 0.23 | 0 / 0 | 35/60, 0.04, 0.26 | 0 / 0 |
+| 0.53° (6) | 33/59, 0.04, 0.29 | 0 / 0 | 33/60, 0.04, 0.24 | 0 / 0 |
+| 0.70° (8) | 28/59, 0.04, 0.32 | 0 / 0 | 28/60, 0.04, 0.35 | 0 / 0 |
+
+- **Variants at 4 ticks:**
+  - `per` 2: +0.02 s of delay, 0–1 event fewer.
+  - Shoulder pushed back only: 34–36 of 60.
+  - Elbows added: 40–41 of 60, but the robot's elbow sits on its stop (§16.1). Closed loop, the elbows bought
+    nothing (wander 11/12 falls without them, 12/13 with, of 64 tuning draws).
+  - Both arms required: 1–2 of 60.
+- **Not detected:** about a third of first arm contacts never move a shoulder 4 ticks (glancing taps). Most are
+  caught at a later, firmer contact.
+
+**Threshold, 4 ticks (0.35°): one tick above the largest walking excursion the model shows.** 3 ticks sits at it:
+it detects more and closed loop gave 7–11/64 falls, but leaves no margin for the real encoder's noise, which the
+model does not have.
+
+### 16.3 v3: what was built
+
+- **`sim/walk_ref_analytic.py` version 3.**
+  - **Name and file.** `resolve_walk_ref("analytic3")` = `sim/walk_ref_v6ar_v3.npz`. The K is
+    `make_consts() + V2_PARAMS + V3_PARAMS` with `v3 = 1`. `record --v3` writes it, and `--v3` works on every
+    subcommand.
+  - **Step function.** `wref_step(..., arm=None)` dispatches to `wref_step3`. It is one numpy / jax function, as
+    before. `arm` is the four arm servos' readings in `WREF_ARM_SERVOS` order (L shoulder, R shoulder, L elbow,
+    R elbow). v1 and v2 ignore it.
+  - **Envs.** `walker_env._wref_arm` and `env_mjx._wref_arm(state)` read the joints less `zero_off`, at ticks,
+    and pass them only for a v3 K. The policy observation does not change.
+- **Detector (`react_step`).**
+  - Each servo's reading less its EMA baseline (`ad_tau` 1 s, frozen while reacting).
+  - Fire when either shoulder is beyond `ad_thr` 0.0061 rad (4 ticks), either direction (`ad_abs` 1), elbows
+    off (`ad_el` 0).
+  - Only while stepping with a forward command (`rx_vmin` 0.02 m/s), and from `ad_arm` 4 s after the start.
+- **Reaction.**
+  - The timer runs `rx_back` + `rx_turn` = 2.5 s down from each fire.
+  - **Back off:** `rx_ret` 0.05 m/s for 1 s, the swing lift × (1 − `rx_lift` 0.5).
+  - **Turn in place** at `rx_wz` 0.5 rad/s for 1.5 s, away from the side whose shoulder moved more (right pushed
+    → turn left).
+  - **Then resume** the operator's command. A wall still there fires it again.
+  - **Smoothing.** Blended in by a level h (0.2 s) and out (0.5 s). Back-off cross-fades to turn over 0.2 s
+    (`rx_blend`). No target jumps.
+  - **Stop.** A command with no forward speed ends it at once.
+  - **Unlike v2's halt, a command change does not release it.** In the room the next command often walks
+    straight back into the same wall: releasing on every change was the main way the prototype still fell
+    (§16.4).
+- **Plumbing:** `train_mjx --walk-ref analytic3`, the preflight's npz names, `eval_precision` /
+  `walk_speed_probe --walk-ref-replay analytic3`. Default-off: nothing changes unless a job names it.
+
+### 16.4 Tuning (seeds 6407–12707, i.e. 100 i + 7 for i = 64–127, disjoint from the 64 test seeds; wander falls of 64, off / measured)
+
+| variant | falls |
+|---|---|
+| v2 (no reaction) | 33 / 33 |
+| prototype: shoulder back ≥ 7 ticks sets v2's halt timer (released by a command change) | 31 / 31 |
+| the same, ≥ 4 ticks, τ 1 s, armed 3 s, 3 s hold | 22 / 24 |
+| v3 reaction (back + turn), shoulder back ≥ 4 ticks | 20 / 24 |
+| + brace (lift × 0.5) | 17 / 19 |
+| + either direction | 11 / 13 |
+| + elbows (either direction) | 11 / 13 |
+| + elbows, armed 4 s (candidate A) | 12 / 13 |
+| **shoulders either direction, armed 4 s, no elbows (committed)** | **11 / 12** |
+| A at 3 ticks | 11 / 11 |
+| A at 3 ticks, armed 3 s | 7 / 8 |
+
+- **Other variants, all within noise or worse:**
+  - turn 0.8 or 1.2 rad/s; turn 2.5 s; back-off 2 s; back-off 0.10 m/s: 19–26.
+  - No back-off (step in place): 23 / 28.
+  - Lift × 0.2: 18 / 19.
+  - A catch step during the reaction (`cs_halt`, k 1–2, dead band 0.03–0.06 rad): 22–31 (worse, as in §15).
+- **Noise.** Re-runs of near-identical variants move ±3 of 64.
+- **Mechanism of the remaining falls** (traces):
+  - the impact itself: detected within 0.02–0.04 s, back-off under way, and the body still topples backward
+    within about 1 s;
+  - leg-first contacts with low furniture that never reach the arms.
+
+### 16.5 Gate table (CPU referee, b1_labc's config, zero action, feedback on, 8 seeds; falls / passes of 8)
+
+| card | v2 off | v2 meas | **v3 off** | **v3 meas** |
+|---|---|---|---|---|
+| stand_10s (8/8) | 8 | 8 | 8 | 8 |
+| line_1m falls (≤ 2) | 0 | 1 | 0 | 1 |
+| walk_steps_L falls | 0 | 1 | 0 | 1 |
+| walk_steps_R falls | 0 | 0 | 0 | 0 |
+| push_gauntlet falls | 0 | 1 | 0 | 1 |
+| **lab_wander upright (≥ 6)** | 5 | 4 | **7** | **7** |
+| lab_route (≥ 6) | 8 | 7 | 8 | 7 |
+| in-range 0.12 / 0.18 / 0.24 m (≥ 0.85) | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 |
+| (lab_cables passes, not gated; falls) | 2; 6 | 3; 3 | 2; 4 | 3; 3 |
+| (turn_180 falls) | 1 | 1 | 1 | 1 |
+| **gate** | FAIL | FAIL | **PASS** | **PASS** |
+
+**64-seed samples** (test seeds 100 i + 7, i < 64; falls of 64, v2 → v3):
+
+| | wander off | wander meas | route off | route meas | cables off | cables meas |
+|---|---|---|---|---|---|---|
+| v2 | 32 | 36 | 11 | 18 | 29 | 20 |
+| v3 | **16** | **16** | 11 | 18 | 26 | 20 |
+
+- **The remaining wander falls,** 16 per chain:
+  - `off`: 11 arm-first, all detected (the body toppled after the impact or later in the room); 4 leg-first
+    (the arms never touched); 1 untouched (seed 707, the walk onset).
+  - `measured`: 9 arm-first, all detected; 6 leg-first; 1 untouched.
+- **Cables:** the reaction fires on 15–16 of 64 cable episodes (a trip jolts the shoulders). Cable falls go 29 →
+  26 (`off`) and stay 20 (`measured`), unlike v2's IMU halt, which added cable falls.
+
+**Nothing else moved:**
+- **Open floor (32 seeds).** Falls on line_1m, walk_steps L/R, push_gauntlet, the three probes and turn_180 are
+  v2's. There were 0 triggers on `off`.
+- **The one trigger on `measured`** (probe 0.12, seed 2307) came during a fall already under way: pitch 52°,
+  roll 47°, base 0.185 m, the arm hitting the floor 0.14 s before the episode ends.
+- **Kicks (probe 0.12 / 0.24 × 32, both ranges).** Falls are v2's. The three triggers, all on `measured`, are
+  the same: arm on the floor mid-fall.
+- **Upright false triggers: 0 of 512** episodes on the two chains.
+- **The 64-draw grids** (seeds 3000–3063, 10 scenarios, `measured` / `factory` / `train-slow`): v3's tables equal
+  v2's line for line. The arms never fire there.
+- **In-range** (`walk_speed_probe`, 8 seeds): v3 = v2 on both chains.
+- **Not re-run:** the self-collision audit and the filmstrip. The reaction only walks commands inside v1's
+  audited bins (back 0.05 m/s with less lift, turn 0.5 rad/s).
+
+### 16.6 Is it useful in the room, not just upright? (wander, 64 test seeds, final v3)
+
+| | off | measured |
+|---|---|---|
+| episodes with a reaction | 39 | 42 |
+| reactions (median / max per episode with one) | 99 (2 / 10) | 123 (2 / 8) |
+| re-fires within 0.3 m of an earlier fire's spot | 56 | 72 |
+| heading change per full reaction, median (p25–p75) | 33° (22–50) | 34° (19–52) |
+| path walked after the first fire, median | 1.87 m | 1.89 m |
+| net displacement from the first fire's spot, median | 0.34 m | 0.34 m |
+| episodes that got ≥ 0.5 m from that spot | 15/39 | 16/42 |
+| path walked per episode, median (v2: 3.71 m) | 4.10 m | 4.12 m |
+
+The robot stays up and keeps walking, about 0.4 m further per 30 s than v2, which falls. But it mostly works
+along the same wall: more than half the reactions re-fire at a spot it already hit. The wander commands are
+random every 3 s and often point it back in.
+
+**The rule matters** (tuning seeds; that run used candidate A's detector, the same for every rule):
+
+| rule | wander falls off / meas | reactions | re-fires at the same spot | heading change per reaction | got ≥ 0.5 m away |
+|---|---|---|---|---|---|
+| back off only, then resume | 15 / 14 | 139 / 129 | 97 / 88 | 10° / 10° | 7 / 7 of 39 |
+| back off + turn 0.5 rad/s × 1.5 s, away from the hit side (committed) | 12 / 13 | 92 / 86 | 48 / 41 | 33° / 31° | 9 / 14 |
+| back off + turn 0.8 × 2.0 s | 12 / 15 | 68 / 73 | 25 / 28 | 46° / 44° | 14 / 15 |
+| back off + turn 1.0 × 2.5 s | 13 / 16 | 72 / 69 | 30 / 26 | 48° / 54° | 9 / 16 |
+
+- **The turn halves the re-approaches** (97 → 48 at the same spot) and saves 2–3 falls.
+- **A larger turn** (about 45°) halves them again, at no clear cost in falls `off` and +2–3 `measured`
+  (noise-level).
+- **The committed 33° is the conservative choice.** Turning toward open space would need a map or a range
+  sensor. Which way is open is not in these signals.
+
+### 16.7 Firmware, parameters, state
+
+- **Signals.**
+  - The arm servos are bus joints 14–17 (R shoulder, R elbow, L shoulder, L elbow; `obs/bus_map.h`,
+    `home_pose.h`).
+  - Their Present Position (register 56, 2 B) is in the 15-byte feedback block (registers 56–70) that
+    `ctrl_task.cpp` `readJoints` already SYNC-READs every 50 Hz tick for every fitted servo (`g_qbus[b]`).
+  - v3 needs the two shoulders' angles, plant frame (`obs::busStepsToAngle` with the cal), handed to the
+    reference each tick. No new bus traffic if the arms are fitted in the cal.
+  - The load register is not needed (§16.2).
+- **Rate.**
+  - Every tick: the median detection is 1 tick after contact.
+  - At 25 Hz it would add 20 ms. The oracle (§15.2) shows the gain fades past about 0.2 s.
+- **Hold.** The arm goal must be constant while walking (the hold), and the detector armed ≥ 4 s after the goal
+  is set or changed.
+- **State.** 9 floats on top of v1's 14 (23):
+  - level h, timer, turn side;
+  - 4 baselines (2 used with the elbows off);
+  - time since start, seeded.
+- **Parameters (`V3_PARAMS`, 15 incl. the `v3` flag):**
+  - detector: `ad_thr` 0.0061 rad, `ad_abs` 1, `ad_el` 0, `ad_tau` 1 s, `ad_arm` 4 s;
+  - reaction: `rx_vmin` 0.02 m/s, `rx_back` 1 s, `rx_turn` 1.5 s, `rx_ret` 0.05 m/s, `rx_wz` 0.5 rad/s,
+    `rx_lift` 0.5, `rx_rise` 0.2 s, `rx_fall` 0.5 s, `rx_blend` 0.2 s.
+  - v2's IMU halt stays off (`hb_on` −1).
+- **Cost per tick on top of v2:** about 45 flops, no transcendental call, closed form.
+  - 4 subtractions, abs, max and compare;
+  - the timers;
+  - the h ramp;
+  - 4 EMA updates;
+  - the cross-fade and the 3-axis command blend.
+
+**A bumper instead? (note for the owner, not a design.)** A contact switch or a force-sensing strip on each
+forearm's front face would beat this signal in three ways:
+- It closes within milliseconds at a few newtons in its normal's direction. It catches the glancing and sideways
+  taps that leave the shoulder's pitch axis unmoved: about a third of first contacts here.
+- It does not depend on the hold's backlash, the encoder's noise or a settling time.
+- It needs no threshold sitting one tick above the gait's own excursions.
+
+It costs wiring to the controller and a mechanical part on the forearm, and it sees only what touches the forearm.
+The leg-first falls (low furniture, 4–6 of the remaining 16) would need a shin bumper or a forward range sensor.
+The arm signal is free and in the model already reaches the gate's rate. Its real-robot noise floor (encoder
+jitter, backlash flop while walking) is the first thing to measure before trusting 4 ticks.
+
+### 16.8 Tests, parity, bit-identity, job files
+
+- **Tests.**
+  - `tests/test_walk_ref_analytic.py`, 6 v3 tests:
+    - state size, dispatch and names, and v1/v2 ignoring `arm`;
+    - numpy == jax with the arm input;
+    - the committed npz is current;
+    - the reaction's state machine: fire on the tick, the turn side from the pushed arm, either direction,
+      under the threshold nothing, elbows nothing, before arming nothing, a backward command nothing, a stop
+      ends it, a slow 1° drift never fires;
+    - the reaction's targets: h 0 = v2; the back phase walks −`rx_ret` with the lift cut; the turn phase walks
+      `side × rx_wz`;
+    - a referee-env walk equal to v2's.
+  - `tests/test_walk_ref_env.py`, 6 v3 tests:
+    - the 23-float state and the arm reading in both envs, the observation unchanged;
+    - a 15 N push on the right forearm while walking fires the reaction within 0.2 s and turns it left, and
+      without the push nothing fires;
+    - trainer, preflight and referee resolve the name;
+    - zero action == the rollout, with and without the feedback;
+    - R30v3 in a subprocess.
+  - **The suite.** Every test file that imports the envs or eval_precision (82 files, incl. both walk-ref
+    files), `-n 8 -p no:cacheprovider`: 814 passed, 11 skipped, 0 failed.
+- **`parity_test.py --walk-ref3` (R30v3): PASS.**
+  - tick numpy vs jax worst 1.5e-12, with the arm input past the threshold in half the states;
+  - airborne qpos 9.6e-12;
+  - state 2.2e-16;
+  - the two envs' arm readings equal (0.0).
+  - R30v3 is in the full suite.
+- **v1 and v2 bit-identical** (`/tmp` hash scripts, a `git archive` of the parent `e05b461e` against this tree;
+  numpy tick, jit jax tick, 3 × 250 referee-env steps, the npz):
+  - v1 `504aea405f84e4bf / 74ca89277c0a30b7 / bd63562b33a949e6 / 07d3e7f78e82b14a`;
+  - v2 `53a329b913ba0e1d / 728627e3c030380b / 5bd251e203adb407 / 0e2d40f081782762`;
+  - equal at both.
+- **Arm R6** (`build/jobs/1223250001-…12`, not queued).
+  - **What they are.** `robot_v9_walk_r6_labc`, `_s1`, `_s2` (seeds 84–86) are R3's flag line with only
+    `--walk-ref analytic3` changed, each with three stock distills.
+  - **Preflight** on a temp queue: 12 of 12 PASS.
+  - **The CPU trainer smoke:** OK for the three teachers (obs 165, act 12, loc 0, scale 0.15, no done in 60
+    steps, the world and the feedback on).
+  - **Before queueing,** the commits must be on `origin/sim/walk-v9-ref2`: the runner checks it out, and
+    `analytic3` exists only from this section on.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -1995,5 +2310,17 @@ branch:
     servo chain's dead time; the record's "catch step" is ruled out for this body at these gains.
   - On `train-slow` the feedback (0.25) falls 4 more of 448 grid runs than the open loop; 0.15 would not,
     at a `measured` travel cost.
+- **Version 3 (§16) passes the gate on the referee's 8 seeds under both chains, with a thin margin.**
+  - The 64-seed wander sample is 48/64 upright (75 %, the gate's own rate), and `measured` route 45/64 (70 %,
+    unchanged from v2: not walls). A fresh 8-seed draw would pass both about 4 times in 10.
+  - The remaining wander falls are the impact itself (detected, still toppled), leg-first contacts the arms
+    never feel, and the walk-onset draw 707.
+  - The arm signal is modelled without encoder noise. The threshold (4 ticks) is one tick above the largest
+    walking excursion in the model. The real robot's arm readings while walking must be logged before it is
+    trusted.
+  - The robot's elbows rest on their fold stop (the plant holds them 5° off it). The shoulder rest is an
+    estimate (#368).
+  - In the room the robot mostly works along the same wall (over half the reactions re-fire at a spot already
+    hit): turning toward open space needs a map or a range sensor.
 - **`walk_ref: analytic` resolves at run time** to `sim/walk_ref_v6ar.npz` in the checkout. A later re-record
   changes what an old run's config means. Record a new npz under a new name.
