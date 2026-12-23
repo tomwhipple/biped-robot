@@ -2771,6 +2771,38 @@ Teacher `r6_labc_s1`:
 - walking falls 6 / 7, wander upright 7, route 8 (`off`), room passes 22 / 19;
 - in range 1.04 / 1.29 / 1.27 and 1.00 / 1.22 / 1.07 m, lean 8.9 / 7.5 / 10.1°.
 
+### 18.3 Seed 86 (`robot_v9_walk_r6_labc_s2`; graded 14:31–14:40)
+
+**It replicates again.**
+- **Gate.** The b1r gate is 3 of 3 on both chains. Beats the reference + feedback: 1 of 3 under `off` (d1, d2 a
+  little short at 0.18 m/s) and **3 of 3 under `measured`**.
+- **Walking falls: 10 → 13 of 192.**
+- **The open floor:** no fall under `off` and one under `measured` (seed 707 on `line_1m` at 10.6 s, not at the
+  onset).
+- **Travel is the highest of any arm:** 1.10 / 1.28 / 1.32 m in range under `measured`.
+- **`lab_wander`:** 2 / 5 falls of 24. This is the one family where the wall still costs something: under
+  `measured` 3 falls come within 1.5 s of a contact (seeds 7 and 707, backward), and 19 of 23 touching episodes
+  survive.
+- **The cables:** 5 falls after the cable under `measured` (seeds 207, 507, 707).
+- **The lean:** 6.8° median, 8.3–9.7° on 707.
+- **Kicks:** 8 / 8 / 8 of 32 at 0.12 m/s.
+- **The reaction.** It fires 18–29 times per student on 8 seeds (`measured`). The back-off is −0.016 to −0.042
+  m/s and the turn 0.21–0.24 rad/s. |a| is unchanged while engaged (0.15–0.16 against 0.17).
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6_labc_s2 d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 1 (7) | 3 (5) | 5 | 19 | 60 % | 1.55 | 1.12 / 1.27 / 1.27 (0/0/0) | 8.2 / 5.9 / 10.2° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s2 d0 | measured | 1 | 0 / 0 | 0 | 0 | 2 (6) | 1 (7) | 2 (6) | 6 | 19 | 50 % | 1.46 | 1.11 / 1.33 / 1.32 (0/0/0) | 7.9 / 5.9 / 9.7° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s2 d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 1 (7) | 1 (7) | 2 | 22 | 100 % | 1.47 | 1.12 / 1.25 / 1.29 (0/0/0) | 6.9 / 5.4 / 8.6° | 0.14, 0 % | **PASS** | no: travel |
+| r6_labc_s2 d1 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 1 (7) | 2 (5) | 4 | 19 | 50 % | 1.43 | 1.09 / 1.32 / 1.33 (0/0/0) | 6.6 / 5.0 / 8.3° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s2 d2 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (6) | 3 | 21 | 33 % | 1.54 | 1.10 / 1.21 / 1.28 (0/1/0) | 7.3 / 5.1 / 8.6° | 0.14, 0 % | **PASS** | no: travel |
+| **r6_labc_s2 d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (7) | 3 | 21 | 67 % | 1.44 | 1.09 / 1.19 / 1.30 (0/1/0) | 6.8 / 5.2 / 8.6° | 0.14, 0 % | **PASS** | **yes** |
+
+Teacher `r6_labc_s2`:
+- training-eval episode 325 at 303M (293–367), reward per step 5.48;
+- walking falls 2 / 4, wander upright 7, route 8 (`off`), room passes 22 / 20;
+- in range 1.10 / 1.32 / 1.30 and 1.10 / 1.25 / 1.33 m, lean 6.7 / 4.4 / 8.7°.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
