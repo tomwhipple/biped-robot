@@ -1153,7 +1153,7 @@ def caveats(episodes):
     if rep:
         L.append("- ONE YIELD MODEL: this plant's roll give replaces the one the run trained with: "
                  + "; ".join(f"{vn} ({', '.join(k)})" for vn, k in rep.items())
-                 + ". Armed grades before 2026-12-23 had both.")
+                 + ". Armed grades on B, C and E before 2026-12-23 had both.")
     err = [e for e in episodes if "error" in e]
     if err:
         L.append(f"- NOT GRADED: {len(err)} of {len(episodes)} episodes raised an error and are counted as "
