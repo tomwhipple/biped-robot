@@ -1608,6 +1608,345 @@ on `measured` (R2B also on `off`). No retraining.
 - the referee's eight seeds again put the open-floor falls on one draw (707). A 64-draw probe would separate
   the arms with less noise.
 
+## 15. Analytic controller v2 (2026-12-23; `--walk-ref analytic2`)
+
+**Question.** v1 + feedback at a zero action is the best walker measured (§11–§14), and its gate misses are
+specific: `lab_wander` 4/8 (walks into walls, pushes 1–4 s, falls backward), cables (swing clearance 10–15 mm),
+1/8 open-floor falls with feedback under `measured`, top speed 0.15 m/s, turn and sidestep tracking 20–70 %,
+backward falls 6–7/64. Can a version 2 of the closed-form controller, with only the signals the policy has
+(IMU up vector and gyro, observed joints, previous actions, command, gait clock), pass the b1r gate under
+`--servo-chain measured` and `off`?
+
+**Answer: no.** v2 as committed passes the same gate terms as v1 and misses the same one: `lab_wander`.
+Each work item was measured and the reason it stops is below:
+- **A (walls).** No reaction built from these signals fixes it.
+  - With a perfect contact detector, which the robot does not have, a halt plus back-off would pass:
+    wander falls 10–13/64.
+  - From the IMU, the wall shows up 0.3–1.3 s late, and under `measured` a lean that size also happens on the
+    open floor.
+  - The best IMU halt took wander from 33 to 18–28 falls of 64. It also added cable falls (+6 to +7 of 32)
+    and cost in-range travel under `measured` (0.88 → 0.84 m at 0.12 m/s).
+  - It is in the code and off by default.
+- **B (feedback).**
+  - **Open floor.** On 32 seeds the feedback already falls less than the open loop on every open-floor card
+    (the 1/8-vs-0/8 of the 8 seeds was the sample). On the 64-draw grids it is at or under the open loop on
+    `measured` and `factory`. On `train-slow` it is 4 falls over the open loop.
+  - **Kicks.** No foot-placement or catch-step variant helped. They made the training env's kick falls
+    worse (54 → 61 of 64).
+- **C (clearance and speed).** Not reachable within the knee's speed: ≥ 20 mm of real clearance needs about a
+  30 mm lift, and that caps the walk at about 0.10 m/s. 0.20–0.24 m/s is past the knee and the ankle at any
+  lift.
+- **D (tracking).** Sidestep travel rose from 20–40 % to 55–63 % (`k_vy` 1.3), capped by `vy_max`, i.e. the
+  knee. Turn and backward gains bought travel only with more falls and are left at 1.
+
+v1 is untouched and bit-identical (§15.8).
+
+### 15.1 What was built
+
+- **`sim/walk_ref_analytic.py` version 2.**
+  - **Name and file.** `resolve_walk_ref("analytic2")` = `sim/walk_ref_v6ar_v2.npz`. The K carries `v2 = 1`
+    plus `V2_PARAMS`. `record --v2` writes it, and `--v2` works on every subcommand (`grid`, `audit`, `film`,
+    `limits`).
+  - **Step function.** `wref_step` dispatches on `K["v2"]` to `wref_step2`: one numpy / jax.numpy function
+    shared by `walker_env` and `env_mjx`, as v1.
+  - **State.** `wref_n(K)` = 14 + 7 = 21 floats for v2.
+  - **Envs.** Both size the state from `wref_n` (`walker_env` `_wref`, `env_mjx` `_wref0`).
+  - **v1 left alone.** v1's K has no `v2` key and runs v1's code.
+  - **Pieces:**
+    - `halt_step`: the halt;
+    - `fb_step2`: v1's feedback plus a dead-banded catch step, off;
+    - tracking gains on the walked command;
+    - the halt's brace: a lift scale, applied in `ref_feet` only when the feedback outputs carry it, so v1's
+      outputs never do.
+- **Plumbing.**
+  - `train_mjx --walk-ref analytic2`, the preflight (the npz check knows the name),
+    `eval_precision --walk-ref-replay analytic2`, `walk_speed_probe --walk-ref-replay analytic2`.
+  - Default-off everywhere: nothing changes unless a job names `analytic2`.
+- **Tests:**
+  - `tests/test_walk_ref_analytic.py`: 7 v2 tests:
+    - state size and dispatch;
+    - the committed default never halts;
+    - numpy == jax over random states, feedback off and on;
+    - the committed npz is current;
+    - the halt's state machine: trigger, arming, hold and retry, release on a command change, never on a
+      backward command;
+    - back-off and brace targets, and h = 0 equals v1;
+    - a short walk on the referee env.
+  - `tests/test_walk_ref_env.py`: 5 v2 tests:
+    - the 21-float state in both envs;
+    - trainer, preflight and referee resolve the name;
+    - zero action == the rollout, open loop and with feedback;
+    - R30v2 in a subprocess.
+  - **The suite.** Every test file that imports the envs or eval_precision (82 files) plus
+    test_walk_ref_analytic, `-n 8 -p no:cacheprovider`: 799 passed, 11 skipped, 2 failed. Both failures
+    were bugs in the new tests: one assumed the halt on, one read the MJX state via `.info`. Fixed and
+    re-run (the two walk-ref files): 34 passed.
+  - `parity_test.py --walk-ref2` (R30v2: a numpy vs jax tick, b airborne residual walk, c state and targets
+    step for step, d liveness): PASS, worst 5e-12 tick, 9.6e-12 qpos, 9e-17 state.
+
+### 15.2 A: the wall reaction (`lab_wander`)
+
+**Diagnosis (v1 + feedback, 64 wander seeds, traces of world contacts and the CoM).**
+- **Falls.** 33/64 fall on both chains (open loop 39–40):
+  - 32 fall within 1.5 s of a contact;
+  - 25 survive a contact;
+  - 6 are never touched;
+  - 1 falls with no contact: seed 707, at the walk onset, the draw every RL student also loses.
+- **What hits first.** The folded forearm, 0.39–0.42 m up, is the most forward part. A wall pushes it back
+  with 10–14 N for 0.1–0.3 s.
+- **The fall, in the traces:**
+  - the gyro pitch rate goes from +9 to −26 deg/s within 40 ms;
+  - the planned swing foot lands in front;
+  - the CoM goes behind both heels (past the 61 mm pad edge);
+  - the robot falls backward within about 1 s.
+  - A sustained push over 1–2 s ends the same way.
+- **Low contacts survive.** Foot and thigh contacts (low obstacles) are mostly survived.
+
+**What would work: an oracle.** The halt below, triggered by the TRUE contact (diagnosis only; the robot has
+no contact sensor), wander falls of 64:
+
+| trigger | off | measured |
+|---|---|---|
+| none (v1 + feedback) | 33 | 33 |
+| true contact, step in place 2 s | 22 | – |
+| true contact, step in place + back off 0.05 m/s, 2 s | 10–11 | 10–13 |
+| the same, 0.2 s after the contact | 21 | 11 |
+| the same, 0.4 s after (+ brace: lift × 0.3) | 24 (15) | 19 (13) |
+| the same, 0.7 s after | 25 | 22 |
+
+- **Speed matters.** The reaction buys the gate only if it comes within about 0.2 s of the contact, and
+  backing off is what works. Stepping in place alone halves the gain.
+- **A catch step makes it worse,** even triggered by the oracle (29–41/64): the swing foot placed further
+  back, 40–80 mm.
+
+**Detecting the wall from the robot's signals (offline, 512 open-floor and 128 wander episodes, both chains;
+121–167 contact events).**
+- **Tilt and capture tilt.** v1's capture tilt (tilt from the stand baseline + Tc × rate) is noisy while
+  walking:
+  - std 2.4° on `off`, 3.4–3.6° on `measured`;
+  - its 0.1 s low-pass dips to −4.5° (median) and −12.9° (worst) on the open floor under `measured`.
+  - The wall's dip is the same size.
+- **Other detectors.** A one-step moving average, low-passes with and without the gyro, a 4 s walking
+  baseline, an adaptive phase-synchronous model of the pitch (LMS, 2 harmonics) and the hip-pitch tracking
+  error (the stance load) were tried, alone and summed:
+  - best realistic: 22 of 512 open-floor episodes triggered with 109 of 167 contacts missed (median delay
+    0.6 s); or few misses and nearly every open episode triggered.
+  - Even an ideal phase-detrended pitch (the per-episode mean gait removed, which a firmware cannot know)
+    gives 40/512 open triggers for 49 % of the contacts caught within 1 s.
+  - The hip error adds no separation.
+- **The physical reason.** The wall's 10–14 N for 0.1–0.3 s moves the torso about as much as the gait's own
+  pitch excursions under the measured servo lag. Half the contacts that matter are caught only once the
+  body is already leaning back, 0.3–1.3 s late.
+
+**The IMU halt, closed loop** (tested setting: pitch from the stand baseline, low-passed 0.3 s, below −3.0°,
+walking forward, armed after 3 s of stepping; then back off at 0.05 m/s with the lift × 0.3 for 1 s, retried
+while the lean lasts, released by a command change):
+
+| v2 variant (64 wander / 32 others) | wander falls off / meas | cables falls off / meas | route falls off / meas | probe 0.12 m meas (32) |
+|---|---|---|---|---|
+| v1 + feedback | 33 / 33 | 17 / 11 | 5 / 9 | 0.88 |
+| halt, tested setting | 28 / 28 | 23 / 18 | 6 / 8 | 0.84 |
+| halt, no brace | 27 / 27 | 23 / 22 | 5 / 10 | 0.84 (16 seeds) |
+| halt, no brace, no back-off | 33 / – | 20 / – | 5 / – | 0.92 off |
+| halt, hold 3 s, arm 4 s, −2.5° | 24 / 18 | – | – | 0.79 |
+| halt, gyro in the detector (capture tilt) | 26 / 21 | – | – | 0.40 (16 seeds) |
+| + forward trunk shift with speed (0.1 m per m/s), 16 seeds open floor: line_1m 2 falls on both chains | 24 / 21 | – | – | 0.95 (16 seeds) |
+| catch step instead (always on, dead band 0.05 rad, k 1.5, ≤ 80 mm) | 52 / – | – | – | – |
+
+- **False triggers on the open floor** (episodes with any halt, tested setting, 32 seeds):
+  - `off`: 0 on line_1m, walk_steps L/R, push_gauntlet, turn_180 and the probes;
+  - `measured`: line_1m 6, push_gauntlet 6, probe 0.12 / 0.18 / 0.24 7 / 6 / 6, walk_steps 0, turn_180 0.
+  - Without the 3 s arming they also fire at the walk onset under `measured` (2–3 s after the start: the
+    onset lean).
+  - In the room: wander 41–45 of 64 episodes, cables 21–25 of 32, route 2–9 of 32.
+- **Why it is off.**
+  - It moves falls from the walls to the cables: room falls summed (wander + route + cables) go 55 → 57
+    `off` and 53 → 54 `measured`.
+  - It costs travel under `measured`.
+  - On the referee's 8 seeds it gives `measured` wander 5/8 and route 5/8, against v1's 4/8 and 7/8.
+  - The back-off steps backward over cables and the halt triggers on cable trips. That is the cable cost.
+- **Kept but off.** It stays in the code (`hb_on = −1` rad = never). `hb_on −0.052` turns it on.
+
+**Best achievable with these signals: wander about 28/64 falls (56 % upright; the gate needs 75 %), at a
+cost in cables.** What would fix it is a contact sense the robot does not have, e.g. forearm bump
+switches, foot load cells, or a forward range sensor. Steering, i.e. not walking into walls, is the residual
+policy's or the planner's job.
+
+### 15.3 B: the feedback, open floor and kicks
+
+**The referee's open-floor cards on 32 seeds (falls of 32; zero action, feedback 0.25 vs open loop):**
+
+| card | open loop off | feedback off | open loop measured | feedback measured |
+|---|---|---|---|---|
+| line_1m | 6 | 2 | 6 | 4 |
+| walk_steps_L | 4 | 2 | 6 | 3 |
+| walk_steps_R | 5 | 2 | 5 | 2 |
+| push_gauntlet | 6 | 2 | 6 | 4 |
+
+The criterion (falls with feedback ≤ open loop) is met on every card. The 8-seed 1/8 against 0/8 was the
+sample.
+
+**The 64-draw grids** (seeds 3000–3063, the `grid` scenarios; falls summed over fwd 0.12/0.18/0.24,
+start-stop, back 0.08, turn L/R):
+
+| chain | open loop | feedback 0.15 | feedback 0.20 | feedback 0.25 (v1, kept) |
+|---|---|---|---|---|
+| `measured` | 30 | 13 | 11 | 13 |
+| `factory` | 22 | 16 | 17 | 22 |
+| `train-slow` | 21 | 21 | 25 | 25 |
+
+- **Gain 0.25 is kept.** `train-slow` is 4 over the open loop, in fwd 0.18/0.24: 7 against 5.
+- **Gain 0.15** is at or under the open loop on all three chains (per scenario within ±2 of 64). It costs
+  `measured` forward: fwd 0.12 ok 55 against 60 of 64, and turn L 179° against 186°.
+- **The MJX training env** at action 0 does not move with the gain either: 19/64 open floor and 54/64 kicked,
+  for both 0.15 and 0.25.
+- So the retune is noise-level on the referee and nil in training. v2 keeps v1's 0.25.
+
+**Kicks, in the training env** (`env_mjx`, jax on CPU, the R5 flag line through `build_env_kw`, 64 per-env DR
+draws, action 0, 0.12 m/s for 10 s; falls of 64, median fall time):
+
+| reference | open floor | kicks 0.03–0.3 m/s | kicks 0.06–0.6 m/s |
+|---|---|---|---|
+| v1 + feedback (= v2) | 19, 2.9 s | 34, 3.4 s | 54, 2.8 s |
+| + catch step (k 1.0, dead band 0.05 rad, ≤ 60 mm) | – | 50 | 61 |
+| + catch step (k 0.5 both axes, dead band 0.03, ≤ 40 mm sagittal) | – | – | 61 |
+| feedback gains 0.4 | – | – | 55 |
+| feedback clip 0.25 rad | – | – | 54 |
+| feedback gains 0.15 | 19 | – | 54 |
+
+- **Capture-point placement and the discrete catch step make kicks worse.** That confirms §5 with the
+  measured chain and lower gains.
+- **The physics.**
+  - A kick of v m/s moves the capture point v × Tc = v × 0.18 s, i.e. 54 mm at 0.3 m/s and 109 mm at
+    0.6 m/s.
+  - The pad's 61 mm half-length holds the first only at the edge. The second needs a step of 0.1 m placed
+    within about 0.2 s.
+  - The servo chain's dead time plus lag (0.1 s or more) and the knee's speed budget leave neither, so a
+    late, shorter step lands the CoM further out.
+  - What the open loop survives is what the ankle strategy holds. The record's 60 of 64 with kicks and the
+    world (§13) is mostly this.
+
+### 15.4 C: clearance and speed (trade table)
+
+Largest forward command whose steady cycle keeps every joint under the budget, the stance ankle ≤ 38°, the
+knee bent ≥ 15° and the swing toe tipped ≤ 8°, at f = 0.70/0.75/0.80 Hz (`command_max`). The STS3215 at 12 V:
+no-load 4.04 rad/s = 231 deg/s measured (`docs/servo-map.md`). Torque at speed: envelope 2.94 N·m × (1 − ω/231).
+
+| commanded lift | budget | top speed | binding past it | torque left at the knee's peak |
+|---|---|---|---|---|
+| 20 mm (v1) | 180 deg/s | 0.151 m/s | joint speed (knee) | 0.65 N·m (22 % of stall) |
+| 20 mm | 200 deg/s | 0.165 | joint speed | 0.40 N·m (14 %) |
+| 25 mm | 180 | 0.127 | joint speed | 0.65 |
+| 25 mm | 200 | 0.145 | toe tip | 0.45 |
+| 30 mm | 180 | 0.093 | joint speed | 0.65 |
+| 30 mm | 200 | 0.106 | toe tip | 0.56 |
+
+- **Lower gait frequency does not help.** f 0.60 / 0.65 Hz at 20 mm gives 0.143–0.150 / 0.147–0.160: the
+  longer step needs the same joint speed. The gait clock is the env's (`--gait-freq 0.7,0.8`) and not the
+  controller's anyway.
+- **Real clearance is 5–9 mm under the commanded lift** (servo lag and the toe tip). v2's filmstrip at
+  0.15 m/s: L 11.7–11.8 mm, R 14.7–14.9 mm apex at 20 mm commanded, as §3. So ≥ 20 mm of real clearance
+  needs about 30 mm commanded, i.e. ≤ 0.10 m/s at 200 deg/s.
+- **A 200 deg/s budget would buy 0.165 m/s at the same 10–15 mm clearance**, with 0.40 N·m left at the
+  knee's peak speed (0.32 N·m at an 11.7 V sag, the stall torque and no-load speed scaled by V/12).
+  - The swing knee's load was not measured. An *assumed* 0.25 kg of shank and foot with its CoM 0.1 m from
+    the knee needs up to 0.25 N·m against gravity (shank horizontal), plus inertia, so the margin is thin.
+    The budget is not relaxed.
+  - The gate counts falls, not speed. The in-range probe passes at 0.15 m/s (0.90 / 1.09 / 1.09 m
+    `measured`, 1.00 / 1.26 / 1.26 `off`).
+- **Chosen: unchanged** (20 mm, 0.15 m/s, 180 deg/s). Cables remain the clearance's: 11–17 falls of 32 with
+  v1 and v2.
+
+### 15.5 D: turn, sidestep, backward (64-draw grids, `measured`; falls, travel of the commanded 10 s)
+
+| gains | side L | side R | turn L | turn R | back 0.08 |
+|---|---|---|---|---|---|
+| 1 (v1) | 0 falls, 0.34 m (42 %) | 0, 0.16 m (20 %) | 0, 186° (65 %) | 3, 177° (62 %) | 3, 0.50 m (62 %) |
+| `k_vy` 1.3 (v2) | 0, 0.47 m (59 %) | 0, 0.44 m (55 %) | = | = | = |
+| `k_vy` 1.6, `k_wz` 1.4, `k_back` 1.3 | 0, 0.47 m | 0, 0.44 m | 3, 203° (71 %) | 11, 179° | 5, 0.60 m (75 %) |
+| `k_vy` 1.3, `k_wz` 1.15 | = | = | 1, 189° | 4, 188° | – |
+
+- **Sidestep is capped by `vy_max`** (0.107 m/s, the knee). 0.08 × 1.3 = 0.104 already walks at it, and
+  1.6 buys nothing more.
+  - On `factory` and `train-slow`, 0.50 / 0.44–0.45 m (55–63 %).
+  - The cost: hip-roll peak load 66 → 90 % of stall in side R, ankle roll 80–81 → 83–85 %, for ≤ 0.30 s.
+- **Turn gains add travel only with more falls** (turn R 3 → 11).
+- **Backward falls 1–3 of 64 on every chain with the feedback.** The record's 6–7/64 was the pre-chain b1
+  referee. The ≤ 2/64 target is met on `factory` and `train-slow`, not on `measured` (3).
+- **≥ 70 % is not met on any axis.** Sidestep is bound by the knee. Turn and backward could reach it only at
+  the cost of falls.
+
+### 15.6 Gate table (CPU referee, b1_labc's config, zero action, feedback on, 8 seeds; falls / passes of 8)
+
+| card | v1 off | v1 meas | v2 off | v2 meas | v2 + halt off | v2 + halt meas |
+|---|---|---|---|---|---|---|
+| stand_10s (8/8) | 8 | 8 | 8 | 8 | 8 | 8 |
+| line_1m falls (≤ 2) | 0 | 1 | 0 | 1 | 0 | 1 |
+| walk_steps_L falls | 0 | 1 | 0 | 1 | 0 | 1 |
+| walk_steps_R falls | 0 | 0 | 0 | 0 | 0 | 0 |
+| push_gauntlet falls | 0 | 1 | 0 | 1 | 0 | 1 |
+| **lab_wander upright (≥ 6)** | **4** | **4** | **5** | **4** | **4** | **5** |
+| lab_route (≥ 6) | 8 | 7 | 8 | 7 | 8 | **5** |
+| in-range 0.12 / 0.18 / 0.24 m (≥ 0.85) | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 | – | 0.84–0.86 (wide) |
+| (lab_cables passes, not gated) | 2 | 3 | 2 | 3 | 1 | 3 |
+| **gate** | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL |
+
+- **"v2" is the committed default**, halt off. "v2 + halt" is the tested halt setting
+  (`scorecard_*wref-analytic2_fb` of that run, overwritten since).
+- **v2's forward cards are v1's bit for bit.** The gain multiplies vy only, and the halt never fires.
+- **The wide sample** (64 wander, 32 route/cables): v2 wander 32 / 36 falls `off` / `measured` against v1's
+  33 / 33. Route 5 / 9 and cables 17 / 11, the same as v1.
+- **In-range** (`walk_speed_probe`, 8 seeds): v2 = v1. **Audit** (proxy self-collision, nominal and simulated
+  poses incl. the sidestep at 1.3×): v2 = v1. 0 mm beyond design except the turn's 2.6 mm reference /
+  0.6 mm simulated foot-plate touch §6 reports. Arm-leg clearance ≥ 24.0 mm.
+- **Filmstrips** (`docs/design-v6/walk_ref_2026-12-23_v2/`): bare floor, 2 cycles.
+  - Side at 0.15 m/s: alternating steps, both feet visibly lifted, upright.
+  - Front at sidestep 0.08: the legs abduct and alternate without crossing.
+
+### 15.7 Parameters, state, firmware cost
+
+- **State.** v1's 14 floats plus the halt's 7: level h, timer, the command at the trigger (3), the detector's
+  low-pass, the arming time. With the halt off, a firmware needs none of the 7.
+- **Parameters (`V2_PARAMS`, 22 floats):**
+  - halt (12): `hb_on` −1 = off (tested −0.052 rad), `hb_lp` 0.3 s, `hb_kg` 0, `hb_vmin` 0.02 m/s, `hb_arm`
+    3 s, `hb_t` 1 s, `hb_rise` 0.2 s, `hb_fall` 0.5 s, `hb_ret` 0.05 m/s, `hb_lift` 0.7, `hb_cmd_band` 0.03;
+  - catch step (7, off): `cs_kx` 0, `cs_ky` 0, `cs_dead_x/y` 0.10 rad, `cs_dx_max` 0.06 m, `cs_dy_max`
+    0.03 m, `cs_halt` 0;
+  - tracking (3): `k_vy` 1.3, `k_back` 1, `k_wz` 1.
+- **Cost per 50 Hz tick on top of v1** (§9: ~100 flops and ~20 transcendental calls):
+  - as committed: 1 multiply (vy × `k_vy`);
+  - with the halt on: ≈ 30 flops (a low-pass, the arming and hold timers, 4 compares, the command-change
+    sum, the h ramp, the walked-vx blend, the lift scale), no transcendental call, 7 floats of state.
+  - Closed form, fixed state, no run-time optimisation.
+
+### 15.8 v1 bit-identical (measured)
+
+`/tmp` hash script, v1 (`analytic`) at the parent commit `16a5c4b1` (a `git archive` export) and at this
+branch:
+- `wref_step` numpy over 256 random states, feedback off and on: `504aea405f84e4bf` both;
+- the same under jit jax: `74ca89277c0a30b7` both;
+- the CPU referee env (b1 config, reference + feedback, DR, 3 seeds × 250 steps of fixed random actions; qpos,
+  qvel, obs, reward, the reference state and targets): `bd63562b33a949e6` both;
+- `sim/walk_ref_v6ar.npz` unchanged: `07d3e7f78e82b14a`.
+
+### 15.9 Arm R5 (job files in `build/jobs/`, not queued)
+
+- **What they are.** `1223240001-robot_v9_walk_r5_labc`, `…0005-…_s1`, `…0009-…_s2` (seeds 84–86) are R3's
+  flag line with `--walk-ref analytic2`, each with three stock distills (`…_s128r24`, `d1`, `d2`;
+  `BRANCH=sim/walk-v9-ref2`).
+- **Checks.**
+  - Preflight on a temp queue (`NIGHT_DIR`, `PREFLIGHT_CODE` = this worktree): the 3 teachers PASS, env
+    built.
+  - The 9 distills fail only on `infra/night_distill.sh is not on origin/sim/walk-v9-ref2`: the branch is
+    not pushed. R3's distills failed the same way before its push.
+  - The CPU trainer smoke (`build_env_kw` → `BimoMJXEnv` → `BatchedEnv`, 8 DR models, the initial policy
+    for 60 steps): OK for all three (obs 165, act 12, loc 0, scale 0.15, finite, no done in 60 steps,
+    the world and the feedback on).
+- **What they test.** As committed, v2 differs from v1 only in the sidestep gain, so R5 tests that and
+  little else. With the halt turned on (`hb_on −0.052`) it would test whether a residual can use, or undo, a
+  wall reaction. Re-record the npz under a new name first (`walk_ref: analytic2` resolves at run time, as
+  v1's does).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -1644,5 +1983,17 @@ on `measured` (R2B also on `off`). No retraining.
   - Seed 707 falls in all 15 students.
 - **The reference is untested on hardware.** The gait clock and the reference would need to run in the
   firmware (§9) before a residual policy can be deployed. The SIL path does not exist.
+- **Version 2 (§15) does not pass the gate either.** It misses `lab_wander` as v1 does, on both chains.
+  - Walls cannot be told from the gait's own pitch with the IMU and joints under the measured servo chain
+    early enough: a halt within ~0.2 s of the contact would pass, the IMU sees it 0.3–1.3 s late. The IMU
+    halt is in the code, off: it trades wall falls for cable falls.
+  - A contact sense (forearm bumpers, foot load, a forward range sensor) or steering is what is missing.
+  - Clearance ≥ 20 mm and speed above 0.165 m/s are bound by the STS3215 knee (§15.4); the swing knee's load
+    was never measured, so the 200 deg/s budget stays unclaimed.
+  - Sidestep reaches 55–63 % (bound by `vy_max`), turn 60–65 %; backward falls 3/64 on `measured`.
+  - Kicks of 0.06–0.6 m/s topple 54 of 64 in the training env at action 0. No foot placement helps within the
+    servo chain's dead time; the record's "catch step" is ruled out for this body at these gains.
+  - On `train-slow` the feedback (0.25) falls 4 more of 448 grid runs than the open loop; 0.15 would not,
+    at a `measured` travel cost.
 - **`walk_ref: analytic` resolves at run time** to `sim/walk_ref_v6ar.npz` in the checkout. A later re-record
   changes what an old run's config means. Record a new npz under a new name.
