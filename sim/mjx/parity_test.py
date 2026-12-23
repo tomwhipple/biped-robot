@@ -75,6 +75,7 @@ Gates (float64, so precision is not the limiter):
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
   R30 the analytic walking reference (walk_ref; sim/walk_ref_analytic.py, #417)
       (R30v2: the same on the analytic controller v2, walk_ref "analytic2"; section 15)
+      (R30v3: the same on v3, walk_ref "analytic3", with the arm servos' readings; section 16)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -101,6 +102,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --servo-thermal  # R29 only
       python parity_test.py --walk-ref       # R30 only
       python parity_test.py --walk-ref2      # R30v2 only
+      python parity_test.py --walk-ref3      # R30v3 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
 """
@@ -1600,16 +1602,19 @@ def servo_thermal_block():
 #        and pays differently.
 #     name "analytic2" (`--walk-ref2`, R30v2): the same four on the analytic controller v2 (its own
 #        state of wref_n(K) = 21: v1's 14 + the halt's 7; section 15).
+#     name "analytic3" (`--walk-ref3`, R30v3): the same on v3 (state 23: v1's 14 + the wall
+#        reaction's 9; section 16), the tick also fed the arm servos' readings (half of them past the
+#        detector's threshold), and in c the arm readings the two envs give it (_wref_arm) compared.
 def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
-    tag = "R30" if name == "analytic" else "R30v2"
+    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
     s0[:, 0:2] = np.clip(s0[:, 0:2], 0.0, 1.0)
     s0[:, 13] = rng.uniform(size=n) < 0.5
-    if K.get("v2"):
+    if K.get("v2") and not K.get("v3"):
         N = wra.WREF_N
         s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                   # halt level
         s0[:, N + 1] = rng.uniform(-0.5, 1.0, n) * K["hb_t"]     # timer (half of them running)
@@ -1619,11 +1624,23 @@ def walk_ref_block(name="analytic"):
     ph, fr = rng.uniform(-np.pi, np.pi, n), rng.uniform(0.7, 0.8, n)
     up = rng.normal([0.0, 0.0, 1.0], 0.05, (n, 3))
     gy = rng.normal(0.0, 0.5, (n, 3))
+    arm = None
+    if K.get("v3"):
+        N = wra.WREF_N
+        s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                                    # reaction level
+        s0[:, N + 1] = rng.uniform(-0.3, 1.0, n) * (K["rx_back"] + K["rx_turn"])  # timer (most running)
+        s0[:, N + 2] = np.sign(rng.uniform(-1, 1, n))                             # turn side
+        s0[:, N + 3:N + 7] = np.radians([-15.0, -15.0, -95.0, -95.0]) + rng.normal(0, 0.01, (n, 4))
+        s0[:, N + 7] = rng.uniform(0.0, 1.2, n) * K["ad_arm"]                    # time since start
+        s0[:, N + 8] = rng.uniform(size=n) < 0.8                                  # seeded
+        s0[:, N + 1] = np.maximum(s0[:, N + 1], 0.0)
+        cmd[:, 0] = rng.uniform(-0.05, 0.25, n)                                   # mostly forward
+        arm = s0[:, N + 3:N + 7] + rng.normal(0.0, 1.5 * K["ad_thr"], (n, 4))     # half past the threshold
     worst_k = 0.0
     for fb in (False, True):
-        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb)
-        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a, 0.02, fb, xp=jp))(
-            *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)))
+        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm)
+        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6]))(
+            *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)), None if arm is None else jp.asarray(arm))
         worst_k = max(worst_k, float(np.max(np.abs(s_np - np.asarray(s_j)))),
                       float(np.max(np.abs(q_np - np.asarray(q_j)))))
     ok_a = worst_k < 1e-9
@@ -1641,10 +1658,13 @@ def walk_ref_block(name="analytic"):
     hoist(c)
     st = g.reset(jax.random.PRNGKey(0))
     act = air_acts(c, 0.357)
-    worst_s = worst_q = 0.0
+    worst_s = worst_q = worst_arm = 0.0
     for t in range(80):
         a = act(t)
         st = sync(st, c, g)
+        if K.get("v3"):
+            worst_arm = max(worst_arm, float(np.max(np.abs(
+                np.asarray(g._wref_arm(st)) - c._wref_arm(c._wref_arm_idx())))))
         c.step(a)
         q_c = c._wr_q.copy()
         st2 = s(st, jp.asarray(a))
@@ -1653,9 +1673,10 @@ def walk_ref_block(name="analytic"):
         worst_s = max(worst_s, float(np.max(np.abs(np.asarray(st.wref) - c._wref))))
         worst_q = max(worst_q, float(np.max(np.abs(np.asarray(q_g) - q_c))))
     eng = c._wref[:2].copy()
-    ok_c = worst_s < 1e-5 and worst_q < 1e-5 and eng[0] > 0.5
+    ok_c = worst_s < 1e-5 and worst_q < 1e-5 and eng[0] > 0.5 and worst_arm < 1e-5
     print(f"== {tag}-c. walk reference state and targets, step for step: {'PASS' if ok_c else 'FAIL'} ==")
-    print(f"   worst |d state| {worst_s:.1e}, |d q_ref| {worst_q:.1e} rad; engagement at the end {eng}")
+    print(f"   worst |d state| {worst_s:.1e}, |d q_ref| {worst_q:.1e} rad; engagement at the end {eng}"
+          + (f"; arm readings |d| {worst_arm:.1e} rad" if K.get("v3") else ""))
 
     c.reset(seed=1)
     c.step(np.zeros(c._nq_act, np.float32))
@@ -1830,6 +1851,10 @@ def main():
         ok = walk_ref_block("analytic2")
         print("\nPARITY (R30v2):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref3" in sys.argv:
+        ok = walk_ref_block("analytic3")
+        print("\nPARITY (R30v3):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref" in sys.argv:
         ok = walk_ref_block()
         print("\nPARITY (R30):", "PASS" if ok else "FAIL")
@@ -1905,7 +1930,7 @@ def main():
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
-               servo_chain_block(),
+               walk_ref_block("analytic3"), servo_chain_block(),
                residual_cost_block()]
     manifold_stats()
     ok = all(results)
