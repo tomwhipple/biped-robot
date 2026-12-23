@@ -10,7 +10,7 @@ without touching the GPU.
 Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   1. job file parses to an arg list (comments/BRANCH stripped like night_run.sh)
   2. --out unique across queue/, queue/done/ and sim/runs/
-  3. --init-from checkpoint exists in sim/runs/
+  3. --init-from checkpoint exists in sim/runs/, or is the --out of an EARLIER queued job
   4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
@@ -295,8 +295,15 @@ def check_job(jf, seen_outs, queued=None):
     # 3) checkpoint
     if init:
         p = os.path.join(CODE, "sim", "runs", init, "params.pkl")     # train_mjx loads ../runs/<init>
-        if not os.path.exists(p):
-            e["errors"].append(f"missing --init-from checkpoint {p}")
+        if init in queued:
+            # a curriculum stage (2026-12-23, #417 R4 -> R4K): the checkpoint is the --out of an
+            # EARLIER queued job (sorted order = run order), as a distill may name its teacher
+            e["env_note"] = f"--init-from {init} trains earlier tonight ({queued[init]['job']})"
+            if not queued[init]["ok"]:
+                e["errors"].append(f"--init-from job {queued[init]['job']} failed pre-flight")
+        elif not os.path.exists(p):
+            e["errors"].append(f"missing --init-from checkpoint {p} (and no EARLIER queued "
+                               "job trains it)")
     # 4) npz as the env resolves it, in the tree the runner will train on
     tree, err = code_tree(job_field(jf, "BRANCH") or "main")
     if err:
@@ -385,6 +392,8 @@ def check_job(jf, seen_outs, queued=None):
                        capture_output=True, text=True, cwd=tree, timeout=600)
     if "OK nq=" in r.stdout:
         e["env"] = r.stdout.strip().splitlines()[-1]
+        if e.get("env_note"):
+            e["env"] += "; " + e["env_note"]
         e["ok"] = not e["errors"]
     else:
         e["errors"].append("env CONSTRUCTION FAILED: " +
