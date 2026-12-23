@@ -2588,6 +2588,147 @@ Teacher `r4k_labc`:
 - walking falls 9 / 8 (`off` / `measured`), room passes 16 / 16;
 - in range 1.04 / 1.14 / 1.21 and 1.05 / 1.15 / 1.17 m, lean 2.8 / 1.6 / 5.2° (`off`).
 
+## 18. R6: the R3 recipe on the v3 controller (graded 2026-12-23, as the runs arrived)
+
+**The arm.** `robot_v9_walk_r6_labc` (seed 84), `_s1`, `_s2` are R3's flag line with only `--walk-ref analytic3`
+changed:
+- feedback on, residual 0.15, kicks 0.06–0.6, the clean start `--policy-zero-init --policy-init-std 0.15`;
+- 300M steps on the lab world, `BRANCH=sim/walk-v9-ref2`;
+- each with three stock distils.
+
+The config carries `walk_ref: analytic3`. The question: does a trained residual on top of v3 (the arm-deflection
+wall reaction, §16) pass the gate, and does it fight or help that reaction?
+
+### 18.1 Seed 84 (graded 12:33–12:50)
+
+**Answer.**
+- **Gate: 3 of 3 students pass the b1r gate on both chains.** This is the first R arm to pass under `measured`.
+  - Two of three (d1, d2) also beat the zero-action reference + feedback under `measured`, so two full passes.
+  - Under `off` none beats it. Every student is 0.01–0.04 m short of 1.26 m at 0.24 m/s; every other term is
+    met.
+  - The zero-action v3 has the same travel and fewer room passes (17), so "beats v3" gives the same counts.
+- **Walking falls: 4 → 13 of 192** (`off` → `measured`). The fewest of any arm: R3 18 → 24, R4K 24 → 24, the
+  zero-action v3 6 / 9 per subject.
+- **`lab_wander`:** 0 falls of 24 under `off` and 2 under `measured`. Every episode that touches the world
+  survives (22 of 22, 19 of 19). The 2 falls are seed 707's forward onset fall, with no contact.
+- **On 32 seeds (`measured`) the residual now beats the analytic baseline it sits on.**
+  - R6 d1 falls 20 and d0 22 of 160 episodes on the five cards. The zero-action v3 falls 35, R3 d0 39, and the
+    v1 reference + feedback 44.
+  - The gain is in the room: wander 2 against v3's 8, route 2–4 against 9, cables 8 against 10.
+  - Line and push are level (4 / 4 each).
+- **The reaction runs as designed; the residual neither fights it nor drives it.**
+  - It fires as often as at zero action.
+  - The commanded turn is achieved as well (0.31–0.34 rad/s against v3's 0.30, for a 0.5 command).
+  - The back-off is about a third slower (−0.028 to −0.031 m/s against −0.045; the command is −0.05).
+  - The residual's size does not change while the reaction is engaged (|a| 0.19–0.20 engaged and not).
+  - What changes is the outcome: 26–28 of 28–29 touching wander episodes survive, against v3's 18 of 25. The
+    residual makes the robot survive the impact that §16.4 found the reaction alone could not.
+- **Kicks** (0.03–0.3): 6 / 4 / 7 of 32 at 0.12 m/s and 8 at 0.24 (d0, d1). That is the best of any subject (R3 6–8
+  and 10, the zero action 13 and 13). At 0.06–0.6: 26–27, unsurvivable as for everything else.
+- **What is left:**
+  - seed 707 on line / push (3 of 3 students under `measured`, forward, 3.5–6.7 s; 1 under `off`);
+  - cable trips on 507 and 707 (5 under `measured`, forward, 0.3–0.9 s after the cable contact);
+  - the onset lean (6.0° median; R3 5.0°, v3 1.4°).
+
+**Zero-action check** (R6's config, the policy replaced by 0): the referee builds v3 from the config.
+- §16.5's v3 columns are reproduced card for card on both chains:
+  - `off`: line 0, steps 0 / 0, push 0, wander upright 7, route 8, cables 4 falls (2 passes), turn 1;
+  - `measured`: 1, 1 / 0, 1, 7, 7, 3 (3), 1;
+  - in range 1.00 / 1.26 / 1.26 and 0.90 / 1.09 / 1.09 m.
+  - Gate PASS on both, as §16.5.
+- The 32-seed zero action reproduces §16's `h.py` numbers and 17.1's `--walk-ref-replay analytic3`: line 4,
+  push 4, wander 8, route 9, cables 10.
+- The zero action under kicks equals §16's (13 / 13 / 30 of 32).
+
+**Method.** As 17.1.1: 8 seeds, both chains, `--trace`, probe, `REFSET=fb`, the 0.03–0.3 kick probe.
+- `grade.py RXDIR=` logs, read-only, at every control tick of the lab scenarios:
+  - the v3 reaction's level h, timer and turn side (`env._wref[14:17]`);
+  - the base's forward speed along its heading and its yaw rate;
+  - the action.
+- **`rxsum.py`** counts from those logs:
+  - fires (any rise of the timer);
+  - falls within 3 s of a fire;
+  - the achieved back-off speed (h > 0.5, timer > 1.6 s) and turn rate signed by the turn side (h > 0.5, timer
+    0.1–1.4 s);
+  - mean |a| engaged against not.
+- Touches are the wrapper's world-contact log.
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6_labc d0 | off | 1 | 0 / 0 | 0 | 1 | 0 (8) | 0 (8) | 1 (7) | 3 | 23 | 100 % | 1.56 | 1.05 / 1.26 / 1.22 (0/0/0) | 7.1 / 5.5 / 9.0° | 0.16, 0 % | **PASS** | no: travel |
+| r6_labc d0 | measured | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 2 (6) | 5 | 21 | 100 % | 1.35 | 1.05 / 1.15 / 1.07 (0/0/0) | 6.9 / 5.3 / 8.5° | 0.16, 0 % | **PASS** | no: travel |
+| r6_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 1 (7) | 1 | 23 | 100 % | 1.56 | 1.04 / 1.27 / 1.25 (0/0/0) | 6.1 / 4.5 / 7.4° | 0.16, 0 % | **PASS** | no: travel |
+| **r6_labc d1** | **measured** | 1 | 0 / 0 | 0 | 1 | 0 (8) | 0 (8) | 1 (7) | **3** | 23 | 67 % | 1.38 | 1.05 / 1.23 / 1.17 (0/0/0) | 6.0 / 4.4 / 7.5° | 0.16, 0 % | **PASS** | **yes** |
+| r6_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 0 (7) | 0 | 23 | – | 1.54 | 1.06 / 1.26 / 1.23 (0/0/0) | 5.9 / 4.5 / 7.6° | 0.16, 0 % | **PASS** | no: travel |
+| **r6_labc d2** | **measured** | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 2 (6) | 5 | 21 | 100 % | 1.38 | 1.04 / 1.15 / 1.09 (0/0/0) | 5.8 / 4.3 / 7.5° | 0.16, 0 % | **PASS** | **yes** |
+
+(d2 `off`, cables: 0 falls and 7 passes of 8; one episode neither fell nor crossed.)
+
+| arm (students) | chain | walking falls of 192 | b1r gate | card terms | beats ref + fb | both | lean median | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | mean abs a (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **R6 (3)** | off | **4** | **3** | 3 | 0 | 0 | 6.1° | 1.05 / 1.26 / 1.23 | 69 | 1 / 0 / 0 / 1 / 0 / 0 / 2 | 0.16 (0.024) |
+| **R6 (3)** | measured | **13** | **3** | 3 | **2** | **2** | 6.0° | 1.05 / 1.18 / 1.11 | 65 | 3 / 0 / 0 / 3 / 2 / 0 / 5 | 0.16 (0.024) |
+| R3 (3; 17.1) | off / measured | 18 / 24 | 0 / 0 | 0 / 0 | 0 / 1 | 0 / 0 | 5.0 / 5.0° | 0.99 / 1.14 / 1.11; 0.95 / 1.10 / 1.11 | 54 / 51 | 0 / 0 / 0 / 0 / 11 / 1 / 6; 1 / 1 / 2 / 1 / 11 / 3 / 5 | 0.13 (0.020) |
+| v3 zero action (per subject) | off / measured | 6 / 9 | PASS / PASS | | – | – | 1.1 / 1.4° | 1.00 / 1.26 / 1.26; 0.90 / 1.09 / 1.09 | 17 / 17 | 0 / 0 / 0 / 0 / 1 / 0 / 4; 1 / 1 / 0 / 1 / 1 / 1 / 3 | 0 |
+
+**32 seeds, `measured`** (falls of 32, passes in brackets; seeds 100 i + 7, i < 32):
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell |
+|---|---|---|---|---|---|---|---|
+| **R6 d1** | 4 (7) | 4 (0) | **2** (30) | **2** (30) | 8 (24) | **20** | 28 / 2 |
+| R6 d0 | 4 (5) | 4 (0) | **2** (30) | 4 (28) | 8 (22) | 22 | 29 / 1 |
+| v3, zero action | 4 (10) | 4 (0) | 8 (24) | 9 (23) | 10 (20) | 35 | 25 / 7 |
+| R3 d0 (17.1) | 4 (0) | 4 (0) | 15 (17) | 4 (28) | 12 (19) | 39 | 26 / 14 |
+| v1 reference + feedback, zero action (17.1) | 4 (10) | 4 (0) | 16 (16) | 9 (23) | 11 (19) | 44 | – |
+
+- **R6 d1's line / push falls** are seeds 707, 2307, 2607 and 2907, R3 d0's draws but 707 for 2407. v3's are
+  107, 1807, 2307 and 2607.
+- **The room gain** is the residual's on top of the reaction. On the same 32 seeds, wander falls go 16 (v1) → 8
+  (v3) → 2 (R6). R3, the same residual training without the reaction, got 15.
+
+**The wall reaction with and without the residual** (`lab_wander`, `measured`; the 8-seed rows are per student):
+
+| subject | wander falls | touching episodes: survived / touched | episodes with a reaction | fires | falls ≤ 3 s after a fire | back-off speed, m/s (command −0.05) | turn rate × side, rad/s (command 0.5) | mean abs a engaged / not |
+|---|---|---|---|---|---|---|---|---|
+| R6 d0, 32 seeds | 2 / 32 | 28 / 29 | 26 | 59 | 2 | −0.031 | +0.31 | 0.198 / 0.192 |
+| R6 d1, 32 seeds | 2 / 32 | 26 / 28 | 23 | 58 | 1 | −0.028 | +0.34 | 0.194 / 0.192 |
+| v3 zero action, 32 seeds | 8 / 32 | 18 / 25 | 19 | 60 | 5 | −0.045 | +0.30 | – |
+| R6 d0 / d1 / d2, 8 seeds | 1 / 0 / 1 | 6/6, 7/7, 6/6 | 5 / 4 / 4 | 13 / 14 / 12 | 1 / 0 / 0 | −0.036 / −0.035 / −0.029 | +0.26 / +0.31 / +0.28 | 0.19–0.20 / 0.19 |
+| v3 zero action, 8 seeds | 1 / 8 | 6 / 6 | 5 | 21 | 0 | −0.018 | +0.26 | – |
+
+- **The residual does not suppress the reaction.**
+  - On 32 seeds it fires as often as the zero action does (58–59 against 60), in more episodes (23–26 against
+    19), because more robots are still walking.
+  - On 8 seeds it fires less (12–14 against 21). v3's seed 207 alone re-fires 7 times along one wall.
+  - The turn is achieved at least as well. A residual that fought the reaction would show
+  fewer completed turns or a reversed back-off. Neither is seen.
+- **It does slow the back-off** by about a third on 32 seeds. In the cables, where the reaction fires 14–16
+  times on a trip, the back-off is near zero (−0.017 / +0.003 m/s; v3 +0.014). So the policy partly holds its
+  ground rather than stepping back.
+- **The residual is not reacting to the reaction:** its |a| is the same engaged and not.
+- **Read with care:** "survived" counts episodes. One contact episode can contain several fires. The 8-seed v3
+  row's back-off speed rests on 5 episodes.
+
+**Kicks** (`kickprobe.py`, `measured`; falls of 32):
+
+| subject | 0.03–0.3 at 0.12 m/s | 0.03–0.3 at 0.24 | 0.06–0.6 at 0.12 |
+|---|---|---|---|
+| R6 d0 / d1 / d2 | **6 / 4 / 7** | 8 / 8 (d0, d1) | 27 / 26 (d0, d1) |
+| R3 d0 / d1 / d2 | 7 / 8 / 6 | 10 (d0) | 28 / 28 / 27 |
+| v3 zero action | 13 | 13 | 30 |
+
+**Teacher** `r6_labc`:
+- training-eval episode 327 steps at 303M (first eval 327, range 300–360), reward per step 5.47;
+- `policy_dist_mean_std` 0.130 at 28M → 0.087;
+- walking falls 2 / 4 (`off` / `measured`), wander upright 8, route 8 (`off`), room passes 21 / 21;
+- in range 1.04 / 1.23 / 1.13 and 1.05 / 1.19 / 1.10 m, lean 6.7 / 5.2 / 8.1° (`off`);
+- b1r gate PASS on both chains.
+
+**Verdict, seed 84: R6 passes.** The b1r gate is 3 of 3 on both chains. Two of three students also beat the
+reference + feedback under `measured`. On 32 seeds R6 halves v3's falls (20–22 against 35 of 160) and is the
+first trained residual to beat the analytic baseline it sits on. One seed: `_s1` and `_s2` decide whether it is
+the recipe.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
