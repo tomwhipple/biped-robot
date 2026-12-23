@@ -586,6 +586,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_DEFAULT
     if spec == "analytic2":
         return WALK_REF_V2
+    if spec == "analytic3":
+        return WALK_REF_V3
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -606,7 +608,10 @@ def env_setup(spec, act_names, gait_clock, stand_band):
 
 
 def wref_n(K):
-    """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2"""
+    """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
+    WREF_N + WREF_V3_EXTRA for v3"""
+    if K.get("v3"):
+        return WREF_N + WREF_V3_EXTRA
     return WREF_N + (WREF_V2_EXTRA if K.get("v2") else 0)
 
 
@@ -614,11 +619,15 @@ def wref_init(shape=(), xp=np, n=None):
     return xp.zeros(tuple(shape) + (WREF_N if n is None else n,))
 
 
-def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
+def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None):
     """one control tick of the reference for an env: s (..., WREF_N) its state, cmd3 the
     command the policy sees (vx, vy, wz), phase / freq the env's gait clock (before this tick's
     advance), up / gyro the IMU (feedback only). Returns (new s, the 12 leg targets in
-    LEG_JOINTS order). A version-2 K (K['v2']) runs wref_step2 (its state is wref_n(K) long)"""
+    LEG_JOINTS order). A version-2 K (K['v2']) runs wref_step2, a version-3 K (K['v3']) wref_step3
+    (their state is wref_n(K) long); arm (..., 4): the arm servos' encoder angles (L shoulder, R
+    shoulder, L elbow, R elbow; rad, as read), v3 only (v1 and v2 ignore it)"""
+    if K.get("v3"):
+        return wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp, arm)
     if K.get("v2"):
         return wref_step2(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp)
     eng, cmdf = s[..., 0:2], s[..., 2:5]
@@ -780,6 +789,109 @@ def wref_step2(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np):
     return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
 
 
+# --------------------------------------------------------------------------- version 3
+# The analytic controller v3 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 16): v2 (its
+# feedback and tracking gains; its IMU halt stays off) with the ARM SERVOS as the wall sensor. The
+# folded forearms reach furthest forward and touch a wall or furniture first; the shoulder servo,
+# position-held at the rest pose, is pushed back against its hold, and its encoder (read every tick
+# with the legs', the same SYNC READ) shows it. A new name and npz (`analytic3`,
+# sim/walk_ref_v6ar_v3.npz); v1 and v2 untouched (their K has no 'v3' key).
+#   detector     each arm servo's angle as read minus a slow baseline (EMA ad_tau, frozen while
+#                reacting); a shoulder pushed BACK (ad_abs: either way; ad_el: or an elbow either way)
+#                past ad_thr while stepping with a forward command, ad_arm s after the start (the
+#                arms settle after power-up) -> a wall
+#   reaction     back off at rx_ret for rx_back s, then turn in place at rx_wz for rx_turn s away from
+#                the side whose shoulder was pushed further (right pushed -> turn left), then the
+#                operator's command again (a wall still there triggers it again). Blended in and out
+#                by a level h (rx_rise, rx_fall) and, back -> turn, over the back phase's last
+#                rx_blend s, so no target jumps. A command without forward speed ends it at once.
+V3_PARAMS = dict(
+    v3=1.0,
+    ad_thr=0.0061,       # rad (0.35 deg, 4 encoder ticks): an arm servo deflected this far past its baseline
+    ad_abs=1.0,          # 1: a shoulder deflected either way counts (0: pushed back only)
+    ad_el=0.0,           # 1: the elbows count too (either way). 0: on the robot the folded elbow rests on its
+                         # fold hard stop (firmware home_pose.h: -100 deg; the plant holds -95), where a push
+                         # from the front loads the stop, not the servo; measured, the elbows add nothing
+    ad_tau=1.0,          # s: the arm servos' baselines (EMA of the reading), frozen while reacting
+    ad_arm=4.0,          # s from the start before the detector may fire (the arms settle after a reset)
+    rx_vmin=0.02,        # m/s: "walking forward" = the command's vx above this; at or below it ends the reaction
+    rx_back=1.0,         # s: the back-off
+    rx_turn=1.5,         # s: the turn in place after it
+    rx_ret=0.05,         # m/s: back-off speed
+    rx_wz=0.5,           # rad/s: the turn command (away from the pushed side)
+    rx_lift=0.5,         # 0..1: the share of the swing lift taken out in the back-off (a brace)
+    rx_rise=0.2,         # s: h's ramp in
+    rx_fall=0.5,         # s: h's ramp out (back to the operator's command)
+    rx_blend=0.2,        # s: back-off -> turn cross-fade (the back phase's last rx_blend s)
+)
+WREF_ARM_SERVOS = ("L_shoulder", "R_shoulder", "L_elbow", "R_elbow")    # the arm input's order
+WREF_V3_EXTRA = 9       # the reaction: level h, timer, turn side; the arm servos' baselines (4); time since start; seeded
+WALK_REF_V3 = os.path.join(HERE, "walk_ref_v6ar_v3.npz")
+
+
+def react_step(K, h, tmr, side, b, t_on, seeded, arm, cmd3, eng, dt, xp=np):
+    """v3's wall reaction tick: (level h, timer, turn side, the arm servos' baselines (..., 4), the time
+    since the start, seeded) -> their new values. arm (..., 4): the arm servos' angles as read (L
+    shoulder, R shoulder, L elbow, R elbow), rad; a shoulder pushed back reads +. The deflection is the
+    shoulders' (signed: back; ad_abs 1: either way) and, with ad_el 1, the elbows' either way. The
+    timer runs rx_back + rx_turn s down from a trigger: back-off while it is above rx_turn, the turn
+    below"""
+    b = xp.where((seeded > 0.5)[..., None], b, arm)
+    d = arm - b
+    sh = xp.abs(d[..., 0:2]) if K["ad_abs"] > 0 else d[..., 0:2]
+    dl, dr = sh[..., 0], sh[..., 1]
+    if K["ad_el"] > 0:
+        dl = xp.maximum(dl, xp.abs(d[..., 2]))
+        dr = xp.maximum(dr, xp.abs(d[..., 3]))
+    x = xp.maximum(dl, dr)
+    t_on = xp.minimum(t_on + dt, K["ad_arm"])
+    walking = eng[..., 1] > 0.5
+    fwd = cmd3[..., 0] > K["rx_vmin"]
+    trig = (x >= K["ad_thr"]) & walking & fwd & (t_on >= K["ad_arm"] - 0.5 * dt)
+    side = xp.where(trig, xp.where(dr >= dl, 1.0, -1.0), side)
+    tmr = xp.where(trig, K["rx_back"] + K["rx_turn"], xp.where(fwd, xp.maximum(tmr - dt, 0.0), 0.0))
+    h = xp.where(tmr > 0.0, xp.minimum(h + dt / K["rx_rise"], 1.0), xp.maximum(h - dt / K["rx_fall"], 0.0))
+    kb = dt / max(K["ad_tau"], dt)
+    b = xp.where((tmr > 0.0)[..., None], b, b + kb * (arm - b))
+    return h, tmr, side, b, t_on, xp.ones_like(seeded)
+
+
+def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None):
+    """v3's tick (wref_step's signature + arm, the arm servos' angles as read (..., 4): L shoulder,
+    R shoulder, L elbow, R elbow). State: v1's
+    (WREF_N) then the reaction's (WREF_V3_EXTRA). Without the feedback or the arm reading v3 is v2's
+    open loop (the reaction needs both: it runs in the feedback controller)"""
+    eng, cmdf = s[..., 0:2], s[..., 2:5]
+    mv = is_moving(K, cmd3, xp)
+    cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
+    eng = eng_step(K, eng, mv, dt, xp)
+    rest = s[..., 5:WREF_N]
+    ext = s[..., WREF_N:WREF_N + WREF_V3_EXTRA]
+    fb = None
+    cmdw = cmdf
+    if feedback:
+        lead = s.shape[:-1]
+        fbs = dict(base=s[..., 5:7], foot=xp.reshape(s[..., 7:11], lead + (2, 2)), cap=s[..., 11:13],
+                   seeded=s[..., 13])
+        fbs, fb, cap, dev = fb_step2(K, fbs, up, gyro, phase, freq, eng, dt, xp, hprev=ext[..., 0])
+        rest = xp.concatenate([fbs["base"], xp.reshape(fbs["foot"], lead + (4,)), fbs["cap"],
+                               fbs["seeded"][..., None]], axis=-1)
+        if arm is not None:
+            h, tmr, side, b, t_on, sd = react_step(K, ext[..., 0], ext[..., 1], ext[..., 2], ext[..., 3:7],
+                                                   ext[..., 7], ext[..., 8], arm, cmd3, eng, dt, xp)
+            ext = xp.concatenate([h[..., None], tmr[..., None], side[..., None], b, t_on[..., None],
+                                  sd[..., None]], axis=-1)
+            # the reaction's command: back off, cross-fade to the turn in place; blended in by h
+            wb = xp.clip((tmr - K["rx_turn"]) / max(K["rx_blend"], dt), 0.0, 1.0)
+            rx = xp.stack([-K["rx_ret"] * wb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
+            cmdw = (1.0 - h)[..., None] * cmdf + h[..., None] * rx
+            fb = dict(fb, lift=1.0 - K["rx_lift"] * h * wb)
+    g = xp.stack([xp.where(cmdw[..., 0] < 0.0, K["k_back"], 1.0), cmdw[..., 1] * 0.0 + K["k_vy"],
+                  cmdw[..., 2] * 0.0 + K["k_wz"]], axis=-1)
+    q = ref_q(K, phase, freq, cmdw * g, eng, xp, fb=fb)
+    return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
+
+
 class WalkRef:
     """the reference's state machine for one env (numpy): call step(cmd3, phase, freq) once per
     control tick, before the action is applied; returns the joint targets"""
@@ -791,13 +903,14 @@ class WalkRef:
     def reset(self):
         self.s = wref_init(n=wref_n(self.K))
 
-    def step(self, cmd3, phase, freq, up=None, gyro=None):
-        """up / gyro: the IMU (feedback mode only). The envs' wref_step, so a rollout here is
-        the env's --walk-ref with a zero action"""
+    def step(self, cmd3, phase, freq, up=None, gyro=None, arm=None):
+        """up / gyro: the IMU (feedback mode only); arm: the shoulders' angles as read (v3). The
+        envs' wref_step, so a rollout here is the env's --walk-ref with a zero action"""
         z = np.zeros(3)
         self.s, q = wref_step(self.K, self.s, np.asarray(cmd3, float)[:3], phase, freq,
                               z if up is None else np.asarray(up, float),
-                              z if gyro is None else np.asarray(gyro, float), self.dt, self.feedback)
+                              z if gyro is None else np.asarray(gyro, float), self.dt, self.feedback,
+                              arm=None if arm is None else np.asarray(arm, float))
         return q
 
 
@@ -826,13 +939,17 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    params = {k: K[k] for k in (dict(PARAMS, **V2_PARAMS) if K.get("v2") else PARAMS)}
+    if K.get("v3"):
+        params = {k: K[k] for k in dict(PARAMS, **V2_PARAMS, **V3_PARAMS)}
+    else:
+        params = {k: K[k] for k in (dict(PARAMS, **V2_PARAMS) if K.get("v2") else PARAMS)}
     np.savez(path, consts_keys=np.array(keys), consts_vals=vals,
              **{k: np.asarray(K[k], float) for k in ARRAY_KEYS},
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
+             version=np.array("walk_ref_analytic v3 2026-12-23" if K.get("v3") else
+                              "walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
     return path
 
 
@@ -918,6 +1035,12 @@ def imu_signals(env):
     return up, gyro
 
 
+def arm_signals(env):
+    """the arm servos' encoder angles (L shoulder, R shoulder, L elbow, R elbow) as the firmware reads
+    them (walker_env._wref_arm: the calibration offset, the tick quantisation): v3's wall signal"""
+    return env._wref_arm(env._wref_arm_idx())
+
+
 def inv_full(env, q):
     """the full action map's inverse: the action whose target is q (clipped to the policy range)"""
     d0, hi, lo = env._default, env._hi, env._lo
@@ -948,7 +1071,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic2" if K.get("v2") else "analytic", walk_ref_residual=0.15,
+    extra = (dict(walk_ref="analytic3" if K.get("v3") else "analytic2" if K.get("v2") else "analytic",
+                  walk_ref_residual=0.15,
                   walk_ref_feedback=bool(feedback))
              if via_env else None)
     env = referee_env(secs, nominal, cfg_path, extra, chain)
@@ -978,7 +1102,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
         else:
             if feedback:
                 up, gyro = imu_signals(env)
-                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro)
+                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro,
+                            arm_signals(env) if K.get("v3") else None)
             else:
                 q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq)
             act = inv_full(env, q)
@@ -1301,11 +1426,12 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False):
-    P = dict(V2_PARAMS) if v2 else {}
+def _params(items, v2=False, v3=False):
+    P = dict(V2_PARAMS, **V3_PARAMS) if v3 else dict(V2_PARAMS) if v2 else {}
+    v2 = v2 or v3
     for it in items or []:
         k, _, v = it.partition("=")
-        if k not in PARAMS and not (v2 and k in V2_PARAMS):
+        if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1321,6 +1447,8 @@ def main(argv=None):
         p.add_argument("--set", nargs="*", default=[], help="parameter overrides k=v")
         p.add_argument("--feedback", action="store_true")
         p.add_argument("--v2", action="store_true", help="the analytic controller v2 (V2_PARAMS; section 15)")
+        p.add_argument("--v3", action="store_true",
+                       help="the analytic controller v3 (V2_PARAMS + V3_PARAMS: the arm wall signal; section 16)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1332,7 +1460,7 @@ def main(argv=None):
                            help="add the measured servo response (referee_env chain), e.g. sts2026:8, "
                                 "or an eval_precision --servo-chain name (measured, train-slow, ...)")
         if name == "record":
-            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz)")
+            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz, v3: _v3.npz)")
         if name == "film":
             p.add_argument("--out", required=True)
             p.add_argument("--view", default="side")
@@ -1342,7 +1470,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2)
+    P = _params(a.set, a.v2, a.v3)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1382,7 +1510,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V2 if a.v2 else WALK_REF_DEFAULT), K))
+        print(record(a.out or (WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2 else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
         r, frames, env = film(K, a.out, c, a.view, n=a.n, feedback=a.feedback)
