@@ -38,6 +38,7 @@ not a version among others.
 | [2026-12-22-subtree-com.md](2026-12-22-subtree-com.md) | the CoM was scaled about the world origin wherever masses were changed after the compile (CPU and Warp, not MJX's jax pipeline): the dynamics were right, the slip penalty, the walk-shift metric and the card's weight-shift numbers were not; what was published on them |
 | [2026-12-23-slip-at-sole.md](2026-12-23-slip-at-sole.md) | the slip penalty reads the foot at the CoM, so about 70 % of its charge on the walking teachers is rocking, not slip; `--slip-at-sole` (off by default) reads the lowest pads instead; the training arm for it, pre-committed and not run |
 | [2026-12-23-armed-adverse-plants.md](2026-12-23-armed-adverse-plants.md) | grade.py's plants B to E on the armed v9 body (#417): what each number is and where it comes from; none is rescaled, because the give at the hip was only measured at one load; on armed plants B, C and E now replace the sag a run trained with instead of adding to it; six v9 students graded before and after (falls unchanged) |
+| [2026-12-23-one-yield-legs-verdicts.md](2026-12-23-one-yield-legs-verdicts.md) | the legs-only verdicts of 12-09 to 12-22 re-read with plant C replacing the sag a run trained with (`GRADE_ONE_YIELD=1`): no pre-committed verdict flips; the recipe's yaw-spin rate share on C falls from 0.61 to 0.34, and the right foot's drag stays its cause |
 
 Records here describe what was true on their date; where one disagrees with
 DESIGN.md, DESIGN.md is current. Evidence logs for options not taken (legs-only

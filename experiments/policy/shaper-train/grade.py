@@ -79,6 +79,7 @@ grade ranks policies on that body under a stated plant and is not a calibrated p
                  (one_yield). On the legs-only body a run trained with the sag keeps its own drawn sag
                  under B, C and E as well, two models of the same give: left as it is, so old grades
                  compare. GRADE_ONE_YIELD=1 replaces it there too
+                 (docs/design-v6/2026-12-23-one-yield-legs-verdicts.md)
   kicks          are velocities: the same push is more momentum on a heavier body, and the yaw
                  kicks were sized on the bench robot's steps
   flail guard    the firmware's limits as they are, tuned on the bench robot"""

@@ -13,4 +13,7 @@ First use, plant C (roll play + inset sole), six policies that spin, 4 seeds:
 | left foot slippery in its swing | 22 / 24 (exploratory version of the script) |
 
 IL students at seeds 129-134 (18, 3 seeds): drag R 0.38, L 0.36; clear R 2.8 mm, L 1.4 mm.
+These have the run's own sag under plant C as well. With `GRADE_ONE_YIELD=1` (one yield model): 18 / 0 / 21 of 24, and drag R 0.30, L 0.30;
+clear R 2.6 mm, L 2.0 mm ([record](../../../docs/design-v6/2026-12-23-one-yield-legs-verdicts.md)).
+
 Verdicts and what followed: the ledger, `docs/design-v6/getup-campaign-2026-10.md`, "Night of 2026-12-21".
