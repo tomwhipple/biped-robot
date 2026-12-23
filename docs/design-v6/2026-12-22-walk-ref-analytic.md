@@ -2729,6 +2729,48 @@ reference + feedback under `measured`. On 32 seeds R6 halves v3's falls (20–22
 first trained residual to beat the analytic baseline it sits on. One seed: `_s1` and `_s2` decide whether it is
 the recipe.
 
+### 18.2 Seed 85 (`robot_v9_walk_r6_labc_s1`; graded 13:33–13:40)
+
+**It replicates.**
+- **Gate.** The b1r gate is 3 of 3 on both chains. Beats the reference + feedback: 2 of 3 under `off` (d0 is 0.01 m
+  short at 0.24 m/s) and **3 of 3 under `measured`**. Full passes: 2 (`off`) and 3 (`measured`) of 3.
+- **Walking falls: 7 → 16 of 192.** Seed 84 had 4 → 13.
+- **`lab_wander`:** 3 / 2 falls of 24. Every touching episode survives under `measured` (20 of 20); 20 of 21
+  under `off`. The 2 `measured` falls are seed 707's forward fall, with no contact.
+- **The rest:**
+  - `lab_cables` is the main miss: 8 falls under `measured`, 6 of them after touching the cable, on five
+    different seeds.
+  - Seed 707 falls on line, steps L and push in 2 of 3 students (5–6 s).
+- **The lean is larger than seed 84's:** 9.0° median, 10.1–11.1° on 707 (seed 84 6.0°). The residual is smaller
+  (|a| 0.14).
+- **Kicks** (0.03–0.3 at 0.12 m/s): 8 / 8 / 8 of 32 (seed 84: 6 / 4 / 7; the zero action 13).
+- **The reaction.** It fires 14–17 times per student on 8 seeds (`measured`). The achieved back-off is slower
+  than seed 84's (−0.016 to −0.026 m/s) and so is the turn (0.13–0.25 rad/s). |a| is again unchanged while
+  engaged (0.166 against 0.160). Seed 85's residual damps the reaction's motion more than seed 84's, with no
+  wall fall.
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6_labc_s1 d0 | off | 0 | 0 / 0 | 0 | 1 | 2 (6) | 0 (8) | 1 (7) | 4 | 21 | 0 % | 1.55 | 1.05 / 1.27 / 1.25 (0/0/0) | 9.6 / 8.0 / 11.1° | 0.14, 0 % | **PASS** | no: travel |
+| r6_labc_s1 d0 | measured | 0 | 1 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (4) | 4 | 19 | 50 % | 1.36 | 1.01 / 1.22 / 1.22 (0/0/0) | 9.6 / 7.8 / 10.9° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s1 d1 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 0 % | 1.41 | 1.05 / 1.27 / 1.27 (0/0/0) | 9.5 / 7.4 / 10.4° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s1 d1 | measured | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 5 (3) | 8 | 18 | 75 % | 1.33 | 1.00 / 1.23 / 1.24 (0/0/0) | 8.9 / 7.1 / 10.2° | 0.14, 0 % | **PASS** | **yes** |
+| r6_labc_s1 d2 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 1 (7) | 1 | 23 | 100 % | 1.55 | 1.06 / 1.29 / 1.28 (0/0/0) | 9.6 / 7.3 / 10.7° | 0.14, 0 % | **PASS** | **yes** |
+| **r6_labc_s1 d2** | **measured** | 1 | 1 / 0 | 0 | 1 | 0 (8) | 0 (8) | 1 (7) | 4 | 23 | 50 % | 1.41 | 1.02 / 1.25 / 1.16 (0/0/1) | 9.0 / 7.1 / 10.1° | 0.14, 0 % | **PASS** | **yes** |
+
+(The forward share counts falls with a trace: under `off`, d0 and d1's only falls are "side" or "back".)
+
+| family | chain | walking falls of 192 | b1r gate | beats ref + fb | both | lean median | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls |
+|---|---|---|---|---|---|---|---|---|---|
+| R6 seed 85 | off | 7 | 3 | 2 | 2 | 9.6° | 1.05 / 1.28 / 1.27 | 66 | 0 / 0 / 0 / 1 / 3 / 0 / 3 |
+| R6 seed 85 | measured | 16 | 3 | 3 | 3 | 9.0° | 1.01 / 1.23 / 1.21 | 60 | 2 / 2 / 0 / 2 / 2 / 0 / 8 |
+| R6 seed 84 (18.1) | off / measured | 4 / 13 | 3 / 3 | 0 / 2 | 0 / 2 | 6.1 / 6.0° | 1.05 / 1.26 / 1.23; 1.05 / 1.18 / 1.11 | 69 / 65 | |
+
+Teacher `r6_labc_s1`:
+- training-eval episode 332 at 303M (305–380), reward per step 5.30;
+- walking falls 6 / 7, wander upright 7, route 8 (`off`), room passes 22 / 19;
+- in range 1.04 / 1.29 / 1.27 and 1.00 / 1.22 / 1.07 m, lean 8.9 / 7.5 / 10.1°.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
