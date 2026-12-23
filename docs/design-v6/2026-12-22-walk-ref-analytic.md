@@ -735,6 +735,17 @@ Zero action on the R1 run's own config reproduces the reference rows (line_1m 1/
 route 95 %). Seeds 507 and 707 fall forward at 2.4–3.0 s on every open-floor card; the reference does not fall
 on them. The policy leans 8.9 / 9.1° on them at 1.4–1.6 s, the reference 0.3 / 1.1°.
 
+### 12.0b Seed 85 (`robot_v9_walk_r1_labc_s1`), first read
+
+| student | chain | line | steps L / R | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m | b1r gate | beats ref |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| d0 | off | 2 | 2 / 1 | 2 | 3 (5) | 1 (7) | 4 (4) | 15 | 16 | 0.76 / 0.88 / 0.85 | no: wander, travel | no: travel |
+| d1 | off | 2 | 2 / 1 | 2 | 4 (4) | 2 (6) | 3 (5) | 16 | 15 | 0.75 / 0.88 / 0.85 | no: wander, travel | no: travel |
+| d2 | off | 2 | 2 / 1 | 2 | 2 (6) | 2 (6) | 5 (3) | 16 | 15 | 0.77 / 0.84 / 0.82 | no: travel | no: travel |
+| d0 | measured | 2 | 1 / 1 | 2 | 4 (4) | 2 (6) | 3 (5) | 15 | 15 | 0.74 / 0.85 / 0.82 | no: wander, travel | no: travel |
+| d1 | measured | 1 | 1 / 1 | 1 | 4 (4) | 2 (6) | 4 (3) | 14 | 13 | 0.74 / 0.83 / 0.80 | no: wander, travel | no: travel |
+| d2 | measured | 1 | 2 / 1 | 1 | 3 (5) | 2 (6) | 4 (3) | 14 | 14 | 0.75 / 0.86 / 0.81 | no: wander, travel | no: travel |
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
