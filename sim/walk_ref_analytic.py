@@ -786,17 +786,19 @@ def _yaw(q):
 
 
 def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=None, overload=False,
-            film=False, cfg_path=None, via_env=False, chain=None):
+            film=False, cfg_path=None, via_env=False, chain=None, act_fn=None):
     """one episode on the referee's env: the reference's targets through the full action map.
     sched [(t_end, cmd3)]. Returns the outcome (fell, its time and direction, the travel in the
     start heading's frame, the yaw change, the end speed) and optionally the overload report
     and the qpos film. via_env: the env's own walk_ref (the recorded npz, residual 0.15) with a
-    zero action instead -- the residual policy's action-0 baseline (K unused)"""
+    zero action instead -- the residual policy's action-0 baseline (K unused). act_fn(obs): with
+    via_env, the residual action from the env's latest observation instead of the zero action
+    (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
     extra = (dict(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=bool(feedback))
              if via_env else None)
     env = referee_env(secs, nominal, cfg_path, extra, chain)
-    env.reset(seed=seed)
+    obs, _ = env.reset(seed=seed)
     if zero_off is not None:
         env._zero_off = np.asarray(zero_off, float)
     if mu and not nominal:
@@ -817,7 +819,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
         cmd = next(c for te, c in sched if t < te - 1e-9)
         env.set_command(float(cmd[0]), float(cmd[1]), float(cmd[2]), 1.0, 0.0)
         if via_env:
-            act = np.zeros(len(env._act_names), np.float32)
+            act = (np.zeros(len(env._act_names), np.float32) if act_fn is None
+                   else np.asarray(act_fn(obs), np.float32))
         else:
             if feedback:
                 up, gyro = imu_signals(env)
@@ -827,7 +830,7 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
             act = inv_full(env, q)
         if film:
             frames.append(env.data.qpos.copy())
-        _, _, term, _, info = env.step(act)
+        obs, _, term, _, info = env.step(act)
         if meter is not None:
             import eval_precision as EP
             EP.overload_tick(meter, view, dt)
