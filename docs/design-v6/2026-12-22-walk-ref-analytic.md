@@ -2534,6 +2534,60 @@ Teacher `r3c_labc`:
 - walking falls 6 / 9 (`off` / `measured`), room passes 20 / 18;
 - in range 1.06 / 1.13 / 1.13 and 1.07 / 1.15 / 1.20 m, lean 9.1 / 6.5 / 9.2° (`off`).
 
+### 17.3 R4K: R4 continued with kicks 0.03–0.3 (graded 11:42–11:50)
+
+**The run.** `robot_v9_walk_r4k_labc`: `--init-from robot_v9_walk_r4_labc`, kicks 0.03–0.3, 300M more steps
+(600M in all), seed 84. The flags are otherwise R4's. It has the three stock distils.
+
+**Answer: the best open floor of any arm, but it meets two of the four terms 17.1 set for preferring 0.03–0.3.**
+- **Gate.** b1r 0 of 3 on both chains: `lab_wander` upright 4–5 of 8 is the only miss. It beats the reference +
+  feedback in 0 of 3 under `off` (travel) and 3 of 3 under `measured`.
+- **Falls: 24 → 24 of 192.** Under `measured` there is not one open-floor fall in three students (line, steps,
+  push: 0). Under `off` there are 3, all on `walk_steps`, all seed 707.
+- **The onset lean is nearly the reference's:** 2.3° median, 4.0–4.4° on 707 (R4 5.1°, R3 5.0°, the reference
+  1.4°). The residual is the largest of the clean-start arms: mean |a| 0.18, still no sample at 0.8.
+- **17.1's terms for preferring 0.03–0.3** (all under `measured`):
+  - walking falls ≤ ~24 of 192: **met** (24);
+  - seed 707's open-floor falls gone: **met** (0);
+  - 0.03–0.3 kick falls at 0.12 m/s ≤ ~7 of 32: **not met**. It falls 10 / 11 / 11, between R4's 10–12 and R3's
+    6–8, and 15 of 32 at 0.24 m/s (R3 10, R4 17, the reference 13).
+  - travel ≥ 1.05 m at 0.12 m/s: **not met**, 1.00 (0.97–1.03). It is 1.22 / 1.23 at 0.18 / 0.24, above R3 and
+    R3C.
+- **On 32 seeds (d0, `measured`): 43 of 160** (R3 d0 39, the v1 reference + feedback 44, v3 35).
+  - Line / push 2 / 2: the fewest of any subject.
+  - `lab_wander` 19: the most, with 29 episodes touching the world and 18 of them falling.
+  - Route 6, cables 14.
+- **Where it fails** (`measured`):
+  - `lab_wander`: 10 of 13 falls are backward within 1.5 s of a wall contact (seeds 7, 207, 407, 507), and 3 are
+    707.
+  - The cables: 5 after the cable (seeds 7, 507), 3 on 707 at the furniture.
+  - The route: 3, all on 707, early (3.3 s).
+- **What it says about the kick range.** Kicks put back on after a no-kick start recover R3's falls and remove
+  the 707 open-floor fall. They keep most of R4's travel and give the smallest lean of any arm. But at 0.03–0.3
+  they buy less kick robustness than training on 0.06–0.6 from the start. It is a continuation at 600M, so it
+  does not separate the range from the history.
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r4k_labc d0 | off | 0 | 1 / 0 | 0 | 0 | 3 (5) | 1 (7) | 3 (5) | 8 | 17 | 50 % | 1.51 | 1.05 / 1.17 / 1.22 (1/1/1) | 2.4 / 1.4 / 4.8° | 0.19, 0 % | no: wander | no: travel |
+| r4k_labc d0 | measured | 0 | 0 / 0 | 0 | 0 | 4 (4) | 1 (7) | 3 (5) | 8 | 16 | 50 % | 1.35 | 0.99 / 1.24 / 1.24 (0/1/1) | 2.2 / 1.4 / 4.0° | 0.18, 0 % | no: wander | **yes** |
+| r4k_labc d1 | off | 0 | 1 / 1 | 0 | 0 | 4 (4) | 1 (7) | 2 (6) | 9 | 17 | 56 % | 1.52 | 1.02 / 1.00 / 1.20 (1/1/1) | 2.4 / 1.4 / 4.9° | 0.19, 0 % | no: wander | no: travel |
+| r4k_labc d1 | measured | 0 | 0 / 0 | 0 | 0 | 5 (3) | 1 (7) | 2 (6) | 8 | 16 | 38 % | 1.43 | 1.03 / 1.19 / 1.22 (1/1/1) | 2.4 / 1.4 / 4.4° | 0.18, 0 % | no: wander | **yes** |
+| r4k_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 4 (4) | 1 (7) | 2 (6) | 7 | 17 | 29 % | 1.57 | 0.98 / 1.19 / 1.17 (0/1/1) | 2.3 / 1.6 / 4.7° | 0.18, 0 % | no: wander | no: travel |
+| r4k_labc d2 | measured | 0 | 0 / 0 | 0 | 0 | 4 (4) | 1 (7) | 3 (5) | 8 | 16 | 25 % | 1.51 | 0.97 / 1.24 / 1.22 (0/1/1) | 2.3 / 1.5 / 4.0° | 0.18, 0 % | no: wander | **yes** |
+
+| arm (students) | chain | walking falls of 192 | b1r gate | card terms | beats ref + fb | lean median | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | 0.03–0.3 kick falls at 0.12, of 96 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R4K (3) | off | 24 | 0 | 0 | 0 | 2.4° | 1.02 / 1.12 / 1.20 | 51 | 0 / 2 / 1 / 0 / 11 / 3 / 7 | |
+| R4K (3) | measured | 24 | 0 | 0 | **3** | 2.3° | 1.00 / 1.22 / 1.23 | 48 | 0 / 0 / 0 / 0 / 13 / 3 / 8 | 32 |
+| R4 (3; 17.1) | measured | 41 | 0 | 0 | 1 | 5.1° | 1.07 / 1.30 / 1.31 | 43 | 3 / 3 / 3 / 3 / 17 / 3 / 9 | 32 |
+| R3 (3; 17.1) | measured | 24 | 0 | 0 | 1 | 5.0° | 0.95 / 1.10 / 1.11 | 51 | 1 / 1 / 2 / 1 / 11 / 3 / 5 | 21 |
+
+Teacher `r4k_labc`:
+- training-eval episode 450 of 500 steps (419–459), reward per step 6.07;
+- walking falls 9 / 8 (`off` / `measured`), room passes 16 / 16;
+- in range 1.04 / 1.14 / 1.21 and 1.05 / 1.15 / 1.17 m, lean 2.8 / 1.6 / 5.2° (`off`).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
