@@ -13,6 +13,9 @@
   5. CPU == MJX: parity_test.py R30 (`--walk-ref`), in a subprocess.
   6. VERSION 2 (`analytic2`, section 15): the envs carry its 21-float state, the trainer / preflight / referee
      resolve the name, zero action walks as the rollout, and R30v2 (`--walk-ref2`).
+  7. VERSION 3 (`analytic3`, section 16): the 23-float state, the arm servos' reading (the policy observation
+     unchanged), a push on a forearm triggers the reaction, trainer / preflight / referee, zero action == the
+     rollout, and R30v3 (`--walk-ref3`).
 """
 import importlib.util
 import inspect
@@ -258,5 +261,87 @@ def test_cpu_mjx_parity_v2():
     """sim/mjx/parity_test.py R30v2, in a subprocess."""
     env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
     p = subprocess.run([sys.executable, "parity_test.py", "--walk-ref2"], cwd=os.path.join(SIM, "mjx"),
+                       env=env, capture_output=True, text=True, timeout=1800)
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+
+
+# -- 7. version 3 (section 16): the arm servos as the wall signal ------------------------------
+def test_v3_env_state_map_and_arm_reading():
+    e = _cpu(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True)
+    e.reset(seed=0)
+    z = np.zeros(e.action_space.shape, np.float32)
+    for _ in range(30):
+        e.step(z)
+    assert e._wr_K.get("v3") and e._wref.shape == (WRA.wref_n(e._wr_K),) == (23,)
+    np.testing.assert_array_equal(e._action_to_ctrl(z), np.clip(e._wr_q, e._lo, e._hi))
+    # the arm reading: the held servos' joints, at encoder ticks, the policy observation untouched
+    idx = e._wref_arm_idx()
+    assert [e._servo_names[i] for i in idx] == list(WRA.WREF_ARM_SERVOS)
+    a = e._wref_arm(idx)
+    np.testing.assert_allclose(a, e.data.qpos[e._jq0 + idx], atol=np.radians(0.088))
+    assert e.observation_space.shape == _cpu().observation_space.shape
+    from env_mjx import BimoMJXEnv
+    g = BimoMJXEnv(**_kw("--walk-ref", "analytic3", "--walk-ref-residual", "0.15", "--walk-ref-feedback"))
+    import jax
+    st = g.reset(jax.random.PRNGKey(0))
+    assert st.wref.shape == (23,) and g._wref_arm(st).shape == (4,)
+
+
+def test_v3_a_push_on_the_forearm_triggers_the_reaction():
+    """walking forward on the CPU env, a 15 N push backward on the right forearm for 0.2 s: the shoulder
+    deflects, the reaction starts and turns left (+); without the push nothing triggers"""
+    import mujoco
+    out = {}
+    for push in (False, True):
+        e = _cpu(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True)
+        e.reset(seed=0)
+        bid = mujoco.mj_name2id(e.model, mujoco.mjtObj.mjOBJ_BODY, "R_forearm")
+        z = np.zeros(e.action_space.shape, np.float32)
+        tm = []
+        for k in range(400):
+            on = push and 300 <= k < 310
+            e.data.xfrc_applied[bid, :3] = (-15.0, 0.0, 0.0) if on else (0.0, 0.0, 0.0)
+            e.step(z)
+            tm.append((e._wref[WRA.WREF_N + 1], e._wref[WRA.WREF_N + 2]))
+        out[push] = np.array(tm)
+    assert out[False][:, 0].max() == 0.0
+    k = int(np.argmax(out[True][:, 0] > 0))
+    assert 300 <= k <= 310 and out[True][k, 1] == 1.0
+
+
+def test_v3_trainer_preflight_referee(tmp_path):
+    kw = _kw("--walk-ref", "analytic3", "--walk-ref-residual", "0.15", "--walk-ref-feedback")
+    assert kw["walk_ref"] == "analytic3"
+    pf = _preflight()
+    pf.CODE = os.path.abspath(ROOT)
+    pf.VENV = sys.executable
+    jf = tmp_path / "1223250001-x"
+    jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref3_preflight_test_never_a_run --robot "
+                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic3 "
+                  "--walk-ref-residual 0.15 --walk-ref-feedback\n")
+    e = pf.check_job(str(jf), set())
+    assert e["ok"], e
+    import eval_precision as EP
+    import paths
+    cfg = EP.apply_walk_ref_replay(json.load(open(B1_CFG)), "analytic3", True)
+    env = EP.make_env(cfg, 2.0, False, paths.resolve_plant(cfg["xml_path"]))
+    assert env._wr_K.get("v3") and env.walk_ref_feedback
+
+
+@pytest.mark.parametrize("feedback", [False, True])
+def test_v3_zero_action_reproduces_the_rollout(feedback):
+    K = WRA.load_consts(WRA.resolve_walk_ref("analytic3"))
+    sched = [(1.0, (0.0, 0.0, 0.0)), (4.0, (0.12, 0.0, 0.0))]
+    for seed in (3000, 3001):
+        a = WRA.rollout(K, seed, sched, feedback=feedback)
+        b = WRA.rollout(K, seed, sched, feedback=feedback, via_env=True)
+        assert a["fell"] == b["fell"]
+        assert abs(a["fwd"] - b["fwd"]) < 0.01 and abs(a["yaw"] - b["yaw"]) < 1.0, (a, b)
+
+
+def test_cpu_mjx_parity_v3():
+    """sim/mjx/parity_test.py R30v3, in a subprocess."""
+    env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
+    p = subprocess.run([sys.executable, "parity_test.py", "--walk-ref3"], cwd=os.path.join(SIM, "mjx"),
                        env=env, capture_output=True, text=True, timeout=1800)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]

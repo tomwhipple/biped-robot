@@ -5,7 +5,9 @@ the limits the record states (joint speeds, the policy range with 2 deg margin, 
 the knee's reach), numpy == jax (the envs' two copies), the npz round trip, and a short open-loop
 walk on the referee's CPU env. Version 2 (`analytic2`, section 15): numpy == jax on its own state,
 the committed npz current, the halt's state machine (trigger, arming, hold, release on a command
-change, back-off and brace).
+change, back-off and brace). Version 3 (`analytic3`, section 16): numpy == jax with the arm input, the
+committed npz current, the wall reaction (trigger on a shoulder deflection either way, arming, threshold,
+the turn away from the pushed side, release, baseline drift) and its targets.
 """
 import math
 import os
@@ -341,3 +343,161 @@ def test_v2_halt_backs_off_and_braces(K2):
 def test_v2_short_walk_on_the_referee_env(K2):
     r = W.rollout(K2, 3001, [(1.0, (0, 0, 0)), (5.0, (0.12, 0, 0))], feedback=True)
     assert not r["fell"] and r["fwd"] > 0.25
+
+
+# -- version 3 (section 16): the arm servos as the wall signal ----------------------------------
+ARM_REST = np.radians([-15.0, -15.0, -95.0, -95.0])     # WREF_ARM_SERVOS' rest (L sh, R sh, L el, R el)
+
+
+@pytest.fixture(scope="module")
+def K3():
+    return dict(W.make_consts(), **W.V2_PARAMS, **W.V3_PARAMS)
+
+
+def _v3_inputs(rng, n, K3):
+    N = W.WREF_N
+    s0, cmd, ph, f, up, gy = _v2_inputs(rng, n, dict(K3, v3=0.0))     # v2's draws on a 21-wide state
+    s0 = np.concatenate([s0[:, :N], np.zeros((n, W.WREF_V3_EXTRA))], axis=1)
+    s0[:, N] = rng.uniform(0.0, 1.0, n)
+    s0[:, N + 1] = np.maximum(rng.uniform(-0.3, 1.0, n), 0.0) * (K3["rx_back"] + K3["rx_turn"])
+    s0[:, N + 2] = np.sign(rng.uniform(-1.0, 1.0, n))
+    s0[:, N + 3:N + 7] = ARM_REST + rng.normal(0.0, 0.01, (n, 4))
+    s0[:, N + 7] = rng.uniform(0.0, 1.2, n) * K3["ad_arm"]
+    s0[:, N + 8] = rng.uniform(size=n) < 0.8
+    arm = s0[:, N + 3:N + 7] + rng.normal(0.0, 1.5 * K3["ad_thr"], (n, 4))
+    return s0, cmd, ph, f, up, gy, arm
+
+
+def test_v3_state_size_dispatch_and_names(K, K2, K3):
+    assert W.wref_n(K3) == 14 + W.WREF_V3_EXTRA == 23 and W.wref_n(K2) == 21 and W.wref_n(K) == 14
+    assert W.resolve_walk_ref("analytic3").endswith("walk_ref_v6ar_v3.npz")
+    assert W.WREF_ARM_SERVOS == ("L_shoulder", "R_shoulder", "L_elbow", "R_elbow")
+    s0, cmd, ph, f, up, gy, arm = _v3_inputs(np.random.default_rng(6), 16, K3)
+    for fb in (False, True):
+        s, q = W.wref_step(K3, s0, cmd, ph, f, up, gy, 0.02, fb, arm=arm)
+        assert s.shape == s0.shape and q.shape == (16, 12) and np.all(np.isfinite(q))
+    # v1 and v2 ignore the arm input
+    s1, q1 = W.wref_step(K2, _v2_inputs(np.random.default_rng(7), 4, K2)[0], cmd[:4], ph[:4], f[:4], up[:4],
+                         gy[:4], 0.02, True)
+    s1a, q1a = W.wref_step(K2, _v2_inputs(np.random.default_rng(7), 4, K2)[0], cmd[:4], ph[:4], f[:4], up[:4],
+                           gy[:4], 0.02, True, arm=arm[:4])
+    assert np.array_equal(q1, q1a) and np.array_equal(s1, s1a)
+
+
+def test_v3_numpy_and_jax_agree(K3):
+    jax = pytest.importorskip("jax")
+    import jax.numpy as jnp
+    jax.config.update("jax_enable_x64", True)
+    try:
+        s0, cmd, ph, f, up, gy, arm = _v3_inputs(np.random.default_rng(8), 64, K3)
+        for fb in (False, True):
+            s_np, q_np = W.wref_step(K3, s0, cmd, ph, f, up, gy, 0.02, fb, arm=arm)
+            s_j, q_j = jax.jit(lambda *a: W.wref_step(K3, *a[:6], 0.02, fb, xp=jnp, arm=a[6]))(
+                *(jnp.asarray(x) for x in (s0, cmd, ph, f, up, gy, arm)))
+            np.testing.assert_allclose(np.asarray(s_j), s_np, atol=1e-9)
+            np.testing.assert_allclose(np.asarray(q_j), q_np, atol=1e-9)
+    finally:
+        jax.config.update("jax_enable_x64", False)
+
+
+def test_v3_committed_reference_is_current(K3):
+    """sim/walk_ref_v6ar_v3.npz is make_consts() + V2_PARAMS + V3_PARAMS today (`record --v3` after a change)"""
+    Kz = W.load_consts(W.resolve_walk_ref("analytic3"))
+    assert set(W.V3_PARAMS) <= set(Kz) and set(W.V2_PARAMS) <= set(Kz)
+    for k, v in Kz.items():
+        np.testing.assert_allclose(np.asarray(K3[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+
+
+def _react_run(K3, arm_of_t, cmd_of_t, secs, dt=0.02):
+    """one env through the v3 tick, feedback on, level IMU, the arm servos read arm_of_t(t) (rad):
+    (t, h, timer, side, walked-command proxy: the state's filtered command is the operator's) per tick"""
+    s = W.wref_init(n=W.wref_n(K3))
+    out = []
+    for k in range(int(round(secs / dt))):
+        t = k * dt
+        ph = (2 * math.pi * 0.75 * t) % (2 * math.pi) - math.pi
+        s, _ = W.wref_step(K3, s, np.asarray(cmd_of_t(t), float), ph, 0.75, np.array([0.0, 0.0, 1.0]),
+                           np.zeros(3), dt, True, arm=np.asarray(arm_of_t(t), float))
+        out.append((t, s[W.WREF_N], s[W.WREF_N + 1], s[W.WREF_N + 2]))
+    return np.array(out)
+
+
+def _push(t0, t1, joint, deg):
+    def f(t):
+        a = ARM_REST.copy()
+        if t0 <= t < t1:
+            a[joint] += math.radians(deg)
+        return a
+    return f
+
+
+def test_v3_reaction_triggers_backs_off_turns_away_and_releases(K3):
+    T = K3["rx_back"] + K3["rx_turn"]
+    quiet = (lambda t: ARM_REST)
+    assert _react_run(K3, quiet, _walk, 10.0)[:, 1].max() == 0.0                       # held arms: never
+    # the right shoulder pushed back 1 deg for 0.1 s at 6 s: fires on that tick, turns LEFT (+), released
+    # after rx_back + rx_turn and the ramp out
+    r = _react_run(K3, _push(6.0, 6.1, 1, 1.0), _walk, 6.0 + T + K3["rx_fall"] + 0.5)
+    k = int(np.argmax(r[:, 2] > 0))
+    assert r[k, 0] == pytest.approx(6.0) and r[k, 3] == 1.0
+    assert r[:, 1].max() == pytest.approx(1.0) and r[-1, 1] == 0.0 and r[-1, 2] == 0.0
+    # the left shoulder pushed FORWARD (ad_abs: either way): turns right (-)
+    r = _react_run(K3, _push(6.0, 6.1, 0, -1.0), _walk, 6.2)
+    assert r[:, 2].max() > 0 and r[-1, 3] == -1.0
+    # under the threshold (3 ticks): nothing; an elbow (ad_el 0): nothing
+    assert _react_run(K3, _push(6.0, 7.0, 1, 0.25), _walk, 8.0)[:, 2].max() == 0.0
+    assert _react_run(K3, _push(6.0, 7.0, 3, 2.0), _walk, 8.0)[:, 2].max() == 0.0
+    # before the arming time: nothing
+    assert _react_run(K3, _push(2.0, 2.5, 1, 2.0), _walk, 3.0)[:, 2].max() == 0.0
+    # not walking forward (backward command): nothing; a stop command ends a running reaction at once
+    back = (lambda t: (-0.08, 0.0, 0.0) if t >= 1.0 else (0.0, 0.0, 0.0))
+    assert _react_run(K3, _push(6.0, 6.1, 1, 1.0), back, 8.0)[:, 2].max() == 0.0
+    stop = (lambda t: (0.0, 0.0, 0.0) if t >= 6.5 else _walk(t))
+    r = _react_run(K3, _push(6.0, 6.1, 1, 1.0), stop, 6.6)
+    assert r[-1, 2] == 0.0
+    # a slow drift (baseline EMA) never fires: 1 deg over 5 s
+    drift = (lambda t: ARM_REST + np.array([0.0, math.radians(min(max(t - 5.0, 0.0), 5.0) / 5.0), 0.0, 0.0]))
+    assert _react_run(K3, drift, _walk, 11.0)[:, 2].max() == 0.0
+
+
+def test_v3_reaction_targets(K3):
+    """at h = 0 v3 is v2 (halt off); at h = 1 in the back phase its targets walk (-rx_ret, 0, 0) with rx_lift
+    of the lift cut, in the turn phase (0, 0, side rx_wz)"""
+    s0, cmd, ph, f, up, gy, arm = _v3_inputs(np.random.default_rng(9), 8, K3)
+    N = W.WREF_N
+    up[:] = (0.0, 0.0, 1.0)
+    gy[:] = 0.0
+    cmd[:, 0] = 0.12
+    s0[:, 0:2] = 1.0
+    s0[:, 2:5] = cmd
+    s0[:, N + 7] = 0.0                       # not armed: no trigger this tick
+    arm = s0[:, N + 3:N + 7].copy()
+    s_off = s0.copy()
+    s_off[:, N:N + 3] = 0.0
+    _, q3 = W.wref_step(K3, s_off, cmd, ph, f, up, gy, 0.02, True, arm=arm)
+    K2 = dict(W.make_consts(), **W.V2_PARAMS)
+    s2 = np.concatenate([s_off[:, :N], np.zeros((8, W.WREF_V2_EXTRA))], axis=1)
+    _, q2 = W.wref_step(K2, s2, cmd, ph, f, up, gy, 0.02, True)
+    np.testing.assert_allclose(q3, q2, atol=1e-12)
+    fbs = dict(base=s0[:, 5:7], foot=s0[:, 7:11].reshape(-1, 2, 2), cap=s0[:, 11:13], seeded=s0[:, 13])
+    g = np.array([1.0, K3["k_vy"], K3["k_wz"]])
+    for tmr, want, lift in ((K3["rx_back"] + K3["rx_turn"], (-K3["rx_ret"], 0.0, 0.0), 1.0 - K3["rx_lift"]),
+                            (0.5 * K3["rx_turn"], (0.0, 0.0, -K3["rx_wz"]), 1.0)):
+        s_on = s0.copy()
+        s_on[:, N] = 1.0
+        s_on[:, N + 1] = tmr + 0.02
+        s_on[:, N + 2] = -1.0
+        st, q_h = W.wref_step(K3, s_on, cmd, ph, f, up, gy, 0.02, True, arm=arm)
+        _, fb, _, _ = W.fb_step2(K3, fbs, up, gy, ph, f, st[:, 0:2], 0.02, hprev=s_on[:, N])
+        w = np.broadcast_to(np.asarray(want, float), cmd.shape)
+        gw = np.where(np.arange(3) == 0, np.where(w[:, :1] < 0, K3["k_back"], 1.0), g)
+        q_ref = W.ref_q(K3, ph, f, w * gw, st[:, 0:2], fb=dict(fb, lift=np.full(8, lift)))
+        np.testing.assert_allclose(q_h, q_ref, atol=1e-12)
+
+
+def test_v3_short_walk_on_the_referee_env(K3):
+    """open floor: the arms never trigger and v3 walks as v2 does"""
+    r3 = W.rollout(K3, 3001, [(1.0, (0, 0, 0)), (6.0, (0.12, 0, 0))], feedback=True)
+    r2 = W.rollout(dict(W.make_consts(), **W.V2_PARAMS), 3001, [(1.0, (0, 0, 0)), (6.0, (0.12, 0, 0))],
+                   feedback=True)
+    assert not r3["fell"] and r3["fwd"] > 0.35 and r3["fwd"] == pytest.approx(r2["fwd"], abs=1e-9)
