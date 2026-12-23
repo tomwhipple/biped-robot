@@ -740,8 +740,17 @@ open floor, and does it pass the gate?
 - **The residual is not saturated.** Mean |a| is 0.42 of the 0.15 rad authority (0.063 rad). 7–8 % of
   samples are at ≥ 0.8 of it, none at ≥ 0.95 (largest 0.93). Falling episodes in their last second: 0.49
   and 11 %. Much of the residual is a steady offset (12.4).
-- **Recommendation (12.6):** first, a lower initial exploration noise with a zero-mean start. Second, the
-  feedback arm, read from its own result (12.5). Last, a larger residual.
+- **The feedback arm R1f (12.5; one seed, 223M) is the best of the arm.** Gate 0 of 3 on both chains. Under
+  `measured` all three students meet the travel bar (0.91–0.93 m at 0.12 m/s) and fall 36 times of 192.
+  Seed 84's R1 students fell 56. R1f misses `lab_wander` (upright 3–5 of 8), and d2 also misses
+  `walk_steps_L`. Its wander falls are
+  backward, after walking into a wall. Seed 707 still falls on every open-floor card.
+- **Recommendation (12.6):**
+  1. reference feedback on: R1f on seeds 85 and 86 at the full 300M;
+  2. then a lower initial exploration noise on top of it;
+  3. continuing training is a cheap aside;
+  4. a faster reference and an unchanged repeat come later;
+  5. a larger residual comes last.
 
 ### 12.1 What was graded
 
@@ -946,36 +955,125 @@ seed, the tilt at 1.4–1.6 s):
 
 ### 12.5 The feedback arm (`robot_v9_walk_r1f_labc`)
 
-*Pending: graded when its students land (expected ~21:25).*
+- **The run.** R1's flag line with `--walk-ref-feedback` (the reference's IMU feedback, gains 0.25), seed 84.
+  It ran 223M of the planned steps (the job asked for 217M to fit the window), not 300M. It has three stock
+  distils.
+- **Zero action** on its config reproduces the reference-with-feedback rows of
+  `walk_ref_2026-12-22_referee_baseline.txt`: `line_1m` 2/8, t = 8.2 s, wobble 0.25, 12.6 W; `lab_route` 8/8,
+  route 100 %.
+- **Two baselines.** Its own zero action is the reference + feedback (§11.3: room passes 14 on `off` and
+  `measured`; in range 1.00 / 1.26 / 1.26 and 0.90 / 1.09 / 1.09 m). It is graded against both that and the
+  §8 terms.
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref (either) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1f d0 | off | 2 | 2 / 1 | 0 | 1 | 4 (4) | 2 (6) | 3 (5) | 15 | 15 | 33 % | 1.56 | 0.90 / 0.85 / 0.99 (1/2/1) | 6.7 / 4.4 / 8.9° | 0.37, 3 % | no: wander | no: travel |
+| r1f d0 | measured | 1 | 1 / 1 | 0 | 1 | 4 (4) | 1 (7) | 2 (6) | 11 | 17 | 64 % | 1.40 | 0.93 / 1.07 / 0.94 (0/1/1) | 6.9 / 4.7 / 8.8° | 0.37, 3 % | no: wander | no: travel |
+| r1f d0 | train-slow | 2 | 1 / 2 | 0 | 2 | 3 (5) | 2 (6) | 4 (4) | 16 | 15 | 88 % | 1.15 | 0.73 / 0.85 / 0.89 (1/2/3) | 6.5 / 4.7 / 8.3° | 0.37, 3 % | no: wander, travel | no: travel |
+| r1f d1 | off | 2 | 2 / 2 | 0 | 2 | 4 (4) | 1 (7) | 3 (5) | 16 | 16 | 44 % | 1.62 | 0.90 / 0.83 / 0.87 (1/2/2) | 7.2 / 4.3 / 9.4° | 0.37, 3 % | no: wander, travel | no: travel |
+| r1f d1 | measured | 1 | 1 / 1 | 0 | 1 | 3 (5) | 1 (7) | 3 (5) | 11 | 17 | 73 % | 1.49 | 0.92 / 1.06 / 0.98 (0/1/1) | 6.9 / 4.5 / 9.0° | 0.37, 2 % | no: wander | no: travel |
+| r1f d1 | train-slow | 2 | 1 / 2 | 0 | 2 | 3 (5) | 1 (7) | 4 (4) | 15 | 16 | 87 % | 1.23 | 0.77 / 0.92 / 0.89 (1/2/2) | 6.3 / 4.4 / 8.3° | 0.37, 3 % | no: wander, travel | no: travel |
+| r1f d2 | off | 1 | 2 / 1 | 0 | 1 | 5 (3) | 2 (6) | 3 (5) | 15 | 14 | 53 % | 1.40 | 0.88 / 0.87 / 0.96 (1/2/2) | 6.1 / 4.8 / 8.9° | 0.37, 3 % | no: wander | no: travel (and room 14 against the feedback reference) |
+| r1f d2 | measured | 1 | 3 / 1 | 0 | 1 | 4 (4) | 1 (7) | 3 (5) | 14 | 16 | 57 % | 1.46 | 0.91 / 1.07 / 0.96 (0/1/1) | 6.2 / 4.7 / 8.4° | 0.37, 3 % | no: steps L, wander | no: travel, open > 2 |
+| r1f d2 | train-slow | 1 | 1 / 1 | 0 | 1 | 4 (4) | 2 (6) | 4 (4) | 14 | 14 | 79 % | 1.20 | 0.75 / 0.89 / 0.86 (0/2/2) | 5.9 / 4.3 / 7.7° | 0.37, 3 % | no: wander, travel | no: travel |
+
+**Against R1 on the same seed** (the three seed-84 students each; walking falls of 192):
+
+| | R1 off | R1f off | R1 measured | R1f measured | R1 train-slow | R1f train-slow |
+|---|---|---|---|---|---|---|
+| walking falls | 45 | 46 | 56 | **36** | 49 | 45 |
+| line / steps L / steps R / push | 6 / 3 / 6 / 6 | 5 / 6 / 4 / 4 | 7 / 6 / 3 / 6 | 3 / 5 / 3 / 3 | 3 / 5 / 5 / 3 | 5 / 3 / 5 / 5 |
+| wander / route / cables falls | 12 / 4 / 8 | 13 / 5 / 9 | 16 / 6 / 12 | 11 / 3 / 8 | 12 / 9 / 12 | 10 / 5 / 12 |
+| room passes of 72 | 48 | 45 | 38 | **50** | 39 | 45 |
+| in range, m (mean of three students) | 0.77 / 0.76 / 0.70 | **0.89 / 0.85 / 0.94** | 0.76 / 0.77 / 0.76 | **0.92 / 1.07 / 0.96** | 0.68 / 0.76 / 0.75 | 0.75 / 0.89 / 0.88 |
+| forward share of falls | 78 % | 43 % | 80 % | 64 % | 88 % | 84 % |
+| lean 507/607/707, median | 8.9° | 6.7° | 8.2° | 6.9° | 7.8° | 6.3° |
+| mean abs a, share ≥ 0.8 | 0.40, 5 % | 0.37, 3 % | 0.40, 4 % | 0.37, 3 % | 0.40, 3 % | 0.37, 3 % |
+| swing peak, median | 1.26 cm | 1.56 | 1.19 | 1.46 | 0.95 | 1.20 |
+
+- **Gate: 0 of 3 on either chain, but the nearest any arm has come under `measured`.**
+  - Every student meets the travel bar under `measured` (0.91–0.93 / 1.06–1.07 / 0.94–0.98 m). Under `off`
+    two of three meet it (d1 is at 0.83 m at 0.18 m/s).
+  - All three miss `lab_wander` (upright 3–5 of 8 against 6); d2 also misses `walk_steps_L` (3 falls) under
+    `measured`.
+  - `measured` d1 is one `lab_wander` episode from a b1r pass, with nothing else missing; d0 is two.
+  - The nearest before was b1 d0: one `lab_wander` episode and 2 cm of travel short (§11.4).
+- **It does not beat its own zero action.**
+  - The reference + feedback walks 0.90 / 1.09 / 1.09 m on `measured`. R1f is above it at 0.12 m/s and
+    below it at 0.18 and 0.24.
+  - The open-loop reference is 0.93 / 1.16 / 1.16, so the §8 travel term fails too.
+  - Room passes, 14–17 per student, beat both baselines (12, 14) except d2 under `off`.
+- **Falls under `measured`: 36 of 192**, 12 per student. R1 had 18.7 per student, the b1 recipe 13.2 and V4
+  9.3 (§11.4).
+  - It falls fewer times under `measured` than under `off` (46), as b1 and V4 did and R1 did not.
+  - The teacher has 16 walking falls on `off` and 13 on `measured`. It walks 0.87 / 0.90 / 0.92 m (`off`)
+    and 0.91 / 1.05 / 0.96 m (`measured`) in range, with room passes 18 / 15. Its training eval: episode
+    length 313 at 223M (168–325 over evals 2–12), first eval 158 (98 % falls) as R1's.
+- **Where it still fails.**
+  - **Seed 707:** 3 of 3 students on every open-floor card and on the route (early, < 4 s). In the probe
+    (d0), 707 falls at every command from 0.12 to 0.40 m/s, leaning 5.6–8.9° at 1.4–1.6 s.
+  - **Seed 507 no longer falls** in the probe at any command. Its lean is 3.9–6.7°. On the cards it falls on
+    `walk_steps_L` only under `off` (3 times), and on `lab_cables` (3) and `walk_steps_L` (1) under
+    `measured`.
+  - **`lab_wander`:** every fall under `off` (13 of 13) and 9 of 11 under `measured` is backward, within
+    1.5 s of a wall or furniture contact.
+    - 19 of 24 wander episodes touch the world, and all 13 falls (`off`) are among them.
+    - b1 d0 touches in 6 of 8 and survives 5 of the 6. R1f d0 touches in 6 and survives 2.
+    - So the wander miss is the wall, not the floor. R1f walks further in 30 s (3.7 m against b1 d0's 2.7 m),
+      so it meets walls more often, and it does not survive them.
+  - **`lab_cables`:** 6 (`off`) and 5 (`measured`) falls after touching the cable. Under `off` they are
+    backward or sideways (5 and 1), as the reference's are. Under `measured` they are forward (4 of 5), as
+    R1's are.
+- **The residual is smaller:** mean |a| 0.37, 2–3 % of samples at ≥ 0.8, none at ≥ 0.95. In falls it is the
+  same, 0.41 in the last second with 1.8 % at ≥ 0.8. With the reference correcting the tilt, the policy uses
+  less of its authority.
+- **Read with care.**
+  - This is one seed, at 223M against R1's 300M, and the referee's eight seeds again.
+  - The gain is clearest under `measured`. Under `off` the falls are level with R1 seed 84 (46 against 45).
+  - The travel gain is large under both chains.
 
 ### 12.6 Recommendation for the next arm (from this evidence only)
 
 Ranked:
 
-1. **Lower initial exploration noise, with a zero-mean start (zero-initialised last layer).**
+1. **Reference feedback on: replicate R1f on seeds 85 and 86 at the full 300M.**
+   - *For* (12.5), against R1 on the same seed under `measured`:
+     - falls 56 → 36 of 192; in-range travel 0.76 → 0.92 m at 0.12 m/s; room passes 38 → 50;
+     - seed 507's open-floor falls gone; a smaller residual (0.37, 3 % ≥ 0.8);
+     - every student meets the travel bar, and one is a single `lab_wander` episode from a pass.
+   - *Against:* one seed, cut to 223M. Under `off` the falls are level with R1 (46 against 45). Seed 707
+     still falls everywhere.
+   - *Firmware:* the feedback must then run on the robot too (§9: a tilt, a baseline filter, three gains),
+     and its gain needs checking against the real servo response (§5.1, §11).
+   - *Missing:*
+     - two more seeds, to tell a recipe from a lucky seed;
+     - why it does not survive wall contact in `lab_wander` (b1 d0 survives 5 of 6 such episodes, R1f d0 2
+       of 6).
+2. **Lower initial exploration noise, with a zero-mean start (zero-initialised last layer),** best on top
+   of the feedback.
    - *For:*
-     - The untrained R1 network falls in 98 % of training-eval episodes (§7 measured 14/16 at brax's initial
-       std, 1/16 with the reference alone).
-     - The arm then converged to the b1 gait, not to a correction of the reference: the same speed, onset
-       lean and failure draws (12.3). It lost the open floor and the speed the reference had.
-     - The residual is not authority-limited (12.3), so the start, and not the authority, is the lever that
-       is left in the action map.
+     - The untrained network falls in 98 % of training-eval episodes in R1 and R1f alike (§7 measured 14/16
+       at brax's initial std, 1/16 with the reference alone).
+     - R1 then converged to the b1 gait, not to a correction of the reference: the same speed, onset lean and
+       failure draws (12.3). It lost the open floor and the speed the reference had.
+     - The residual is not authority-limited (12.3, 12.5), so the start, not the authority, is the lever left
+       in the action map.
    - *Against:* §7's MJX baseline at action 0 already falls 8–9/32 on the training DR, so even a quiet start
      is not benign. The reward may pull any start to the same gait.
    - *Missing:* a run, or a short MJX check that a std ~0.2 start keeps the reference's open floor through
      the first ~30M steps.
-2. **Reference feedback on:** read 12.5. The reference with feedback was the best zero-action subject on
-   the room under `off` (wander 4, route 8). It was not better under `measured` (§11.3).
-3. **Continue r1 from its checkpoint for another 300M.**
-   - *Against:* the episode length plateaued from about 83M. The teachers grade no better than their
-     students. Seeds 84–86 agree on the failure (two draws, a forward onset fall).
-   - *For:* it is cheap.
+3. **Continue training from the checkpoint** (r1, or better r1f from 223M to 300M+).
+   - *Against:* episode length plateaued from about 83M in R1 and about 100M in R1f (290–340 steps). The
+     teachers grade no better than their students. Seeds 84–86 agree on the failure (two draws, a forward
+     onset fall).
+   - *For:* it is cheap. For r1f it would also close the gap to the 300M the other arms had.
    - Expected gain: small. It does not touch the onset lean.
 4. **A faster reference** (relaxing the knee-speed budget).
-   - The students walk 0.10 m/s, under the 0.15 cap, so a higher cap does not help them now.
+   - R1's students walk 0.10 m/s, under the 0.15 cap, so a higher cap does not help them. R1f's walk
+     0.105–0.118 m/s on `line_1m` and 0.92 m at 0.12 m/s, closer to the reference.
    - It is the only route to `push_gauntlet` passes, which need more than the cap (12.3), and to robust
-     `line_1m` passes.
-   - Worth it only after an arm keeps the reference's speed.
+     `line_1m` passes. The gate does not count those passes.
+   - Worth it once an arm keeps the reference's speed, which R1f nearly does.
 5. **Training with kicks and the world as is** (R1 unchanged, more seeds). Three seeds already agree. No
    evidence it changes the verdict.
 6. **Larger residual 0.25.**
@@ -1024,6 +1122,11 @@ Not on the list, but the evidence points at it:
   a stand second, open loop or feedback. Which DR term accounts for it is not separated.
 - **Exploration noise** at brax's initial scale knocks the reference down (14/16). If R1 learns slowly, an
   arm with a lower initial policy std is the next thing to try.
+- **R1 (§12) fails the gate**, 0 of 9 on both chains. The students converge to the b1 gait (onset lean,
+  0.10 m/s, falls on draws 707 and 507).
+  - R1f (reference feedback on; one seed, 223M) is 0 of 3, but under `measured` it misses only
+    `lab_wander`, on wall contacts.
+  - Seed 707 falls in every student of both arms. Why the residual leans at the walk onset is not traced.
 - **The reference is untested on hardware.** The gait clock and the reference would need to run in the
   firmware (§9) before a residual policy can be deployed. The SIL path does not exist.
 - **`walk_ref: analytic` resolves at run time** to `sim/walk_ref_v6ar.npz` in the checkout. A later re-record
