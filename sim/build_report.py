@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-23 card: night 63 -- the slower clock and the 3 cm reference do not lift the feet; the spin line is parked.
+fig_1223 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s128r24', ['line_1m'],
+                 'robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s128r24_line_1m',
+                 'slow clock + 3 cm target step (SL3), seed 136: on the harder plant it spins in 16 of 16 walks (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s128r24', ['line_1m'],
+                 'robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s128r24_line_1m',
+                 '3 cm target step alone (L3), seed 136: passes the student rule, spins in 16 of 16 walks on the harder plant'),
+    video_figure('robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s128r24', ['line_1m'],
+                 'robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s128r24_line_1m',
+                 'slow clock alone (SL), seed 136: as the usual recipe (7 of 16 on the harder plant, 0 of 16 with one roll give)'),
+] if f)
 # 2026-12-22 card: night 62 -- DC (distil on plant C) not held; the yaw spin is the right foot dragging in its swing; tonight 2x2 slow clock x 3 cm reference.
 fig_1222 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c134_s128r24', ['line_1m'],
@@ -1565,6 +1577,17 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·23 · night 63: a higher, slower step does not lift the feet</span></p>
+    <p><b>Neither change lifts the feet.</b> We trained a slower rhythm, a higher target step, and both together. On the harder plant the right foot still clears the floor
+    by a fraction of a millimetre (we wanted 8 mm), and even on the plant the policies train on it lifts no higher than before. Training did not follow the higher target.</p>
+    <p><b>The higher target makes the spin worse:</b> 98 % of walks trip the guard, against 62 % for the usual recipe. The slower rhythm changes nothing.</p>
+    <p>So this line of work is parked until the robot can show whether its right foot really drags. Tonight trains the last replicate seeds and the usual recipe at the same seeds.
+    The daytime runner no longer takes the night's jobs. Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1223}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·22 · night 62: the spin is a dragging right foot</span></p>
     <p><b>Practising on the harder plant during distillation does not stop the spin.</b> The students spin as often as the ones trained the usual way

@@ -6744,3 +6744,67 @@ IL 134 plant-C d2 is the runner-up: fewer trips on C, more pose trips on D, comp
 - If (F) holds and the rate share does not fall, the drag is not the whole cause. If (F) fails on all three, the reward arithmetic did not predict training, and no fourth flag follows.
 - The slower clock is expected to cost speed (the reference tops out near 0.18 m/s at 0.55 Hz) and to raise `pose` trips. Both are reported. The median swing peak is reported against the 3 cm rule.
 - An arm that holds is replicated at new seeds before it joins the recipe. With fewer than three seeds, its verdict waits.
+
+### Night of 2026-12-22 (evaluated 2026-12-23)
+
+**Neither the slower clock nor the 3 cm reference lifts the feet clear of the floor. On plant C the right foot clears by 0.2–0.3 mm (bar 8 mm), against 2.8 mm for the stock IL recipe.
+On plant D, the plant they train on, it clears 7–8 mm, the same as IL. The 3 cm reference makes the spin worse (rate share 0.98 against 0.62), and the slow clock leaves it unchanged
+(0.60). (F) fails on all three arms. By the pre-commit, no fourth flag follows and the spin line is parked.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** The v9 session's jobs (#417: four teachers + 12 distils, `sim/walk-v9-ref`) ran first, 22:28–02:38. The legs jobs ran from 02:38 to 06:12, so 4 of the 12 planned blocks ran:
+SL3 seed 136 (300M), L3 136, SL 136, and SL3 seed 137 (capped at 179M). All exit 0, origin verified before every job. L3 137 did not fit and stays queued.
+- **Fixer (22:05).** The day runner had taken `1222220101` (SL3 136) at 21:15 and trained it to 45M (15 %). The fixer renamed that run `_cap45m`, and the full run went ahead at 02:38.
+- **The cause is fixed** (`infra/night/day_run.sh`, on main, installed in `night/`; test added). A day run now leaves the planner's `MMDD22…` jobs queued (`DAY_TAKE_NIGHT=1` overrides).
+  It also leaves a job queued when its window fits under half of `--steps`, as night_run.sh does.
+
+**Merged / branched.** Nothing from others touched the legs line. #437 (`GRADE_ONE_YIELD`) is opt-in and still open; I graded from its branch.
+`train/legs-pin-1222` = main `425e02c6` (the tree the first seeds trained on). Tonight's legs jobs are pinned to it, so #433 (CoM under randomised masses, which changes `w_feet_slip`) cannot change
+the reward between seeds if it lands today.
+
+**Grading** on main `425e02c6`, outputs in `/tmp/plan1223/`: the rule probes on D, C, compass and gain; `foot_drag.py` 3 seeds on C, D and one-yield C (`GRADE_ONE_YIELD=1`, #437's branch).
+Students only (9 per arm were planned; 6 / 3 / 3 exist). Control: the 18 stock students of IL 129–134 (C 0.62; one-yield C 0.40, from #137 12-23).
+
+| arm (seeds) | drag R / L, C | clear R / L mm, C | clear R / L mm, D | C rate share | one-yield C | passes 11-29 rule | D `steps5` rate |
+|---|---|---|---|---|---|---|---|
+| IL 129–134 (control) | 0.38 / 0.36 | 2.8 / 1.4 | ~8 / ~16 | 0.62 | 0.40 | – | – |
+| SL3 (136, 137 at 179M) | 0.42 / 0.32 | 0.3 / 2.8 | 8.3 / 18.9 | **0.98** (0.98, 0.98) | 0.88 | 1 / 6 | 0.00 |
+| L3 (136) | 0.40 / 0.27 | 0.3 / 1.1 | 6.8 / 18.0 | **0.98** | 0.75 | 3 / 3 | 0.00 |
+| SL (136) | 0.55 / 0.38 | 0.2 / 6.6 | 8.5 / 22.5 | 0.60 | 0.40 | 1 / 3 | 0.00 |
+
+- x1.5: 0 misses. Straight share 0.97–1.00. Misses: compass headings (4) and `walk` travel (5), the slow clock's expected cost (walk 0.3 → stop travels 0.23–0.30 m).
+- On one-yield C the clearance is no better: right foot 0.2–0.6 mm.
+- No student passes the rule with 0 body-rate trips on C. On one-yield C, SL d0 has 0 of 16 (it misses `walk`).
+
+**Verdict (pre-committed 12-22).**
+- **(F) fails on all three arms**, on every trained seed and on both plant-C variants. Drag 0.40–0.55 against a bar of 0.20, right clearance 0.2–0.3 mm against 8 mm.
+- **(H) fails** on all three.
+- **The reward arithmetic did not predict training.** It paid a 17–26 mm swing, but even on D the right foot clears no more than IL's ~8 mm. Training kept the low swing and ignored the higher reference.
+- The 3 cm reference made plant C worse (0.98). The slow clock is neutral (0.60 / 0.40, equal to the control).
+- **Seeds.** SL3 has two seeds and both fail, so it is settled: a third seed cannot make it hold two of three. L3 and SL have one seed each, so formally their verdicts wait for the second seed, which trains tonight. The margins (40× on clearance) leave little room.
+
+**Decision (rule 0 and rule 4, mine).**
+- **The spin line is parked**, as pre-committed. It ran three nights (YK, DC, SL3/L3/SL) and got no hardware-confirmed gain. No fourth flag. It comes back only when the robot shows whether its right foot drags (11-10: it left the floor tilted).
+- SL3's seeds 138/139 are held (`queue/held/WHY-1223-sl3-replicates.txt`). L3 and SL get their second seed (137), and a third (138) as a fallback.
+- **The IL control at the arms' seeds 136–138** comes next. It checks whether seed 136 is unusually spinny, and it adds to the candidate pool. Seeds 139 and 140 are extra control replicates that fill the night and count toward no verdict.
+- **Plant C, one yield (#137, 12-23): adopted.** From the 12-24 plan the planner grades plant C with `GRADE_ONE_YIELD=1` as the primary number, and reports the old C beside it until 12-31.
+  It needs #437 on main; until then I grade from its branch. The bars on one-yield C are:
+  - a remedy arm holds only if its rate share is at least 0.15 below the control at the same seeds;
+  - a candidate student has at most 2 body-rate trips of 16 there and passes the 11-29 rule.
+  - The double give was a plant bug: about 8.1° of give on the left, where the robot measured 4.65°.
+- The candidate stays IZ 106 d2. Nothing is flashed. `fallback.job` stays IL (seed 122). Get-up stays out of my queue. v9 is the #417 session's.
+
+**Tonight (2026-12-23; 40 jobs, 10 teacher blocks of ~52 min; preflight PASSED; all on `train/legs-pin-1222`).**
+
+| order | run | parent | variable | why |
+|---|---|---|---|---|
+| 1 | IL `_c136` | IL | none | the control at the arms' first seed |
+| 2, 3 | L3 `_s1`, SL `_s1` (seed 137) | IL | 3 cm reference / clock 0.5–0.6 Hz | second seed: settles L3 and SL |
+| 4 | IL `_c137` | IL | none | control at seed 137 |
+| 5, 6 | L3 `_s2`, SL `_s2` (138) | as above | as above | third seed, matters only if seed 137 contradicts seed 136 |
+| 7 | IL `_c138` | IL | none | control at seed 138 |
+| 8–10 | IL `_c139`, `_c140`, `_c135` | IL | none | extra replicates, candidate pool |
+
+Each teacher gets three stock distils. **Pre-committed for the morning:**
+- L3 or SL is *not held* if its seed-137 students repeat (F)'s failure: right clearance under 4 mm on C, drag over 0.30.
+- If seed 137 instead meets (F), the line gets its third seed's verdict before anything else.
+- The control at 136–138 is reported on C and on one-yield C beside the arms at the same seeds.
