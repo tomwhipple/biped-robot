@@ -74,6 +74,7 @@ Gates (float64, so precision is not the limiter):
       #6): the kernel numpy vs jax, airborne arithmetic with half the servos a hair under the
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
   R30 the analytic walking reference (walk_ref; sim/walk_ref_analytic.py, #417)
+      (R30v2: the same on the analytic controller v2, walk_ref "analytic2"; section 15)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -99,6 +100,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --stand-band     # R25 only
       python parity_test.py --servo-thermal  # R29 only
       python parity_test.py --walk-ref       # R30 only
+      python parity_test.py --walk-ref2      # R30v2 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
 """
@@ -1596,14 +1598,23 @@ def servo_thermal_block():
 #     c: the reference state and targets step for step from the same synced state;
 #     d: liveness: action 0 is the reference; the env without the option carries an empty state
 #        and pays differently.
-def walk_ref_block():
+#     name "analytic2" (`--walk-ref2`, R30v2): the same four on the analytic controller v2 (its own
+#        state of wref_n(K) = 21: v1's 14 + the halt's 7; section 15).
+def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
-    K = wra.load_consts(wra.resolve_walk_ref("analytic"))
+    K = wra.load_consts(wra.resolve_walk_ref(name))
+    tag = "R30" if name == "analytic" else "R30v2"
     rng = np.random.default_rng(30)
     n = 64
-    s0 = rng.uniform(-0.2, 1.0, (n, wra.WREF_N))
+    s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
     s0[:, 0:2] = np.clip(s0[:, 0:2], 0.0, 1.0)
     s0[:, 13] = rng.uniform(size=n) < 0.5
+    if K.get("v2"):
+        N = wra.WREF_N
+        s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                   # halt level
+        s0[:, N + 1] = rng.uniform(-0.5, 1.0, n) * K["hb_t"]     # timer (half of them running)
+        s0[:, N + 5] = rng.normal(0.0, 0.08, n)                  # the detector's low-pass
+        s0[:, N + 6] = rng.uniform(0.0, 1.2, n) * K["hb_arm"]    # arming time (some armed)
     cmd = rng.uniform([-0.1, -0.1, -0.7], [0.2, 0.1, 0.7], (n, 3))
     ph, fr = rng.uniform(-np.pi, np.pi, n), rng.uniform(0.7, 0.8, n)
     up = rng.normal([0.0, 0.0, 1.0], 0.05, (n, 3))
@@ -1616,14 +1627,14 @@ def walk_ref_block():
         worst_k = max(worst_k, float(np.max(np.abs(s_np - np.asarray(s_j)))),
                       float(np.max(np.abs(q_np - np.asarray(q_j)))))
     ok_a = worst_k < 1e-9
-    print(f"== R30-a. walk reference tick, numpy vs jax ({n} states, feedback off/on): "
+    print(f"== {tag}-a. walk reference tick, numpy vs jax ({n} states, feedback off/on): "
           f"{'PASS' if ok_a else 'FAIL'} ==")
     print(f"   worst {worst_k:.1e}")
 
-    kw = rob_kw(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+    kw = rob_kw(walk_ref=name, walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
                 cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
     c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
-    ok_b = run_block("R30-b. residual walk on the analytic reference, feedback on (cmd 0.12, "
+    ok_b = run_block(f"{tag}-b. residual walk on the analytic reference, feedback on (cmd 0.12, "
                      "airborne)", 120, air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
 
     c.reset(seed=0)
@@ -1643,7 +1654,7 @@ def walk_ref_block():
         worst_q = max(worst_q, float(np.max(np.abs(np.asarray(q_g) - q_c))))
     eng = c._wref[:2].copy()
     ok_c = worst_s < 1e-5 and worst_q < 1e-5 and eng[0] > 0.5
-    print(f"== R30-c. walk reference state and targets, step for step: {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"== {tag}-c. walk reference state and targets, step for step: {'PASS' if ok_c else 'FAIL'} ==")
     print(f"   worst |d state| {worst_s:.1e}, |d q_ref| {worst_q:.1e} rad; engagement at the end {eng}")
 
     c.reset(seed=1)
@@ -1661,7 +1672,7 @@ def walk_ref_block():
         r_off += c0.step(z)[1]
     ok_d = (zero_is_ref and c0._wref is None and st0.wref.shape == (0,)
             and abs(r_on - r_off) > 1e-3)
-    print(f"== R30-d. walk reference liveness: {'PASS' if ok_d else 'FAIL'} ==")
+    print(f"== {tag}-d. walk reference liveness: {'PASS' if ok_d else 'FAIL'} ==")
     print(f"   action 0 = the reference: {zero_is_ref}; off: empty state; 40-step reward with / "
           f"without {r_on:.3f} / {r_off:.3f}")
     return ok_a and ok_b and ok_c and ok_d
@@ -1815,6 +1826,10 @@ def main():
         ok = servo_chain_block()
         print("\nPARITY (R31):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref2" in sys.argv:
+        ok = walk_ref_block("analytic2")
+        print("\nPARITY (R30v2):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref" in sys.argv:
         ok = walk_ref_block()
         print("\nPARITY (R30):", "PASS" if ok else "FAIL")
@@ -1889,7 +1904,8 @@ def main():
                roll_play_block(), march_unload_block(), stance_trim_block(), sole_inset_block(),
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
-               volume_cal_block(), servo_thermal_block(), walk_ref_block(), servo_chain_block(),
+               volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
+               servo_chain_block(),
                residual_cost_block()]
     manifold_stats()
     ok = all(results)

@@ -11,6 +11,8 @@
   4. ZERO ACTION: the env's own reference at action 0 walks exactly as walk_ref_analytic's open-loop rollout
      (the Part 1 grids).
   5. CPU == MJX: parity_test.py R30 (`--walk-ref`), in a subprocess.
+  6. VERSION 2 (`analytic2`, section 15): the envs carry its 21-float state, the trainer / preflight / referee
+     resolve the name, zero action walks as the rollout, and R30v2 (`--walk-ref2`).
 """
 import importlib.util
 import inspect
@@ -202,5 +204,59 @@ def test_cpu_mjx_parity():
     """sim/mjx/parity_test.py R30, in a subprocess (parity_test turns jax_enable_x64 on)."""
     env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
     p = subprocess.run([sys.executable, "parity_test.py", "--walk-ref"], cwd=os.path.join(SIM, "mjx"),
+                       env=env, capture_output=True, text=True, timeout=1800)
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+
+
+# -- 6. version 2 ------------------------------------------------------------------------------
+def test_v2_env_state_and_map():
+    e = _cpu(walk_ref="analytic2", walk_ref_residual=0.15, walk_ref_feedback=True)
+    e.reset(seed=0)
+    z = np.zeros(e.action_space.shape, np.float32)
+    for _ in range(30):
+        e.step(z)
+    assert e._wr_K.get("v2") and e._wref.shape == (WRA.wref_n(e._wr_K),) == (21,)
+    np.testing.assert_array_equal(e._action_to_ctrl(z), np.clip(e._wr_q, e._lo, e._hi))
+    from env_mjx import BimoMJXEnv
+    g = BimoMJXEnv(**_kw("--walk-ref", "analytic2", "--walk-ref-residual", "0.15", "--walk-ref-feedback"))
+    import jax
+    st = g.reset(jax.random.PRNGKey(0))
+    assert st.wref.shape == (21,)
+
+
+def test_v2_trainer_preflight_referee(tmp_path):
+    kw = _kw("--walk-ref", "analytic2", "--walk-ref-residual", "0.15", "--walk-ref-feedback")
+    assert kw["walk_ref"] == "analytic2"
+    pf = _preflight()
+    pf.CODE = os.path.abspath(ROOT)
+    pf.VENV = sys.executable
+    jf = tmp_path / "1223240001-x"
+    jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref2_preflight_test_never_a_run --robot "
+                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic2 "
+                  "--walk-ref-residual 0.15 --walk-ref-feedback\n")
+    e = pf.check_job(str(jf), set())
+    assert e["ok"], e
+    import eval_precision as EP
+    import paths
+    cfg = EP.apply_walk_ref_replay(json.load(open(B1_CFG)), "analytic2", True)
+    env = EP.make_env(cfg, 2.0, False, paths.resolve_plant(cfg["xml_path"]))
+    assert env._wr_K.get("v2") and env.walk_ref_feedback
+
+
+@pytest.mark.parametrize("feedback", [False, True])
+def test_v2_zero_action_reproduces_the_rollout(feedback):
+    K = WRA.load_consts(WRA.resolve_walk_ref("analytic2"))
+    sched = [(1.0, (0.0, 0.0, 0.0)), (4.0, (0.12, 0.0, 0.0))]
+    for seed in (3000, 3001):
+        a = WRA.rollout(K, seed, sched, feedback=feedback)
+        b = WRA.rollout(K, seed, sched, feedback=feedback, via_env=True)
+        assert a["fell"] == b["fell"]
+        assert abs(a["fwd"] - b["fwd"]) < 0.01 and abs(a["yaw"] - b["yaw"]) < 1.0, (a, b)
+
+
+def test_cpu_mjx_parity_v2():
+    """sim/mjx/parity_test.py R30v2, in a subprocess."""
+    env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
+    p = subprocess.run([sys.executable, "parity_test.py", "--walk-ref2"], cwd=os.path.join(SIM, "mjx"),
                        env=env, capture_output=True, text=True, timeout=1800)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
