@@ -160,3 +160,82 @@ def test_caveats_name_the_armed_body_and_the_episodes_that_did_not_run():
     assert "ARMED" in md and "2.482 kg" in md and "not calibrated" in md
     md = G.caveats([ok, dict(ok, fell=True, error="ValueError('x')")])
     assert "NOT GRADED: 1 of 2" in md and "ValueError('x')" in md
+
+
+# -- one yield model per plant (docs/design-v6/2026-12-23-armed-adverse-plants.md) -------------------
+SAG = {"L": (3.2, 9.6), "R": (1.45, 4.35)}      # what the v9 walking recipe trains with (--footoff-sag)
+
+
+def _models_on(env):
+    return {k for k, on in (("sag", env._fs_theta is not None), ("play", env._rp_h is not None),
+                            ("spring", env._ser_c is not None or np.any(getattr(env, "_gate_alpha", 0) > 0)))
+            if on}
+
+
+@pytest.mark.parametrize("xml, plant, on, replaced", [
+    (ARMED, "A", {"sag"}, None), (ARMED, "B", {"play"}, ["footoff_sag"]),
+    (ARMED, "C", {"play"}, ["footoff_sag"]), (ARMED, "D", {"sag"}, ["footoff_sag"]),
+    (ARMED, "E", {"spring"}, ["footoff_sag"]),
+    # the legs-only body as it always was, the run's own sag under B, C and E included
+    (LEGS, "A", {"sag"}, None), (LEGS, "B", {"sag", "play"}, None), (LEGS, "C", {"sag", "play"}, None),
+    (LEGS, "D", {"sag"}, None), (LEGS, "E", {"sag", "spring"}, None)])
+def test_an_armed_plants_roll_give_replaces_the_one_the_run_trained_with(grade_on, monkeypatch, xml, plant,
+                                                                         on, replaced):
+    spec, envs = grade_on(xml, PLANTS[plant])
+    build = G.simh.build
+
+    def trained_with_sag(*a, **k):
+        out = build(*a, **k)
+        out[0].footoff_sag = dict(SAG)
+        return out
+    monkeypatch.setattr(G.simh, "build", trained_with_sag)
+    m = G.episode(spec, seed=0, run_s=0.2)
+    env = envs[-1]
+    assert _models_on(env) == on
+    assert m.get("replaced") == replaced
+    if plant == "D":
+        assert np.degrees(env._fs_theta) == pytest.approx([3.2, 1.45])      # the plant's, not the draw
+    assert ("ONE YIELD MODEL" in G.caveats([dict(m, variant="v", probe="p")])) == bool(replaced)
+
+
+def test_a_plant_without_a_yield_term_leaves_the_runs_own_model_on():
+    class Env:
+        held_joints = {"neck_yaw": 0.0}
+        footoff_sag, roll_play_deg, roll_series_k = dict(SAG), None, None
+    e = Env()
+    assert G.one_yield(e, {"sole_in_L": 8.0}) == []
+    assert e.footoff_sag == SAG
+
+
+def test_what_the_plants_give_under_each_bodys_own_weight(grade_on):
+    """support_statics: B, D and E are three models of one left-stance reading (4.65 deg at 0.84 N m) on
+    the legs-only body; the armed body's extra hip torque moves E with the load, B and D hardly."""
+    import support_statics as SS
+    give = {}
+    for name, xml in (("legs", LEGS), ("armed", ARMED)):
+        for p in ("B", "D", "E"):
+            grade_on(xml)
+            give[name, p] = SS.statics(SS.build(RUN, **SS.PLANTS[p]), "L")
+    os.environ.pop("GRADE_ROLL_SERIES", None)
+    for p in ("B", "D", "E"):
+        assert give["legs", p]["give_deg"] == pytest.approx(4.65, abs=0.8)
+        assert give["armed", p]["tau_hip"] > 1.35 * give["legs", p]["tau_hip"]
+    e = give["armed", "E"]
+    assert e["give_hip_deg"] == pytest.approx(math.degrees(e["tau_hip"] / 10.3), rel=1e-3)
+    assert e["give_deg"] > 1.35 * give["legs", "E"]["give_deg"]
+    for p in ("B", "D"):
+        assert give["armed", p]["give_deg"] - give["legs", p]["give_deg"] < 0.6
+    # the armed body leaves the left spring pair next to no stiffness over gravity's
+    assert give["legs", "E"]["margin"] > 4.0 and abs(e["margin"]) < 2.0
+
+
+def test_the_records_do_not_say_whether_the_give_grows_with_the_load():
+    """Why no plant is rescaled for the armed body: on neither side do the sessions tell a give that
+    grows with the hip torque from a constant one."""
+    sys.path.insert(0, os.path.join(ROOT, "experiments", "gear-compliance"))
+    import load_law
+    body = json.load(open(os.path.join(ROOT, "experiments", "gear-compliance", "body.json")))
+    for s in "LR":
+        f = load_law.load_law(body[s]["sessions"])
+        assert f["law"] == "not identified"
+        assert f["tau_hip"][2] < 0.9            # N m: the armed body asks for 1.2

@@ -67,9 +67,18 @@ grade ranks policies on that body under a stated plant and is not a calibrated p
                  weighs what its XML says; the absolute bench masses torso_kg / com_y_abs / pack of
                  GRADE_PLANT_TERMS are refused
   plants B-E     roll play, sole inset, foot-off sag (play_*, sole_in_*, sag_*) and the left roll
-                 spring (GRADE_ROLL_SERIES) keep their values, fitted to the bench robot's walks and
-                 clamp tests at its weight: the mechanism is kept, the size is not known here. The
-                 sag value sets a spring's preload, so a heavier body should sag further than it says
+                 spring (GRADE_ROLL_SERIES) keep their values: widths, an edge position and
+                 stiffnesses belong to the legs and feet. B, D and E are three models of one reading,
+                 the robot's left-stance give beyond the encoders at 0.84 N m of hip-roll torque; the
+                 armed body puts 1.2 N m there, and which of them is right at that load the records
+                 cannot say (gear-compliance/load_law.py). support_statics.py: left-stance give legs ->
+                 v9 body B 4.5 -> 4.5, D 4.0 -> 4.4, E 4.5 -> 6.7 deg, and on E the left leg has next
+                 to no stiffness left over gravity's (docs/design-v6/2026-12-23-armed-adverse-plants.md)
+  one yield      a plant with play_*, sag_* or a series spring REPLACES the yield model the run trained
+                 with (footoff_sag, roll_play_deg, roll_series_k), as walker_env demands of a run
+                 (one_yield). On the legs-only body a run trained with the sag keeps its own drawn sag
+                 under B, C and E as well, two models of the same give: left as it is, so old grades
+                 compare
   kicks          are velocities: the same push is more momentum on a heavier body, and the yaw
                  kicks were sized on the bench robot's steps
   flail guard    the firmware's limits as they are, tuned on the bench robot"""
@@ -492,6 +501,24 @@ def roll_plant_opts():
     return out
 
 
+# gate_common terms that are a model of the roll chain's give beyond its encoders
+YIELD_TERMS = {"sag", "sag_L", "sag_R"} | {f"{t}_{j}" for t in ("play", "ser") for j in
+                                          ("hip", "ankle", "L_hip", "R_hip", "L_ankle", "R_ankle")}
+
+
+def one_yield(env, terms):
+    """Armed bodies: a plant that brings its own model of the roll give takes the run's trained one off
+    (its sag, play or series spring), or the two add up. -> the config keys taken off."""
+    if not env.held_joints or not YIELD_TERMS & set(terms):
+        return []
+    off = [k for k in ("footoff_sag", "roll_play_deg", "roll_series_k") if getattr(env, k) is not None]
+    env.footoff_sag = env.roll_play_deg = env.roll_series_k = None
+    env._fs_theta = env._fs_defl = env._fs_dq = env._fs_shift = None
+    env._rp_h = env._rp_off = env._rp_dq = None
+    env._ser_c = env._ser_defl = env._ser_dq = None
+    return off
+
+
 # gate_common terms that set the bench robot's own torso mass, CoM and pack (absolute values)
 BENCH_MASS_TERMS = {"torso_kg", "com_y_abs", "pack"}
 
@@ -507,6 +534,8 @@ def policy_targets(env):
 
 
 def roll_plant(env):
+    """The GRADE_* roll-chain terms on the env. -> the run's own yield models they took off (one_yield)."""
+    off = []
     o = roll_plant_opts()
     if "roll_lash_deg" in o:
         simh.apply_model(env, dict(roll_lash_deg=o["roll_lash_deg"]))
@@ -519,7 +548,9 @@ def roll_plant(env):
                              "a neck and arms")
         sys.path.insert(0, os.path.join(HERE, "..", "weight-transfer-gate"))
         import gate_common
+        off = one_yield(env, terms)
         gate_common.apply_terms(env, terms)
+    return off
 
 
 def body_yaw(q):
@@ -657,7 +688,7 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
         simh.apply_model(env, dict(simh.JF_PLANT, **v["plant"]))
     if v.get("contact"):
         set_contact(env, **v["contact"])
-    roll_plant(env)
+    replaced = roll_plant(env)
     nj = env._nq_act
     env.set_command(*STAND_CMD)
     simh.place_and_hold(env, np.clip(S.arm_pose(), env._lo, env._hi), settle_s)
@@ -717,6 +748,8 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
         m["frozen_cmd"] = sorted(frozen)          # the channels pinned to their trained value
     if env.held_joints:
         m["armed_body"] = dict(mass_kg=round(float(env.model.body_mass.sum()), 3), held=env.held_joints)
+        if replaced:
+            m["replaced"] = replaced
     return m
 
 
@@ -1116,6 +1149,11 @@ def caveats(episodes):
                                               for vn, b in armed.items())
                  + ". The actuator, sole, play, sag and spring numbers were fitted on the 1.5 kg legs-only "
                  "bench robot: not calibrated here, and not comparable with a legs-only grade.")
+    rep = {e["variant"]: e["replaced"] for e in episodes if e.get("replaced")}
+    if rep:
+        L.append("- ONE YIELD MODEL: this plant's roll give replaces the one the run trained with: "
+                 + "; ".join(f"{vn} ({', '.join(k)})" for vn, k in rep.items())
+                 + ". Armed grades before 2026-12-23 had both.")
     err = [e for e in episodes if "error" in e]
     if err:
         L.append(f"- NOT GRADED: {len(err)} of {len(episodes)} episodes raised an error and are counted as "
