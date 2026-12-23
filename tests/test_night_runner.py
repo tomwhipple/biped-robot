@@ -151,7 +151,7 @@ class World:
     def env(self, **kw):
         return {**ENV0, "HOME": str(self.home), "PATH": scripts_path(self.shims),
                 "RIG": str(self.rig), "LC_ALL": "C", "COLLECT_SCRIPT": "/bin/true",
-                "DAY_START_BY": "23:59", "DAY_END_BY": "tomorrow 12:00", **kw}
+                "DAY_START_BY": "23:59", "DAY_END_BY": "tomorrow 12:00", "DAY_TAKE_NIGHT": "1", **kw}
 
     def run(self, runner, timeout=120, **kw):
         return subprocess.run([str(self.n / runner)], env=self.env(**kw), cwd="/",
@@ -282,6 +282,18 @@ def test_failed_job_build_moves_it_to_held_and_continues(world, runner):
     assert "make plant-data" in (world.n / "make.log").read_text()
     assert not (world.base / "BROKEN").exists()                   # tree back on main
     assert world.calls("fix_calls") == []                         # no fixer for a held job
+
+
+def test_day_run_leaves_planner_night_jobs_queued(world):
+    # 2026-12-22: a day run took the planner's 1222220101 at 21:15 and trained it 15 %
+    cmd_job(world, "1222210001-day", "dayjob")
+    cmd_job(world, "1222220101-night", "nightjob")
+    r = world.run("day_run.sh", DAY_TAKE_NIGHT="0")
+    assert r.returncode == 0, r.stderr
+    assert "launched CMD job 1222210001-day" in world.log()
+    assert "launched CMD job 1222220101-night" not in world.log()
+    assert "1222220101-night is a planner night job" in world.log()
+    assert (world.n / "queue" / "1222220101-night").exists()
 
 
 def test_held_jobs_are_not_run_and_do_not_stop_the_scan(world):
