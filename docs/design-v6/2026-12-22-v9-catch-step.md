@@ -25,6 +25,7 @@ single episodes of 2.0–3.8 s ran, to instrument one fall and to test the probe
 The evidence singles out the lean as what separates falls from walks. It does not yet show that removing the lean
 removes the falls. The day probe (section 6) ran the same morning: **removing the joint zero offsets removes 94 % of the
 falls and 2.4° of the lean; scripted catch steps save at most 9 %.** The night arm V4 (section 7) may run.
+It ran the same day and is **not held** (section 9): the pitch hinge leaves the lean as it was.
 
 ## 2. The falls (measured)
 
@@ -232,3 +233,124 @@ the pay for 1.6 and 4.4 cm/s of speed. The flag exists in the trainer and both e
   taken about that point, so it is affected too; I did not measure by how much. The fix is its own change.
 - **`push_gauntlet` and `line_1m` nearly repeat each other's seeds** (12-18 record, 5.13), so the "eight walking
   scenarios" hold fewer than eight independent looks at a draw.
+
+## 9. V4 result (2026-12-22, run in the daytime)
+
+**V4 is not held. It meets none of the three bars.** On the bad draws the lean stays where it was (9.2° against 9.6°).
+The falls drop by a sixth but miss the bar (106 of 576; bar 96, b1 recipe 128). No student walks 0.85 m in range (0 of 9;
+bar 4, b1 recipe 2). The record's rule for "Lean not met" applies: the policy cannot or will not correct the lean at
+this price, and no second weight is tried.
+
+**Runs.** `robot_v9_walk_d1_labc`, `_s1`, `_s2` (seeds 84–86) are the b1 recipe plus `--w-pitch-hinge 20
+--stale-subtree-mass`, with `--init-from robot_v9_walk_a2_labc` and 300M steps. Each has three stock distils (`_s128r24`, `d1`, `d2`).
+All twelve `config.json` files carry `w_pitch_hinge` 20 and `dr_subtree_mass` false. Training ran on the GPU from 14:25 to 17:30.
+
+**Grading** (measured). The CPU referee (`eval_precision.py`) ran on plant `bimo_biped_v6ar_meas_sole.xml` with 8 seeds,
+the nine scenarios of the 12-18 record (5.1) and `--trace`. The in-range probe is 5.4's (a straight walk at 0.12, 0.18
+and 0.24 m/s for 10 s after a 1 s stand). Both ran on worktree copies at 4ebeee99. Scripts are in `/tmp/v4grade/` (not
+in git): the probe is the 12-18 `speed_probe.py`, and the counting follows the planner's `v9gate.py`.
+
+**Comparability checks.**
+- The planner's script (`/tmp/plan1221/v9gate.py`, run on the collector's scorecards) gives 39 + 52 + 37 = 128 for
+  b1 + b1r + b1r2, as posted on 12-21.
+- Re-graded here with traces, b1 d0 reproduces its 12-19 card exactly (12 falls, the same lean on every seed).
+- The six b1r and b1r2 students recount to 90 against the collector's 89. Three of them differ by one `lab_wander`
+  episode; the collector graded at bb31c72d. At this commit the b1 recipe has 129 of 576 falls and 2 of 9 gate passes (b1 d0, d1).
+- The probe reproduces the planner's 12-20 b1r and b1r2 in-range distances to the centimetre.
+- The CoM fix (#434) does not touch the referee's fall test (section 8; 12-22 subtree-com record).
+
+### 9.1 The three bars
+
+| bar | V4, nine students | b1 recipe | pre-committed | |
+|---|---|---|---|---|
+| **Lean:** median on `line_1m`, seeds 507 / 607 / 707 pooled | **9.2°** (n 27, 5.5–13.2°) | 9.6° (b1's three); 9.55° for all nine, traced here | ≤ 7.0° | **not met** |
+| **Falls** over the eight walking scenarios | **106 of 576** | 128 (129 at this commit) | ≤ 96 | **not met** |
+| **Gate:** b1r gate including the 0.85 m travel | **0 of 9**, or 2 of 9 on the card terms alone | 2 of 9 | ≥ 4 | **not met** |
+
+- Two students pass the card terms: `d1_labc` d1 and `d1_labc_s2` d2. They walk 0.76 / 0.80 / 0.84 m and
+  0.81 / 0.85 / 0.90 m in range, and miss the travel bar at 0.12 m/s.
+- The travel bar is read as 0.85 m at each in-range speed. That is the job file's wording, and the planner listed
+  three numbers against one bar. Taken as the mean of the three speeds, s2 d2 passes (0.853 m), which gives 1 of 9. The verdict does not change.
+
+### 9.2 Per student (falls of 8; upright or passes of 8 in brackets)
+
+| student | line_1m | steps L / R | push | turn | lab_wander (up) | lab_route (pass) | lab_cables (pass) | walking falls of 64 | forward share | swing peak, cm | in range, m (0.12 / 0.18 / 0.24) | lean 507 / 607 / 707 | gate misses |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| d1_labc d0 | 1 | 1 / 1 | 2 | 0 | 3 (5) | 1 (7) | 1 (6) | 10 | 70 % | 1.18 | 0.75 / 0.82 / 0.86 | 10.0 / 7.9 / 10.6° | wander, travel |
+| d1_labc d1 | 2 | 1 / 1 | 2 | 0 | 2 (6) | 1 (7) | 1 (6) | 10 | 70 % | 1.22 | 0.76 / 0.80 / 0.84 | 6.7 / 6.1 / 8.6 | travel |
+| d1_labc d2 | 2 | 1 / 1 | 2 | 0 | 4 (4) | 1 (7) | 2 (6) | 13 | 69 % | 1.27 | 0.80 / 0.86 / 0.94 | 6.7 / 5.5 / 8.5 | wander, travel |
+| d1_labc_s1 d0 | 1 | 1 / 1 | 1 | 0 | 3 (5) | 3 (5) | 3 (5) | 13 | 77 % | 0.96 | 0.73 / 0.83 / 0.83 | 9.2 / 7.6 / 9.3 | wander, route, travel |
+| d1_labc_s1 d1 | 2 | 1 / 1 | 2 | 0 | 5 (3) | 1 (6) | 5 (2) | 17 | 65 % | 0.98 | 0.75 / 0.81 / 0.81 | 10.2 / 9.8 / 13.2 | wander, travel |
+| d1_labc_s1 d2 | 2 | 1 / 1 | 2 | 0 | 4 (4) | 2 (6) | 5 (3) | 17 | 71 % | 1.13 | 0.75 / 0.83 / 0.84 | 8.8 / 8.5 / 12.5 | wander, travel |
+| d1_labc_s2 d0 | 1 | 0 / 0 | 1 | 0 | 3 (5) | 1 (7) | 2 (5) | 8 | 62 % | 1.03 | 0.77 / 0.84 / 0.88 | 9.1 / 7.6 / 11.1 | wander, travel |
+| d1_labc_s2 d1 | 1 | 0 / 1 | 1 | 0 | 4 (4) | 1 (7) | 3 (5) | 11 | 55 % | 1.11 | 0.74 / 0.76 / 0.86 | 10.1 / 8.3 / 11.4 | wander, travel |
+| d1_labc_s2 d2 | 1 | 1 / 1 | 1 | 0 | 1 (7) | 1 (6) | 1 (7) | 7 | 86 % | 1.02 | 0.81 / 0.85 / 0.90 | 10.1 / 9.8 / 12.5 | travel |
+
+- All nine stand 8/8. In the probe they fall 1/8 at each speed (s2 d1 0/8 at all three; s2 d0 and d2 0/8 at one speed).
+  `turn_180` has no falls; it passes 1/8 for the seed-84 students and 0/8 for the rest.
+- **Forward share** is 73 of 106 falls (69 %). The b1 recipe's is 108 of 129 (84 %). The direction is 5.5's rule.
+- **Swing peak** is the median over the walking scenarios (`v9gate.py`). Over the nine students it is 1.11 cm, against
+  1.31 cm for the b1 recipe.
+
+**Teachers**
+
+| teacher | eval/avg_episode_length, last (range over 12 evals) | reward per step | walking falls of 64 | lab_wander up / lab_route pass | in range, m | lean 507 / 607 / 707 |
+|---|---|---|---|---|---|---|
+| d1_labc | 328.6 (302–342) | 5.68 | 12 | 4 / 6 | 0.75 / 0.81 / 0.89 | 6.9 / 5.3 / 9.5° |
+| d1_labc_s1 | 344.3 (287–345) | 5.57 | 13 | 4 / 7 | 0.76 / 0.91 / 0.95 | 8.0 / 7.9 / 11.9 |
+| d1_labc_s2 | 328.5 (291–355) | 5.67 | 14 | 4 / 6 | 0.70 / 0.70 / 0.70 | 10.1 / 8.4 / 12.5 |
+| *b1_labc* | *311 (301–362)* | *5.89* | *12* | *4 / 7* | *0.87 / 0.97 / 1.03* | *8.4 / 7.0 / 10.2* |
+
+b1r and b1r2 ended at 307 and 324 (5.71 and 5.82 per step). Against the b1-recipe teacher of the same seed, the V4
+teachers' episodes are 6, 12 and 1 % longer. Their pooled lean on the three seeds is 8.4°, the same as b1's teacher.
+
+### 9.3 By teacher seed (students; the b1 recipe → V4)
+
+| seed | lean 507 / 607 / 707 | lean, all 8 seeds | walking falls | in range, m (mean of 3 speeds) | `line_1m` furthest forward, m | swing peak, cm |
+|---|---|---|---|---|---|---|
+| 84 (b1 → d1_labc) | 9.6 → 7.9° | 7.8 → 5.9° | 39 → 33 | 0.97 → 0.83 | 0.84 → 0.75 | 1.46 → 1.22 |
+| 85 (b1r → `_s1`) | 9.8 → 9.3 | 7.5 → 7.8 | 52 → 47 | 0.83 → 0.80 | 0.68 → 0.71 | 1.31 → 0.98 |
+| 86 (b1r2 → `_s2`) | 8.2 → 10.1 | 7.3 → 8.2 | 37 → 26 | 0.77 → 0.82 | 0.67 → 0.60 | 1.00 → 1.03 |
+| nine | 9.55 → 9.2 | 7.6 → 7.4 | 128 → 106 | 0.86 → 0.82 | 0.73 → 0.69 | 1.31 → 1.11 |
+
+The b1r and b1r2 leans are from traces taken here. Seed 86's b1r2 teacher was capped at 225M; V4's `_s2` ran its full 300M.
+
+### 9.4 What it shows
+
+**The hinge did not remove the lean.**
+- Pooled over all eight seeds the lean is 7.4° against 7.6°.
+- Seed 84 leans 1.7° less on the bad draws and seed 86 1.9° more, so there is no consistent effect.
+- Seed 707 still leans 11.1° and falls on `line_1m` in 7 of 9 students (b1 recipe: 9 of 9). It makes 51 of the
+  106 falls (b1 recipe: 60 of 129).
+- The good draws gain a little: on seeds 7–407 the medians are 5.7–7.9°, against 6.2–7.7°. Seed 7 is 0.2° worse.
+- V4 therefore did not test cause 1: the lean was not removed, so it cannot show whether removing the lean removes the falls.
+
+**The falls that went are forward falls on the open floor and in the cables.** Falls summed over the nine students:
+
+| | `line_1m` | `walk_steps` L + R | `push_gauntlet` | `lab_wander` forward / back / side | `lab_route` | `lab_cables` | total |
+|---|---|---|---|---|---|---|---|
+| b1 recipe (traced here) | 21 | 20 | 22 | 10 / 15 / 1 | 11 | 29 | 129 |
+| V4 | 13 | 15 | 14 | **0 / 28** / 1 | 12 | 23 | 106 |
+
+- Open-floor falls go from 63 to 42 (−33 %). In the room the count barely changes (66 → 64), but in `lab_wander` the
+  forward falls vanish and the backward falls nearly double.
+- The hinge is symmetric (`|pitch|` past 5°, `env_mjx.py`). Why it trades forward room falls for backward ones was not traced.
+- The fall reduction does not run through the lean before the first step, which is unchanged.
+
+**It does not stand instead of walking, but it walks a little less.**
+- In-range travel is 0.82 m against 0.86 m (−5 %), and `line_1m` 0.69 m against 0.73 m.
+- Matched by seed, only seed 84 lost much (0.97 → 0.83 m); seeds 85 and 86 are level or better.
+- The travel bar fails because no student reaches 0.85 m at 0.12 m/s (best 0.81 m). b1's own three did (0.88–0.93 m);
+  of the b1r and b1r2 students, only one of six did.
+- One exception: `d1_labc_s2` d2 has the fewest falls (7) and the shortest `line_1m` of all 18 students (0.36 m at the
+  0.40 m/s command). Some of its saved falls come from not walking at an out-of-range command.
+- The swing is lower again: 1.11 cm against 1.31 cm.
+
+**Reading by the pre-committed rule.** "Lean not met: the policy cannot or will not correct it at this price. No second
+weight is tried." Falls and gate fail on their own as well. "Falls met, travel not" does not arise.
+
+**Limits**
+- The lean bar reads the tilt from `up_z`, which includes roll, while the hinge pays pitch only. The traces hold
+  `up_z` only, so the split was not measured.
+- The gate's travel bar sits at the edge of what the b1 recipe itself reaches (b1r and b1r2: 1 of 6).
+- Eight referee seeds again carry most of the falls on one draw (707).
