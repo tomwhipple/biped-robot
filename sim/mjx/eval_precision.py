@@ -289,6 +289,98 @@ def _rise_ref_secs(p):
     return float(len(z["t"]) * float(z["control_dt"]))
 
 
+# -- --servo-chain: the servo response the referee leaves out by default (#417, 2026-12-22) -------
+# The default referee (make_env) serves each target with no servo dead time and no act-lag (the
+# pole is pinned to 0), and without the firmware's goal speed: a run's act_delay_types,
+# act_lag_hz[_max] / act_lag_order and fw_goal_speed are training keys the CPU env does not take.
+# The firmware shaper and the tick quantisation ARE inherited (they are the robot's firmware). A
+# servo chain adds, through walker_env's act_delay_type_ticks / act_lag_hz / act_lag_stages /
+# act_lag_scale / goal_speed_slew (env_mjx's law for each, parity: tests/test_servo_chain.py):
+#   measured    the robot as it runs now: the fast servo setting the firmware applies at every
+#               arm (`servocfg fast`, reg 85 = 0 / reg 81 = 1; firmware/main/cli.cpp, #195).
+#               Loaded +30-tick steps 2026-11-02 (experiments/policy/stand-still/
+#               stepresp_fast_fit.json): STS3215 dead 18-27 ms, tau 30-60 ms (median 37.5);
+#               STS3250 hip rolls dead 12 ms, tau 18-21 ms. As the env takes it: STS3215 1 tick
+#               (20 ms, plus the referee's 4 ms latency) and a first-order pole 4.24 Hz
+#               (tau 37.5 ms); STS3250 0 ticks and 8 Hz (tau 20 ms); goal speed on.
+#   factory     the STS3215 factory setting (`servocfg factory`, reg 85 = 50 / reg 81 = 20),
+#               2026-11-01 loaded steps (experiments/one-leg-stand/2026-11-01-floors-fit.md):
+#               STS3215 dead 66-87 ms, t63 117-159 ms -> 4 ticks (80 ms + 4) and 2.9 Hz
+#               (tau ~55 ms); the STS3250s as in `measured` (servocfg does not touch them).
+#   train-fast  the run's own training chain (config.json) at its fast end: each servo type's
+#               lowest dead time, the highest act-lag pole, its order, scale and goal speed
+#   train-slow  ... at its slow end: the highest dead time, the lowest pole
+#   train       ... as trained: dead time and pole drawn per episode over the run's ranges
+# Taus are the step response's t63 less its dead time, as the training recipe took them (--act-lag
+# 2.65,8 = tau 20-60 ms "around the measured 30-60 ms"): they include the loaded joint's own rise,
+# which the plant's PD adds again, so the measured lag is on the slow side.
+SERVO_CHAINS = ("off", "measured", "factory", "train-fast", "train-slow", "train")
+_MEASURED_CHAIN = {
+    "measured": dict(act_delay_type_ticks={"sts3215": (1, 1), "sts3250": (0, 0)},
+                     act_lag_hz=4.24, act_lag_stages=1, act_lag_scale={"hip_roll": 8.0 / 4.24}),
+    "factory": dict(act_delay_type_ticks={"sts3215": (4, 4), "sts3250": (0, 0)},
+                    act_lag_hz=2.9, act_lag_stages=1, act_lag_scale={"hip_roll": 8.0 / 2.9}),
+}
+
+
+def servo_chain_kwargs(name, cfg):
+    """walker_env kwargs for --servo-chain NAME on a run's config.json ({} for off; see
+    SERVO_CHAINS). The goal speed needs the firmware shaper (or limiter) in the run's config: a run
+    without one gets the chain without it."""
+    if name in (None, "", "off"):
+        return {}
+    if name not in SERVO_CHAINS:
+        raise ValueError(f"--servo-chain {name!r}: one of {SERVO_CHAINS}")
+    shaped = bool(cfg.get("fw_shaper_hz") or cfg.get("fw_shaper_hz_max") or cfg.get("fw_limit"))
+    if name in _MEASURED_CHAIN:
+        kw = {k: (dict(v) if isinstance(v, dict) else v) for k, v in _MEASURED_CHAIN[name].items()}
+        kw["goal_speed_slew"] = shaped
+        return kw
+    types = cfg.get("act_delay_types")
+    lo_hz = float(cfg.get("act_lag_hz") or 0.0)
+    hi_hz = cfg.get("act_lag_hz_max")
+    hi_hz = lo_hz if hi_hz is None else float(hi_hz)
+    if not types and not int(cfg.get("act_delay_max") or 0) and hi_hz <= 0.0:
+        raise ValueError(f"--servo-chain {name}: the run's config.json has no servo chain "
+                         "(act_delay_types / act_delay_max / act_lag_hz)")
+    kw = dict(act_lag_stages=int(cfg.get("act_lag_order") or 3),
+              act_lag_scale=cfg.get("act_lag_scale"),
+              goal_speed_slew=bool(cfg.get("fw_goal_speed")) and shaped)
+    if types:
+        rng = {k: (int(v[0]), int(v[1])) for k, v in types.items()}
+        kw["act_delay_type_ticks"] = {
+            "train-fast": {k: (a, a) for k, (a, b) in rng.items()},
+            "train-slow": {k: (b, b) for k, (a, b) in rng.items()},
+            "train": rng}[name]
+    elif int(cfg.get("act_delay_max") or 0):
+        # the scalar per-episode draw 0..act_delay_max: its ends as a fixed dead time (the CPU env
+        # has no scalar draw; 'train' takes the slow end)
+        kw["act_delay_ticks"] = 0 if name == "train-fast" else int(cfg["act_delay_max"])
+    if name == "train":
+        kw.update(act_lag_hz=lo_hz, act_lag_dr_max=(hi_hz if hi_hz > lo_hz else None))
+    else:
+        kw["act_lag_hz"] = hi_hz if name == "train-fast" else lo_hz
+    return kw
+
+
+def servo_chain_note(name, cfg):
+    """the scorecard's conditions clause for --servo-chain NAME"""
+    kw = servo_chain_kwargs(name, cfg)
+    if not kw:
+        return ""
+    d = kw.get("act_delay_type_ticks")
+    dead = (", ".join(f"{k} {20 * a}" + (f"-{20 * b}" if b != a else "") + " ms"
+                      for k, (a, b) in sorted(d.items())) if d
+            else f"{20 * kw.get('act_delay_ticks', 0)} ms")
+    hz = (f"{kw['act_lag_hz']:g}-{kw['act_lag_dr_max']:g} Hz" if kw.get("act_lag_dr_max")
+          else f"{kw.get('act_lag_hz', 0.0):g} Hz")
+    sc = kw.get("act_lag_scale")
+    sc = (f" x {sc}" if isinstance(sc, str) else
+          " x " + ", ".join(f"{k} {v:.2f}" for k, v in sc.items()) if sc else "")
+    return (f"; SERVO CHAIN {name}: dead time {dead}, act-lag {hz} order {kw['act_lag_stages']}{sc}, "
+            f"goal speed {'on' if kw['goal_speed_slew'] else 'off'}")
+
+
 def apply_walk_ref_replay(cfg, ref="analytic", feedback=False):
     """--walk-ref-replay: cfg (a run's config.json) set up to grade the analytic walking reference
     at a zero action -- walk_ref -> ref, the residual map on (the run's own scale, else 0.15; at a
@@ -301,7 +393,7 @@ def apply_walk_ref_replay(cfg, ref="analytic", feedback=False):
 
 
 def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
-             act_delay_ticks=0):
+             act_delay_ticks=0, servo_chain=None):
     """Eval env: ext_cmd precision plant mirroring config.json construction,
     but pinned to the hardware-claim conditions (or --nominal clean plant).
     extra: per-scenario env overrides (e.g. recover_mix=1.0).
@@ -309,7 +401,9 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     run's own training DR -- the referee models the measured servo, not the
     training distribution). The plant's own settings in config.json (held
     joints, per-servo stiffness, hip range) ARE inherited: they are the
-    robot, not training conditions."""
+    robot, not training conditions.
+    servo_chain: one of SERVO_CHAINS (None / 'off' = the default referee, unchanged):
+    the servo dead time, act-lag and goal speed of servo_chain_kwargs, over act_lag_hz."""
     kw = {k: v for k, v in cfg.items() if k in _ENV_PARAMS}
     kw.update(
         floor_contacts="all",       # a training-only setting: grade the plant as drawn
@@ -319,6 +413,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
         episode_seconds=episode_seconds, render_mode="rgb_array",
         act_lag_hz=act_lag_hz, act_delay_ticks=act_delay_ticks,
     )
+    # --servo-chain (off: nothing changes; the inherited act_lag_scale stays inert at pole 0)
+    kw.update(servo_chain_kwargs(servo_chain, cfg))
     # eval-time default: recovery machinery off unless a scenario asks;
     # training-time recover_mix in the config must not leak into e.g.
     # the balance scenarios (fallen resets would break every script)
@@ -2881,6 +2977,15 @@ def main():
                         "2026-08-31 bench measurement). Writes "
                         "scorecard_lag.{md,json} -- the lag-less columns "
                         "stay untouched for historical comparability")
+    p.add_argument("--servo-chain", choices=SERVO_CHAINS, default="off",
+                   help="grade with the servo response the default referee leaves out (#417): "
+                        "per-servo-type dead time, the act-lag (its order and per-servo scale) "
+                        "and the firmware goal speed, as env_mjx trains them. 'measured' = the "
+                        "robot's fast servo setting as stepped on 2026-11-02, 'factory' = the "
+                        "factory setting (2026-11-01), 'train-fast' / 'train-slow' / 'train' = "
+                        "the run's own training chain at its fast end, its slow end, or drawn "
+                        "per episode. Default off = the referee unchanged. Writes "
+                        "scorecard_chain-<name>.{md,json}")
     p.add_argument("--trace", metavar="DIR", default=None,
                    help="trace capture: write one "
                         "traces/<scenario>_s<seed>.npz per episode under DIR "
@@ -2940,9 +3045,14 @@ def main():
         raise SystemExit("--walk-ref-feedback needs --walk-ref-replay")
     if args.walk_ref_replay and args.ref_replay:
         raise SystemExit("--walk-ref-replay and --ref-replay grade different references")
+    if args.servo_chain != "off" and (args.act_lag_hz > 0.0 or args.act_delay_ticks > 0):
+        raise SystemExit("--servo-chain sets the dead time and the act-lag: drop --act-lag-hz / "
+                         "--act-delay-ticks")
     suffix = "_sil" if args.sil else ""
     if args.act_lag_hz > 0.0 or args.act_delay_ticks > 0:
         suffix = f"{suffix}_lag"
+    if args.servo_chain != "off":
+        suffix = f"{suffix}_chain-{args.servo_chain}"
     if args.joint_frictionloss is not None:
         suffix = f"{suffix}_fl{args.joint_frictionloss:g}"
     if args.push_force is not None or args.push_prob is not None:
@@ -3059,7 +3169,8 @@ def main():
             env_cache[key] = make_env(cfg, secs, args.nominal, xml,
                                       extra=ENV_EXTRA.get(key[1]),
                                       act_lag_hz=args.act_lag_hz,
-                                      act_delay_ticks=args.act_delay_ticks)
+                                      act_delay_ticks=args.act_delay_ticks,
+                                      servo_chain=args.servo_chain)
         return env_cache[key]
 
     global CROUCH_H_TARGET
@@ -3117,6 +3228,7 @@ def main():
     if args.act_delay_ticks > 0:
         cond += (f"; servo dead time {20 * args.act_delay_ticks} ms "
                  f"({args.act_delay_ticks} ticks)")
+    cond += servo_chain_note(args.servo_chain, cfg)
     print(f"CPU precision referee: {args.run_name}  [{stack}]  [{cond}]  "
           f"{args.episodes} seeds/scenario, plant {os.path.basename(xml)}\n")
 

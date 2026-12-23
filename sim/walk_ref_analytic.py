@@ -60,6 +60,7 @@ physics.
     env $E .venv/bin/python sim/walk_ref_analytic.py limits                 # joint demands per command
     env $E .venv/bin/python sim/walk_ref_analytic.py grid --s0 3000 [--feedback]   # 64 referee draws
         [--chain sts2026:8]   # + the measured servo dead time and lag the default referee leaves out
+        [--chain measured]    # ... or eval_precision's --servo-chain (measured, factory, train-slow, ...)
         [--via-env]           # the env's own walk_ref (the recorded npz) at a zero action
     env $E .venv/bin/python sim/walk_ref_analytic.py lean | audit
     env $E .venv/bin/python sim/walk_ref_analytic.py film --out F.png --view side|front
@@ -724,7 +725,9 @@ def referee_env(secs, nominal=False, cfg_path=None, cfg_extra=None, chain=None):
     referee leaves out (make_env pins the act-lag pole to 0 and the CPU env has no per-type dead
     time): (dead-time preset, act-lag pole Hz), e.g. ('sts2026', 8.0) = 60 ms dead time on every
     STS3215 (walker_env ACT_DELAY_EXTRA_PRESETS) + the CPU env's 3-stage lag cascade at 8 Hz with
-    the hip rolls x4 (~ the training's first-order 2.65 Hz in group delay)"""
+    the hip rolls x4 (~ the training's first-order 2.65 Hz in group delay). The record's grids used
+    that approximation; a chain given as a string is eval_precision's --servo-chain (the CPU env's
+    own per-type dead time, first-order lag and goal speed, env_mjx's law), e.g. 'measured'"""
     import json
     sys.path.insert(0, os.path.join(HERE, "mjx"))
     import eval_precision as EP
@@ -735,6 +738,10 @@ def referee_env(secs, nominal=False, cfg_path=None, cfg_extra=None, chain=None):
         cfg = json.load(open(cfg_path))
         cfg.update(cfg_extra or {})
         lag = 0.0
+        if isinstance(chain, str):
+            _ENV_CACHE[key] = EP.make_env(cfg, secs, nominal, paths.resolve_plant(cfg["xml_path"]),
+                                          servo_chain=chain)
+            return _ENV_CACHE[key]
         if chain:
             if chain[0]:
                 cfg["act_delay_extra"] = chain[0]
@@ -879,9 +886,12 @@ _POOL_K = {}
 
 
 def _chain(spec):
-    """--chain PRESET[:LAG_HZ] -> (preset or None, lag)"""
+    """--chain PRESET[:LAG_HZ] -> (preset or None, lag); an eval_precision SERVO_CHAINS name
+    (measured, factory, train-fast, ...) stays a string (referee_env)"""
     if not spec:
         return None
+    if ":" not in spec and spec not in ("sts2026",):
+        return spec
     a, _, b = spec.partition(":")
     return (a or None, float(b) if b else 0.0)
 
@@ -1161,7 +1171,8 @@ def main(argv=None):
             p.add_argument("--via-env", action="store_true",
                            help="the env's own --walk-ref (recorded npz, residual 0.15) at a zero action")
             p.add_argument("--chain", default=None, metavar="PRESET[:LAG_HZ]",
-                           help="add the measured servo response (referee_env chain), e.g. sts2026:8")
+                           help="add the measured servo response (referee_env chain), e.g. sts2026:8, "
+                                "or an eval_precision --servo-chain name (measured, train-slow, ...)")
         if name == "record":
             p.add_argument("--out", default=os.path.join(HERE, "walk_ref_v6ar.npz"))
         if name == "film":

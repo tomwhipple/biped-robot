@@ -73,6 +73,11 @@ Gates (float64, so precision is not the limiter):
   R29 the servo temperature and over-temperature cutoff (servo_thermal; sim/servo_thermal.py,
       #6): the kernel numpy vs jax, airborne arithmetic with half the servos a hair under the
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
+  R30 the analytic walking reference (walk_ref; sim/walk_ref_analytic.py, #417)
+  R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
+      goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
+      --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
+      synced, the chain state step for step, liveness
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -91,6 +96,8 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --cmd-slew       # R23 only
       python parity_test.py --stand-band     # R25 only
       python parity_test.py --servo-thermal  # R29 only
+      python parity_test.py --walk-ref       # R30 only
+      python parity_test.py --servo-chain    # R31 only
 """
 import os
 import sys
@@ -187,8 +194,9 @@ def _mjx_ncon(state):
 
 
 def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
-              matched_only=False, min_frac=0.8):
+              matched_only=False, min_frac=0.8, sync_fn=None):
     cpu_e, gpu_e, step_e = envs
+    sync_ = sync_fn or sync
     # every SERVO's qpos/qvel, held ones included
     jq, jv = cpu_e._sqpos, cpu_e._sqvel
     obs_c, _ = cpu_e.reset(seed=0)
@@ -198,7 +206,7 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
     used = skipped = 0
     for t in range(n_steps):
         a = act_fn(t)
-        state = sync(state, cpu_e, gpu_e)
+        state = sync_(state, cpu_e, gpu_e)
         # matched_only screens on the SYNCED (pre-step) manifold: the one the
         # step's contact forces are computed from. A post-step screen misses
         # steps where the engines disagree pre-step and re-converge post-step.
@@ -1656,7 +1664,109 @@ def walk_ref_block():
     return ok_a and ok_b and ok_c and ok_d
 
 
+# -- R31: the training's servo chain in the CPU env (the referee's --servo-chain; #417) ------------
+#     walker_env's act_delay_type_ticks / act_lag_stages / goal_speed_slew against env_mjx's
+#     act_delay_types / act_lag_order / fw_goal_speed, behind the firmware shaper with tick
+#     quantisation and sub-step latency (the b1 recipe's chain: per-type dead time, a first-order
+#     pole with the hip rolls x4, goal speed):
+#     a: airborne arithmetic, each episode's draws (per-servo dead time, pole) and the chain state
+#        (shaper, dead-time ring, lag) synced from the CPU env like the rest;
+#     b: the chain step for step from the same synced state: the served set point at the end of the
+#        tick (goal speed), the lag state, the dead-time ring;
+#     c: liveness: the goal speed slews (the set point ends short of the target), the dead time
+#        holds the STS3215s back while the STS3250 hip rolls move, and both envs draw per servo.
+def _chain_kw():
+    common = dict(fw_shaper_hz=8.0, act_lag_hz=2.65, act_lag_scale="sts2026",
+                  cmd_fixed=(0.12, 0.0, 0.1, 1.0, 0.0, 0.0, 0.0))
+    types = {"sts3215": (1, 3), "sts3250": (0, 1)}
+    cpu = dict(act_delay_type_ticks=types, act_lag_stages=1, act_lag_dr_max=8.0, goal_speed_slew=True)
+    gpu = dict(act_delay_types=types, act_lag_order=1, act_lag_hz_max=8.0, fw_goal_speed=True)
+    return rob_kw(**common), cpu, gpu
+
+
+def sync_chain(state, cpu, gpu_env):
+    """sync() plus the servo chain: this episode's draws and the shaper / dead-time / lag state"""
+    st = sync(state, cpu, gpu_env)
+    c0 = np.asarray(cpu._chain0 if cpu._chain0 is not None else cpu._sdefault, np.float64)
+    n = c0.shape[0]
+    shp = np.stack([c0] * 3) if cpu._shp_y is None else np.array(cpu._shp_y, np.float64)
+    lag = np.stack([c0] * 3) if cpu._lag_y is None else np.array(cpu._lag_y, np.float64)
+    H = gpu_env._act_hist_len
+    hist = np.tile(c0, (H, 1))
+    if cpu._act_hist is not None:
+        ring = np.stack(cpu._act_hist)          # oldest first; the newest is one tick ago
+        nd = ring.shape[0]
+        hist[:nd] = ring[::-1]                  # MJX row j = j + 1 ticks ago
+    return st._replace(
+        act_delay=jp.asarray(np.array(cpu._act_delay_type, dtype=np.int32)),
+        act_lag=jp.asarray(float(cpu._act_lag_ep)),
+        shp_hz=jp.asarray(float(cpu.fw_shaper_hz)),
+        shp_y=jp.asarray(shp), lag_y=jp.asarray(lag), act_hist=jp.asarray(hist))
+
+
+def servo_chain_block():
+    kw, ckw, gkw = _chain_kw()
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL, cpu_kw=ckw, gpu_kw=gkw)
+    ok_a = run_block("R31-a. servo chain (shaper 8 Hz, per-type dead time drawn, first-order "
+                     "lag 2.65-8 Hz drawn, hip rolls x4, goal speed, ticks, 6 ms latency), airborne",
+                     150, air_acts(c, 0.351), hoist, AIR_GATES, (c, g, s), sync_fn=sync_chain)
+
+    worst = dict(served=0.0, lag=0.0, hist=0.0)
+    short = 0
+    seen_draws = set()
+    for ep in range(3):
+        c.reset(seed=10 + ep)
+        hoist(c)
+        seen_draws.add(tuple(int(x) for x in c._act_delay_type))
+        st = g.reset(jax.random.PRNGKey(ep))
+        act = air_acts(c, 0.349)
+        for t in range(60):
+            a = act(t)
+            st = sync_chain(st, c, g)
+            c.step(a)
+            st = s(st, jp.asarray(a))
+            worst["served"] = max(worst["served"], float(np.max(np.abs(
+                np.asarray(st.last_target) - c._last_target))))
+            worst["lag"] = max(worst["lag"], float(np.max(np.abs(np.asarray(st.lag_y) - c._lag_y))))
+            ring = np.stack(c._act_hist)[::-1]
+            worst["hist"] = max(worst["hist"], float(np.max(np.abs(
+                np.asarray(st.act_hist)[:ring.shape[0]] - ring))))
+            short += int(np.any(np.abs(c._last_target - c.data.ctrl - (
+                0.0 if c._zero_off is None else c._zero_off)) > 1e-6))
+    # gate 1e-6 rad (a tick is 1.5e-3): env_mjx keeps float32 leaves in the chain (the goal ticks,
+    # the action map's constants), so its state sits ~1e-8 off the float64 CPU env's
+    ok_b = max(worst.values()) < 1e-6
+    print(f"== R31-b. servo chain state, step for step: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   worst |d served set point| {worst['served']:.1e}, |d lag| {worst['lag']:.1e}, "
+          f"|d dead-time ring| {worst['hist']:.1e} rad")
+
+    # liveness: per-type dead time (one tick of a step input), goal speed, per-servo draws
+    cl, _, _ = envs_for(dict(kw, fw_shaper_hz=0.0, act_lag_hz=0.0, latency_ms=0.0, quantize_ticks=False),
+                        cpu_kw=dict(act_delay_type_ticks={"sts3215": (2, 2), "sts3250": (0, 0)}),
+                        gpu_kw=dict(act_delay_types={"sts3215": (2, 2), "sts3250": (0, 0)}))
+    cl.reset(seed=0)
+    hip = np.array([nm.endswith("hip_roll") for nm in cl._servo_names])
+    a1 = 0.4 * np.ones(cl._nq_act, np.float32)
+    t1 = cl._to_servo(cl._action_to_ctrl(a1))
+    cl.step(a1)
+    moved = np.abs(cl.data.ctrl - cl._sdefault) > 1e-6
+    held = np.abs(t1 - cl._sdefault) > 1e-6
+    dead_ok = bool(np.all(moved[hip & held]) and not np.any(moved[~hip & held]))
+    keys = [g.reset(jax.random.PRNGKey(i)).act_delay for i in range(6)]
+    gd = {tuple(int(x) for x in np.asarray(k)) for k in keys}
+    ok_c = dead_ok and short > 0 and len(seen_draws) > 1 and len(gd) > 1
+    print(f"== R31-c. servo chain liveness: {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"   hip rolls move on tick 0, the STS3215s wait: {dead_ok}; ticks where the goal speed "
+          f"left the set point short of the target: {short}/180; distinct per-servo draws CPU "
+          f"{len(seen_draws)}/3, MJX {len(gd)}/6")
+    return ok_a and ok_b and ok_c
+
+
 def main():
+    if "--servo-chain" in sys.argv:
+        ok = servo_chain_block()
+        print("\nPARITY (R31):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref" in sys.argv:
         ok = walk_ref_block()
         print("\nPARITY (R30):", "PASS" if ok else "FAIL")
@@ -1731,7 +1841,7 @@ def main():
                roll_play_block(), march_unload_block(), stance_trim_block(), sole_inset_block(),
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
-               volume_cal_block(), servo_thermal_block(), walk_ref_block()]
+               volume_cal_block(), servo_thermal_block(), walk_ref_block(), servo_chain_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")
