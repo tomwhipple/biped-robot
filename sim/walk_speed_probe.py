@@ -4,10 +4,11 @@ the referee's hardware-claim env (eval_precision.make_env from the run's config.
 the referee). Prints falls of 8 and the mean forward travel per speed.
 
 --walk-ref-replay [REF] grades the analytic walking reference at a zero action instead of the run's policy
-(eval_precision.apply_walk_ref_replay; #417), --walk-ref-feedback with its IMU feedback.
+(eval_precision.apply_walk_ref_replay; #417), --walk-ref-feedback with its IMU feedback. --servo-chain NAME
+adds the servo response the default referee leaves out (eval_precision.SERVO_CHAINS; default off).
 
 usage (worktree root): .venv/bin/python sim/walk_speed_probe.py RUN[,RUN...] [--speeds 0.12,0.18,0.24]
-       [--walk-ref-replay [REF]] [--walk-ref-feedback]
+       [--walk-ref-replay [REF]] [--walk-ref-feedback] [--servo-chain off|measured|factory|train-fast|...]
 """
 import argparse
 import json
@@ -39,7 +40,7 @@ def factory(v):
     return build, evaluate
 
 
-def probe(run, speeds, walk_ref=None, feedback=False, seeds=8):
+def probe(run, speeds, walk_ref=None, feedback=False, seeds=8, servo_chain=None):
     """{v: (falls, mean dx)} for the run (or its config with the walking reference replayed)"""
     import eval_precision as EP
     import paths
@@ -50,7 +51,7 @@ def probe(run, speeds, walk_ref=None, feedback=False, seeds=8):
     xml = paths.resolve_plant(cfg["xml_path"])
     out = {}
     for v in speeds:
-        env = EP.make_env(cfg, SECS, False, xml)
+        env = EP.make_env(cfg, SECS, False, xml, servo_chain=servo_chain)
         na = env.action_space.shape[0]
         if walk_ref:
             def act(obs):
@@ -74,13 +75,16 @@ def main():
     ap.add_argument("--speeds", default="0.12,0.18,0.24")
     ap.add_argument("--walk-ref-replay", nargs="?", const="analytic", default=None)
     ap.add_argument("--walk-ref-feedback", action="store_true")
+    ap.add_argument("--servo-chain", default="off")
     a = ap.parse_args()
     os.chdir(os.path.join(HERE, "mjx"))
     speeds = [float(x) for x in a.speeds.split(",")]
     for run in a.runs.split(","):
-        res = probe(run, speeds, a.walk_ref_replay, a.walk_ref_feedback)
+        res = probe(run, speeds, a.walk_ref_replay, a.walk_ref_feedback, servo_chain=a.servo_chain)
         tag = (f" [walk ref {a.walk_ref_replay}{' + feedback' if a.walk_ref_feedback else ''}, zero action]"
                if a.walk_ref_replay else "")
+        if a.servo_chain != "off":
+            tag += f" [servo chain {a.servo_chain}]"
         print(f"{run}{tag}: " + " | ".join(f"v {v:.2f}: falls {f}/8 dx {d:.2f} m" for v, (f, d) in res.items()),
               flush=True)
 
