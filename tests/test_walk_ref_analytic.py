@@ -3,7 +3,9 @@
 Kinematic consistency (the joint targets put the ankles where the task-space plan says, soles flat),
 the limits the record states (joint speeds, the policy range with 2 deg margin, the stance ankle,
 the knee's reach), numpy == jax (the envs' two copies), the npz round trip, and a short open-loop
-walk on the referee's CPU env.
+walk on the referee's CPU env. Version 2 (`analytic2`, section 15): numpy == jax on its own state,
+the committed npz current, the halt's state machine (trigger, arming, hold, release on a command
+change, back-off and brace).
 """
 import math
 import os
@@ -193,4 +195,149 @@ def test_short_walk_on_the_referee_env(K):
     r = W.rollout(K, 0, [(1.0, (0, 0, 0)), (5.0, (0.12, 0, 0))], nominal=True)
     assert not r["fell"] and r["fwd"] > 0.25
     r = W.rollout(K, 3001, [(1.0, (0, 0, 0)), (5.0, (0.12, 0, 0))], feedback=True)
+    assert not r["fell"] and r["fwd"] > 0.25
+
+
+# -- version 2 (section 15) ---------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def K2():
+    return dict(W.make_consts(), **W.V2_PARAMS)
+
+
+def _v2_inputs(rng, n, K2):
+    N = W.WREF_N
+    s0 = rng.uniform(-0.2, 1.0, (n, W.wref_n(K2)))
+    s0[:, 0:2] = np.clip(s0[:, 0:2], 0.0, 1.0)
+    s0[:, 13] = rng.uniform(size=n) < 0.5
+    s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)
+    s0[:, N + 1] = rng.uniform(-0.5, 1.0, n) * K2["hb_t"]
+    s0[:, N + 5] = rng.normal(0.0, 0.08, n)
+    s0[:, N + 6] = rng.uniform(0.0, 1.2, n) * K2["hb_arm"]
+    cmd = rng.uniform([-0.12, -0.1, -0.8], [0.25, 0.1, 0.8], (n, 3))
+    ph, f = rng.uniform(-np.pi, np.pi, n), rng.uniform(0.7, 0.8, n)
+    up = rng.normal([0.0, 0.0, 1.0], 0.06, (n, 3))
+    gy = rng.normal(0.0, 0.5, (n, 3))
+    return s0, cmd, ph, f, up, gy
+
+
+def test_v2_state_size_and_dispatch(K, K2):
+    assert W.wref_n(K) == W.WREF_N == 14 and W.wref_n(K2) == 14 + W.WREF_V2_EXTRA == 21
+    assert W.resolve_walk_ref("analytic2").endswith("walk_ref_v6ar_v2.npz")
+    assert W.resolve_walk_ref("analytic").endswith("walk_ref_v6ar.npz")
+    s0, cmd, ph, f, up, gy = _v2_inputs(np.random.default_rng(3), 16, K2)
+    for fb in (False, True):
+        s, q = W.wref_step(K2, s0, cmd, ph, f, up, gy, 0.02, fb)
+        assert s.shape == s0.shape and q.shape == (16, 12) and np.all(np.isfinite(q))
+
+
+def test_v2_numpy_and_jax_agree(K2):
+    jax = pytest.importorskip("jax")
+    import jax.numpy as jnp
+    jax.config.update("jax_enable_x64", True)
+    try:
+        s0, cmd, ph, f, up, gy = _v2_inputs(np.random.default_rng(4), 64, K2)
+        for fb in (False, True):
+            s_np, q_np = W.wref_step(K2, s0, cmd, ph, f, up, gy, 0.02, fb)
+            s_j, q_j = jax.jit(lambda *a: W.wref_step(K2, *a, 0.02, fb, xp=jnp))(
+                *(jnp.asarray(x) for x in (s0, cmd, ph, f, up, gy)))
+            np.testing.assert_allclose(np.asarray(s_j), s_np, atol=1e-9)
+            np.testing.assert_allclose(np.asarray(q_j), q_np, atol=1e-9)
+    finally:
+        jax.config.update("jax_enable_x64", False)
+
+
+def test_v2_committed_reference_is_current(K2):
+    """sim/walk_ref_v6ar_v2.npz is make_consts() + V2_PARAMS today (`record --v2` after a change)"""
+    Kz = W.load_consts(W.resolve_walk_ref("analytic2"))
+    assert set(W.V2_PARAMS) <= set(Kz)
+    for k, v in Kz.items():
+        np.testing.assert_allclose(np.asarray(K2[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+
+
+def _halt_run(K2, pitch_of_t, cmd_of_t, secs, dt=0.02):
+    """one env through the v2 tick with the feedback on and the IMU pitched by pitch_of_t(t) (rad, +
+    forward): (t, halt level h, halt timer) per tick"""
+    s = W.wref_init(n=W.wref_n(K2))
+    out = []
+    for k in range(int(round(secs / dt))):
+        t = k * dt
+        p = pitch_of_t(t)
+        up = np.array([math.sin(p), 0.0, math.cos(p)])
+        ph = (2 * math.pi * 0.75 * t) % (2 * math.pi) - math.pi
+        s, _ = W.wref_step(K2, s, np.asarray(cmd_of_t(t), float), ph, 0.75, up, np.zeros(3), dt, True)
+        out.append((t, s[W.WREF_N], s[W.WREF_N + 1]))
+    return np.array(out)
+
+
+def _walk(t):
+    return (0.12, 0.0, 0.0) if t >= 1.0 else (0.0, 0.0, 0.0)
+
+
+def _lean(t):
+    return -math.radians(6.0) if t >= 6.0 else 0.0
+
+
+def test_v2_halt_off_by_default(K2):
+    """the committed default never halts (hb_on -1 rad), even leaning back 6 deg"""
+    assert K2["hb_on"] <= -1.0
+    assert _halt_run(K2, _lean, _walk, 8.0)[:, 1].max() == 0.0
+
+
+def test_v2_halt_triggers_holds_and_releases(K2):
+    K2 = dict(K2, hb_on=-0.052)                                                  # the tested setting
+    assert _halt_run(K2, lambda t: 0.0, _walk, 8.0)[:, 1].max() == 0.0          # level: never
+    # a backward lean of 6 deg from t = 6 s (armed: stepping since ~1.5 s): it triggers within ~3 low-pass
+    # time constants and h ramps to 1
+    r = _halt_run(K2, _lean, _walk, 8.0)
+    k = int(np.argmax(r[:, 1] > 0))
+    assert 6.0 < r[k, 0] < 6.0 + 3 * K2["hb_lp"] + 0.1 and r[-1, 1] == pytest.approx(1.0)
+    # the same lean before the arming time: nothing
+    r = _halt_run(K2, lambda t: -math.radians(6.0) if 1.0 <= t < 3.0 else 0.0, _walk, 4.0)
+    assert r[:, 1].max() == 0.0
+    # a short lean: held hb_t after the detector recovers, then ramped back out (the retry)
+    r = _halt_run(K2, lambda t: -math.radians(6.0) if 6.0 <= t < 6.6 else 0.0, _walk, 10.0)
+    assert r[:, 1].max() == pytest.approx(1.0) and r[-1, 1] == 0.0
+    # a command change releases it at once (the timer still running without it)
+    blip = (lambda t: -math.radians(6.0) if 6.0 <= t < 6.6 else 0.0)
+    turn = (lambda t: (0.12, 0.0, 0.5) if t >= 7.0 else _walk(t))
+    assert _halt_run(K2, blip, _walk, 7.1)[-1, 2] > 0.0
+    assert _halt_run(K2, blip, turn, 7.1)[-1, 2] == 0.0
+    # backward command: never
+    back = (lambda t: (-0.08, 0.0, 0.0) if t >= 1.0 else (0.0, 0.0, 0.0))
+    assert _halt_run(K2, _lean, back, 8.0)[:, 1].max() == 0.0
+
+
+def test_v2_halt_backs_off_and_braces(K2):
+    """at h = 0 (level IMU, k_vy 1) v2 is v1's feedback reference; at h = 1 its targets are a back-off
+    at hb_ret with hb_lift of the swing lift cut"""
+    K2 = dict(K2, hb_on=-0.052)
+    s0, cmd, ph, f, up, gy = _v2_inputs(np.random.default_rng(5), 8, K2)
+    N = W.WREF_N
+    cmd[:, 0] = 0.12
+    up[:] = (0.0, 0.0, 1.0)
+    gy[:] = 0.0
+    s0[:, 0:2] = 1.0
+    s0[:, 2:5] = cmd
+    s0[:, N + 2:N + 5] = cmd
+    s0[:, N + 5] = 0.0
+    K1 = dict(K2, k_vy=1.0)
+    s_off = s0.copy()
+    s_off[:, N:N + 2] = 0.0
+    _, q2 = W.wref_step(K1, s_off, cmd, ph, f, up, gy, 0.02, True)
+    _, q1 = W.wref_step(W.make_consts(), s_off[:, :N], cmd, ph, f, up, gy, 0.02, True)
+    np.testing.assert_allclose(q2, q1, atol=1e-12)
+    s_on = s0.copy()
+    s_on[:, N] = 1.0
+    s_on[:, N + 1] = 1.0
+    st, q_h = W.wref_step(K1, s_on, cmd, ph, f, up, gy, 0.02, True)
+    fbs = dict(base=s_on[:, 5:7], foot=s_on[:, 7:11].reshape(-1, 2, 2), cap=s_on[:, 11:13], seeded=s_on[:, 13])
+    _, fb, _, _ = W.fb_step2(K1, fbs, up, gy, ph, f, st[:, 0:2], 0.02)
+    back = cmd.copy()
+    back[:, 0] = -K1["hb_ret"]
+    q_ref = W.ref_q(K1, ph, f, back, st[:, 0:2], fb=dict(fb, lift=1.0 - K1["hb_lift"]))
+    np.testing.assert_allclose(q_h, q_ref, atol=1e-12)
+
+
+def test_v2_short_walk_on_the_referee_env(K2):
+    r = W.rollout(K2, 3001, [(1.0, (0, 0, 0)), (5.0, (0.12, 0, 0))], feedback=True)
     assert not r["fell"] and r["fwd"] > 0.25
