@@ -708,6 +708,26 @@ def footoff_load_share(pad_z, pad_r, xp=np):
     return pen / xp.maximum(xp.sum(pen), 1e-9)
 
 
+SLIP_PAD_BAND = 1e-3   # m: a pad this close to its foot's lowest pad carries the slip reading (the band of
+                       # env_mjx._foot_contacts under Warp)
+
+
+def sole_slip_speed(cvel, com, pads, pad_r, xp=np):
+    """(2,) m/s: each foot's horizontal speed where it stands, for w_feet_slip with slip_at_sole. The mean
+    over the foot's lowest pads (within SLIP_PAD_BAND of the lowest) of the speed of the foot at the pad's
+    underside. cvel (2, 6) the foot bodies' com-based velocity (angular, linear), com (3,) the point it is
+    taken about (data.subtree_com of their root body), pads (2, P, 3) pad centres, pad_r their radius.
+    The reference point cancels, so a stale CoM does not move it. numpy or jax (the operators only)."""
+    r = pads - com
+    w, v = cvel[:, None, :3], cvel[:, None, 3:]
+    rz = r[..., 2] - pad_r
+    vx = v[..., 0] + w[..., 1] * rz - w[..., 2] * r[..., 1]
+    vy = v[..., 1] + w[..., 2] * r[..., 0] - w[..., 0] * rz
+    z = pads[..., 2]
+    low = (z - xp.min(z, axis=1, keepdims=True) < SLIP_PAD_BAND) * 1.0
+    return xp.sum(low * xp.sqrt(vx ** 2 + vy ** 2 + 1e-12), axis=1) / xp.sum(low, axis=1)
+
+
 def footoff_sag_shift(theta, share, side, sign, part):
     """per servo: the spring's rest angle (rad, link side) under this tick's load shares:
     sign x part x theta[side] x share[side] on the roll joints. theta (2,) rad per side."""
@@ -1368,6 +1388,8 @@ class BimoWalkerEnv(gym.Env):
         swing_height: float = 0.06,
         feet_phase_s2: float = 0.004,
         w_feet_slip: float = 0.0,
+        slip_at_sole: bool = False,   # w_feet_slip reads the sole where it stands (sole_slip_speed)
+        # instead of the foot body at the robot's CoM; False = bit-exact (env_mjx mirror, #434)
         w_orientation: float = 0.0,
         w_ang_vel_xy: float = 0.0,
         w_pose: float = 0.0,
@@ -1714,6 +1736,7 @@ class BimoWalkerEnv(gym.Env):
         self.swing_height = swing_height
         self.feet_phase_s2 = feet_phase_s2
         self.w_feet_slip = w_feet_slip
+        self.slip_at_sole = bool(slip_at_sole)
         self.w_orientation = w_orientation
         self.w_ang_vel_xy = w_ang_vel_xy
         self.w_pose = w_pose
@@ -2112,6 +2135,8 @@ class BimoWalkerEnv(gym.Env):
                       or "").startswith(f"{side}_pad")) or (sole,)
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
+        if self.slip_at_sole and self._pad_gids[0][0] == self._sole_gids[0]:
+            raise ValueError("slip_at_sole needs a plant with sole pads")
         # sliding friction per floor zone (#419, world spec floor_friction; env_mjx mirror); None = off
         self._zone_fr = self._zone_mu = None
         if self.world and self.world.get("floor_friction"):
@@ -2410,6 +2435,13 @@ class BimoWalkerEnv(gym.Env):
                       for gs in self._pad_gids])
         r = float(self.model.geom_size[self._pad_gids[0][0]][0])
         return footoff_load_share(z, r)
+
+    def _sole_slip(self):
+        """(2,) sole_slip_speed of the feet now."""
+        d, bids = self.data, list(self._foot_bids)
+        return sole_slip_speed(d.cvel[bids], d.subtree_com[self.model.body_rootid[bids[0]]],
+                               d.geom_xpos[np.array(self._pad_gids)],
+                               float(self.model.geom_size[self._pad_gids[0][0]][0]))
 
     def _dq_qhist_seed(self):
         """The history at rest at the current pose (env_mjx _dq_qhist0)."""
@@ -4071,11 +4103,14 @@ class BimoWalkerEnv(gym.Env):
                     -((z_l - rz_l) ** 2 + (z_r - rz_r) ** 2)
                     / self.feet_phase_s2))
         if self.w_feet_slip:
-            v_l = d.cvel[self._foot_bids[0], 3:5]
-            v_r = d.cvel[self._foot_bids[1], 3:5]
-            reward -= self.w_feet_slip * (
-                float(con_l) * float(np.sqrt(np.sum(v_l ** 2) + 1e-12))
-                + float(con_r) * float(np.sqrt(np.sum(v_r ** 2) + 1e-12)))
+            if self.slip_at_sole:
+                s_l, s_r = self._sole_slip()
+            else:
+                v_l = d.cvel[self._foot_bids[0], 3:5]
+                v_r = d.cvel[self._foot_bids[1], 3:5]
+                s_l = np.sqrt(np.sum(v_l ** 2) + 1e-12)
+                s_r = np.sqrt(np.sum(v_r ** 2) + 1e-12)
+            reward -= self.w_feet_slip * (float(con_l) * float(s_l) + float(con_r) * float(s_r))
         if self.w_orientation:
             upv = d.sensordata[self._up_id:self._up_id + 3]
             reward -= self.w_orientation * float(upv[0] ** 2 + upv[1] ** 2)

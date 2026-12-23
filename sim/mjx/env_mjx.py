@@ -959,6 +959,9 @@ class BimoMJXEnv:
         # leaving a double-support band at each crossing
         w_feet_slip: float = 0.0,   # -w * sum(|foot vel xy| * contact):
         # anti-skating (their -0.25)
+        slip_at_sole: bool = False,  # w_feet_slip reads the sole where it stands: the mean speed of
+        # the foot at its lowest pads (walker_env.sole_slip_speed). False = the foot body's velocity
+        # at the robot's CoM (cvel), which charges a foot that only rocks; bit-exact (#434)
         w_orientation: float = 0.0,  # -w * (up_x^2 + up_y^2): quadratic
         # tilt cost (their -1.0)
         w_ang_vel_xy: float = 0.0,  # -w * sum(w_xy^2) (their -0.15)
@@ -1801,6 +1804,9 @@ class BimoMJXEnv:
         self.w_contact_sched = w_contact_sched
         self.sched_duty = sched_duty
         self.w_feet_slip = w_feet_slip
+        self.slip_at_sole = bool(slip_at_sole)
+        if self.slip_at_sole and self._pad_gids[0][0] == self._sole_gids[0]:
+            raise ValueError("slip_at_sole needs a plant with sole pads")
         self.w_orientation = w_orientation
         self.w_ang_vel_xy = w_ang_vel_xy
         self.w_pose = w_pose
@@ -2495,6 +2501,13 @@ class BimoMJXEnv:
                 mine |= (c.geom[:, 0] == gid) | (c.geom[:, 1] == gid)
             out.append(jp.any(hit & mine))
         return jp.stack(out)
+
+    def _sole_slip(self, data) -> jax.Array:
+        """(2,) walker_env.sole_slip_speed of the feet now (mirror of walker_env._sole_slip)."""
+        from walker_env import sole_slip_speed   # jax-free, shared with the CPU env
+        root = int(self.mj_model.body_rootid[self._foot_bids[0]])
+        return sole_slip_speed(data.cvel[jp.array(self._foot_bids)], data.subtree_com[root],
+                               data.geom_xpos[jp.array(self._pad_gids)], self._pad_radius, xp=jp)
 
     # -- servo tick quantization (mirror of walker_env's, parity-gated) --------
     def _quant_angle(self, rad, tick_dir=None):
@@ -4061,10 +4074,13 @@ class BimoMJXEnv:
             reward += jp.where(cmd_moving,
                                self.w_contact_sched * (match - 1.0), 0.0)
         if self.w_feet_slip:
-            v_l = data.cvel[self._foot_bids[0], 3:5]
-            v_r = data.cvel[self._foot_bids[1], 3:5]
-            slip = (con[0] * jp.sqrt(jp.sum(v_l ** 2) + 1e-12)
-                    + con[1] * jp.sqrt(jp.sum(v_r ** 2) + 1e-12))
+            if self.slip_at_sole:
+                slip = jp.sum(con * self._sole_slip(data))
+            else:
+                v_l = data.cvel[self._foot_bids[0], 3:5]
+                v_r = data.cvel[self._foot_bids[1], 3:5]
+                slip = (con[0] * jp.sqrt(jp.sum(v_l ** 2) + 1e-12)
+                        + con[1] * jp.sqrt(jp.sum(v_r ** 2) + 1e-12))
             reward -= self.w_feet_slip * slip
         if self.w_orientation:
             upv = data.sensordata[self._up_adr:self._up_adr + 3]

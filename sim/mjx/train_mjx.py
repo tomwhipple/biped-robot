@@ -933,6 +933,11 @@ def make_parser():
                    help="repeat a Warp run from before 2026-12-22: the CoM (data.subtree_com) keeps the "
                         "compiled masses under mass DR, scaled about the world origin. It moves w_feet_slip, "
                         "the CoM terms and walk_shift_err, not the dynamics (docs/design-v6/2026-12-22-subtree-com.md)")
+    p.add_argument("--slip-at-sole", action="store_true",
+                   help="the slip penalty (w_feet_slip) reads the sole where it stands (the foot's mean speed at "
+                        "its lowest pads) instead of the foot body at the robot's CoM, which charges a foot that "
+                        "only rocks (#434, docs/design-v6/2026-12-23-slip-at-sole.md). Off = bit-identical; "
+                        "config.json records slip_at_sole")
     p.add_argument("--imu-mount-deg", type=float, default=None,
                    help="1-sigma IMU mounting misalignment DR, deg (default 2)")
     p.add_argument("--zero-offset-deg", type=float, default=None,
@@ -1309,6 +1314,8 @@ def build_env_kw(args):
         env_kw["torso_com_y"] = args.torso_com_y
     if args.stale_subtree_mass:
         env_kw["dr_subtree_mass"] = False
+    if args.slip_at_sole:
+        env_kw["slip_at_sole"] = True
     if args.imu_mount_deg is not None:
         env_kw["imu_mount_deg"] = args.imu_mount_deg
     if args.backlash_deg is not None:
