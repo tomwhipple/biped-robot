@@ -2894,6 +2894,86 @@ independent; line and push are mostly the same draws, so this undercounts their 
 3. **Fix the referee's `push_gauntlet`** (17.1.3) before any arm is credited with shove robustness. The kick
    probe is the only shove measure here.
 
+### 18.5 R6K: R6 with training kicks 0.03–0.3 (graded 15:31–16:02)
+
+**The run.** `robot_v9_walk_r6k_labc`, seed 84: R6's recipe with `--kick-range 0.03,0.3` instead of 0.06–0.6.
+**The day window capped it at about 210M steps** (config `steps` 209.94M; saved at 216M), not R6's 300M. So
+every comparison below is 216M against 303M.
+
+**Hypothesis:** catchable-range kicks remove the onset lean and seed 707's fall without losing the 0.03–0.3
+kick-probe result.
+
+**Verdict: not supported.**
+- **The lean is not removed:** 7.0° median under `measured` (R6 6.0°), 8.3–8.9° on 707 (R6 7.5–8.5°).
+- **Seed 707 still falls:**
+  - 13 of R6K's 21 `measured` falls (R6 seed 84: 11 of 13).
+  - 4 of them on the open floor: line, steps L, steps R and push, one each, 6.0–7.7 s (R6: 6, line / push 3 / 3).
+  - Under `off`, 707 has 9 of 15 (R6: 3 of 4).
+- **The kick probe is a little worse:** 0.03–0.3 at 0.12 m/s 7 / 8 / 7 of 32 (R6 6 / 4 / 7), at 0.24 m/s 11 / 11
+  (R6 8 / 8), at 0.06–0.6 30 / 30 (R6 27 / 26).
+- **What it gains is travel:** 1.12 / 1.29 / 1.30 m in range under `measured` (R6 1.05 / 1.18 / 1.11). That
+  makes it 3 of 3 full passes on both chains (R6 0 / 2).
+- **What it loses is falls:**
+  - 15 → 21 of 192 on 8 seeds (R6 4 → 13).
+  - On 32 seeds, d0 has 27 and d2 33 of 160 (R6 d1 20, d0 22; v3 35).
+  - The loss is in the room: route 7–8 against 2–4, cables 12 against 8, wander 4 against 2.
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6k_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (6) | 3 | 21 | 67 % | 1.41 | 1.10 / 1.30 / 1.34 (0/1/0) | 6.4 / 5.7 / 9.2° | 0.16, 0 % | **PASS** | **yes** |
+| **r6k_labc d0** | **measured** | 0 | 1 / 0 | 0 | 0 | 1 (7) | 1 (7) | 4 (4) | 7 | 18 | 71 % | 1.40 | 1.12 / 1.26 / 1.27 (0/1/0) | 7.0 / 5.7 / 8.9° | 0.16, 0 % | **PASS** | **yes** |
+| r6k_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 1 (7) | 2 (5) | 5 | 18 | 80 % | 1.39 | 1.11 / 1.34 / 1.33 (0/1/1) | 6.0 / 5.2 / 8.6° | 0.15, 0 % | **PASS** | **yes** |
+| r6k_labc d1 | measured | 0 | 0 / 1 | 0 | 0 | 2 (6) | 1 (7) | 3 (5) | 7 | 18 | 71 % | 1.35 | 1.11 / 1.34 / 1.29 (0/0/1) | 6.8 / 5.4 / 8.3° | 0.15, 0 % | **PASS** | **yes** |
+| r6k_labc d2 | off | 1 | 1 / 0 | 0 | 1 | 2 (6) | 1 (7) | 1 (7) | 7 | 20 | 57 % | 1.46 | 1.12 / 1.35 / 1.34 (0/0/0) | 6.7 / 5.1 / 8.7° | 0.16, 0 % | **PASS** | **yes** |
+| r6k_labc d2 | measured | 1 | 0 / 0 | 0 | 1 | 2 (6) | 1 (7) | 2 (6) | 7 | 19 | 43 % | 1.42 | 1.12 / 1.26 / 1.34 (0/1/0) | 7.4 / 5.3 / 8.5° | 0.16, 0 % | **PASS** | **yes** |
+
+**Against R6 seed 84** (8 seeds; seed 707's falls counted separately):
+
+| arm (students) | chain | steps | walking falls of 192 | of which seed 707 | b1r gate | beats ref + fb | lean median | lean 707, range | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **R6K (3)** | off | 216M | 15 | 9 | 3 | 3 | 6.4° | 8.6–9.2° | 1.11 / 1.33 / 1.34 | 59 | 1 / 1 / 0 / 1 / 5 / 2 / 5 |
+| **R6K (3)** | measured | 216M | 21 | 13 | 3 | 3 | 7.0° | 8.3–8.9° | 1.12 / 1.29 / 1.30 | 55 | 1 / 1 / 1 / 1 / 5 / 3 / 9 |
+| R6 seed 84 (3) | off | 303M | 4 | 3 | 3 | 0 | 6.1° | 7.4–9.0° | 1.05 / 1.26 / 1.23 | 69 | 1 / 0 / 0 / 1 / 0 / 0 / 2 |
+| R6 seed 84 (3) | measured | 303M | 13 | 11 | 3 | 2 | 6.0° | 7.5–8.5° | 1.05 / 1.18 / 1.11 | 65 | 3 / 0 / 0 / 3 / 2 / 0 / 5 |
+
+**32 seeds, `measured`** (falls of 32, passes in brackets):
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s |
+|---|---|---|---|---|---|---|---|---|
+| R6K d0 | 2 (18) | 2 (1) | 4 (28) | 7 (25) | 12 (17) | 27 | 27 / 3; 70; 2 | −0.025; +0.26 |
+| R6K d2 | 5 (18) | 4 (1) | 4 (28) | 8 (23) | 12 (20) | 33 | 28 / 3; 90; 3 | −0.017; +0.26 |
+| R6 d1 (18.1) | 4 (7) | 4 (0) | 2 (30) | 2 (30) | 8 (24) | 20 | 28 / 2; 58; 1 | −0.028; +0.34 |
+| R6 d0 (18.1) | 4 (5) | 4 (0) | 2 (30) | 4 (28) | 8 (22) | 22 | 29 / 1; 59; 2 | −0.031; +0.31 |
+| v3, zero action | 4 (10) | 4 (0) | 8 (24) | 9 (23) | 10 (20) | 35 | 25 / 7; 60; 5 | −0.045; +0.30 |
+
+- R6K's route falls on 32 seeds are all forward (7 / 8). On 8 seeds they are seed 707's, with no recent contact.
+- Its line_1m passes are higher: 18 against 5–7. That is the travel.
+
+**Kicks** (`kickprobe.py`, `measured`; falls of 32):
+
+| subject | 0.03–0.3 at 0.12 m/s | 0.03–0.3 at 0.24 | 0.06–0.6 at 0.12 |
+|---|---|---|---|
+| R6K d0 / d1 / d2 | 7 / 8 / 7 | 11 / – / 11 | 30 / – / 30 |
+| R6 d0 / d1 / d2 (18.1) | 6 / 4 / 7 | 8 / 8 / – | 27 / 26 / – |
+| v3, zero action | 13 | 13 | 30 |
+
+**The wall (8 seeds, `measured`).**
+- 19 of 21 touching wander episodes survive (R6 19 / 19).
+- The reaction fires 17–28 times per student. Back-off is −0.019 to −0.025 m/s and the turn 0.21–0.30 rad/s.
+- |a| is the same engaged and not (0.18 / 0.18).
+
+**Teacher** `r6k_labc`:
+- training-eval episode 440 steps at 216M (385–454), reward per step 5.87; `policy_dist_mean_std` 0.072 at the end;
+- walking falls 5 / 8, wander upright 7, route 7 (`off`), room passes 19 / 19;
+- in range 1.10 / 1.36 / 1.35 and 1.11 / 1.29 / 1.31 m, lean 7.6 / 5.6 / 9.6°.
+
+- **The training-eval episode is longer than R6's (440 against 327 steps).** The 0.03–0.3 kicks in its own eval
+  are easier to survive than 0.06–0.6, so that number does not compare across the two.
+- **R6K is a faster, less careful walker than R6** at two-thirds of the steps. Whether 300M would close the room
+  gap is not known from this run.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
