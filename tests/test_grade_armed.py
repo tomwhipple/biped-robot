@@ -41,7 +41,8 @@ def grade_on(monkeypatch):
     """grade_on(xml, env vars) -> (spec, the list the episode's env lands in)."""
     monkeypatch.setitem(G.S._Q0, "q", np.zeros(12))      # not the recorded stand2 pose
     monkeypatch.setattr(G.simh, "run_root", lambda run: DEPLOYED)
-    for k in ("GRADE_ROLL_LASH", "GRADE_ROLL_SERIES", "GRADE_PLANT_TERMS", "DQ_OBS_WINDOW"):
+    for k in ("GRADE_ROLL_LASH", "GRADE_ROLL_SERIES", "GRADE_PLANT_TERMS", "DQ_OBS_WINDOW",
+              "GRADE_ONE_YIELD"):
         monkeypatch.delenv(k, raising=False)
     envs = []
     build0 = G.simh.build
@@ -196,6 +197,36 @@ def test_an_armed_plants_roll_give_replaces_the_one_the_run_trained_with(grade_o
     if plant == "D":
         assert np.degrees(env._fs_theta) == pytest.approx([3.2, 1.45])      # the plant's, not the draw
     assert ("ONE YIELD MODEL" in G.caveats([dict(m, variant="v", probe="p")])) == bool(replaced)
+
+
+@pytest.mark.parametrize("plant, on", [("A", {"sag"}), ("B", {"play"}), ("C", {"play"}), ("D", {"sag"}),
+                                       ("E", {"spring"})])
+def test_grade_one_yield_replaces_the_runs_model_on_the_legs_only_body(grade_on, monkeypatch, plant, on):
+    spec, envs = grade_on(LEGS, dict(PLANTS[plant], GRADE_ONE_YIELD="1"))
+    build = G.simh.build
+
+    def trained_with_sag(*a, **k):
+        out = build(*a, **k)
+        out[0].footoff_sag = dict(SAG)
+        return out
+    monkeypatch.setattr(G.simh, "build", trained_with_sag)
+    m = G.episode(spec, seed=0, run_s=0.2)
+    assert _models_on(envs[-1]) == on
+    assert m.get("replaced") == (None if plant == "A" else ["footoff_sag"])
+    assert "armed_body" not in m
+    md = G.caveats([dict(m, variant="v", probe="p")])
+    assert ("ONE YIELD MODEL" in md and "GRADE_ONE_YIELD=1 on the legs-only body" in md) == (plant != "A")
+
+
+def test_grade_one_yield_is_off_unless_asked_and_changes_nothing_when_off(grade_on, monkeypatch):
+    spec, _ = grade_on(LEGS, PLANTS["C"])
+    unset = G.episode(spec, seed=0, run_s=0.4)
+    for off in ("", "0"):
+        monkeypatch.setenv("GRADE_ONE_YIELD", off)
+        assert json.dumps(G.episode(spec, seed=0, run_s=0.4), default=str) == json.dumps(unset, default=str)
+    monkeypatch.setenv("GRADE_ONE_YIELD", "yes")
+    with pytest.raises(ValueError, match="GRADE_ONE_YIELD"):
+        G.episode(spec, seed=0, run_s=0.2)
 
 
 def test_a_plant_without_a_yield_term_leaves_the_runs_own_model_on():

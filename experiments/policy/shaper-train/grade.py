@@ -78,7 +78,7 @@ grade ranks policies on that body under a stated plant and is not a calibrated p
                  with (footoff_sag, roll_play_deg, roll_series_k), as walker_env demands of a run
                  (one_yield). On the legs-only body a run trained with the sag keeps its own drawn sag
                  under B, C and E as well, two models of the same give: left as it is, so old grades
-                 compare
+                 compare. GRADE_ONE_YIELD=1 replaces it there too
   kicks          are velocities: the same push is more momentum on a heavier body, and the yaw
                  kicks were sized on the bench robot's steps
   flail guard    the firmware's limits as they are, tuned on the bench robot"""
@@ -506,10 +506,19 @@ YIELD_TERMS = {"sag", "sag_L", "sag_R"} | {f"{t}_{j}" for t in ("play", "ser") f
                                           ("hip", "ankle", "L_hip", "R_hip", "L_ankle", "R_ankle")}
 
 
+def one_yield_legs():
+    """GRADE_ONE_YIELD=1: one yield model on the legs-only body too (off: as every grade in the ledger)."""
+    x = os.environ.get("GRADE_ONE_YIELD") or "0"
+    if x not in ("0", "1"):
+        raise ValueError(f"GRADE_ONE_YIELD={x!r}: want 0 or 1")
+    return x == "1"
+
+
 def one_yield(env, terms):
-    """Armed bodies: a plant that brings its own model of the roll give takes the run's trained one off
-    (its sag, play or series spring), or the two add up. -> the config keys taken off."""
-    if not env.held_joints or not YIELD_TERMS & set(terms):
+    """Armed bodies, and the legs-only one with GRADE_ONE_YIELD=1: a plant that brings its own model of the
+    roll give takes the run's trained one off (its sag, play or series spring), or the two add up.
+    -> the config keys taken off."""
+    if not (env.held_joints or one_yield_legs()) or not YIELD_TERMS & set(terms):
         return []
     off = [k for k in ("footoff_sag", "roll_play_deg", "roll_series_k") if getattr(env, k) is not None]
     env.footoff_sag = env.roll_play_deg = env.roll_series_k = None
@@ -748,8 +757,8 @@ def episode(v, seed=0, run_s=20.0, hold_s=0.0):
         m["frozen_cmd"] = sorted(frozen)          # the channels pinned to their trained value
     if env.held_joints:
         m["armed_body"] = dict(mass_kg=round(float(env.model.body_mass.sum()), 3), held=env.held_joints)
-        if replaced:
-            m["replaced"] = replaced
+    if replaced:
+        m["replaced"] = replaced
     return m
 
 
@@ -1154,6 +1163,9 @@ def caveats(episodes):
         L.append("- ONE YIELD MODEL: this plant's roll give replaces the one the run trained with: "
                  + "; ".join(f"{vn} ({', '.join(k)})" for vn, k in rep.items())
                  + ". Armed grades on B, C and E before 2026-12-23 had both.")
+        if set(rep) - set(armed):
+            L.append("- GRADE_ONE_YIELD=1 on the legs-only body: not comparable with legs-only grades on B, C "
+                     "and E made without it (every one in the ledger to 2026-12-22), which had both.")
     err = [e for e in episodes if "error" in e]
     if err:
         L.append(f"- NOT GRADED: {len(err)} of {len(episodes)} episodes raised an error and are counted as "
