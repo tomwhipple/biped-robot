@@ -268,6 +268,32 @@ def check_job(jf, seen_outs, queued=None):
     if mirror > 0 and n_evals >= 16:
         e["errors"].append(f"--w-mirror-loss with --num-evals {n_evals}: add --num-evals 12 "
                            "(the 16th-eval Warp OOM, fixer.log 2026-11-09/11)")
+    # the policy's initial distribution (#417; train_mjx.policy_init_check): a fresh policy only,
+    # and a std above brax's min_std
+    if "--policy-init-std" in args:
+        try:
+            s_ = float(getopt("--policy-init-std", args))
+        except (TypeError, ValueError):
+            s_ = None
+        if s_ is None or not s_ > 0.001:
+            e["errors"].append("--policy-init-std: expected a std > 0.001")
+    if init and ("--policy-zero-init" in args or "--policy-init-std" in args):
+        e["errors"].append("--policy-zero-init / --policy-init-std shape a fresh policy; "
+                           "--init-from replaces it")
+    try:
+        tm_src = open(os.path.join(CODE, "sim", "mjx", "train_mjx.py")).read()
+    except OSError:
+        tm_src = ""
+    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual"):
+        if flag in args and f'"{flag}"' not in tm_src:
+            e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
+    if "--w-residual" in args:
+        try:
+            ok_ = float(getopt("--w-residual", args)) >= 0.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--w-residual: expected a weight >= 0")
     if e["errors"]:
         return e
     # 5) THE REAL TEST — construct the env on CPU with the recipe's kw
@@ -321,6 +347,9 @@ def check_job(jf, seen_outs, queued=None):
             env_kw["walk_ref_residual"] = r_
         if "--walk-ref-feedback" in args:
             env_kw["walk_ref_feedback"] = True
+    w_res = fget("--w-residual", float)
+    if w_res:
+        env_kw["w_residual"] = w_res      # #417: the env takes it (an old checkout's TypeError shows here)
     f = fget("--joint-frictionloss", float)
     if f:
         env_kw["joint_frictionloss"] = f

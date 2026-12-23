@@ -594,6 +594,9 @@ class BimoMJXEnv:
         w_height: float = 0.0,
         w_energy: float = 0.002,
         w_action_rate: float = 0.05,
+        w_residual: float = 0.0,       # #417: -w mean(a^2) over the policy joints, every tick (the
+        # clipped policy action, before loop-gain DR): under walk_ref_residual action 0 is the
+        # reference, so this prices leaving it. 0 = off (bit-exact). Mirror of walker_env
         w_action_acc: float = 0.0,     # -w sum (a_t - 2 a_t-1 + a_t-2)^2: the action's
         # second difference (Tom 2026-11-03: "avoid big jerks, especially when a joint
         # comes to a stop"), next to w_action_rate's first difference
@@ -1602,6 +1605,9 @@ class BimoMJXEnv:
         self.w_energy = w_energy
         self.w_action_rate = w_action_rate
         self.w_action_acc = float(w_action_acc)
+        if not float(w_residual) >= 0.0:
+            raise ValueError(f"w_residual {w_residual!r}: want >= 0")
+        self.w_residual = float(w_residual)
         self.w_qacc = float(w_qacc)
         self.w_joint_speed = float(w_joint_speed)
         self._joint_speed_soft = float(np.radians(joint_speed_soft_dps))
@@ -3957,6 +3963,9 @@ class BimoMJXEnv:
                   - self.w_qacc * qacc_sq
                   - self.w_joint_speed * joint_speed_over
                   - self.w_power * power_w)
+        if self.w_residual:
+            # the price of leaving the reference (walk_ref_residual: action 0 is the reference)
+            reward -= self.w_residual * jp.mean(action ** 2)
 
         # gait shaping: on for moving commands, double-support bonus for stand
         sb = self.cmd_stand_band

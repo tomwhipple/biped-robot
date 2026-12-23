@@ -312,6 +312,9 @@ def main(argv=None):
     p.add_argument("--resume", action="store_true", help="continue <out> from its mac_state.pt")
     args = p.parse_args(argv)
     env_kw = TM.build_env_kw(args)
+    if args.policy_zero_init or args.policy_init_std is not None:
+        raise SystemExit("--policy-zero-init / --policy-init-std are train_mjx's (brax init); "
+                         "this trainer does not implement them")
 
     import torch
     dev = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")

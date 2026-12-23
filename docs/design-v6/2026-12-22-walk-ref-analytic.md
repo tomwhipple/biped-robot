@@ -336,7 +336,7 @@ for the loco family and need the gait clock.
     (tanh-normal, scale ≈ softplus(0) = 0.69) the reference at 0.12 m/s falls in 14/16 draws.
   - At scale 0.2 it falls in 4/16; at 0 (the reference alone) in 1/16 (`/tmp` probe, referee env).
   - The get-up started the same way and learned. A lower initial std is a possible follow-up arm, not
-    implemented.
+    implemented. (Implemented in §13: `--policy-zero-init --policy-init-std`, arm R3.)
 - **Loop-gain DR** (`--loop-gain-range`, MJX only) scales the residual action's deviation from its 0.5 s
   mean, not the reference. It models the robot's stronger response to the policy's feedback corrections, and
   under the residual map those corrections are the residual.
@@ -1100,6 +1100,239 @@ Not on the list, but the evidence points at it:
 - the referee's eight seeds again put most of the falls on one or two draws (707, 507). A 64-draw probe
   (`catch_step_v9.py probe` style) would give the fall rate per arm with less noise.
 
+## 13. Starting at the reference (2026-12-22 night; arm R3, job files only)
+
+**Question.** R1 and R1F start from a fresh brax policy, whose initial exploration knocks the reference over
+(§7, §12.6 item 2). Can training start *at* the reference, a mean action of exactly 0 with a small noise, and
+how large may that noise be?
+
+**Answer.**
+- **brax's default init** (measured on the R1F job's network, seed 84, at the reset observations of 64 MJX
+  draws, normalizer at its init state): the mean is not zero but small, |loc| 0.020 on average (largest
+  0.07, about 0.01 rad). The exploration scale is 0.66–0.74, mean 0.70: a raw output of 0.012 ± 0.037 through
+  softplus + 0.001. Sampled actions average |a| = 0.45, i.e. about 0.07 rad of white noise per leg joint per
+  20 ms tick.
+- **Three default-off trainer options** (below): `--policy-zero-init`, `--policy-init-std S`, `--w-residual W`.
+  Off, the initial params and one PPO update hash identically to the parent commit.
+- **What the initial policy does** (128 draws on the CPU referee env of §5, 64 MJX draws of the R1F training
+  DR; forward 0.12 m/s for 10 s, the reference's feedback on as in R1F):
+  - brax's init, sampled as PPO collects: 113 of 128 fall (88 %). The reference alone falls 1. On the MJX
+    training DR the init falls 63 of 64, the reference 17.
+  - zero mean with brax's scale (0.70) is no better: 105 of 128, 62 of 64. The noise does the damage, not
+    the mean.
+  - zero mean with S = 0.15: 3 of 128 (`measured` chain: 4, against the reference's 3), 25 of 64 on MJX.
+    S = 0.2 doubles the CPU falls (9, 8); S = 0.3 falls 22 / 21 and 45 of 64.
+- **Recommended: `--policy-zero-init --policy-init-std 0.15`**, the largest S within about 2× the
+  zero-action fall rate on all three columns. Entropy unchanged. In a tiny CPU PPO the bonus did not grow
+  the std back: the mean went 0.150 → 0.148 over 2048 Adam steps with it, and 0.150 → 0.141 without it
+  (13.4).
+- **Correction to §12.2.** The untrained network's deterministic action is not what made R1's first training
+  eval fall in 98 % of episodes. It falls 6 of 128 on the CPU referee and 24 of 64 on the MJX DR, close to the
+  reference. The training env is the cause: with the lab world and the kicks of the job line (0.06–0.6 m/s,
+  p = 0.01 per tick, about five per episode), the zero-action reference falls 60 of 64 in 10 s (median fall
+  3.2 s). R1F's trained teacher still ends 67 % of its eval episodes in a fall. So a start at the reference
+  removes the policy's own falls (open floor) but not the kicks'.
+- **Arm R3** (job files, not queued): R1F's flag line plus `--policy-zero-init --policy-init-std 0.15`, seeds
+  84–86, and R3C (seed 84) that adds `--w-residual 1.0`.
+
+### 13.1 What was built
+
+| piece | where |
+|---|---|
+| `--policy-zero-init`, `--policy-init-std S` (train_mjx only; mac_train refuses them) | `train_mjx.make_network_factory`, `shape_policy_init`, `policy_init_check` |
+| `--w-residual W`: reward −= W · mean(a²) over the 12 policy joints, every tick | `walker_env`, `mjx/env_mjx.py` (`w_residual`), `train_mjx` → config.json |
+| preflight: S > 0.001, W ≥ 0, no `--init-from` with the init flags, the flags exist in the night clone's train_mjx, `w_residual` into the env test | `infra/night/preflight.sh.py` |
+| the initial-policy probe (MJX on CPU, or `--cpu` on the referee env of §5) | `sim/mjx/policy_init_probe.py`; `walk_ref_analytic.rollout(act_fn=)` |
+| parity R32 (`parity_test.py --residual-cost`) and 12 tests | `sim/mjx/parity_test.py`, `tests/test_policy_init.py` |
+
+- **The map.** brax's tanh-normal policy is one MLP whose last layer emits 2 × 12 values: the Gaussian's
+  loc, then its raw scale; scale = softplus(raw) + min_std (0.001), action = tanh(loc + scale · N(0, 1)),
+  deterministic action tanh(loc). `--policy-zero-init` zeroes the loc half of that layer (weights and bias).
+  `--policy-init-std S` zeroes the scale half's weights and sets its bias to softplus⁻¹(S − 0.001). So at
+  step 0 the scale is S for every observation and joint. Both remain ordinary parameters: they train from
+  there, and the scale may become state-dependent again. The hidden layers and the value net keep brax's
+  init. The param tree, its shapes and the exported format are unchanged.
+- **What S means.** S is the Gaussian's scale *before* the tanh, in action units. With a zero mean and a
+  small S the tanh is nearly linear, so S is also the action's std (0.15 → a sampled |a| of 0.118 measured
+  against 0.8 · 0.15 for a Gaussian). Under the residual map it is S × 0.15 rad of noise on each leg target:
+  0.15 → 0.0225 rad (1.3°) per tick, against brax's ~0.07 rad. brax's default is 0.70 (softplus(0) + 0.001,
+  spread 0.66–0.74 by the obs).
+- **`--w-residual`** prices the clipped policy action, before the loop-gain DR, as `--w-action-rate` does.
+  Nothing existing did this: `--w-action-rate` / `--w-action-acc` price the action's differences, and
+  env_mjx's `w_stand_zero` prices mean(a²) only at a stand command (and is MJX-only).
+- **Refused combinations.** `--init-from` replaces the policy with the checkpoint, so either init flag with it
+  is a SystemExit in train_mjx and an error in preflight. S must exceed min_std 0.001.
+
+### 13.2 Off is bit-identical (measured)
+
+- **The trainer.** Off, `make_network_factory` returns the parent's own
+  `functools.partial(make_ppo_networks, policy/value sizes)`. `train_mjx.main()` was run on the R1F flag line
+  (jax impl on CPU, 8 envs, evals off) in this tree and in an export of the parent 96d7b6b4, and the saved
+  params.pkl hashed (sha256 over the leaves):
+  - `--steps 0` (the initial params): normalizer 11700363…, policy ee2aac36…, value ee7131cf… in both;
+  - `--steps 64` (one PPO update: 8 envs × unroll 4 × 2 minibatches, the env stepped with the policy):
+    normalizer 3b567a7d…, policy 7b01304c…, value 69a5a8f4… in both.
+- **The CPU env.** The referee env from the b1 config (DR on), with and without the reference + feedback,
+  3 seeds × 250 steps of fixed actions: the hash over qpos, qvel, obs and reward is a1ac0193… on both trees.
+- **Liveness.** With the flags on, loc is exactly 0 and the scale exactly S (to float32) for random
+  observations; R32-b: reward(W) − reward(0) = −W mean(clip(a)²) to 1.2e-7 in both envs.
+- **Parity R32** (`parity_test.py --residual-cost`) passes. a, the airborne residual walk with feedback and
+  the cost at W 2: qpos 9.6e-12, qvel 7.3e-10, reward 3.1e-8, obs 6.0e-8. b, the term as above, and the env
+  without the option equals W 0 over 20 steps. A rollout with actions past ±1 is not a parity case: the CPU
+  env keeps the unclipped action as `prev_action` (obs, action rate) and env_mjx the clipped one. That is
+  older than this change; a tanh policy never leaves ±1.
+- **Tests.** `tests/test_policy_init.py` (12) and every test file importing train_mjx, env_mjx, walker_env
+  or distill (75 files, `-n 5 -p no:cacheprovider`): 768 passed, 11 skipped, 0 failed.
+
+### 13.3 The initial policy's falls (measured)
+
+Forward 0.12 m/s for 10 s, the R1F job's network for seed 84 (brax's key split), normalizer at its init
+state (what the first rollouts and the first eval use).
+- **CPU referee:** the §5 grid env, i.e. the b1 config with the env's own reference, residual 0.15 and
+  feedback; 1 s stand first; seeds 3000–3127; pad μ drawn per seed; ok = no fall and ≥ 0.8 m. Columns
+  `--servo-chain` none (as §5) and `measured` (§11).
+- **MJX open floor:** the R1F flag line through make_parser / build_env_kw (jax impl), the world and the kicks
+  dropped, the command pinned (`cmd_fixed`); 64 per-env DR models (BatchedEnv's), env keys 0–63, from the
+  reset. The same draws for every row.
+- "sampled" is tanh(loc + scale · ε), one noise key per row; "det" is tanh(loc). Zero mean, deterministic is
+  action 0 exactly, the reference row.
+
+| initial policy | CPU, none: falls / ok of 128, fwd m | CPU, `measured`: falls / ok, fwd | MJX open floor: falls of 64, fwd m (upright) | mean \|a\| (MJX) |
+|---|---|---|---|---|
+| **reference + feedback (action 0)** | **1 / 125**, 0.97 | **3 / 120**, 0.93 | **17**, 0.73 (0.94) | 0 |
+| zero mean, S 0.04 | 2 / 125, 0.97 | 3 / 122, 0.93 | 17, 0.73 (0.93) | 0.032 |
+| zero mean, S 0.08 | 2 / 126, 0.96 | 4 / 120, 0.92 | 15, 0.77 (0.89) | 0.063 |
+| zero mean, S 0.10 | 2 / 126, 0.96 | 5 / 117, 0.92 | 20, 0.75 (0.93) | 0.079 |
+| **zero mean, S 0.15** | **3 / 124**, 0.94 | **4 / 117**, 0.92 | **25**, 0.65 (0.93) | 0.118 |
+| zero mean, S 0.20 | 9 / 115, 0.91 | 8 / 113, 0.87 | 33, 0.59 (0.90) | 0.155 |
+| zero mean, S 0.30 | 22 / 102, 0.80 | 21 / 98, 0.79 | 45, 0.41 (0.83) | 0.227 |
+| zero mean, brax's scale (0.70) | 105 / 16, 0.23 | 100 / 19, 0.27 | 62, 0.10 (0.68) | 0.444 |
+| brax's init, sampled (R1, R1F) | 113 / 11, 0.16 | 109 / 11, 0.20 | 63, 0.12 (0.65) | 0.446 |
+| brax's init, det (the training eval's) | 6 / 111, 0.88 | 8 / 105, 0.82 | 24, 0.65 (0.91) | 0.046 |
+
+With the world and the kicks of the job line (MJX, the training env itself, the same 64 draws and command):
+
+| initial policy | falls of 64 | fwd m (upright) | median fall |
+|---|---|---|---|
+| reference + feedback (action 0) | 60 | 0.22 (0.63) | 3.2 s |
+| zero mean, S 0.15 | 61 | 0.20 (0.73) | 3.2 s |
+| brax's init, sampled | 64 | 0.03 (–) | 1.8 s |
+
+- **In the training env S 0.15 is the reference** (61 against 60 falls, the same median time); brax's init
+  falls in every draw and 1.4 s sooner. What differs is the 3 s of walking before the fall, not the fall.
+- **The noise topples the reference, from S ≈ 0.2 up.** At S ≤ 0.15 the falls are within the noise of
+  the zero-action rate on the CPU referee (1–5 of 128 against 1–3). At 0.2 they triple; at 0.3 one draw in
+  six falls. brax's 0.70 leaves 12–15 % of the robots up.
+- **The mean does not matter at init.** Zeroing it alone changes nothing (105 against 113 falls), and
+  brax's deterministic action is nearly harmless (6 of 128). The R1 / R1F start was a noise problem.
+- **The MJX DR is harsher than the referee** (§7: 8–9 of 32 at action 0; here 17 of 64), but the ordering
+  is the same: S 0.15 adds 8 falls of 64 to the reference's 17, S 0.3 adds 28.
+- **The 2× rule.** The largest S with falls within about 2× the zero-action rate: 0.15 (CPU none 3 against
+  1, a 1-fall baseline; `measured` 4 against 3; MJX 25 against 17). S 0.2 fails on the CPU columns (9 / 8),
+  and on MJX it reaches 33 against 17, the 2× edge.
+- **Sampling noise.** One noise key per row; at 128 draws a difference of 2–3 falls is not resolved.
+
+### 13.4 The entropy bonus and the std
+
+- **The recipe's entropy is 0.005, not 1e-2.** `build_env_kw` turns the default `--entropy 1e-2` into 0.005
+  under `--precision` (and would turn an explicit 1e-2 into 0.005 too). R1 and R1F trained at 0.005.
+- **What R1 and R1F did with it** (progress.jsonl, `policy_dist_mean_std`): from brax's 0.70 the std fell to
+  0.44 by 20M, 0.22 by 41M and 0.12 by 200M, and stayed at 0.116–0.119 to the end. The PPO surrogate pulled
+  it down against the bonus all the way. In raw terms that is −0.59 over the first ~4000 Adam steps (31
+  batches × 32 minibatches × 4 passes), about half of Adam's lr · steps bound. The late equilibrium with the
+  bonus on is 0.12.
+- **The loss.** Per joint, the bonus pushes the raw scale up with gradient 0.005 · d log(scale)/d raw =
+  0.005 · sigmoid(raw) / scale (0.0047 at S = 0.15). At a ratio of 1 the surrogate's push on the same raw is
+  E[Â (ε² − 1)] times the same factor, where Â is the normalised advantage. So an advantage correlated with
+  ε² − 1 (std √2) by more than about 0.0035 outweighs the bonus. So the bonus wins only where the noise costs nothing.
+  At S = 0.15 the noise still costs falls (13.3), and the trained policies settle at 0.12. So the std
+  should drift down toward 0.12 rather than back up toward 0.7. Adam bounds the drift to ±lr per step:
+  over the first 20M (≈ 4000 steps) at most ±1.2 in raw, i.e. 0.05–0.43 from S = 0.15.
+- **Tiny CPU PPO** (R1F flag line, open floor, jax impl, 16 envs, unroll 20, 32 minibatches × 4 passes =
+  the recipe's 128 Adam steps per batch, on minibatches of 320 samples instead of 20 480; S 0.15, 16
+  batches = 2048 Adam steps, about the recipe's first 10M steps in Adam steps):
+
+  | batch (Adam steps) | 1 (128) | 4 (512) | 8 (1024) | 12 (1536) | 16 (2048) |
+  |---|---|---|---|---|---|
+  | `--entropy 0.005` (the recipe's): mean std (min–max) | 0.150 (0.14–0.16) | 0.150 (0.12–0.20) | 0.150 (0.12–0.21) | 0.148 (0.12–0.20) | 0.148 (0.11–0.22) |
+  | `--entropy 0`: mean std (min–max) | 0.149 (0.14–0.16) | 0.148 (0.13–0.18) | 0.146 (0.12–0.19) | 0.144 (0.11–0.19) | 0.141 (0.10–0.19) |
+
+  - The std does not grow back. With the bonus it drifts down slowly; without it, about four times faster.
+    The surrogate pulls it down, and the bonus cancels about three quarters of that pull at S = 0.15.
+  - The scale turns state-dependent within the first batch (min–max widening). That is the scale half's
+    weights learning from zero.
+  - Not the recipe's gradient. Minibatches 64× smaller make Adam's steps less consistent, so the real drift
+    is likely faster, presumably in the same direction. The first 20M of R3's `policy_dist_mean_std` will
+    say.
+- **Recommendation: keep the entropy at 0.005.** It stays part of "the recipe" rather than becoming a second
+  variable, and it is the value R1/R1F settled at 0.12 with. If R3's std is seen climbing past ~0.25 in the
+  first 40M (`policy_dist_mean_std`), the follow-up is S 0.15 with `--entropy 0.0025`. That was not run.
+
+### 13.5 Distill
+
+- **The student's init does not matter** (read, not changed): `distill_student` builds a fresh stock
+  `make_ppo_networks` student and regresses its deterministic action tanh(loc) onto the teacher's (MSE in
+  tanh space, DAgger). The student's scale half is never trained or used; the referee and the firmware export
+  read the mean only.
+- **What carries over.** The student's config.json is the teacher's plus `distill`, so it carries
+  `w_residual` (an env kwarg, used in the distill rollouts' reward, which the regression ignores) and the
+  teacher's `train.policy_zero_init` / `policy_init_std` as provenance. `distill_student.env_kwargs` and
+  `eval_precision.make_env` accept `w_residual` (tested).
+
+### 13.6 Arm R3 (job files in `build/jobs/`, not queued)
+
+| job | flags (against R1F, 1222200025) |
+|---|---|
+| `1223230001-robot_v9_walk_r3_labc` | R1F's line verbatim, `--out` renamed, plus `--policy-zero-init --policy-init-std 0.15`; `--seed 84` |
+| `1223230005-robot_v9_walk_r3_labc_s1` | the same, `--seed 85` |
+| `1223230009-robot_v9_walk_r3_labc_s2` | the same, `--seed 86` |
+| `1223230013-robot_v9_walk_r3c_labc` | R3 seed 84 plus `--w-residual 1.0` |
+| `…02–04, 06–08, 10–12, 14–16-distill_…` | three stock distills each (`_s128r24`, `d1 --seed 1`, `d2 --seed 2`) |
+
+- **BRANCH `sim/walk-v9-init`, 300M steps** (as the R1F line; R1F itself ran 223M).
+- **One variable, "start at the reference":** the initial policy only. The entropy stays at the recipe's
+  0.005.
+- **The R3C weight.** W = 1.0 against the recipe's per-step income of 5.6–5.9:
+  - R1/R1F's trained residual has mean |a| 0.37–0.47 and per-joint means of ±0.3–0.55 (§12.4), so mean(a²)
+    is about 0.15–0.25 (*estimated*, not measured). At W = 1.0 that costs 0.15–0.25 per step, 3–4 % of
+    the income.
+  - The mimic kernel already charges for that offset: 1.5 · (1 − exp(−Σ (0.15 a)² / 0.72)) ≈ 0.1 per step
+    (*computed* at mean(a²) = 0.2, unit joint weights). The progress logs do not carry the mimic term, so its
+    trained value is not known.
+  - The exploration noise at S = 0.15 costs 1.0 × 0.022 per step (the smoke: 3.896 against 3.917).
+  - A fall costs `fall_cost` 10 plus the lost income (5.6 per remaining step), so corrections that keep
+    the robot up stay cheap. A steady posture offset of R1's kind (§12.4) is no longer free.
+- **Hypothesis.** Starting at the reference, PPO's first batches are of a robot that walks until the world
+  or a kick topples it, not one that falls by itself. The residual then learns corrections to the reference
+  instead of rediscovering the free gait. It keeps the reference's open floor (0/8 on line, steps and push),
+  its speed and its small onset lean (1.1° against R1F's 6.7°), and gains the room.
+- **Gate** (students, CPU referee, 8 seeds, graded on `--servo-chain off` and `measured`; `measured`
+  decides):
+  - the b1r gate: stand_10s 8/8; `line_1m`, `walk_steps_L/R` and `push_gauntlet` falls ≤ 2/8;
+    `lab_wander` upright ≥ 6/8; `lab_route` ≥ 6/8; in-range travel ≥ 0.85 m at 0.12 / 0.18 / 0.24 m/s;
+  - **and** it beats the zero-action reference + feedback on the same chain (§11.3, §12.5): room passes
+    > 14 of 24; in-range travel ≥ 0.90 / 1.09 / 1.09 m (`measured`), 1.00 / 1.26 / 1.26 m (off); no
+    open-floor scenario above 2 falls.
+  - Read against R1F on the same seed: 36 walking falls of 192 under `measured`, onset lean 6.7°. R3C is
+    read against R3 seed 84.
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 16 files, `PREFLIGHT_CODE` = this worktree,
+  `NO_NOTIFY=1`): the four teacher jobs PASS (env built, nq 24). The twelve distills FAIL only on
+  "infra/night_distill.sh is not on origin/sim/walk-v9-init", as expected until the branch is pushed.
+- **Trainer smoke** (each teacher line through make_parser / build_env_kw / BimoMJXEnv / BatchedEnv and
+  `make_network_factory`, jax impl on CPU, the world on, 8 DR models, 60 steps driven by the initial policy
+  sampled): observation 165, action 12, all finite. loc is 0.0 and the scale 0.150000 on every observation.
+  The engagement averages 0.75 / 0.75. R3C's env carries `w_residual` 1.0 and pays 0.021 per step less
+  (3.896 against 3.917): the noise's 1.0 × 0.15².
+
+**Doubts.**
+- **The kicks.** In the training env the zero-action reference itself falls 60 of 64 (13.3). R3 removes the
+  falls the policy causes, not those the kicks and the world cause, so PPO's first batches still end in a
+  fall. A kick curriculum (the kick range ramped up over the first tens of millions of steps) would be the
+  next lever. It is a second variable and was not added.
+- **The std's course is measured only at the start.** 13.4 covers the first 2048 Adam steps, on tiny
+  minibatches. R1/R1F say where it settles with this entropy (0.12).
+- **The reward may pull any start to the same gait** (§12.6 item 2, *against*). R3 tests exactly that.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -1120,8 +1353,9 @@ Not on the list, but the evidence points at it:
   (some servo 89 % with feedback) for ≤ 0.3 s.
 - **The MJX training distribution at action 0 falls 8–9/32** against the CPU referee's 5/64, with or without
   a stand second, open loop or feedback. Which DR term accounts for it is not separated.
-- **Exploration noise** at brax's initial scale knocks the reference down (14/16). If R1 learns slowly, an
-  arm with a lower initial policy std is the next thing to try.
+- **Exploration noise** at brax's initial scale knocks the reference down (14/16; 113 of 128 in §13). Arm R3
+  (§13: zero mean, initial std 0.15) is written, not run. In the training env the kicks and the world topple
+  the zero-action reference too (60 of 64), which R3 does not change.
 - **R1 (§12) fails the gate**, 0 of 9 on both chains. The students converge to the b1 gait (onset lean,
   0.10 m/s, falls on draws 707 and 507).
   - R1f (reference feedback on; one seed, 223M) is 0 of 3, but under `measured` it misses only

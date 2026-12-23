@@ -78,6 +78,8 @@ Gates (float64, so precision is not the limiter):
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
       synced, the chain state step for step, liveness
+  R32 the residual cost (w_residual, #417): airborne residual walk with the cost on; the term
+      itself from one synced state with an action past +-1 (the clipped action is priced); off == w 0
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -98,6 +100,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --servo-thermal  # R29 only
       python parity_test.py --walk-ref       # R30 only
       python parity_test.py --servo-chain    # R31 only
+      python parity_test.py --residual-cost  # R32 only
 """
 import os
 import sys
@@ -1762,7 +1765,52 @@ def servo_chain_block():
     return ok_a and ok_b and ok_c
 
 
+# -- R32: the residual cost (w_residual; #417 section 13) -------------------------------------------
+#     a: airborne parity of the residual walk on the analytic reference with the cost on (weight 2,
+#        so the term is a visible share of the reward);
+#     b: the term itself: from one synced state and an action past +-1, reward(w) - reward(0) =
+#        -w mean(clip(a)^2) in each env (both price the CLIPPED action), and the env without the
+#        option is the env at w = 0. (A whole rollout past +-1 is not a parity case: the CPU env
+#        keeps the unclipped action as prev_action -- obs and action rate -- and env_mjx the
+#        clipped one. The policy's tanh never leaves [-1, 1].)
+def residual_cost_block():
+    W = 2.0
+    kw = rob_kw(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), w_residual=W)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    ok_a = run_block("R32-a. residual walk with the residual cost (w 2, cmd 0.12, airborne)", 120,
+                     air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
+
+    c0, g0, s0 = envs_for(dict(kw, w_residual=0.0), solver_tol=ARITH_TOL)
+    worst = 0.0
+    a = (1.4 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    want = -W * float(np.mean(np.clip(a, -1.0, 1.0) ** 2))
+    for seed in (0, 1):
+        c.reset(seed=seed)
+        c0.reset(seed=seed)
+        st = g.reset(jax.random.PRNGKey(seed))
+        st = sync(st, c, g)
+        r_c, r_c0 = c.step(a)[1], c0.step(a)[1]
+        r_g, r_g0 = float(s(st, jp.asarray(a)).reward), float(s0(st, jp.asarray(a)).reward)
+        worst = max(worst, abs((r_c - r_c0) - want), abs((r_g - r_g0) - want))
+    off_c = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=False,
+                          **{k: v for k, v in kw.items() if k != "w_residual"})
+    off_c.model.opt.tolerance = ARITH_TOL
+    off_c.reset(seed=3)
+    c0.reset(seed=3)
+    same = all(off_c.step(a)[1] == c0.step(a)[1] for _ in range(20))
+    ok_b = worst < 1e-5 and same and c.w_residual == W and off_c.w_residual == 0.0
+    print(f"== R32-b. the residual cost term: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   reward(w) - reward(0) vs -w mean(clip(a)^2) = {want:.4f}: worst {worst:.1e}; "
+          f"off == w 0 over 20 steps: {same}")
+    return ok_a and ok_b
+
+
 def main():
+    if "--residual-cost" in sys.argv:
+        ok = residual_cost_block()
+        print("\nPARITY (R32):", "PASS" if ok else "FAIL")
+        return ok
     if "--servo-chain" in sys.argv:
         ok = servo_chain_block()
         print("\nPARITY (R31):", "PASS" if ok else "FAIL")
@@ -1841,7 +1889,8 @@ def main():
                roll_play_block(), march_unload_block(), stance_trim_block(), sole_inset_block(),
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
-               volume_cal_block(), servo_thermal_block(), walk_ref_block(), servo_chain_block()]
+               volume_cal_block(), servo_thermal_block(), walk_ref_block(), servo_chain_block(),
+               residual_cost_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

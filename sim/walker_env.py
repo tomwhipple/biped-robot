@@ -1138,6 +1138,9 @@ class BimoWalkerEnv(gym.Env):
         w_height: float = 0.0,         # penalty on |height - nominal| (posture)
         w_energy: float = 0.002,       # penalty on actuator work
         w_action_rate: float = 0.05,   # penalty on action jitter
+        w_residual: float = 0.0,       # #417: -w mean(clip(a)^2) over the policy joints, every
+        # tick: under walk_ref_residual action 0 is the reference, so this prices leaving it.
+        # 0 = off (bit-exact). Mirror of env_mjx
         fall_cost: float = 1.0,        # one-off penalty on termination
         # -- gait-quality shaping (all default 0 -> old reward reproduces) ------
         w_feet_air: float = 0.0,       # reward per-foot swing time on touchdown
@@ -1636,6 +1639,9 @@ class BimoWalkerEnv(gym.Env):
         self.w_height = w_height
         self.w_energy = w_energy
         self.w_action_rate = w_action_rate
+        if not float(w_residual) >= 0.0:
+            raise ValueError(f"w_residual {w_residual!r}: want >= 0")
+        self.w_residual = float(w_residual)
         self.fall_cost = fall_cost
         self.w_feet_air = w_feet_air
         self.air_time_target = air_time_target
@@ -4051,6 +4057,9 @@ class BimoWalkerEnv(gym.Env):
             - self.w_power * power_w                      # battery-life cost
             - reward_time_stop                            # post-cross urgency
         )
+        if self.w_residual:
+            # the price of leaving the reference (mirror of env_mjx; the clipped action as there)
+            reward -= self.w_residual * float(np.mean(np.clip(action, -1.0, 1.0) ** 2))
 
         # -- gait-quality shaping (all weights default 0 -> no-op) -----------
         con_l, con_r = self._foot_contacts()

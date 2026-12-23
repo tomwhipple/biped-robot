@@ -266,6 +266,87 @@ def reseat_march_norm(restore, env):
     return (norm,) + tuple(restore[1:]), idx
 
 
+# -- the policy's initial distribution (#417, --policy-zero-init / --policy-init-std) -----------
+# brax's tanh_normal policy is ONE MLP whose last layer (hidden_<n>, the highest index) emits
+# 2 x act values: the Gaussian's loc (first half) and its raw scale (second half), squashed as
+# scale = (softplus(raw) + min_std) x var_scale (distribution.NormalTanhDistribution; min_std 0.001,
+# var_scale 1 in make_ppo_networks). Actions are tanh(loc + scale x N(0, 1)); the deterministic
+# action is tanh(loc). brax's own init: every layer lecun-uniform, biases 0, so loc and raw are
+# obs-dependent and non-zero at step 0. These options rewrite only that last layer's two halves;
+# the shapes, the param tree and the exported format are unchanged.
+def policy_init_check(args):
+    """SystemExit on a bad --policy-zero-init / --policy-init-std combination."""
+    zero = bool(getattr(args, "policy_zero_init", False))
+    std = getattr(args, "policy_init_std", None)
+    if std is not None and not std > 0.001:
+        raise SystemExit("--policy-init-std wants a std > 0.001 (brax's min_std)")
+    if (zero or std is not None) and getattr(args, "init_from", None):
+        raise SystemExit("--policy-zero-init / --policy-init-std shape a FRESH policy's init; "
+                         "--init-from replaces it with the checkpoint")
+
+
+def softplus_inv(y):
+    """raw with softplus(raw) = y (y > 0), in float64"""
+    import numpy as _np
+    y = float(y)
+    return float(y + _np.log(-_np.expm1(-y)))
+
+
+def shape_policy_init(policy_params, action_size, zero_mean=False, init_std=None,
+                      min_std=0.001, var_scale=1.0):
+    """The policy's init params with the output layer's loc half zeroed (zero_mean) and/or its
+    raw-scale half set to the constant whose squashed scale is init_std (weights 0, bias
+    softplus_inv(init_std / var_scale - min_std)). Everything else is returned as is."""
+    layers = dict(policy_params["params"])
+    last = max((k for k in layers if k.startswith("hidden_")), key=lambda k: int(k.split("_")[1]))
+    kern, bias = layers[last]["kernel"], layers[last]["bias"]
+    n = int(action_size)
+    if kern.shape[-1] != 2 * n:
+        raise ValueError(f"policy output is {kern.shape[-1]} wide, expected 2 x {n} (tanh_normal)")
+    if zero_mean:
+        kern = kern.at[:, :n].set(0.0)
+        bias = bias.at[:n].set(0.0)
+    if init_std is not None:
+        raw = softplus_inv(float(init_std) / float(var_scale) - float(min_std))
+        kern = kern.at[:, n:].set(0.0)
+        bias = bias.at[n:].set(raw)
+    layers[last] = dict(layers[last], kernel=kern, bias=bias)
+    return dict(policy_params, params=layers)
+
+
+def make_network_factory(args):
+    """brax's make_ppo_networks with the run's sizes. Off (no --policy-zero-init, no
+    --policy-init-std): that partial itself, so brax's init is untouched bit for bit. On: the same
+    networks with the policy's init() wrapped by shape_policy_init."""
+    factory = functools.partial(
+        ppo_networks.make_ppo_networks,
+        # plan-v2: Playground's proven biped sizes for precision runs
+        policy_hidden_layer_sizes=(
+            tuple(int(x) for x in args.policy_hidden.split(","))
+            if args.policy_hidden else
+            (512, 256, 128) if args.precision else (128, 128)),
+        value_hidden_layer_sizes=((512, 256, 128) if args.precision
+                                  else (256, 256)))
+    zero = bool(getattr(args, "policy_zero_init", False))
+    std = getattr(args, "policy_init_std", None)
+    if not zero and std is None:
+        return factory
+    import dataclasses
+
+    def shaped_factory(observation_size, action_size, **kw):
+        nets = factory(observation_size, action_size, **kw)
+        dist = nets.parametric_action_distribution
+        pn = nets.policy_network
+        min_std = float(getattr(dist, "_min_std", 0.001))
+        var_scale = float(getattr(dist, "_var_scale", 1.0))
+
+        def init(key):
+            return shape_policy_init(pn.init(key), action_size, zero_mean=zero, init_std=std,
+                                     min_std=min_std, var_scale=var_scale)
+        return nets.replace(policy_network=dataclasses.replace(pn, init=init))
+    return shaped_factory
+
+
 def make_parser():
     """The CLI, shared with sim/mac_train.py (the CPU-physics + MPS trainer):
     one set of flags means one env config, whichever trainer runs it."""
@@ -452,6 +533,10 @@ def make_parser():
     p.add_argument("--w-action-acc", type=float, default=None,
                    help="weight on the action's second difference sum (a_t - 2a_t-1 + a_t-2)^2 "
                         "(smooth starts and stops; default 0)")
+    p.add_argument("--w-residual", type=float, default=None,
+                   help="#417: weight on mean(action^2) over the policy joints, every tick (the "
+                        "clipped policy action, before loop-gain DR). Under --walk-ref-residual "
+                        "action 0 is the reference, so this prices leaving it. Default 0 = off")
     p.add_argument("--w-gyro-hinge", type=float, default=None,
                    help="weight on max(|torso angular velocity| - --gyro-hinge, 0)^2: the "
                         "firmware flail guard's quantity (EMA(|gyro|) > 1.5 rad/s trips it); "
@@ -806,6 +891,18 @@ def make_parser():
                         "512,256,128 with --precision, else 128,128); "
                         "128,128 trains the firmware-sized net directly, no "
                         "distill (the value net keeps its size)")
+    p.add_argument("--policy-zero-init", action="store_true",
+                   help="#417: zero the policy's output layer for the action MEAN (weights and "
+                        "bias), so the initial policy's mean action is exactly 0 for every "
+                        "observation (under --walk-ref-residual: the reference). The value net "
+                        "and the hidden layers keep brax's init. Fresh policies only")
+    p.add_argument("--policy-init-std", type=float, default=None,
+                   help="#417: the initial exploration std S of the action distribution, the "
+                        "same for every observation and action: the Gaussian's scale BEFORE "
+                        "brax's tanh squash (scale = softplus(raw) + min_std 0.001; set through "
+                        "the output bias of the scale half, its weights zeroed). Still learned. "
+                        "brax's default init leaves the raw scale a lecun-uniform function of "
+                        "the obs (scale ~0.7 at a zero raw). Fresh policies only")
     p.add_argument("--hip-flex", type=float, default=None,
                    help="widen hip flexion to this many degrees (study: >=95)")
     p.add_argument("--getup-mix", default="1,0,0",
@@ -1032,6 +1129,7 @@ def build_env_kw(args):
     them). Mutates args.entropy for the --precision preset, as before."""
     if args.precision and args.entropy == 1e-2:
         args.entropy = 0.005          # Playground's biped setting (plan v2)
+    policy_init_check(args)
 
     # env config: the exp_walk reward shape (the day-5 tuned set), full-length
     # episodes, hardened from step 0 (imu_obs + latency/backlash/push DR)
@@ -1372,6 +1470,10 @@ def build_env_kw(args):
         env_kw["w_action_rate"] = args.w_action_rate
     if getattr(args, "w_action_acc", None) is not None:
         env_kw["w_action_acc"] = args.w_action_acc
+    if getattr(args, "w_residual", None) is not None:
+        if args.w_residual < 0:
+            raise SystemExit("--w-residual wants a weight >= 0")
+        env_kw["w_residual"] = args.w_residual
     if getattr(args, "w_qacc", None) is not None:
         env_kw["w_qacc"] = args.w_qacc
     if getattr(args, "w_joint_speed", None) is not None:
@@ -1691,15 +1793,7 @@ def main():
         discounting=args.discounting,
         normalize_observations=True,
         reward_scaling=1.0,
-        network_factory=functools.partial(
-            ppo_networks.make_ppo_networks,
-            # plan-v2: Playground's proven biped sizes for precision runs
-            policy_hidden_layer_sizes=(
-                tuple(int(x) for x in args.policy_hidden.split(","))
-                if args.policy_hidden else
-                (512, 256, 128) if args.precision else (128, 128)),
-            value_hidden_layer_sizes=((512, 256, 128) if args.precision
-                                      else (256, 256))),
+        network_factory=make_network_factory(args),
         seed=args.seed,
         wrap_env=False,
         policy_params_fn=save_ckpt,
