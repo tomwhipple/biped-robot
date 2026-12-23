@@ -12,7 +12,8 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   2. --out unique across queue/, queue/done/ and sim/runs/
   3. --init-from checkpoint exists in sim/runs/
   4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
-     --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz; #417)
+     --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
+     'analytic3' = sim/walk_ref_v6ar_v3.npz; #417)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -245,7 +246,8 @@ def check_job(jf, seen_outs, queued=None):
     # the analytic walking reference (#417): the npz as walk_ref_analytic.resolve_walk_ref finds it
     wref = getopt("--walk-ref", args)
     if wref:
-        named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz"}
+        named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
+                 "analytic3": "walk_ref_v6ar_v3.npz"}
         p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
              wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
         if not os.path.exists(p):

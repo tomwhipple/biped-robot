@@ -3033,7 +3033,8 @@ def main():
     p.add_argument("--walk-ref-replay", metavar="REF", nargs="?", const="analytic", default=None,
                    help="grade a WALKING reference, not the policy (#417): the run's plant and obs, "
                         "walk_ref -> REF ('analytic' = sim/walk_ref_v6ar.npz, the default; "
-                        "'analytic2' = the controller v2, sim/walk_ref_v6ar_v2.npz; or an "
+                        "'analytic2' = the controller v2, sim/walk_ref_v6ar_v2.npz; 'analytic3' = "
+                        "v3, sim/walk_ref_v6ar_v3.npz; or an "
                         "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
                         "action 0 -- the analytic gait open loop through the deploy chain. The "
                         "baseline a --walk-ref residual run must beat. Writes "

@@ -3538,10 +3538,31 @@ class BimoWalkerEnv(gym.Env):
         if self.imu_obs:
             up = self._imu_R @ up
             gyro = gyro + self._imu_gyro_bias
+        arm = self._wref_arm(self._wref_arm_idx()) if self._wr_K.get("v3") else None
         self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
                                        self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
-                                       self.walk_ref_feedback)
+                                       self.walk_ref_feedback, arm=arm)
         self._wr_q = q[self._wr_idx]
+
+    def _wref_arm_idx(self):
+        """the servo indices of the arm servos (L shoulder, R shoulder, L elbow, R elbow): the analytic
+        reference v3's wall signal"""
+        import walk_ref_analytic as _wra
+        try:
+            return np.array([self._sname2i[n] for n in _wra.WREF_ARM_SERVOS])
+        except KeyError:
+            raise ValueError(f"walk_ref analytic3 reads the arm servos {_wra.WREF_ARM_SERVOS}: this plant "
+                             "lacks some") from None
+
+    def _wref_arm(self, idx):
+        """the servos idx's angles as the firmware reads them: the joint less the calibration offset,
+        at encoder ticks (the observation's law for the policy joints; mirror of env_mjx _wref_arm)"""
+        q = np.asarray(self.data.qpos[self._jq0 + idx], dtype=np.float64)
+        if self._zero_off is not None:
+            q = q - self._zero_off[idx]
+        if self.quantize_ticks:
+            q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
+        return q
 
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)

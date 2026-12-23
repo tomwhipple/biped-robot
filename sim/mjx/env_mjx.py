@@ -3370,10 +3370,25 @@ class BimoMJXEnv:
         if self.imu_obs:
             up = state.imu_R @ up
             gyro = gyro + state.imu_bias
+        arm = self._wref_arm(state) if self._wr_K.get("v3") else None
         wref, q = self._wra.wref_step(self._wr_K, state.wref, state.cmd[:3], state.gait_phase,
                                       state.gait_freq, up, gyro, self.control_dt,
-                                      self.walk_ref_feedback, xp=jp)
+                                      self.walk_ref_feedback, xp=jp, arm=arm)
         return wref.astype(state.wref.dtype), q[self._wr_idx]
+
+    def _wref_arm(self, state):
+        """the arm servos' (L shoulder, R shoulder, L elbow, R elbow) angles as the firmware reads
+        them: the joint less the calibration offset, at encoder ticks -- the analytic reference v3's
+        wall signal (mirror of walker_env's)"""
+        names = self._wra.WREF_ARM_SERVOS
+        try:
+            idx = np.array([self._sname2i[n] for n in names])
+        except KeyError:
+            raise ValueError(f"walk_ref analytic3 reads the arm servos {names}: this plant lacks some") from None
+        q = state.data.qpos[self._jq0 + idx] - state.zero_off[idx]
+        if self.quantize_ticks:
+            q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
+        return q
 
     def _trim0(self, r_ep):
         """The stance trim's state at an episode start: off, with this episode's learned trims."""
