@@ -2442,7 +2442,9 @@ Falls of 32 (passes in brackets). The baselines are the zero action with feedbac
   first (line 439) and then pins the hardware-claim push over it (lines 452–454: `push_kick` False, 5 N force,
   p 0.01).
 - So `push_gauntlet` is `line_1m` with the same 5 N, 1 % shoves every card has, run for 14 s instead of 10.
-- Its falls equal `line_1m`'s seed for seed in every subject here. Every row of §12–§14 has line = push too.
+- Its falls equal `line_1m`'s seed for seed in every stage-1 subject here. Every row of §12–§14 has line = push
+  too. Later subjects differ by at most one fall per card (§18: the R6 arm has 6 line and 5 push falls under
+  `measured`; on 64 seeds one draw differs). The cause of the difference was not looked into.
 - So the gate's "push ≤ 2" counts the line falls twice, and no card grades a shove that matters. Code read, not
   changed.
 
@@ -2802,6 +2804,95 @@ Teacher `r6_labc_s2`:
 - training-eval episode 325 at 303M (293–367), reward per step 5.48;
 - walking falls 2 / 4, wander upright 7, route 8 (`off`), room passes 22 / 20;
 - in range 1.10 / 1.32 / 1.30 and 1.10 / 1.25 / 1.33 m, lean 6.7 / 4.4 / 8.7°.
+
+### 18.4 R6 arm verdict (nine students, three seeds)
+
+**Verdict: R6 is held.**
+- **The b1r gate is 9 of 9 on both chains.**
+- **Beats the zero-action v3 / reference + feedback: 3 of 9 under `off` and 8 of 9 under `measured`.**
+  - The two baselines have the same travel. v3's room term (> 17) is met by every student.
+  - Every miss is the in-range travel term, 0.01–0.05 m short at 0.18 or 0.24 m/s.
+  - So 8 of 9 students are full passes under `measured`, the chain that decides.
+- **Walking falls: 21 → 42 of 576** (`off` → `measured`), 2.3 / 4.7 per student. Every earlier arm had 11–17
+  per student; the zero-action v3 has 6 / 9 per subject.
+- **On 64 seeds the margin is real.** The three seeds' best students fall 38 / 49 / 59 of 320 card episodes
+  under `measured`, against v3's 64, and 38 / 41 / 47 under `off`, against 58.
+- **Where the margin is.**
+  - All of the gain is in the room: wander 5–12 against 16, route 6–10 against 18, cables 15–23 against 20.
+  - On the open floor R6 is slightly *worse* than v3: line 6–9 against 5 under `measured`, 4–5 against 3 under
+    `off`.
+
+**Arm totals** (per chain):
+
+| arm (students) | chain | walking falls of 576 | per student | b1r gate | beats ref + fb (= beats v3) | both | lean median | in range, mean m | room passes of 216 | line / steps L / steps R / push / wander / route / cables falls | wander: touching episodes survived | 0.03–0.3 kick falls at 0.12, of 288 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **R6 (9)** | off | **21** | 2.3 | **9** | 3 | 3 | 7.4° | 1.07 / 1.26 / 1.26 | 197 | 1 / 0 / 0 / 2 / 5 / 2 / 11 | 63 of 65 | |
+| **R6 (9)** | measured | **42** | 4.7 | **9** | **8** | **8** | 7.5° | 1.05 / 1.23 / 1.21 | 184 | 6 / 2 / 0 / 5 / 9 / 2 / 18 | 58 of 62 | 65 |
+| v3, zero action (per subject) | off / measured | 6 / 9 | 6 / 9 | PASS / PASS | – | – | 1.1 / 1.4° | 1.00 / 1.26 / 1.26; 0.90 / 1.09 / 1.09 | 17 / 17 | | | 13 of 32 |
+
+- **Remaining falls are on two draws.** Under `measured`, seed 707 has 30 of the 42 (line 6, push 5, steps 2,
+  wander 7, route 2, cables 8), and the cable trips on 507 / 207 have another 8. Under `off`, 707 has 13 of
+  21.
+- **The lean is v3 plus 6°** (7.5° median against 1.4°). It does not cost the gate: 707 is the only draw that
+  falls on the open floor.
+- **Kicks:** 65 of 288 at 0.12 m/s (7.2 per student; R3 7.0; the zero action 13 of 32).
+
+**The 64-seed margin** (best student of each seed by the `measured` grade: seed 84 d1, seed 85 d2, seed 86 d2;
+seeds 100 i + 7, i < 64; falls of 64, passes in brackets; probe = falls of 64 and mean travel at 0.12 / 0.18 /
+0.24 m/s):
+
+| subject | chain | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | card falls of 320 | probe 0.12 | probe 0.18 | probe 0.24 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| v3, zero action | measured | 5 (18) | 5 (0) | 16 (48) | 18 (45) | 20 (39) | 64 | 4, 0.90 m | 5, 1.12 | 5, 1.12 |
+| R6 seed 84 d1 | measured | 6 (16) | 6 (0) | **5** (59) | **6** (58) | 15 (48) | **38** | 0, 0.98 | 3, 1.17 | 2, 1.14 |
+| R6 seed 85 d2 | measured | 7 (7) | 6 (0) | 7 (57) | 10 (54) | 19 (43) | 49 | 2, 0.87 | 3, 1.12 | 5, 1.11 |
+| R6 seed 86 d2 | measured | 9 (21) | 7 (0) | 12 (52) | 8 (56) | 23 (37) | 59 | 2, 0.98 | 7, 1.15 | 5, 1.14 |
+| v3, zero action | off | 3 (13) | 2 (0) | 16 (48) | 11 (52) | 26 (33) | 58 | 3, 0.94 | 2, 1.16 | 2, 1.16 |
+| R6 seed 84 d1 | off | 5 (14) | 4 (0) | 7 (57) | 5 (58) | 17 (43) | **38** | 1, 0.97 | 2, 1.18 | 3, 1.15 |
+| R6 seed 85 d2 | off | 4 (6) | 4 (0) | 6 (58) | 10 (54) | 17 (40) | 41 | 1, 0.97 | 3, 1.18 | 3, 1.16 |
+| R6 seed 86 d2 | off | 5 (23) | 4 (0) | 12 (52) | 11 (52) | 15 (47) | 47 | 0, 1.00 | 2, 1.18 | 2, 1.16 |
+
+The zero-action v3 rows equal §16's 64-seed samples (wander 16 / 16, route 18 / 11, cables 20 / 26).
+
+**What the margin means for a fresh 8-seed grade** (*estimated*: binomial from the 64-seed rates, terms
+independent; line and push are mostly the same draws, so this undercounts their correlation):
+- P(line, push ≤ 2 falls; wander ≤ 2 falls; route ≤ 2 non-passes), all four together:
+
+  | subject | `measured` | `off` |
+  |---|---|---|
+  | R6 seed 84 d1 | 0.89 | 0.90 |
+  | R6 seed 85 d2 | 0.78 | 0.84 |
+  | R6 seed 86 d2 | 0.67 | 0.68 |
+  | the zero-action v3 | 0.39 | 0.58 |
+
+- v3's risk is wander (25 % per episode) and route. R6's is spread thin over the cards: wander 8–19 %, line
+  9–14 %, route 9–16 %.
+- **The thin term is the travel at 0.12 m/s for seed 85:** 0.87 m on 64 seeds under `measured` against the 0.85
+  bar. The other two have 0.98.
+
+**The wall** (64 seeds, `measured`):
+
+| subject | wander falls | touching episodes survived / touched | fires | falls ≤ 3 s after a fire | back-off speed m/s | turn rate × side rad/s | mean abs a engaged / not |
+|---|---|---|---|---|---|---|---|
+| v3, zero action | 16 | 40 / 55 | 143 | 9 | −0.030 | +0.32 | – |
+| R6 seed 84 d1 | 5 | 53 / 58 | 111 | 2 | −0.029 | +0.34 | 0.194 / 0.191 |
+| R6 seed 85 d2 | 7 | 46 / 53 | 116 | 3 | −0.020 | +0.29 | 0.165 / 0.160 |
+| R6 seed 86 d2 | 12 | 44 / 55 | 141 | 9 | −0.022 | +0.29 | 0.165 / 0.167 |
+
+- **On 64 seeds the residual does not fight the reaction.** The turn is achieved as at zero action (0.29–0.34
+  against 0.32 rad/s). The back-off is equal (seed 84) or a third slower (85, 86). The residual's size does not
+  change while the reaction runs.
+- **It helps the robot survive the contact,** most clearly for seeds 84 / 85: 91 % / 87 % of touching episodes
+  survive against v3's 73 %. Seed 86 survives 80 % and keeps v3's 9 falls within 3 s of a fire. It is the
+  weakest wall family and the worst of the three on 64 seeds.
+
+**Ranked, for what follows R6:**
+1. **Adopt R6's recipe** (`--walk-ref analytic3`, kicks 0.06–0.6, clean start) as the walking arm. Seed 84 d1 is
+   the best single student: 38 of 320 on both chains, wander 5 / 7, travel 0.98 m.
+2. **The remaining work is seed 707's onset fall and the cable trips.** They are 38 of the 42 `measured` falls.
+   The open floor is where R6 is no better than v3, and the lean (+6°) is the residual's.
+3. **Fix the referee's `push_gauntlet`** (17.1.3) before any arm is credited with shove robustness. The kick
+   probe is the only shove measure here.
 
 ## Still open
 
