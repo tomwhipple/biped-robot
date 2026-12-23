@@ -2487,6 +2487,53 @@ Falls of 32 (passes in brackets). The baselines are the zero action with feedbac
 - **R4 `lab_cables`:** 6 falls after touching the cable, 5 of them forward trips 0.8–1.3 s after the last cable
   contact (seeds 307, 507), and 3 on 707 against the furniture `f10`.
 
+### 17.2 R3C: R3 plus `--w-residual 1.0` (seed 84; graded 10:45–10:50)
+
+**Answer: the residual cost did not shrink the residual, and the arm is worse than R3 on falls but walks
+further.**
+- **Gate.** b1r 0 of 3 on both chains: every student misses `lab_wander` only (upright 4 of 8 `off`, 5 of 8
+  `measured`). It beats the reference + feedback in 0 of 3 under `off` (travel at 0.18 / 0.24 m/s) and **3 of 3
+  under `measured`**.
+- **Falls: 26 → 31 of 192**, against R3's 18 → 24.
+  - The difference is seed 707 on the open floor. It is back in all three students on `line_1m` and `push`, and
+    in 1–3 of 3 on the steps (`measured`: line 3, steps 2 / 3, push 3).
+  - R3 had kept 707 up on the open floor.
+- **The residual is the same size as R3's:** mean |a| 0.13 of the authority, no sample ≥ 0.8. The std ends at
+  0.083 (R3 0.085). Measured on the referee, mean(a²) is 0.029 for R3C d0 and 0.028 for R3 d0. So W = 1.0 costs
+  about 0.03 per step, ~0.5 % of the 5.5 income. That is too little to move a residual that the clean start
+  already kept this small (§13.6 estimated 0.15–0.25 from R1's residual).
+- **What it gained.**
+  - Travel: 1.06 / 1.15 / 1.19 m in range under `measured` (R3 0.95 / 1.10 / 1.11).
+  - `lab_route`: 2 falls of 24 (R3 3).
+  - Room passes 53 of 72 (R3 51).
+- **What it lost.**
+  - The onset lean grew: 7.0° median, 7.7–8.7° on 707 (R3 5.0°; 6.4–7.1° on 707).
+  - 74 % of falls are forward (R3 50 %).
+- **Kicks** (0.03–0.3 at 0.12 m/s, 32 seeds): 7 / 6 / 6, as R3's 7 / 8 / 6. The kick robustness is the kicks',
+  not the cost's.
+- **The wall.** Under `measured`, 6 of 9 `lab_wander` falls are backward within 1.5 s of a contact (seeds 207,
+  407, 607), and 3 are seed 707's forward onset fall. 14 of 20 touching episodes survive (R3 12 of 20).
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r3c_labc d0 | off | 1 | 1 / 1 | 0 | 1 | 4 (4) | 0 (8) | 1 (7) | 9 | 19 | 56 % | 1.64 | 1.07 / 1.17 / 1.19 (0/1/1) | 7.3 / 5.8 / 8.6° | 0.13, 0 % | no: wander | no: travel |
+| r3c_labc d0 | measured | 1 | 0 / 1 | 0 | 1 | 3 (5) | 0 (8) | 3 (5) | 9 | 18 | 78 % | 1.42 | 1.07 / 1.13 / 1.16 (0/0/1) | 7.0 / 5.5 / 8.3° | 0.13, 0 % | no: wander | **yes** |
+| r3c_labc d1 | off | 1 | 1 / 0 | 0 | 1 | 4 (4) | 0 (8) | 2 (6) | 9 | 18 | 44 % | 1.57 | 1.07 / 1.19 / 1.23 (0/1/1) | 7.0 / 5.2 / 8.1° | 0.13, 0 % | no: wander | no: travel |
+| r3c_labc d1 | measured | 1 | 1 / 1 | 0 | 1 | 3 (5) | 1 (7) | 3 (5) | 11 | 17 | 64 % | 1.42 | 1.07 / 1.14 / 1.17 (0/1/1) | 6.5 / 4.9 / 7.7° | 0.13, 0 % | no: wander | **yes** |
+| r3c_labc d2 | off | 1 | 0 / 0 | 0 | 1 | 4 (4) | 0 (8) | 2 (6) | 8 | 18 | 50 % | 1.62 | 1.06 / 1.17 / 1.21 (0/1/0) | 8.4 / 6.6 / 9.2° | 0.13, 0 % | no: wander | no: travel |
+| r3c_labc d2 | measured | 2 | 1 / 1 | 0 | 1 | 3 (5) | 1 (7) | 2 (6) | 11 | 18 | 82 % | 1.47 | 1.05 / 1.19 / 1.23 (0/1/0) | 7.6 / 6.0 / 8.7° | 0.13, 0 % | no: wander | **yes** |
+
+| arm (students) | chain | walking falls of 192 | b1r gate | card terms | beats ref + fb | lean median | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls |
+|---|---|---|---|---|---|---|---|---|---|
+| R3C (3) | off | 26 | 0 | 0 | 0 | 7.3° | 1.07 / 1.18 / 1.21 | 55 | 3 / 2 / 1 / 3 / 12 / 0 / 5 |
+| R3C (3) | measured | 31 | 0 | 0 | **3** | 7.0° | 1.06 / 1.15 / 1.19 | 53 | 4 / 2 / 3 / 3 / 9 / 2 / 8 |
+| R3 (3; 17.1) | off / measured | 18 / 24 | 0 / 0 | 0 / 0 | 0 / 1 | 5.0 / 5.0° | 0.99 / 1.14 / 1.11; 0.95 / 1.10 / 1.11 | 54 / 51 | 0 / 0 / 0 / 0 / 11 / 1 / 6; 1 / 1 / 2 / 1 / 11 / 3 / 5 |
+
+Teacher `r3c_labc`:
+- training-eval episode 349 steps at 303M (299–351 over evals 2–12), reward per step 5.45;
+- walking falls 6 / 9 (`off` / `measured`), room passes 20 / 18;
+- in range 1.06 / 1.13 / 1.13 and 1.07 / 1.15 / 1.20 m, lean 9.1 / 6.5 / 9.2° (`off`).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
