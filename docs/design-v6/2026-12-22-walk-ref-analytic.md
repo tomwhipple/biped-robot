@@ -26,6 +26,13 @@ on it?
   where b1 d0 falls 1–2. In range it falls 0/8 and walks 0.94–1.14 m in 10 s (b1 d0: 1/8, 0.93–1.04 m). It
   is worse in the room: lab_wander 3/8 passes against b1 d0's 6/8, lab_cables 2/8 against 5/8. The room is
   what the RL arm R1 (three seeds) is for.
+- **The referee with the servo chain** (`--servo-chain`, §11; added the same evening). This is the dead
+  time, lag and goal speed as measured on the robot.
+  - No subject falls more.
+  - The students walk about 10 % less in range.
+  - b1's 2 of 9 gate passes become 0 of 9, both lost at the edge.
+  - V4 stays not held.
+  - The reference keeps its open-floor 0/8 open loop.
 
 Everything below is measured on CPU unless marked *computed* (closed-form, from the plant) or *assumed*.
 Seeds: tuning 1000–1063, validation 2000–2063, the reported grids 3000–3063 (fresh draws). The referee's
@@ -41,6 +48,7 @@ Seeds: tuning 1000–1063, validation 2000–2063, the reported grids 3000–306
 | outputs | `docs/design-v6/walk_ref_2026-12-22_{grid_open,grid_feedback,grid_chain,limits,lean,audit,film,referee_baseline}.txt`, filmstrips in `walk_ref_2026-12-22/` |
 | env option (both envs), trainer flags, preflight | `walker_env.py`, `mjx/env_mjx.py` (`walk_ref*`), `mjx/train_mjx.py` (`--walk-ref*`), `infra/night/preflight.sh.py` |
 | referee option | `mjx/eval_precision.py --walk-ref-replay [REF] [--walk-ref-feedback]` |
+| referee servo chain (§11) | `mjx/eval_precision.py --servo-chain …`; `walker_env` `act_delay_type_ticks` / `act_lag_stages` / `goal_speed_slew`; `tests/test_servo_chain.py`, parity R31; `walk_ref_2026-12-22_servo_chain.txt` |
 | in-range straight-walk probe (5.4 of the walk-v9 record, now in git) | `sim/walk_speed_probe.py` |
 | tests | `tests/test_walk_ref_analytic.py` (11), `tests/test_walk_ref_env.py` (11, incl. parity R30) |
 
@@ -242,6 +250,10 @@ ok means no fall and, by kind:
   the target, so the correction is stale by touchdown.
 
 ### 5.1 The servo response the referee leaves out (measured; `walk_ref_2026-12-22_grid_chain.txt`)
+
+(Superseded in part by §11: the CPU env now has env_mjx's per-type dead time, first-order lag and goal
+speed, and the referee takes them with `--servo-chain`. On that faithful chain the open loop is 75 % on
+the robot's fast servo setting, and feedback 0.25 holds everywhere.)
 
 The referee as it graded b1 (`eval_precision.make_env`, no `--act-lag-hz`) leaves out several parts of the
 servo response:
@@ -475,16 +487,247 @@ impl on CPU, 8 DR models): reset plus 60 steps. Observation 165, action 12, obs 
 engaged under the training commands: the engagement (sway, step) averages 0.75 / 0.75 over the 8 envs after
 1.2 s.
 
+## 11. The referee with the servo chain (`--servo-chain`; measured, 2026-12-22 evening)
+
+**Question.** The referee grades every policy, and the reference, with no servo dead time, no act-lag and
+no firmware goal speed. Training randomises all three. Are the v9 verdicts optimistic?
+
+**Answer.**
+- **Falls do not rise.** With the servo response as measured on the robot (`measured`, below), the
+  walking falls go down, not up:
+  - b1 recipe: 130 → 119 of 576 (nine students);
+  - V4: 106 → 84;
+  - the reference: 13 → 13 open loop, 11 → 12 with feedback.
+- **Travel drops.** The students' in-range travel falls about 10 % under `measured`: b1 d0 at 0.12 m/s goes
+  from 0.93 m to 0.83 m. It falls 27–47 % under the factory servo setting or the training's slow end. The
+  act-lag is the larger part of the loss (11.5).
+- **b1's 2 of 9 becomes 0 of 9 under `measured`.**
+  - Both passes are lost at the edge. b1 d0 loses one `lab_wander` episode (upright 6 → 5) and travels
+    0.83 m against the 0.85 m bar. b1 d1 gains one fall each on `line_1m`, `push_gauntlet` and
+    `lab_wander`.
+  - At 8 seeds a one-episode change is inside the card's noise.
+  - At the training's fast end (`train-fast`), b1 d0 passes and b1 d1 does not.
+  - "Two b1 students pass the bar" holds only on the chain-less referee.
+- **V4 stays not held.**
+  - The gate is 0 of 9 with or without the chain.
+  - The falls bar would be met under `measured`: 84 against the bar of 96, and −29 % against the b1
+    recipe's 119 on the same chain (the bar is −25 %).
+  - The lean was not re-measured.
+  - The verdict stands on the lean and the gate.
+- **The reference's open-floor 0/8 holds open loop** on `measured`, `factory` and `train-slow`. At
+  `train-fast` it falls once on `line_1m` and once on `push_gauntlet`.
+  - With feedback 0.25 it is lost on `measured` (one fall each on `line_1m`, `walk_steps_L`, `push`) and
+    on `factory` (2 / 2).
+  - The room is unchanged: it fails the bar on every chain.
+- **§5.1's chain verdicts, re-run on the faithful chain** (64 draws, forward 0.12):
+  - Open loop on `measured`: 48/64 ok (75 %), the same as without the chain. The record's "81–86 % on
+    every realistic chain" came from 60 ms of dead time (the `sts2026` preset, from the factory-setting
+    fit).
+  - With the CPU env's own chain, `train-fast` gives 52/64, `train-slow` 53/64 and `factory` 55/64:
+    81–86 % needs 40 ms or more of dead time.
+  - Feedback 0.25: 60–61/64 on `measured`, `train-fast` and `factory`, 58/64 on `train-slow`. It is
+    stable on every chain the robot can have. The unstable case of §5.1 was a 3-stage 2.65 Hz cascade,
+    which no servo setting matches.
+
+### 11.1 What each env models of the servo chain
+
+| element | measured on the robot | MJX training (b1 and V4 recipe) | CPU referee before this section | `--servo-chain measured` |
+|---|---|---|---|---|
+| firmware shaper | 3 × first-order at 10 Hz (`obs::CommandShaper`; `shape` sets it) | `--fw-shaper 8`: 8 Hz, fixed | inherited from config.json: 8 Hz | 8 Hz |
+| integer goal ticks | yes (SYNC WRITE) | `--quantize` | yes | yes |
+| goal speed (register 46) | written with every shaped goal: 1.25 × \|goal − present\| / 20 ms, 50–3400 steps/s (firmware-design §5.3) | `--fw-goal-speed` | **none** (`fw_goal_speed` is not a CPU parameter) | on |
+| bus / compute latency | not separated from the dead time | 0–8 ms per episode + 1 ms jitter | 4 ms fixed | 4 ms |
+| STS3215 dead time | fast setting (`servocfg fast`, reg 85 = 0 / 81 = 1, applied at every arm since #195): 18–27 ms on +30-tick steps (2026-11-02, `stepresp_fast_fit.json`); 40 ms fitted for stride-size steps (2026-11-03 refit). Factory setting: 66–87 ms (2026-11-01), ~85 ms (2026-09-05 bench) | `--act-delay-types sts3215=2:4`: 2–4 control ticks (40–80 ms) per servo per episode | **0** (`act_delay_types` is MJX-only) | 1 tick (20 ms) + 4 ms latency |
+| STS3250 dead time (hip rolls) | 12 ms (2026-11-02); 12–18 ms (2026-11-01). `servocfg` does not touch them | `sts3250=0:1`: 0–20 ms | **0** | 0 ticks + 4 ms latency |
+| STS3215 lag | fast: τ 30–60 ms (t63 less the dead time), median 37.5 ms = 4.24 Hz; factory: τ ≈ 51–72 ms | first-order (`--act-lag-order 1`), pole uniform 2.65–8 Hz (τ 20–60 ms) per episode | **none**: make_env pins the pole to 0, and the CPU env had only a 3-stage cascade | first-order 4.24 Hz |
+| STS3250 lag | τ 18–21 ms (≈ 8 Hz) | the pole × 4 (`--act-lag-scale sts2026`): 10.6–32 Hz | none | 8 Hz (× 1.89) |
+
+The units of `--act-delay-types` are 20 ms control ticks.
+
+Two comparisons with the training recipe:
+- **Dead time.** The robot's fast STS3215 dead time on small steps (18–27 ms) is *below* the training
+  range of 40–80 ms. Only the stride-size refit (40 ms) reaches its fast end. `measured` is therefore
+  faster than anything the policies trained on, in dead time.
+- **Hip-roll lag.** The training's hip-roll pole (10.6–32 Hz) is faster than the measured STS3250 (8 Hz).
+
+The other training DR outside the chain (loop gain 1.0–1.45, servo kp/kd ranges) stays out of the
+referee, as before.
+
+### 11.2 What was built
+
+- **`walker_env`: three env_mjx elements, each under a name of its own.** `eval_precision.make_env`
+  passes every config.json key the CPU signature knows, so these names keep a referee from inheriting the
+  training values:
+  - `act_delay_type_ticks` = env_mjx `act_delay_types`. Each servo draws its integer dead time per episode
+    over its type's range, with env_mjx's type rule. The draw comes after every other draw, and a fixed
+    range draws nothing. It adds to `act_delay_ticks` + `act_delay_extra` in the existing dead-time ring.
+  - `act_lag_stages` 1 | 3 = env_mjx `act_lag_order`.
+  - `goal_speed_slew` = env_mjx `fw_goal_speed`:
+    - the gap law from the written goal and the encoder's present position (shaft offsets included);
+    - the limiter's velocity law under `fw_limit`;
+    - the set point slews within the tick (after the sub-step latency) and carries over to the next tick.
+  - The existing per-episode pole draw (`act_lag_dr_max`) and `act_lag_scale` were already there.
+- **`eval_precision.py --servo-chain off|measured|factory|train-fast|train-slow|train`**, default off. Its
+  scorecard is `scorecard_chain-<name>*`, and the conditions line names the chain.
+  - `measured` and `factory` are the constants in 11.1 (`SERVO_CHAINS`, with the sources in the comment).
+  - `train-*` read the run's own config.json: the fast end, the slow end, or the per-episode draws.
+  - The goal speed is on wherever the run has the firmware shaper.
+  - `make_env(..., servo_chain=)` is also used by `walk_speed_probe.py --servo-chain` and
+    `walk_ref_analytic.py grid --chain <name>`. The old `--chain sts2026[:HZ]` approximation is kept, so
+    §5.1's file reproduces.
+- **Tests:**
+  - `tests/test_servo_chain.py` (10):
+    - off, and not inherited from a config that trained with the chain;
+    - the presets;
+    - the three laws (per-type dead time, the draw and its untouched RNG stream, the first-order lag, the
+      goal-speed slew);
+    - a smoke run with the limiter;
+    - R31.
+  - `parity_test.py --servo-chain` (R31): the b1 chain against env_mjx in float64. That is the 8 Hz
+    shaper, ticks, 6 ms latency, per-type dead time drawn over 1–3 / 0–1 ticks, a first-order pole drawn
+    over 2.65–8 Hz with the hip rolls × 4, and the goal speed. The draws and the chain state are synced
+    like the rest.
+    - a, airborne: qpos 1.9e-10, qvel 2.6e-8, reward 1.1e-7, obs 2.4e-7 (gates 1e-8 / 1e-6 / 1e-5 /
+      1e-5).
+    - b, step for step: served set point 8.4e-9, lag state 1.2e-8, dead-time ring 0 rad (gate 1e-6;
+      env_mjx keeps float32 leaves in the chain).
+    - c, liveness: the hip rolls move on tick 0 while the STS3215s wait. The goal speed leaves the set
+      point short of the target on 179 of 180 ticks. Both envs draw per servo.
+- **Not covered:**
+  - The goal speed's limiter branch is smoke-tested only. No v9 run uses `fw_limit`.
+  - `train` draws from the CPU env's own RNG: the same distributions as MJX, not the same values. It also
+    shifts the push sequence against off.
+
+**Off is bit-identical.**
+- `make_env` on the b1 d0 config (random actions), on the b1 config with the reference and feedback, and
+  on b1 d0 in the lab world: DR on, 3 seeds × 250 steps. The hashes over qpos, qvel, obs and reward are
+  equal on the parent commit and on this one.
+- b1 d0's `line_1m` card block is identical before and after the change.
+- Re-graded with off:
+  - the reference's nine rows and its probe equal `walk_ref_2026-12-22_referee_baseline.txt` line for line;
+  - b1 d0 and d1 equal walk-v9 §5.13;
+  - V4 s2 d0 and d2 equal the V4 record's 9.2;
+  - the nine V4 students sum to 106 (106);
+  - the nine b1-recipe students sum to 130. The V4 record counts 129 at 4ebeee99, on another branch, and
+    its per-student b1r and b1r2 numbers are not recorded. The collector's cards differed by one
+    `lab_wander` episode too.
+- The runner's stored quick card for b1 d0 matches in falls and passes, and its metrics to 1e-14. It was
+  graded in another process.
+
+### 11.3 The six subjects under five chains (`walk_ref_2026-12-22_servo_chain.txt`)
+
+Falls of 8 (passes in brackets). "Walking" is the eight scenarios without stand (of 64). In range is the
+0.12 / 0.18 / 0.24 m/s probe, mean forward travel in 10 s. Every probe cell falls 0–1 of 8, except the
+reference + feedback on `factory`, which falls 1–2.
+
+| run | chain | line_1m | steps L / R | push | lab_wander | lab_route | lab_cables | walking falls | in range, m | b1r gate |
+|---|---|---|---|---|---|---|---|---|---|---|
+| reference, open loop | off | 0 (1) | 0 / 0 | 0 | 5 (3) | 1 (7) | 6 (2) | 13 | 0.94 / 1.14 / 1.14 | – |
+| | measured | 0 (1) | 0 / 0 | 0 | 6 (2) | 1 (7) | 5 (3) | 13 | 0.93 / 1.16 / 1.16 | – |
+| | train-fast | 1 (2) | 0 / 0 | 1 | 5 (3) | 1 (7) | 4 (4) | 13 | 0.96 / 1.09 / 1.09 | – |
+| | factory | 0 (1) | 0 / 0 | 0 | 5 (3) | 0 (8) | 5 (3) | 11 | 0.93 / 1.16 / 1.16 | – |
+| | train-slow | 0 (1) | 0 / 0 | 0 | 5 (3) | 0 (8) | 5 (3) | 11 | 0.91 / 1.14 / 1.14 | – |
+| reference + feedback 0.25 | off | 0 (2) | 0 / 0 | 0 | 4 (4) | 0 (8) | 6 (2) | 11 | 1.00 / 1.26 / 1.26 | – |
+| | measured | 1 (3) | 1 / 0 | 1 | 4 (4) | 1 (7) | 3 (3) | 12 | 0.90 / 1.09 / 1.09 | – |
+| | train-fast | 1 (2) | 0 / 0 | 1 | 3 (5) | 2 (6) | 3 (5) | 11 | 0.92 / 1.08 / 1.08 | – |
+| | factory | 2 (0) | 0 / 0 | 2 | 4 (4) | 3 (5) | 4 (4) | 16 | 0.77 / 1.03 / 1.03 | – |
+| | train-slow | 0 (0) | 0 / 0 | 0 | 5 (3) | 3 (5) | 1 (5) | 10 | 0.77 / 1.16 / 1.16 | – |
+| b1 d0 | off | 2 | 1 / 1 | 2 | 2 (6) | 1 (7) | 3 (5) | 12 | 0.93 / 1.02 / 1.04 | **PASS** |
+| | measured | 2 | 1 / 1 | 2 | 3 (5) | 1 (7) | 2 (5) | 12 | 0.83 / 0.94 / 0.99 | no: wander, travel |
+| | train-fast | 2 | 1 / 1 | 2 | 2 (6) | 1 (7) | 2 (6) | 11 | 0.85 / 0.97 / 1.01 | **PASS** |
+| | factory | 2 | 1 / 1 | 2 | 2 (6) | 1 (6) | 3 (4) | 12 | 0.58 / 0.67 / 0.70 | no: travel |
+| | train-slow | 1 | 1 / 1 | 1 | 3 (5) | 1 (4) | 2 (6) | 10 | 0.56 / 0.65 / 0.68 | no: wander, route, travel |
+| b1 d1 | off | 2 | 1 / 1 | 2 | 2 (6) | 1 (7) | 4 (3) | 13 | 0.88 / 0.93 / 0.99 | **PASS** |
+| | measured | 3 (4) | 1 / 1 | 3 | 3 (5) | 1 (7) | 3 (5) | 15 | 0.85 / 0.97 / 1.03 | no: line, push, wander |
+| | train-fast | 3 (4) | 1 / 1 | 3 | 3 (5) | 1 (7) | 3 (5) | 15 | 0.85 / 0.98 / 1.06 | no: line, push, wander |
+| | factory | 3 | 1 / 1 | 3 | 4 (4) | 1 (6) | 1 (6) | 14 | 0.64 / 0.71 / 0.73 | no: line, push, wander, travel |
+| | train-slow | 3 | 1 / 1 | 3 | 4 (4) | 2 (6) | 1 (5) | 15 | 0.62 / 0.70 / 0.72 | no: line, push, wander, travel |
+| V4 s2 d0 | off | 1 | 0 / 0 | 1 | 3 (5) | 1 (7) | 2 (5) | 8 | 0.77 / 0.84 / 0.88 | no: wander, travel |
+| | measured | 1 | 0 / 0 | 1 | 2 (6) | 1 (6) | 1 (5) | 6 | 0.65 / 0.75 / 0.76 | no: travel |
+| | train-fast | 1 | 0 / 0 | 1 | 2 (6) | 1 (7) | 1 (6) | 6 | 0.70 / 0.80 / 0.81 | no: travel |
+| | factory | 0 | 0 / 0 | 0 | 2 (6) | 1 (0) | 2 (2) | 5 | 0.43 / 0.51 / 0.50 | no: route, travel |
+| | train-slow | 0 | 0 / 0 | 0 | 2 (6) | 0 (0) | 1 (2) | 3 | 0.41 / 0.49 / 0.48 | no: route, travel |
+| V4 s2 d2 | off | 1 | 1 / 1 | 1 | 1 (7) | 1 (6) | 1 (7) | 7 | 0.81 / 0.85 / 0.90 | no: travel |
+| | measured | 0 | 1 / 0 | 0 | 2 (6) | 1 (7) | 3 (5) | 7 | 0.73 / 0.81 / 0.84 | no: travel |
+| | train-fast | 1 | 1 / 0 | 1 | 2 (6) | 1 (7) | 1 (5) | 7 | 0.79 / 0.88 / 0.89 | no: travel |
+| | factory | 2 | 0 / 1 | 2 | 2 (6) | 1 (0) | 1 (4) | 9 | 0.45 / 0.57 / 0.57 | no: route, travel |
+| | train-slow | 2 | 0 / 1 | 2 | 1 (7) | 1 (0) | 1 (3) | 8 | 0.43 / 0.54 / 0.54 | no: route, travel |
+
+Every subject stands 8/8 and falls on `turn_180` as before on every chain: the reference 1, the students
+0.
+
+### 11.4 All eighteen students, off against `measured`
+
+| | walking falls of 576, off → measured | gate passes, off → measured | students within 3 cm or one episode of a pass under `measured` |
+|---|---|---|---|
+| b1 recipe (b1, b1r, b1r2 × d0–d2) | 130 → 119 | **2 → 0** of 9 | b1 d0 (wander 5/8, 0.83 m), b1 d2 (0.82 m), b1r d2 (0.81 m) |
+| V4 (d1_labc, _s1, _s2 × d0–d2) | 106 → 84 | 0 → 0 of 9 | none: the closest, d1_labc d2, is 0.06 m short at 0.12 m/s and one `lab_wander` episode short |
+
+- Under `measured`, every gate miss but b1 d1's includes the travel bar. 9 of the 18 misses are the travel
+  bar alone.
+- In-range travel at 0.12 m/s goes down for 15 of 18 students. The median change is −0.075 m. The three
+  that gain are b1r d0, b1r d2 and b1r2 d1.
+- The per-student table is in the txt file.
+
+### 11.5 Which element costs the travel (`walk_speed_probe`, one element at a time)
+
+| element added to the referee | b1 d0, 0.12 / 0.24 m/s | V4 s2 d0 | reference + feedback |
+|---|---|---|---|
+| none (off) | 0.93 / 1.04 m | 0.77 / 0.88 | 1.00 / 1.26 |
+| goal speed | 0.89 / 1.03 | 0.76 / 0.87 | 0.97 / 1.22 |
+| dead time, STS3215 1 tick | 0.94 / 1.08 | 0.77 / 0.90 | 0.95 / 1.13 |
+| first-order lag 4.24 Hz (hip rolls 8 Hz) | 0.86 / 1.04 | 0.67 / 0.80 | 0.92 / 1.19 |
+| all three (`measured`) | 0.83 / 0.99 | 0.65 / 0.76 | 0.90 / 1.09 |
+| dead time, STS3215 4 ticks | 0.77 / 0.93 | 0.63 / 0.73 | 0.97 / 1.20 |
+| first-order lag 2.9 Hz | 0.79 / 0.96 | 0.58 / 0.69 | 0.95 / 1.23 |
+| all three (`factory`) | 0.58 / 0.70 | 0.43 / 0.50 | 0.77 / 1.03 |
+
+- **The policies lose most of their travel to the lag.** One tick of dead time alone costs nothing.
+- **The elements add up.** For b1 d0 at 0.12 m/s the factory elements cost 0.16 m (dead time), 0.14 m
+  (lag) and 0.04 m (goal speed) alone, and 0.35 m together. The measured ones cost 0.07, −0.01 and 0.04 m
+  alone, and 0.10 m together.
+- **The reference** loses little to any single element and 0.10–0.23 m to all three.
+- **The falls barely move** in any variant (0–1 of 8 per cell; the reference with feedback falls 1–2 of 8
+  on `factory`).
+- **Caveat on the lag.** The measured τ is the step response's t63 less its dead time, as the training
+  recipe took it. That τ includes the loaded joint's own rise, which the plant's PD produces again. So
+  `measured` probably overstates the lag, and with it the travel loss. The 2026-11-01 fit through a
+  plant put the lag at 17.2 Hz (3-stage), far faster. That fit was on a different plant (stiffness × 1.4,
+  D × 0.27), so it was not used here.
+
+### 11.6 What changes in the earlier conclusions
+
+- **"b1: 2 of 9 students pass" (walk-v9 5.13, V4 record 9):** holds only on the chain-less referee.
+  - Under the robot's measured servo response it is 0 of 9. The falls are no worse; the passes are lost
+    on travel, and on one or two `lab_wander` / `line_1m` episodes.
+  - The bar's travel term (0.85 m at 0.12 m/s) is where the chain bites. Several students sit 2–4 cm under
+    it.
+  - Read the b1 passes as marginal, not as a robust pass.
+- **"V4 is not held":** unchanged. Gate 0 of 9 on both referees, and the lean was not re-measured. The
+  falls bar alone would flip to met under `measured`.
+- **"The reference falls 0/8 on the open floor":** holds open loop on `measured`, `factory` and
+  `train-slow`. With feedback 0.25 it becomes 1/8 on `line_1m`, `walk_steps_L` and `push` (`measured`).
+  The room verdict (it fails the bar) is unchanged.
+- **§5.1** ("open loop meets 80 % on every realistic chain; feedback 0.5 unstable, 0.25 holds"):
+  - Open loop is 75 % on the robot's fast servo, the same as without the chain. It is 81–86 % only with
+    40 ms or more of dead time (`train-fast`, `train-slow`, `factory`).
+  - Feedback 0.25 holds (58–61/64) on every chain here.
+  - The 0.25 choice stands. §5.1's harsh case (3-stage 2.65 Hz) is not a chain any servo setting gives.
+- **For the R1 gate (§10) and later cards:** grade with `--servo-chain measured` as a second column. The
+  default stays off, so old cards stay comparable.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
   (§5.1). The falls are on draws whose pitch-joint zero offsets combine. The feedback (0.25) reaches 95–98 %
   on every realistic chain but loses at the harsh lag end. Its gain must be checked against the real servo
   before a firmware runs it.
-- **The b1 referee has no servo dead time or lag** (make_env pins the pole to 0; the CPU env has no
-  per-type dead time, no first-order lag, no goal speed). Every card in this record, b1's included, is graded
-  without them. A referee column with `--act-lag-hz` and a dead time would be closer to the training recipe's
-  servo; §5.1 shows it changes the feedback's verdict.
+- **The referee's servo chain is now a column** (`--servo-chain`, §11). Under `measured`, b1's 2 of 9
+  passes become 0 of 9, on travel. The falls do not rise.
+  - The measured lag (τ from step responses) probably double-counts the joint's own rise.
+  - The fast servo's dead time is amplitude-dependent (18–27 ms on small steps, 40 ms fitted on stride
+    steps). One integer tick models neither exactly.
+  - A plant-level refit of the fast setting would pin both.
 - **Top speed 0.15 m/s** (§3). The recipe's 0.24 m/s range is not reachable by this reference within 180
   deg/s and the ±40° ankle. The residual can add speed only within ±0.15 rad.
 - **Clearance at speed:** 10–15 mm at 0.15 m/s, against the 20–25 mm target and 7 mm cables. The lab cards'
