@@ -484,6 +484,10 @@ def contact_schedule(gait_phase, duty):
     return jp.stack([s < duty, -s < duty])
 
 
+# the lab world on the jax impl: the nearest geom pairs kept per collision function (see _prep_model)
+WORLD_JAX_MAX_GEOM_PAIRS = 24
+
+
 def _terrain_patch(xml: str, spec: dict) -> str:
     """Replace the flat floor plane with the mosaic heightfield (same geom
     name 'floor' so friction handling is untouched). Mirrors the CPU env's
@@ -511,7 +515,9 @@ def _prep_model(xml_path: str, payload: bool, servo_joint_damping: float,
                 mesh_floor: bool = False,
                 payload_cg_z: float = 0.08,
                 payload_cg_x: float = 0.0,
-                terrain_spec: dict | None = None) -> mujoco.MjModel:
+                terrain_spec: dict | None = None,
+                world_spec: dict | None = None,
+                max_geom_pairs: int | None = None) -> mujoco.MjModel:
     """Load the v2 MJCF patched for MJX: absolute meshdir, optional welded
     payload body, MJCF position actuators silenced (torque enters via
     qfrc_applied, exactly like the CPU sts3215 path).
@@ -534,6 +540,20 @@ def _prep_model(xml_path: str, payload: bool, servo_joint_damping: float,
             r'\1contype="0" conaffinity="0"', xml)
     if terrain_spec is not None:
         xml = _terrain_patch(xml, terrain_spec)
+    if world_spec:
+        # the lab world's static geoms (#419): the same text walker_env inserts (sim/world_geoms.py)
+        _sim = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import world_geoms
+        xml = world_geoms.inject(xml, world_spec)
+    if max_geom_pairs:
+        # MJX jax has no broadphase: every geom pair the contype/conaffinity filter admits holds contact slots
+        # every step (the lab world's 43 primitives: 4396 slots an env). max_geom_pairs keeps, per collision
+        # function and condim, only the nearest pairs (mujoco/mjx collision_driver); a numeric is not physics,
+        # so the CPU env needs no mirror. Warp has a broadphase and ignores it.
+        xml = xml.replace("<worldbody>", '<custom><numeric name="max_geom_pairs" data="%d"/></custom>\n  '
+                          '<worldbody>' % int(max_geom_pairs), 1)
     if payload:
         # x matters: the camera bolts to gopro_base at GP_MOUNT_X, not on the
         # torso centreline. Hard-coding x=0 (before 2026-08-06) put 154 g --
@@ -781,6 +801,11 @@ class BimoMJXEnv:
         # scale U(1-r, 1+r) INSTEAD of mass_range for the torso body
         torso_com_y: float = 0.0,     # batch-level lateral torso CoM offset
         # U(-c, +c) m (body_ipos y) -- lateral asymmetry DR
+        torso_com_z: float = 0.0,     # batch-level VERTICAL / SAGITTAL torso CoM offset,
+        torso_com_x: float = 0.0,     # U(-c, +c) m on body_ipos z / x (#417: the unweighed v9
+        # upper body). 0 = off, the batched model and its draws unchanged (walker_env mirror)
+        dr_subtree_mass: bool = True,  # body_subtreemass follows the drawn masses, so Warp's
+        # subtree_com is the CoM (domain_randomize); False = the runs before 2026-12-22
         floor_contact_range: tuple | None = None,  # ((k_lo, k_hi), (b_lo, b_hi)): batch-level
         # foot/floor contact DR -- each env draws a stiffness k and a damping b LOG-uniformly
         # and sets solref = (-k, -b) on the floor and every sole pad (MuJoCo direct
@@ -1179,6 +1204,10 @@ class BimoMJXEnv:
         action_map: str = "legacy",    # "full" reaches asymmetric limits
         hip_flex_deg: float | None = None,   # widen hip FLEXION (deg)
         # -- terrain mosaic (loco_v7knee, 2026-07-29) ----------------------------
+        # a lab world (#419, sim/world_geoms.py; walker_env mirror): {"world", "groups", "spawn",
+        # "cable_as"}; static geoms on the plane, spawn=True draws the start over the world's spawn cells with a
+        # uniform heading (else the home marker, yaw 0). None = no world: the model and the RNG stream unchanged.
+        world: dict | None = None,
         terrain: bool = False,         # replace the plane with the shared
         # terrain_mosaic.npz heightfield (0-20 mm tiled roughness); every
         # episode spawns at a random spot, so per-episode roughness varies
@@ -1219,6 +1248,17 @@ class BimoMJXEnv:
         # engines must collide meshes with the floor (same rule as getup)
         self._terrain_spec = None
         self._hf_field = None
+        import sys                      # (local to __init__: it imports sys again below)
+        _sim = os.path.dirname(_HERE)
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import world_geoms
+        self.world = world_geoms.spec_from(**world) if world else None
+        self._world_pts = None
+        if self.world and self.world["spawn"]:
+            _w = world_geoms.load(self.world["world"])
+            self._world_pts = jp.asarray(world_geoms.spawn_points(_w), dtype=jp.float32)
+            self._world_cell = world_geoms.spawn_cell(_w)
         if terrain:
             _tm = np.load(paths.V6_TERRAIN)
             self._terrain_spec = {k: float(_tm[k]) for k in
@@ -1230,7 +1270,8 @@ class BimoMJXEnv:
             servo_joint_damping,
             mesh_floor=getup or (ext_cmd and recover_mix > 0),
             payload_cg_z=payload_cg_z, payload_cg_x=payload_cg_x,
-            terrain_spec=self._terrain_spec)
+            terrain_spec=self._terrain_spec, world_spec=self.world,
+            max_geom_pairs=(WORLD_JAX_MAX_GEOM_PAIRS if self.world and mjx_impl == "jax" else None))
         if terrain:
             self.mj_model.hfield_data[:] = (
                 np.asarray(_tm["field"]).ravel() / self._terrain_spec["max_amp"])
@@ -1276,8 +1317,11 @@ class BimoMJXEnv:
         import sys
         if os.path.dirname(_HERE) not in sys.path:
             sys.path.insert(0, os.path.dirname(_HERE))
-        from walker_env import apply_floor_contacts   # jax-free, shared with the CPU env
+        from walker_env import apply_floor_contacts, refresh_subtree_mass   # jax-free, shared with the CPU env
+        if payload_mass > 0:
+            refresh_subtree_mass(self.mj_model)
         apply_floor_contacts(self.mj_model, floor_contacts)
+        world_geoms.apply(self.mj_model, self.world)  # the robot geoms that meet the world (#419; walker_env mirror)
         self.floor_contacts = floor_contacts
         from walker_env import apply_sole_inset, parse_sole_in   # jax-free, shared with the CPU env
         self.sole_in_mm = parse_sole_in(sole_in_mm)
@@ -1675,6 +1719,9 @@ class BimoMJXEnv:
             self._fs_pads = jp.asarray(np.array(self._pad_gids), dtype=jp.int32)
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.torso_com_z = float(torso_com_z)
+        self.torso_com_x = float(torso_com_x)
+        self.dr_subtree_mass = bool(dr_subtree_mass)
         self.floor_contact_range = (None if floor_contact_range is None else
                                     tuple(tuple(float(v) for v in r) for r in floor_contact_range))
         self._contact_gids = np.array(
@@ -2985,6 +3032,22 @@ class BimoMJXEnv:
         return (qpos.at[0].add(sx).at[1].add(sy)
                 .at[2].add(self._gz(sx, sy)))
 
+    def _world_spawn(self, qpos, rng):
+        """World spawn (#419; walker_env mirror): a spawn cell, a point in it, a uniform heading. No-op unless
+        the world's spawn is on, so no-world runs consume the identical random stream."""
+        if self._world_pts is None:
+            return qpos
+        r_k, r_j, r_y = jax.random.split(jax.random.fold_in(rng, 419), 3)
+        k = jax.random.randint(r_k, (), 0, self._world_pts.shape[0])
+        j = jax.random.uniform(r_j, (2,), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
+        yaw = jax.random.uniform(r_y, minval=-jp.pi, maxval=jp.pi)
+        xy = self._world_pts[k] + j
+        qy = jp.array([jp.cos(yaw / 2), 0.0, 0.0, jp.sin(yaw / 2)])
+        q0 = qpos[3:7]
+        q = jp.array([qy[0] * q0[0] - qy[3] * q0[3], qy[0] * q0[1] - qy[3] * q0[2],
+                      qy[0] * q0[2] + qy[3] * q0[1], qy[0] * q0[3] + qy[3] * q0[0]])
+        return qpos.at[0].add(xy[0]).at[1].add(xy[1]).at[3:7].set(q)
+
     # -- api -------------------------------------------------------------------
     def reset(self, rng: jax.Array, model=None) -> State:
         model = self.model if model is None else model
@@ -3004,7 +3067,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._terrain_spawn(qpos, rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             d_up = self._make_data(model)
@@ -3024,7 +3087,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._terrain_spawn(qpos, rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             data = self._make_data(model)
@@ -4456,12 +4519,18 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
                      joint_frictionloss_range=None, nom_frictionloss=None,
                      jv=(0, 0), torso_bid=None, torso_mass_range=None,
                      torso_com_y=0.0, nom_ipos=None,
+                     torso_com_z=0.0, torso_com_x=0.0,
                      floor_contact_range=None, contact_gids=None, nom_solref=None,
-                     contact_mu_range=None, contact_torsion_range=None):
+                     contact_mu_range=None, contact_torsion_range=None,
+                     subtree_mass=True):
     """Batch-level model DR (brax randomization_fn style): per-env body
     mass/inertia scale, floor friction scale, payload mass draw, and --
     when tilt_max_deg > 0 -- a per-env GRAVITY TILT. Returns
     (batched_model, in_axes) for vmapped training.
+
+    subtree_mass: body_subtreemass follows the drawn masses. Warp divides by it for subtree_com
+    (MJX's jax pipeline sums body_mass itself), so without it the CoM is scaled about the world
+    origin. False = the model of every Warp run before 2026-12-22 (walker_env.refresh_subtree_mass).
 
     The tilt is the un-level real world (user 2026-09-01: "the floor isn't
     even perfectly level" -- the bench desk measures ~3.5 deg off): rotating
@@ -4503,6 +4572,16 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
             ipos = nom_ipos.at[torso_bid, 1].add(jax.random.uniform(
                 jax.random.fold_in(r_m, 12), minval=-torso_com_y,
                 maxval=torso_com_y))
+        # vertical / sagittal torso CoM (#417): their own fold-in keys, so turning one on
+        # moves no other draw, and 0 leaves the batch bit-identical
+        if torso_com_z > 0.0:
+            ipos = ipos.at[torso_bid, 2].add(jax.random.uniform(
+                jax.random.fold_in(r_m, 14), minval=-torso_com_z,
+                maxval=torso_com_z))
+        if torso_com_x > 0.0:
+            ipos = ipos.at[torso_bid, 0].add(jax.random.uniform(
+                jax.random.fold_in(r_m, 15), minval=-torso_com_x,
+                maxval=torso_com_x))
         mass = nom_mass * mf
         inertia = nom_inertia * mf[:, None]
         ff = jax.random.uniform(r_f, minval=1 - friction_range,
@@ -4547,13 +4626,20 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     fields = {"body_mass": 0, "body_inertia": 0, "geom_friction": 0}
     values = {"body_mass": mass, "body_inertia": inertia,
               "geom_friction": friction}
+    if subtree_mass:
+        parent = np.asarray(model.body_parentid)
+        sub = mass
+        for i in range(nbody - 1, 0, -1):
+            sub = sub.at[:, parent[i]].add(sub[:, i])
+        fields["body_subtreemass"] = 0
+        values["body_subtreemass"] = sub.astype(model.body_subtreemass.dtype)
     if tilt_max_deg > 0.0:
         fields["opt.gravity"] = 0
         values["opt.gravity"] = gravity
     if joint_frictionloss_range is not None:
         fields["dof_frictionloss"] = 0
         values["dof_frictionloss"] = frictionloss
-    if torso_com_y > 0.0:
+    if torso_com_y > 0.0 or torso_com_z > 0.0 or torso_com_x > 0.0:
         fields["body_ipos"] = 0
         values["body_ipos"] = ipos
     if floor_contact_range is not None:

@@ -5,8 +5,9 @@ V6_PLANT := build/v6/sim/bimo_biped_v6ar.xml
 V6_LEGS_PLANT := build/v6/sim/bimo_biped_v6legs.xml
 # the same two bodies with the joint stops MEASURED on the robot 2026-11-02 (policy ranges unchanged)
 V6_MEAS_PLANTS := build/v6/sim/bimo_biped_v6ar_meas.xml build/v6/sim/bimo_biped_v6legs_meas.xml
-# the legs-only measured-stops body with the sole friction MEASURED on the robot 2026-11-04
-V6_SOLE_PLANTS := build/v6/sim/bimo_biped_v6legs_meas_sole.xml
+# the legs-only measured-stops body with the sole friction MEASURED on the robot 2026-11-04,
+# and the armed (v9) body on the same sole: the walking plant for the full robot (2026-12-18, #417)
+V6_SOLE_PLANTS := build/v6/sim/bimo_biped_v6legs_meas_sole.xml build/v6/sim/bimo_biped_v6ar_meas_sole.xml
 # the same with the best-estimate mass split, 1621 g (#364; opt-in: nothing selects it by default)
 V6_SPLIT_PLANT := build/v6/sim/bimo_biped_v6legs_meas_sole_split.xml
 # the legs-only body with its torso welded above stand height: sil_twin --hang, the test stand
@@ -35,6 +36,8 @@ build/v6/sim/bimo_biped_v6legs_meas.xml: $(PYDEPS_sim/build_v6_inertia.py) $(V6_
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --asbuilt-legs --write | tail -1
 build/v6/sim/bimo_biped_v6legs_meas_sole.xml: $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --write | tail -1
+build/v6/sim/bimo_biped_v6ar_meas_sole.xml: $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
+	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --measured-sole --write | tail -1
 $(V6_SPLIT_PLANT): $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)
 	set -o pipefail; $(PY) sim/build_v6_inertia.py --measured-stops --measured-sole --asbuilt-legs --mass-split --write | tail -1
 $(V6_HANG_PLANT): $(PYDEPS_sim/build_v6_inertia.py) $(V6_ALL_PARTS:%=build/v6/stl/%.stl) $(SERVO_MESHES)

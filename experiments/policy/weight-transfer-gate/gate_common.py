@@ -252,6 +252,9 @@ def apply_terms(env, terms):
         m.body_ipos[b][1] = float(terms["com_y_abs"])
     if "pack" in terms:
         add_box_to_body(m, b, float(terms["pack"]), PACK_POS, PACK_HALF)
+    if any(k in terms for k in ("torso", "legs", "torso_kg", "pack")):
+        import walker_env as W
+        W.refresh_subtree_mass(m)       # the callers apply the terms after the reset that would do it
     if "sole_sym" in terms:
         sole_symmetric(env)
     if any(k in terms for k in ("sole_in", "sole_in_L", "sole_in_R")):

@@ -119,6 +119,7 @@ Around the PD loop:
 | joint-velocity observation | the robot's q̇ is the STS3215 speed register 58: the mean joint velocity over the last ~40 ms (~20 ms late) in 50 steps/s (4.4°/s) steps (the 2026-11-05 kick analysis, `hw_sessions/2026-11-05/kick_analysis.md` §3, not in git). The observed q̇ becomes (q_t − q_t−N) / (N · 20 ms), N fixed or drawn per episode, then rounded to Q steps/s (replacing `--quantize`'s 1-step q̇ rounding). The robot's model is N 2, Q 50. Off by default (the instantaneous q̇). MJX and CPU; `grade.py` probes `… dqlag` and `DQ_OBS_WINDOW` apply it to a trained policy | `--dq-obs-window N` or `lo,hi`, `--dq-obs-quantum Q` |
 | free play | the roll play beyond the encoders is `--roll-play-deg` (the encoders reading the servo shaft, the link free inside the band), fitted per role to the 2026-11-11 clamp session; `--roll-lash-deg` (a deadzone on the servo error, the encoders reading the link) and `--roll-series-k` (a spring, the encoders reading the shaft) are the other two forms. The referee inherits each from `config.json`. Still open: the both-feet-down ladder, where the fitted play falls off the far rungs the robot stands on; the double-stance hysteresis the robot shows (the same shifted pose 4.2° apart by direction; the sim 0.7°); and the stance encoders moving more under load than the robot's (1.9° / 0.8° against 1.1–1.5° / 0.35–0.45°) |
 | rough floor | `build/v6/sim/terrain_mosaic.npz` (from `sim/mjx/gen_terrain_mosaic.py`): 12 × 6 m of 1 m tiles, 2–6 mm carpet-like texture, a random spawn point per episode | `--terrain` |
+| lab world | the lab as the rover mapped it (`sim/worlds/lab_2026_12.json`, [record](design-v6/2026-12-18-lab-world.md)): walls, furniture and clutter as static boxes on the plane (cylinders as boxes of equal footprint), cables as 7 mm capsules on request, all at sliding μ 0.6 (priority over the pads and the floor draw). Only the robot's big geoms meet them (torso, thigh and shin links, ankle blocks, foot plates; arms and head on the armed plant); cables also meet the sole pads. The same geoms in both envs (`sim/world_geoms.py`); one static model for every env. Spawn on the home marker facing +x, or with `--world-spawn` uniformly over the world's spawn cells (0.25 m clear of everything) with a uniform heading. The policy still sees nothing of the room. The referee grades the comparable scenarios on the open plane and adds `lab_wander`, `lab_route`, `lab_cables` for a world run | `--world NAME`, `--world-groups wall,furniture,clutter[,cable]`, `--world-spawn` |
 
 The bench numbers behind these knobs: the servo's dead time measures ≈ 85 ms
 (4 ticks); a three-stage 2 Hz pole reproduces the joint motion measured in a
@@ -575,8 +576,9 @@ robust to something the robot does not do and fragile to what it does.
 **Batch level** — one randomized model per parallel env, drawn once per batch
 size (`domain_randomize`, the standard MJX pattern):
 
-- body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate);
+- body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate). `body_subtreemass`, which Warp and the CPU engine divide by for the CoM, follows the draw; `body_invweight0` / `dof_invweight0` keep the nominal masses in every engine. `--stale-subtree-mass` repeats a Warp run from before that ([record](design-v6/2026-12-22-subtree-com.md));
 - `--torso-com-y c`: the torso's CoM shifted laterally by U(−c, +c) m (±15 mm in the legs-only runs: the same model weight shift balanced ~3° better on one stance foot than the other);
+- `--torso-com-z c` / `--torso-com-x c`: the same, vertically / fore-aft (`body_ipos` z / x; #417, off by default and bit-identical when off). The v9 armed body is unweighed and its pack / Pi placement moves the CoM; the armed walking jobs use z ±15 mm, x ±10 mm with `--torso-mass-range 0.25` on the 1.155 kg torso body ([2026-12-18-walk-v9.md](design-v6/2026-12-18-walk-v9.md));
 - floor friction × U(0.6, 1.4). MuJoCo takes the MAX of a contact's two geom
   frictions, so this alone never takes a foot contact below the sole pads' 1.0.
   `--contact-mu lo,hi` draws the EFFECTIVE sliding μ instead and sets it on the
@@ -642,6 +644,7 @@ freeze them.
 | `--roll-play-deg lo:hi`, `hip=lo:hi,ankle=lo:hi` or per side `L_hip=lo:hi,...` | free play inside the roll servos beyond the encoder, degrees peak to peak | the stance leg's 2026-11-11 clamp play (§2) |
 | `--footoff-sag L=lo:hi,R=lo:hi` | the foot-off sag per stance side, degrees (preloaded springs beyond the roll encoders, released as the other foot unloads) | the 2026-11-16 walks' release at lift-off (§2) |
 | `--terrain`, `--quantize` | rough floor; tick quantization | §2 |
+| `--world NAME`, `--world-groups a,b`, `--world-spawn` | the lab world's static geoms (sim/worlds/NAME.json); which groups (default wall,furniture,clutter; cable, door opt-in); spawn over the world's spawn set | §2 |
 
 `--discovery` strips DR, payload, latency, backlash and pushes: a clean-physics
 stage for finding a skill at all, before a warm-started stage puts the
@@ -759,6 +762,11 @@ Training runs **at night only**; days belong to the box's owner.
   `build/v6/sim`) are there to referee it. If uncommitted files
   block the fast-forward, it stashes only the paths upstream also changed, under
   a tag. It then verifies HEAD; if that fails, the log says `STALE REFEREE`.
+  A `BRANCH=` job's run is marked with the commit it trained on
+  (`referee_code.json` in the run directory). Until that commit is on main,
+  `eval_precision.py` grades the run in a worktree at that commit with its own
+  plant (`sim/mjx/referee_tree.py`; trees in `~/code/robot-mjx/night/referee-trees`),
+  and writes the results into the same run directory.
 - **Re-planning.** `infra/night/plan_morning.sh` (cron 05:30 and 07:30; also
   started by a collector that finishes between 00:00 and 07:30) waits until the
   runner and collector locks are free and no `state.done.*` is left (3 h cap),

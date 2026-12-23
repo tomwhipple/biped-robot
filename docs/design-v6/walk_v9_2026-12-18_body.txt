@@ -1,0 +1,38 @@
+# 2026-12-18 19:53, branch sim/walk-v9 at af86f0a9 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=3). Driver: sim/walk_v9_study.py body
+# Body numbers for the walk-v9 study: legs-only / v8 armed / v9 armed plants and the v9 study plants the
+# walk drivers build (gate_no3250.cad_plant -> build_v6_inertia.plant_xml(DesignParams(), g, arms=True)).
+# v8 armed = /home/claw/code/robot/build/v6/sim/bimo_biped_v6ar_meas.xml (main 875df9d6 lacks 337180e8 / a467b86d,
+# the torso-v9 commits; the generated plants are not in git, this is the one built there on 2026-11-30).
+== body numbers, measured on the MuJoCo models (mj_forward), stand pose = legs straight (qpos 0) with the
+   arms at their folded rest (qpos0: shoulder -15 / elbow -95), torso at static_gait's standing height.
+   upper body = every body that is not a leg link (torso + pi_bay + head + arms + forearms: above the hip YAW);
+   upper(P) = that + both hip_yaw carriers + both hip yokes (everything above the hip PITCH axis).
+   heights are above the hip-pitch axis (mean of L/R joint anchors) or the sole (lowest foot collision point);
+   Iyy_hip = inertia about the y axis through the hip-pitch axis; Iyy_com = whole body about its own CoM.
+   plant                                          mass  torso  upper  up CoM   up x   Iyy_hip    upP upP CoM  IyyP_hip  CoM h  CoM x  hip h  sh/hip sh/sole   Iyy_com
+                                                    kg     kg     kg      mm     mm      g m2     kg      mm      g m2     mm     mm     mm      mm      mm      g m2
+   legs (v6legs_meas_sole, torso v8 as built)    1.508  0.455  0.455   124.4   -4.2      7.75  0.766    99.8      9.24  255.4   -0.3  296.4     -       -       40.65
+   legs (v6legs_meas_sole, torso v8 as built) crouch 20  1.508  0.455  0.455   124.4   -4.2      7.75  0.766    99.8      9.24  242.5   +4.8  276.4     -       -       36.77
+   v8 armed (main's v6ar_meas, 2026-11-30)       2.482  1.138  1.429   132.3   -2.2     31.47  1.740   120.1     32.96  324.9   -0.6  296.4   185.3   481.6     64.87
+   v8 armed (main's v6ar_meas, 2026-11-30) crouch 20  2.482  1.138  1.429   132.3   -2.2     31.47  1.740   120.1     32.96  309.2   +2.5  276.4   185.3   461.6     59.55
+   v9 armed (v6ar_meas, this worktree)           2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  340.5   +0.7  296.4   235.9   532.2     73.92
+   v9 armed (v6ar_meas, this worktree) crouch 20  2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  324.7   +3.8  276.4   235.9   512.2     68.25
+   v9 study plant cad_plant(74.5)                2.577  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  333.1   +0.7  296.4   235.9   532.2     78.92
+   v9 study plant cad_plant(74.5) crouch 20      2.577  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  317.7   +4.3  276.4   235.9   512.2     72.85
+   v9 study plant cad_plant(55)                  2.460  1.155  1.446   158.1   +0.2     43.36  1.718   143.2     44.69  340.2   +0.7  296.4   235.9   532.2     73.90
+   v9 study plant cad_plant(55) crouch 20        2.460  1.155  1.446   158.1   +0.2     43.36  1.718   143.2     44.69  324.5   +3.8  276.4   235.9   512.2     68.23
+   v9 study plant plan hips                      2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  340.5   +0.7  296.4   235.9   532.2     73.92
+   v9 study plant plan hips crouch 20            2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  324.7   +3.8  276.4   235.9   512.2     68.25
+   v9 arms-walk plant (self_collide, hips)       2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  340.5   +0.7  296.4   235.9   532.2     73.92
+   v9 arms-walk plant (self_collide, hips) crouch 20  2.499  1.155  1.446   158.1   +0.2     43.36  1.757   141.4     44.85  324.7   +3.8  276.4   235.9   512.2     68.25
+
+== v9 vs v8 armed (deploy plants, stand pose)
+   upper-body mass 1.429 -> 1.446 kg (+17 g); upper CoM above the hip-pitch axis 132.3 -> 158.1 mm (+25.7 mm)
+   upper Iyy about the hips 31.47 -> 43.36 g m2 (+38 %); shoulders above the hip axis 185.3 -> 235.9 mm (+50.6 mm)
+   whole-body CoM over the sole 324.9 -> 340.5 mm; total 2.482 -> 2.499 kg
+   the hip-yaw axis (torso origin) is 95.1 mm above the hip-pitch axis: upper CoM above the YAW axis 37.2 -> 62.9 mm
+   upper Iyy about the yaw axis 8.42 -> 12.97 g m2 (+54 %); about the upper body's own CoM 6.44 -> 7.25 g m2 (+13 %)
+
+== does build_v6_inertia.plant_xml / asdrawn (the study plants) produce the v9 upper body?
+   study plan-hips vs v9 deploy: mass 2.4986 vs 2.4986 kg, upper 1.4456 vs 1.4456 kg, upper CoM 158.05 vs 158.05 mm, Iyy_hip 43.358 vs 43.358 g m2, shoulders 235.9 vs 235.9 mm

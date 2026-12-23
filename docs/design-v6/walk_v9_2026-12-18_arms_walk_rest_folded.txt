@@ -1,0 +1,69 @@
+# 2026-12-18 20:00, branch sim/walk-v9 at 0bb67f79 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=3). Driver: sim/walk_v9_study.py arms
+# The arms walk at the folded rest pose: gate_no3250's four Gate D cases + the -15 turn at mu 0.7, arm-vs-leg
+# contacts, through getup_v6_shoulder.walk_with_arm_contacts with arm_pose = ARM_REST (shoulder -15 / elbow -95),
+# on the torso-v9 body. Plant: BI.plant_xml(BI.asdrawn(DesignParams(self_collide=True)), servo_g) -- 55 g at the
+# six roll + knee places for the 3215 sets, 74.5 g for the 3250 set -- and plan="hips" for the robot's set
+# (mix_2.8x_2_L_hip_roll-R_hip_roll). The same construction as no3250_arms_walk_rest_folded.txt (2026-10-06,
+# uncommitted driver, rebuilt here); what differs is the body (torso v9: the deck, girdle and shoulders 50.6 mm
+# higher, the turned yaw servos, the pack and boards moved; the shoulder range -20..270 since 4de59428).
+# walk_with_arm_contacts runs the whole timeline even after a fall (FELL = torso up-z < 0.5 at some tick).
+# Block 2 (added): the same walks with walk_timeline solved on DesignParams() (no arms) as in the walk file;
+# the old driver passed the asdrawn p, whose generator body (arms hanging, the torso NOT raised for v9 --
+# plant_xml raises batt_layer_h only for the inertial plant) commands a smaller pelvis shift. Self-collision
+# on/off was checked separately and changes nothing here (the robot's set, nominal case, identical rows).
+== Gate D, 4 cases + the -15 turn at mu 0.7 x arm contacts, CAD-inertial plant with the as-drawn arms (build_v6_inertia, torso v9, self-collision on), arms held at the folded rest pose shoulder -15 / elbow -95: 55 g servos 2.460 kg, 74.5 g at the six roll + knee joints 2.577 kg, the robot's set (STS3250 at the hip rolls) 2.499 kg
+3250                         turn  +0 mu 0.7 play 3  up   tilt_max  10.1 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn +15 mu 0.7 play 3  up   tilt_max  10.8 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn  +0 mu 0.3 play 5  up   tilt_max   7.9 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn -15 mu 0.9 play 3  FELL tilt_max  95.6 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn -15 mu 0.7 play 3  up   tilt_max  10.6 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn  +0 mu 0.7 play 3  FELL tilt_max  99.9 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn +15 mu 0.7 play 3  FELL tilt_max 102.3 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn  +0 mu 0.3 play 5  FELL tilt_max  90.4 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn -15 mu 0.9 play 3  FELL tilt_max  95.7 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn -15 mu 0.7 play 3  FELL tilt_max  91.8 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn  +0 mu 0.7 play 3  FELL tilt_max  99.9 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn +15 mu 0.7 play 3  FELL tilt_max  96.1 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn  +0 mu 0.3 play 5  FELL tilt_max  94.9 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn -15 mu 0.9 play 3  FELL tilt_max  92.6 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn -15 mu 0.7 play 3  FELL tilt_max  94.3 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn  +0 mu 0.7 play 3  up   tilt_max   8.8 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn +15 mu 0.7 play 3  up   tilt_max  10.1 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn  +0 mu 0.3 play 5  up   tilt_max   7.0 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn -15 mu 0.9 play 3  FELL tilt_max 102.4 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn -15 mu 0.7 play 3  up   tilt_max   9.5 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn  +0 mu 0.7 play 3  FELL tilt_max  92.2 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn +15 mu 0.7 play 3  up   tilt_max   9.2 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn  +0 mu 0.3 play 5  FELL tilt_max  90.9 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn -15 mu 0.9 play 3  FELL tilt_max  92.2 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn -15 mu 0.7 play 3  FELL tilt_max  96.4 deg  arm-vs-leg contacts      0  pairs []
+
+== the same, the walk timeline solved on DesignParams() (no arms; as gate_no3250 walk and the walk file) instead of the asdrawn p: first pelvis shift 53.0 mm instead of 49.1 mm
+3250                         turn  +0 mu 0.7 play 3  up   tilt_max   4.8 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn +15 mu 0.7 play 3  up   tilt_max   8.0 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn  +0 mu 0.3 play 5  up   tilt_max   4.7 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn -15 mu 0.9 play 3  up   tilt_max   6.3 deg  arm-vs-leg contacts      0  pairs []
+3250                         turn -15 mu 0.7 play 3  up   tilt_max   6.2 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn  +0 mu 0.7 play 3  FELL tilt_max 100.1 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn +15 mu 0.7 play 3  FELL tilt_max 103.1 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn  +0 mu 0.3 play 5  FELL tilt_max  90.3 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn -15 mu 0.9 play 3  FELL tilt_max  92.4 deg  arm-vs-leg contacts      0  pairs []
+3215                         turn -15 mu 0.7 play 3  FELL tilt_max  91.6 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn  +0 mu 0.7 play 3  FELL tilt_max  99.0 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn +15 mu 0.7 play 3  up   tilt_max   6.2 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn  +0 mu 0.3 play 5  FELL tilt_max  90.9 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn -15 mu 0.9 play 3  FELL tilt_max  95.4 deg  arm-vs-leg contacts      0  pairs []
+3215_p3rk                    turn -15 mu 0.7 play 3  up   tilt_max   5.2 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn  +0 mu 0.7 play 3  up   tilt_max   4.3 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn +15 mu 0.7 play 3  up   tilt_max   6.2 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn  +0 mu 0.3 play 5  up   tilt_max   4.6 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn -15 mu 0.9 play 3  up   tilt_max   5.5 deg  arm-vs-leg contacts      0  pairs []
+3215_p4rk                    turn -15 mu 0.7 play 3  up   tilt_max   5.5 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn  +0 mu 0.7 play 3  up   tilt_max   4.0 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn +15 mu 0.7 play 3  up   tilt_max   5.2 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn  +0 mu 0.3 play 5  FELL tilt_max  90.8 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn -15 mu 0.9 play 3  up   tilt_max   4.6 deg  arm-vs-leg contacts      0  pairs []
+mix_2.8x_2_L_hip_roll-R_hip_ turn -15 mu 0.7 play 3  up   tilt_max   4.7 deg  arm-vs-leg contacts      0  pairs []
+
+   (50 walks, 33 s wall on 3 workers)

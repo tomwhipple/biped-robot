@@ -51,6 +51,9 @@ ROBOT_LEGS_MEAS_XML = "bimo_biped_v6legs_meas.xml"
 # Only the pads differ (tests/test_plant_sole.py); docs/design-v6/2026-11-04-sole-friction.md
 ROBOT_LEGS_MEAS_SOLE_XML = "bimo_biped_v6legs_meas_sole.xml"
 ROBOT_MEAS_XML = "bimo_biped_v6ar_meas.xml"
+# the full (v9) robot on the legs recipe's measured sole: v6ar_meas with gen_plant_v6.measured_sole()
+# pads -- the armed walking plant (2026-12-18, #417; docs/design-v6/2026-12-18-walk-v9.md)
+ROBOT_MEAS_SOLE_XML = "bimo_biped_v6ar_meas_sole.xml"
 
 # rest pose per held joint role (deg); a joint the plant does not have is
 # simply not held. The arms' values are cad/v6/dimensions_v6.ARM_REST

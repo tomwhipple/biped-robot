@@ -1,0 +1,59 @@
+# 2026-12-18 20:07, branch sim/walk-v9 at 0bb67f79 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=1). Driver: sim/walk_v9_study.py grid
+# Arm walking-grid clearance at the folded rest pose on the torso-v9 CAD (the same measurement as
+# arm_walk_grid_2026-10-07.txt, whose driver was not committed, rebuilt around assembly_v6.leg_chain /
+# arm_chain / pose_transforms): the LEFT arm's moving pieces (upper arm, its glued head insert, elbow servo,
+# forearm) at ARM_REST (shoulder -15 / elbow -95) against every left-leg piece (assembly_v6.leg_chain), over
+# hip roll -15/0/15 x hip pitch -45/-20/0/15/30 x knee 0/35/70, the other leg joints 0, exact distance
+# (build123d distance_to). Pairs whose bounding boxes are more than 40 mm apart (old: 12) are skipped (their distance
+# is at least that). Each pose's closest pair is listed, overall and over the moving leg pieces only. Old (v8 armed, 2026-10-07): MIN 17.85 mm at roll 15,
+# arm_upper_L vs hip_yoke_L (its 'AFTER' block). The extra roll-55 row is the old file's cross-check pose.
+roll -15.0 pitch -45.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch -45.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch -45.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch -20.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch -20.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch -20.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch  +0.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch  +0.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch  +0.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +15.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +15.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +15.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +30.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +30.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll -15.0 pitch +30.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -45.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -45.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -45.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -20.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -20.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch -20.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch  +0.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch  +0.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch  +0.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +15.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +15.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +15.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +30.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +30.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll  +0.0 pitch +30.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -45.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -45.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -45.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -20.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -20.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch -20.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch  +0.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch  +0.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch  +0.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +15.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +15.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +15.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +30.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +30.0 knee +35.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +15.0 pitch +30.0 knee +70.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L
+roll +55.0 pitch  +0.0 knee  +0.0  min  16.10  arm_upper_L vs bearing_outer_L   | moving leg pieces: min  21.26  arm_upper_L vs bearing_inner_L  (cross-check)
+== MIN over any left-leg piece (incl. the torso-fixed bearing_outer_L / servo_hip_yaw_L): 16.10 mm at roll/pitch/knee (-15.0, -45.0, 0.0): arm_upper_L vs bearing_outer_L
+== MIN over the MOVING left-leg pieces (link >= 1): 21.26 mm at roll/pitch/knee (-15.0, -45.0, 0.0): arm_upper_L vs bearing_inner_L
+   (46 poses, 142 s)

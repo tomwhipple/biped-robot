@@ -106,10 +106,12 @@ class BatchedEnv(brax_base.Env):
                     nom_frictionloss=e._nom_frictionloss, jv=(e._jv0, e._jv1),
                     torso_bid=e._torso_bid, torso_mass_range=e.torso_mass_range,
                     torso_com_y=e.torso_com_y, nom_ipos=e._nom_ipos,
+                    torso_com_z=e.torso_com_z, torso_com_x=e.torso_com_x,
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
-                    contact_torsion_range=e.contact_torsion_range)
+                    contact_torsion_range=e.contact_torsion_range,
+                    subtree_mass=e.dr_subtree_mass)
         return self._dr_cache[n]
 
     @property
@@ -286,6 +288,17 @@ def make_parser():
                    help="train on the tiled terrain mosaic (2-6 mm carpet-like "
                         "ground, build/v6/sim/terrain_mosaic.npz; per-episode spawn = "
                         "per-episode roughness)")
+    p.add_argument("--world", default=None,
+                   help="train in a lab world (#419): sim/worlds/NAME.json (or a path), its walls, furniture "
+                        "and clutter as static geoms on the plane, the same in both envs (sim/world_geoms.py). "
+                        "One static model for every env; config.json records it as 'world'")
+    p.add_argument("--world-groups", default=None,
+                   help="the world's primitive groups, comma list (default wall,furniture,clutter; add cable for "
+                        "the 7 mm cables, door for a door leaf)")
+    p.add_argument("--world-spawn", action="store_true",
+                   help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
+                        "primitive) with a uniform heading; without it, every episode starts on the home marker, "
+                        "facing +x")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -906,6 +919,17 @@ def make_parser():
     p.add_argument("--torso-com-y", type=float, default=None,
                    help="lateral torso CoM offset DR +-m (the same weight shift "
                         "balanced ~3 deg better on one stance, hw 2026-10-24)")
+    p.add_argument("--torso-com-z", type=float, default=None,
+                   help="vertical torso CoM offset DR +-m (additive on the torso body_ipos z, per "
+                        "env/episode; #417: the v9 upper body is unweighed and the pack / Pi placement "
+                        "moves its CoM). Default off (bit-identical); config.json records torso_com_z")
+    p.add_argument("--torso-com-x", type=float, default=None,
+                   help="sagittal (fore-aft) torso CoM offset DR +-m (additive on the torso body_ipos "
+                        "x; #417). Default off (bit-identical); config.json records torso_com_x")
+    p.add_argument("--stale-subtree-mass", action="store_true",
+                   help="repeat a Warp run from before 2026-12-22: the CoM (data.subtree_com) keeps the "
+                        "compiled masses under mass DR, scaled about the world origin. It moves w_feet_slip, "
+                        "the CoM terms and walk_shift_err, not the dynamics (docs/design-v6/2026-12-22-subtree-com.md)")
     p.add_argument("--imu-mount-deg", type=float, default=None,
                    help="1-sigma IMU mounting misalignment DR, deg (default 2)")
     p.add_argument("--zero-offset-deg", type=float, default=None,
@@ -1208,6 +1232,11 @@ def build_env_kw(args):
         env_kw.update(push_force=args.push_force, push_kick=False)
     if args.terrain:
         env_kw["terrain"] = True
+    if args.world:
+        import world_geoms   # jax-free, shared with both envs
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn)
+    elif args.world_groups or args.world_spawn:
+        raise SystemExit("--world-groups / --world-spawn need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:
@@ -1272,6 +1301,11 @@ def build_env_kw(args):
         env_kw["torso_mass_range"] = args.torso_mass_range
     if args.torso_com_y is not None:
         env_kw["torso_com_y"] = args.torso_com_y
+    for key in ("torso_com_z", "torso_com_x"):
+        if getattr(args, key, None) is not None:
+            env_kw[key] = getattr(args, key)
+    if args.stale_subtree_mass:
+        env_kw["dr_subtree_mass"] = False
     if args.imu_mount_deg is not None:
         env_kw["imu_mount_deg"] = args.imu_mount_deg
     if args.backlash_deg is not None:

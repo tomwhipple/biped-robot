@@ -307,6 +307,24 @@ def check_job(jf, seen_outs, queued=None):
     rng = fget("--joint-frictionloss-range", str)
     if rng:
         env_kw["joint_frictionloss_range"] = tuple(float(x) for x in rng.split(","))
+    # the torso DR (train_mjx --torso-mass-range / --torso-com-y / -z / -x, #417): the env
+    # constructor takes them, so a typo'd or unsupported one fails here, not at 22:00
+    for flag, key in (("--torso-mass-range", "torso_mass_range"), ("--torso-com-y", "torso_com_y"),
+                      ("--torso-com-z", "torso_com_z"), ("--torso-com-x", "torso_com_x")):
+        if flag in args:
+            v = fget(flag, float)
+            if v is None or v < 0:
+                e["errors"].append(f"{flag}: expected a number >= 0")
+                return e
+            env_kw[key] = v
+    w = fget("--world", str)
+    if w:
+        # the lab world (#419): the env builds its geoms and spawn set from sim/worlds/<name>.json
+        env_kw["world"] = {"world": w, "groups": fget("--world-groups", str),
+                           "spawn": "--world-spawn" in args}
+    elif "--world-groups" in args or "--world-spawn" in args:
+        e["errors"].append("--world-groups / --world-spawn need --world")
+        return e
     payload = {"xml": xml, "servo_3250": fget("--servo-3250", str),
                "robot_arms": "--robot-arms" in args, "env_kw": env_kw}
     r = subprocess.run([VENV, "-c", ENV_TEST, json.dumps(payload)],
