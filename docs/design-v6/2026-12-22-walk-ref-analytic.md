@@ -3606,6 +3606,292 @@ build/), with §19.2's hash script pointed at R7 (`/tmp/r8w/offhash.py`). Hashes
 - **32 seeds:** differences of 2–3 falls per row are not resolved. The hold and step rows are "no better", not
   shown worse.
 
+## 22. Analytic controller v4: posture response at the wall (R9) (2026-12-23 night; job files only)
+
+**Question.** Can the reference itself, not the policy, carry the robot through the backward bounce after a wall
+touch? The ask was a forward torso lean when the shoulder trigger fires (R6 arrives at +3.0° and bottoms at −0.7°;
+R7 arrives at 0.0°, bottoms at −3.8° and falls backward, §21.1), optionally a pause before the back-off or a slower
+back-off start, back to nominal before resuming.
+
+**Answer.** The lean does not carry it, and neither do the pause or the slow start. What helps a little is the
+opposite of a slow start: commit to the back-off on the trigger tick. v4 = v3 with the reaction's ramp-in cut from
+0.2 s to one tick (the lean, shift, pause and ramp are in the code, measured, and off).
+- Zero action, 64 test seeds: wander falls 16 → 13 on both chains. Nothing else moved: the open floor is
+  bit-identical (0 triggers).
+- Counterfactual on R7's students (trained on v3): wander touched-episode survival d1 77 → 85 %, d2 84 → 88 %.
+  R6 d1 stays at 93 %.
+- **The target is not met:** zero action 13 of 64 is not "clearly below 16", and 85–88 % is short of 90 %.
+  What limits it is in 22.1 and 22.6.
+
+### 22.1 Why the robot falls after the touch (measured; zero action, the b1 config, `measured`)
+
+The tick log adds the body's centre of mass (CoM) and both foot bodies' frame origins ("ankle" below) in the heading
+frame (`/tmp/r8w/timing3.py`).
+Seed 9207 (tuning set), v3: the left forearm touches at 10.08–10.10 s, the trigger fires at 10.08 s. Times from 10.10 s:
+
+| t (s) | 0 | 0.06 | 0.12 | 0.18 | 0.24 | 0.30 | 0.42 | 0.60 |
+|---|---|---|---|---|---|---|---|---|
+| torso pitch (°, forward +) | −0.9 | −3.3 | −5.0 | −5.6 | −7.3 | −8.5 | −10.4 | −12.3 |
+| CoM ahead of the rear ankle (mm) | +34 | +35 | +33 | +20 | −5 | −33 | −37 | −52 |
+| forward speed (m/s) | +0.01 | −0.01 | −0.07 | −0.09 | −0.06 | −0.06 | −0.05 | −0.09 |
+
+- **Within 0.3 s of the touch the CoM is 33 mm behind the rear ankle.** The body moves back only ~18 mm in that
+  time. The rest (~50 mm) is the feet moving forward under it: the step in flight at the touch was planned on the
+  forward command and still lands ahead (v3's h ramps in 0.1 per tick and reaches 1 only 0.2 s after the trigger).
+- From there the body topples slowly over the heels (−0.3 to −0.6 rad/s for 0.5–1 s) while the back-off steps
+  0.05 m/s. The other triggered falls of the tuning set (7507, 7707, 8007, 10507) also fall backward with h 1 at the
+  15° point, 0.5–1.1 s after the trigger (pitch traced; the CoM only on 9207).
+- **The forward lean is cosmetic.** It is a hip strategy: the torso pitches forward over fixed feet, the hips go
+  back. On 45 matched triggers (tuning set), a 3° lean raises the mean torso pitch over the 0.5–1.5 s after the
+  trigger by 1.2–1.4°, but the CoM does not follow. On 9207 a 9° lean holds the torso at −2° instead of −8.5°
+  at +0.30 s, yet the CoM is 47 mm behind the rear ankle at +0.36 s against v3's 35 mm, moving back faster
+  (−0.14 m/s against −0.04).
+- **Committing on the trigger tick** (h 1 at once, so the step in flight is replanned on the back-off) keeps the
+  CoM 0–15 mm behind the rear ankle on 9207 instead of 33–56 mm, and the robot survives.
+
+### 22.2 Tuning (zero action, tuning seeds 100 i + 7 with i = 64–127, disjoint from the test seeds; `measured`)
+
+Falls of 64 and touched episodes that survived (all lines have the same 54 touched episodes, except where noted).
+Re-runs of near-identical variants move ±3 of 64 (§16.4).
+
+| variant (v4 parameters; v3's otherwise) | falls | touched survived |
+|---|---|---|
+| v3 | 12 | 43 / 54 |
+| lean 3° (`pz_pitch` 0.052, 1 s window, 0.3 s fade) | 14 | 41 |
+| lean 5° / 6° / 9° | 15 / 16 / 14 | 40 / 39 / 41 |
+| lean 3° / 6° held through the turn (`pz_t` 2.5) | 14 / 16 | 41 / 39 |
+| lean 3°, short (0.5 s, 0.2 s fade) | 13 | 42 |
+| trunk forward over the feet 10 / 20 / 40 mm (`pz_x`) | 14 / 14 / 25 | 41 / 41 / 30 |
+| trunk back 20 mm (`pz_x` −0.02; a sign check) | 24 | 31 |
+| lean 3° + 10 mm; lean 6° + 30 mm | 13; 16 | 42; 39 |
+| pause 0.3 s before the back-off (`rx_pause`) | 15 | 40 |
+| back-off ramp 0 → 0.05 m/s over 0.5 s (`rx_ramp`) | 15 | 40 |
+| lean 3° + feet down (lift × 0) / no back-off / back-off 0.10 m/s | 22 / 19 / 16 | 33 / 36 / 39 |
+| (global feedback gains, not v4: stance ankle 0.5; ankle clip 0.25; torso 0.5) | 12; 12; 12 | 47 / 59; 43 / 54; 42 / 53 |
+| catch step during the reaction (k 1.5, dead band 0.02 rad); + lean 3° | 28; 36 | 27; 19 |
+| **ramp-in one tick (`rx_rise` 0.02)** | **10** | **45** |
+| ramp-in 0.04 / 0.08 s | 11 / 11 | 44 / 44 |
+| ramp-in 0.04 + pause 0.3 / + back-off 0.10 / 0.15 m/s | 13 / 21 / 15 | 42 / 34 / 40 |
+
+The leading lines on 128 tuning seeds (i = 64–191):
+
+| variant | falls `measured` | touched survived | falls `off` | touched survived |
+|---|---|---|---|---|
+| v3 | 23 | 83 / 105 | 22 | 82 / 104 |
+| **ramp-in one tick (v4)** | **20** | **86** | **16** | **88** |
+| ramp-in 0.04 / 0.08 s | 22 / 21 | 84 / 85 | 18 / 20 | 86 / 84 |
+| ramp-in one tick + lean 3° short | 20 | 86 | 24 | 80 |
+| ramp-in one tick + back-off ramp 0.2 s | 22 | 84 | – | – |
+| ramp-in one tick + back-off 0.07 / 0.03 m/s | 20 / 23 | 86 / 83 | – | – |
+
+- **Every posture lever is no better or worse.** The larger foot-target offsets during the reaction (the trunk
+  40 mm forward or 20 mm back, the catch step) cost 12–24 falls of 64; 10–20 mm forward costs 2. The lean costs
+  1–4 (within noise, never better). The pause and the slow start cost 3. Feet down or no back-off cost 7–10.
+- **The one-tick ramp-in is the only lever that helps on both chains,** and only by 3–6 of 128 (noise is about ±4).
+  Its 128-seed `off` line (16 against 22) is the clearest. Adding the short lean to it gives the gain back on `off`
+  (24).
+- **On R7 d1 (tuning seeds 6407–9507, 32 episodes, 26 touched)** no variant moved the student: v3 20 / 26
+  survived; lean 3° 18; 6° 20; 9° 17; short 20; held 19; ramp-in one tick 20; with the short lean 20. On R7 d2:
+  19 → 19 (one tick) and 21 (with the lean). On the test seeds the one-tick ramp-in does move the students (22.5).
+
+### 22.3 The design (built; `--walk-ref analytic4`, `sim/walk_ref_v6ar_v4.npz`)
+
+- **One source** (`sim/walk_ref_analytic.py`, numpy and jax), new `V4_PARAMS` and the `v4` flag. A v4 K also
+  carries v3's keys, so both envs read the arm servos and run `wref_step3` unchanged; the R8 option accepts it.
+- **State:** none added (v3's 23 floats). Everything new is closed form from the reaction's timer: the time since
+  the latest trigger is the reaction's full length (`react_len`: `rx_pause` + `rx_back` + `rx_turn`) less the timer.
+- **Parameters** (v4's committed values):
+  - `rx_rise` 0.02 s, v3's own key overridden (v3 keeps 0.2): h reaches 1 on the trigger tick. The leg targets
+    then step on that tick as the gait replans on the back-off command.
+  - `pz_pitch` 0 rad: a forward pelvis pitch added to the feedback's pitch (hip strategy), × h × a window: full
+    for `pz_t` 1.0 s after the trigger, then out over `pz_fade` 0.3 s.
+  - `pz_x` 0 m: both feet's targets moved back (trunk forward over the feet), with the same window.
+  - `rx_pause` 0 s: stepping in place for this long after the trigger before the back-off.
+  - `rx_ramp` 0 s: the back-off speed ramps 0 → `rx_ret` over this long (0: a step, as v3).
+  - With these values v4 is v3 with `rx_rise` one tick, bit for bit, on every state (unit test).
+- **CLI:** `walk_ref_analytic.py record --v4` (and `grid --v4`, …), `--set` takes v4's keys. `resolve_walk_ref`,
+  `train_mjx --walk-ref`, `eval_precision --walk-ref-replay`, `walk_speed_probe` and preflight (npz names; the R8
+  option's check) take `analytic4`. Distill and the referee inherit it from config.json as before.
+- **Default-off:** nothing changes unless a job names `analytic4`; the v1–v3 npz and code paths are untouched
+  (22.7).
+- **Firmware cost:** at the committed values, none beyond v3: one constant changes (the ramp-in rate is 1/tick, so
+  h jumps 0 → 1). The full shaping costs two clips and four multiply-adds per tick and no state.
+
+### 22.4 Zero action on the test seeds (CPU referee, the b1 config, feedback on)
+
+**64-seed samples** (falls of 64; touched episodes that survived):
+
+| | wander off | wander meas | route off | route meas | cables off | cables meas |
+|---|---|---|---|---|---|---|
+| v3 | 16 (41 / 56) | 16 (40 / 55) | 11 | 18 | 26 | 20 |
+| **v4** | **13 (44 / 56)** | **13 (43 / 55)** | 11 | 18 | 27 | 22 |
+
+- **v3 reproduces §16.5** to the fall (16 / 16, 11 / 18, 26 / 20).
+- **Wander, `measured`:** v4 saves 2607, 3007, 4407, 5107, 6307 and loses 4507, 4607. On `off` it saves 1507,
+  2907, 3007, 5407, 6307 and loses 1807, 4007.
+- **Route** is identical seed for seed (one trigger on 64, `measured`). **Cables:** +1 / +2 falls (3507, 6207,
+  4907); the reaction fires on 15–16 of 64 cable episodes, as v3.
+
+**Gate table** (8 seeds; falls / passes of 8):
+
+| card | v3 off | v3 meas | **v4 off** | **v4 meas** |
+|---|---|---|---|---|
+| stand_10s (8/8) | 8 | 8 | 8 | 8 |
+| line_1m falls (≤ 2) | 0 | 1 | 0 | 1 |
+| walk_steps_L falls | 0 | 1 | 0 | 1 |
+| walk_steps_R falls | 0 | 0 | 0 | 0 |
+| push_gauntlet falls | 0 | 1 | 0 | 1 |
+| **lab_wander upright (≥ 6)** | 7 | 7 | **7** | **7** |
+| lab_route (≥ 6) | 8 | 7 | 8 | 7 |
+| in-range 0.12 / 0.18 / 0.24 m (≥ 0.85) | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 |
+| (lab_cables passes, not gated; falls) | 2; 4 | 3; 3 | 2; 4 | 2; 3 |
+| (turn_180 falls) | 1 | 1 | 1 | 1 |
+| **gate** | PASS | PASS | **PASS** | **PASS** |
+
+- **All 20 open-floor scenarios** (8 seeds, both chains): 0 triggers, the falls of v3 card for card.
+- **In-range probe** (`walk_speed_probe`, 8 seeds): v4 = v3 on both chains (falls 0 / 0 / 0 and 0 / 1 / 1).
+- **Open floor, students:** `line_1m`, 32 seeds, R7 d1 / d2 and R6 d1 under v4: the same falls and lean as v3, 0
+  triggers on R7; R6's one trigger (seed 2307, 0.1 s before the end of a fall) is v3's.
+- **False triggers on the open floor: 0.** v4 triggers exactly when v3 does (same detector); it differs only after.
+- **The 64-draw forward grids** (seeds 3000–3063, the 10 scenarios, feedback, `grid --via-env`, `measured` and
+  `train-slow`): v4's tables equal v3's line for line (e.g. `measured` fwd_0.12 2 / 64 falls, 60 / 64 ok). The
+  arms never fire there.
+
+### 22.5 Counterfactual: the trained students graded with v4 (trained on v3; `measured`, 32 test seeds)
+
+The students' config.json with `walk_ref` → `analytic4`, everything else verbatim (run dirs `cf9v4_*`).
+
+| student | ref | wander falls | touched survived | line_1m falls / lean | cables falls (touched survived) |
+|---|---|---|---|---|---|
+| R7 d1 | v3 (as trained) | 7 | 20 / 26 (77 %) | 3 / 2.2° | 3 (29 / 31) |
+| R7 d1 | **v4** | **5** | **22 / 26 (85 %)** | 3 / 2.2° | 3 (29 / 31) |
+| R7 d2 | v3 (as trained) | 5 | 21 / 25 (84 %) | 4 / 2.4° | 7 (25 / 28) |
+| R7 d2 | **v4** | **4** | **22 / 25 (88 %)** | 4 / 2.4° | 7 (25 / 28) |
+| R6 d1 | v3 (as trained) | 2 | 26 / 28 (93 %) | 4 / 4.1° | 8 (24 / 29) |
+| R6 d1 | v4 | 2 | 26 / 28 (93 %) | 4 / 4.1° | 8 (24 / 29) |
+
+- Lean here is the median tilt over 1.4–1.6 s on `line_1m` (this section's script, not §19's 16-seed figure).
+- **v4 saves R7 d1's 1807 and 2807** (arm-first, h 1 before the fall, §21.1) **and d2's 2607** (not traced).
+  Line_1m and cables lose the same episodes. R6 does not get worse.
+- **Target (≥ 90 %): not met** (85 %, 88 %). On the tuning seeds the same swap moved neither student (22.2), so
+  the test-seed gain is at most a few episodes.
+
+### 22.6 What v4 cannot reach
+
+- **R7 d1's remaining wander falls:** 107 and 807 are leg-first contacts with low furniture (the shoulders move ≤ 1
+  encoder tick, the arms never touch). 707 is the walk onset, no contact. 2207 and 2607 are arm-first: detected on
+  the touch, h 1, unrecoverable +0.9 / +1.0 s later (§21.1); they still fall under v4 (not re-traced).
+- **Seed 707** (R7 d1, wander, 31 s). The command steps to 0.22 m/s at 1.0 s. The body pitches forward to +5° with
+  −7° roll by 2.3 s, swings back through 0° at 2.6 s and keeps going: −6° at 2.9 s, −10° at 3.2 s, −17° at 3.5 s,
+  then down (−44° at 3.8 s). There is no world contact at any time. The right shoulder reads +0.7° (8 ticks)
+  above its baseline at 0.7 s, decaying to +0.2° by 3.8 s: the arms settling after the reset, which is why the
+  detector is held off for 4 s (`ad_arm`). The detector is not armed, but there is no wall to detect either. It is the student's
+  walk-onset pitch oscillation on this draw (R6 d1 on the same seed swings to +10° and recovers; seed 707 is the
+  open-floor draw of §12–§20). Zero-action v3 and v4 also lose 707 in wander (the "untouched" fall of §16.5).
+- **Zero action, test seeds, `measured` (tick logs of every fall):**
+  - v4's 13 wander falls: 707 untouched (the walk onset); 807, 1507, 3807, 5207 never trigger (feet or head first,
+    the arms never feel it); 1107, 1407, 2807, 4607, 4707 arm-first, detected, then toppled backward; 4007, 4507,
+    5307 triggered earlier, then a thigh, the torso or a forearm late in the fall.
+  - v3's 16: the same five untriggered falls, and 11 triggered.
+  - So 5 of v4's 13 are out of any arm reaction's reach. Of v3's 11 triggered falls v4 saves 5 (2607, 3007, 4407,
+    5107, 6307) and adds 2 (4507, 4607).
+- **The common limit:** after a touch at walking speed the CoM is near or behind the heels within 0.3 s.
+  Stepping back under it costs more falls than it saves at this servo chain (the catch step, any foot offset,
+  §15–§16 too). The one-tick commitment only stops the step in flight from making it worse.
+
+### 22.7 Off is bit-identical, parity, tests (measured)
+
+**Off is bit-identical.** Compared against an export of the parent 37d70880 (`git archive`, the same venv and
+build/), with §21.5's hash script (`/tmp/r8w/offhash.py`, R7's line and R7 d1's config, both analytic3).
+Every hash equals the parent's and §21.5's:
+- **CPU referee env** (DR on, 3 seeds × 250 steps of random actions, `off` and `measured`): amplitude 0.3 `off`
+  aee9acbabcf4 / 42f6d9fdbf10 / d49b7156de4f, `measured` 465eb3fb6730 / 1e0225fd7e2f / ecabc174a83f; amplitude 1.0
+  `off` 23bdd943b62e / d77314e9ba9e / 2f145b4a6981, `measured` bec6c136ad51 / fbda38aa93e7 / 933f173b60f7.
+- **MJX env** (R7's line, jax impl, world on, 2 keys × 40 steps): 7b81e003f70c / 96c282eb081d.
+- **Trainer** (`train_mjx.main()`, R7's line): `--steps 0` 117003636379 / a111c37368a9 / ee7131cf673d; `--steps 64`
+  (one PPO update) 2986cbafa2fd / edae284bb754 / 7b0ad101d465.
+- **The reference ticks themselves** (new mode `ref`: the committed v1 / v2 / v3 npz, 256 random states × 100
+  ticks, feedback off then on, v3 with arm readings past the threshold): analytic a08536187cb2, analytic2
+  9e7aa687226b, analytic3 853b89695558.
+- The v1–v3 npz files are not re-recorded; `record --v3` today gives the committed v3 constants byte for byte.
+
+**Parity R30v4** (`parity_test.py --walk-ref4`): PASS.
+- **a.** The tick, numpy against jit jax, 64 random states with the timer drawn over the reaction's whole length
+  and half the arm readings past the threshold, feedback off and on: worst 1.5e-12.
+- **b.** The airborne residual walk on v4 with feedback (cmd 0.12, 120 steps): qpos 9.6e-12, qvel 7.3e-10, reward
+  1.6e-9, obs 6.0e-8.
+- **c.** Reference state and targets step for step from a synced state (80 steps): 2.2e-16 / 5.6e-16 rad; the two
+  envs' arm readings agree exactly.
+- **d.** Liveness: action 0 is the reference; without the option the state is empty and the reward differs.
+- In b and c the airborne arms do not trigger, so they check the shared path; a exercises the reaction (lean,
+  shift, pause and ramp at the committed zeros; the unit tests run them non-zero). R30v4 is in `main()`.
+
+**Tests.**
+- `tests/test_walk_ref_v4.py`, 13 tests:
+  - the state size, name, keys and `react_len`; numpy == jax at the committed values and with every shaping term
+    on; the committed npz is current;
+  - v4 at its committed values is v3 with `rx_rise` one tick, bit for bit, on 128 random states;
+  - `posture4` from the timer (pause, ramp, window, fade, h scaling); the lean and shift reach `ref_q`'s targets
+    exactly and the pause walks (0, 0, 0) with the brace;
+  - a shoulder push: v4 fires on v3's tick with h 1 at once (v3: 0.1), and releases;
+  - v1–v3 carry no v4 keys; both envs, `train_mjx` (with the R8 option), preflight, the referee's replay;
+    zero action == the rollout (feedback off / on); R30v4 in a subprocess.
+- **The suite.** Every test file importing walker_env, env_mjx, train_mjx, eval_precision, distill_student,
+  walk_ref_analytic, parity_test or preflight (85 files: §21.5's 83, the new one and `test_night_runner.py`),
+  `-n 4 -p no:cacheprovider`: 872 passed, 11 skipped, 0 failed (§21.5's 841 + 13 new + the night runner's 18).
+
+### 22.8 Arm R9 (job files in `build/jobs/`, not queued)
+
+| job | flags (against R7) |
+|---|---|
+| `1223290001-robot_v9_walk_r9_labc` | R7's line (1223270001) verbatim, `--out` renamed, `--walk-ref analytic3` → `analytic4`; `--seed 84` |
+| `1223290005-robot_v9_walk_r9_labc_s1` | the same on R7 s1's line, `--seed 85` |
+| `1223290009-robot_v9_walk_r9_labc_s2` | the same on R7 s2's line, `--seed 86` |
+| `…02–04, 06–08, 10–12-distill_…` | three stock distils each (`_s128r24`, `d1 --seed 1`, `d2 --seed 2`) |
+
+- **BRANCH `sim/walk-v9-r8`, 300M steps.** Everything else is R7's: feedback, pitch 0.05, kicks 0.06–0.6, clean
+  start, lab world. Observation 165 and action 12 unchanged.
+- **The R8 files are renamed `HOLD-1223280001…12`** in `build/jobs/`: not to be queued.
+- **Hypothesis.** R9 keeps R7's open floor (0 falls, lean ≤ 3°) and raises wander touched-episode survival to
+  ≥ 90 %. The counterfactual says 85–88 % on R7's students; training on v4 may or may not add to that.
+- **Gate** (students, CPU referee, 8 seeds, graded under `--servo-chain off` and `measured`):
+  - section 19's R7 gate: the b1r gate on both chains, beats the zero-action reference (v4 + feedback), lean ≤ 3°
+    (`line_1m` median, 1.4–1.6 s), seed 707 open-floor falls ≤ 1 of 3 students per card, drift ≤ 15°/m (16 seeds,
+    `measured`);
+  - **plus wander touched-episode survival ≥ 90 %** (32 seeds, `measured`; R7 d1 77 %, d2 84 %; graded on v4
+    85 % / 88 %; R6 d1 93 %).
+  - R9 is read against R7 on the same seeds.
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 12 files, `PREFLIGHT_CODE` = this worktree, `NO_NOTIFY=1`,
+  `PREFLIGHT_LOG` in /tmp):
+  - the three teacher jobs PASS (the env built on analytic4, nq 24);
+  - the nine distils FAIL only on "infra/night_distill.sh is not on origin/sim/walk-v9-r8" (and the note that the
+    teacher trains earlier the same night), as expected until the branch is pushed.
+- **Trainer smoke** (`offhash.py smoke`, each teacher line, jax impl on CPU, the world on: make_parser /
+  build_env_kw / BimoMJXEnv, `train_mjx.main()` at `--steps 0` with 8 envs, then 2 DR keys × 60 jitted steps of
+  the initial policy's noise): all three observation 165, action 12, residual 0.15, pitch chain 0.05; config.json
+  `walk_ref` analytic4; initial params finite; every step finite (mean reward 3.262, R7's: no trigger in 60
+  steps). The reaction's MJX path is covered by R30v4-a and the unit tests, not by the smoke.
+
+**Doubts.**
+- **The gain is small and partly noise.** On 128 tuning seeds the one-tick ramp-in saves 3 (`measured`) and 6
+  (`off`) falls; on the students' tuning seeds it saved none; on the test seeds 3 of 64 (zero action) and 1–2 of
+  25–26 touched (students). The test-seed counterfactual is the most favourable read.
+- **It makes the reference jump.** With h going 0 → 1 in one tick the gait replans on the back-off at once: the leg
+  targets step by up to 10–22° in that tick (two traced triggers, 9207 and 2607), against ≤ 3.5–5.4° per tick while
+  walking (v3 at a trigger: 2.3–5.3°). In the sim the deploy chain (8 Hz shaper, goal speed, servo lag) absorbs it.
+  On the robot it is a jolt at the moment the body is already being pushed.
+  - A 0.08 s ramp-in (4 ticks) cuts the step to 9° on 9207 and keeps a third of the gain (128 tuning seeds, `off`:
+    one tick 16, 0.04 s 18, 0.08 s 20, v3 22; `measured` 20 / 22 / 21 / 23).
+  - On `off` the order is the mechanism's: the sooner the step in flight is replanned, the fewer topple.
+  - If the jolt matters on the robot, 0.08 s is the fallback (`record --v4 --set rx_rise=0.08`, under a new npz
+    name).
+- **The forward lean asked for is measured cosmetic,** a torso posture, not a balance move (22.1). A lean that
+  moves the CoM forward needs the feet to move back under the body, and every foot offset tried during the reaction
+  costs falls at this servo chain.
+- **What is left is out of the reaction's reach:** leg-first contacts, the walk onset, and the topple itself once
+  the CoM is behind the heels (22.6). A forward range sensor that slows the robot before the touch, or a slower
+  approach speed near walls, would act before the bounce; the reference cannot.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -3673,3 +3959,10 @@ build/), with §19.2's hash script pointed at R7 (`/tmp/r8w/offhash.py`). Hashes
   reaction does not restore it in the counterfactual; the inverse gate does. R8 (job files) tests whether
   training changes that. Untried levers: a forward torso bias in the reference during the back-off, a pause
   before backing off, the reaction level in the unused height slot of the observation.
+- **The reference cannot carry the robot through the wall bounce** (§22). A forward lean, a pause and a slow
+  back-off start are no better or worse; committing to the back-off on the trigger tick (v4) takes zero-action
+  wander falls 16 → 13 of 64 and R7's students to 85–88 % touched survival when graded on it, short of 90 %. The
+  rest is leg-first contacts, the walk onset, and the topple once the CoM is behind the heels. v4's one-tick
+  commitment also steps the leg targets by up to 22° in a tick. R9 (job files) tests whether training on v4 adds
+  to it. Still untried: the reaction level in the height slot (§21.4); acting before the touch (a range sensor or
+  a slower approach).
