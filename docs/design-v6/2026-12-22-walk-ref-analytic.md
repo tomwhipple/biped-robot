@@ -3288,7 +3288,7 @@ ankle −0.10…−0.12 / −0.06…−0.09. The roll / yaw channels are a littl
 - **The turn is achieved a little less** (0.27–0.28 rad/s against R6's 0.34 and v3's 0.30); the back-off is R6's.
   |a| is the same engaged and not: the residual neither fights nor drives the reaction.
 - **Cables improve** (3–7 against 8; d1's 3 are 807, 2307, 2407, all forward).
-- d1 is the family's best on 32 seeds (19 against d2's 24), so it is the seed-84 student for the margin (20.5).
+- d1 is the family's best on 32 seeds (19 against d2's 24), so it is the seed-84 student for the margin (20.7).
 
 **Kicks** (`kickprobe.py`, `measured`; falls of 32):
 
@@ -3323,6 +3323,49 @@ halved to v3 + 0.5°, 707 stands on every open-floor card, cables drop to 0, and
 falls move into `lab_wander` (7 of 7, all backward), the b1r gate is 2 of 3 under `measured`, and on 32 seeds the
 wander falls are v3's (7 against 8; R6 2). On 32 seeds the total is R6's (19 against 20): the room has traded
 wander for cables. One full pass of five terms (d1).
+
+### 20.2 The pitch chain at a wall contact: R6 (survives) against R7 (falls)
+
+**Question** (for a follow-up arm that would give the pitch channels more authority only while the wall reaction
+is engaged): in the second after a contact, what does R6's pitch chain do that R7's does not?
+
+**Method.** The 64-seed `lab_wander` samples under `measured` (20.7) of R6 seed 84 d1 and R7 seed 84 d1, the same
+draws. `contact.py` reads the grade's per-tick action log (`RXDIR`) and its touch log. An event is the first tick
+t0 at which a given wall or furniture object is touched, after the first second. "Fell" = the episode ended in a
+fall within 2 s of t0. Per event: the mean action of each joint over [t0, t0 + 1 s) and over the second before, and
+the peak |a| in the second after. rad = action × the scale (R6 0.15 on every joint; R7 0.05 on the pitch chain).
+Sign convention: the joint axes as the env applies them. R6's `line_1m` lean comes with hip pitch −0.10, so
+**negative hip pitch is the forward-lean direction**.
+
+| subject, events | hip pitch L / R, rad (before → after) | knee L / R, rad | ankle pitch L / R, rad | peak \|a\| in the second after, pitch chain (rad) | hip roll / ankle roll L / R, rad after | reaction engaged within 1 s |
+|---|---|---|---|---|---|---|
+| R6 d1, survived (85) | **−0.032 / −0.031 → −0.028 / −0.030** | +0.010 / +0.020 → +0.012 / +0.018 | −0.021 / −0.004 → −0.023 / −0.005 | 0.04–0.06 | +0.036 / −0.034; −0.026 / +0.044 | 50 of 85 |
+| R6 d1, fell within 2 s | – (0 events) | | | | | |
+| R7 d1, survived (71) | −0.002 / −0.000 → −0.002 / −0.001 | +0.005 / +0.006 → +0.005 / +0.006 | −0.002 / −0.009 → −0.003 / −0.010 | 0.013–0.019 | +0.027 / −0.032; −0.035 / +0.025 | 47 of 71 |
+| R7 d1, fell within 2 s (6) | −0.002 / +0.001 → −0.002 / **+0.004** | +0.005 / +0.005 → +0.006 / +0.005 | −0.002 / −0.010 → −0.003 / −0.005 | 0.010–0.015 | +0.021 / −0.024; −0.021 / +0.024 | **3 of 6** |
+
+**Answer.**
+- **R6 does not react in pitch at a contact.** Its pitch-chain actions change by less than 0.005 rad between the
+  second before and the second after (hip pitch +0.004 / +0.001, knee +0.002 / −0.002, ankle −0.002 / −0.001 rad).
+  Its peak |a| in that second is 0.04–0.06 rad, the same as its walking transients.
+- **What R6 has and R7 lacks is a standing offset it carries through the contact:** hip pitch −0.03 rad on both
+  legs (the forward-lean direction) and L ankle −0.02 rad. R7 holds hip pitch at −0.002…0 rad, so its torso stands
+  about 2° more upright (20.1's 1.4–1.6 s pitch, 2.4° against 4.0–4.9°).
+- **R7's wall falls are all backward** (20.1: 7 of 7 on 8 seeds, 5–7 of 5–7 on 32). In the falling events the
+  right hip pitch moves *backward*, +0.003 rad (+0.06 in action), and the right ankle +0.005 rad. This is small
+  against R6's −0.03 rad offset, and n = 6.
+- **R7 never uses its pitch range at a contact:** peak |a| 0.21–0.37 of 1.0, i.e. 0.010–0.019 rad of its 0.05.
+  So the falls are not authority-limited in the sense of a saturated channel. The trained R7 policy has no
+  forward-pitch posture to take into the contact, and does not make one in the second after.
+- **The roll / yaw channels behave alike in R6 and R7** (hip roll ±0.03 rad, ankle roll ±0.03–0.04 rad, no change at
+  the contact). That is the part of the wall survival the counterfactual (19.3) kept.
+- **For the follow-up arm:**
+  - Gating extra pitch authority on the reaction covers only half of R7's falling contacts: the reaction was
+    engaged within 1 s in 3 of the 6 (against 47 of 71 survived events).
+  - The R6 evidence says the helpful thing is a forward hip-pitch posture of about 0.03 rad held *before* the
+    contact, not a transient response after it. A gate opened by the reaction arrives after the contact.
+  - The open-floor cost of that posture is the lean that R7 removed (707's falls). A gate on "near a wall", which
+    the robot cannot sense before the arm deflects, does not exist in this observation set.
 
 ## Still open
 
