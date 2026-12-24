@@ -16,7 +16,8 @@
    "2026-12-18",
    "--out",
    "sim/worlds/lab_2026_12.json"
-  ]
+  ],
+  "heights": "lab_2026_12_heights.json"
  },
  "frame": {
   "origin": "the map's origin: the home marker (yellow tape triangle), where the rover begins a map",
@@ -583,10 +584,10 @@
   {
    "id": "f1",
    "kind": "box",
-   "pos": [3.1838, 1.0311, 0.195],
-   "size": [0.6, 0.575, 0.39],
+   "pos": [3.1838, 1.0311, 0.181],
+   "size": [0.6, 0.575, 0.362],
    "yaw": -1.0472,
-   "height": 0.39,
+   "height": 0.362,
    "bottom": 0.0,
    "label": "cardboard box",
    "group": "furniture",
@@ -594,7 +595,7 @@
    "basis_detail": {
     "place": "measured",
     "footprint": "measured",
-    "height": "labelled"
+    "height": "estimated"
    },
    "confidence": 0.74,
    "source": {
@@ -605,7 +606,19 @@
     "objects": [151],
     "match_m": 0.0,
     "vision_height_m": 0.39,
-    "shrunk": "0.60 x 0.60 -> 0.60 x 0.57 (rover path)"
+    "shrunk": "0.60 x 0.60 -> 0.60 x 0.57 (rover path)",
+    "height_estimate": {
+     "method": "the rover's keyframes of the 12-12 map, a local vision model's boxes and the old mast camera's geometry",
+     "file": "lab_2026_12_heights.json",
+     "height_m": 0.362,
+     "views": 4,
+     "stations": 3,
+     "spread_m": 0.013,
+     "systematic_m": 0.034,
+     "range_m": [0.315, 0.409],
+     "previous_height_m": 0.39,
+     "previous_basis": "labelled"
+    }
    }
   },
   {
@@ -946,10 +959,10 @@
   {
    "id": "f7",
    "kind": "cylinder",
-   "pos": [0.255, 1.4913, 0.0945],
-   "size": [0.2031, 0.189],
+   "pos": [0.255, 1.4913, 0.248],
+   "size": [0.2031, 0.496],
    "yaw": 0.0,
-   "height": 0.189,
+   "height": 0.496,
    "bottom": 0.0,
    "label": "stool",
    "group": "furniture",
@@ -957,7 +970,7 @@
    "basis_detail": {
     "place": "measured",
     "footprint": "measured",
-    "height": "labelled"
+    "height": "estimated"
    },
    "confidence": 0.65,
    "source": {
@@ -967,7 +980,19 @@
     "map": "map-20261212-210117",
     "objects": [36],
     "match_m": 0.002,
-    "vision_height_m": 0.189
+    "vision_height_m": 0.189,
+    "height_estimate": {
+     "method": "the rover's keyframes of the 12-12 map, a local vision model's boxes and the old mast camera's geometry",
+     "file": "lab_2026_12_heights.json",
+     "height_m": 0.496,
+     "views": 5,
+     "stations": 3,
+     "spread_m": 0.017,
+     "systematic_m": 0.034,
+     "range_m": [0.445, 0.547],
+     "previous_height_m": 0.189,
+     "previous_basis": "labelled"
+    }
    }
   },
   {
@@ -1000,10 +1025,10 @@
   {
    "id": "f9",
    "kind": "box",
-   "pos": [0.1639, 1.2131, 0.2365],
-   "size": [0.5, 0.3332, 0.473],
+   "pos": [0.1639, 1.2131, 0.2385],
+   "size": [0.5, 0.3332, 0.477],
    "yaw": -0.3491,
-   "height": 0.473,
+   "height": 0.477,
    "bottom": 0.0,
    "label": "bag",
    "group": "furniture",
@@ -1011,7 +1036,7 @@
    "basis_detail": {
     "place": "measured",
     "footprint": "measured",
-    "height": "labelled"
+    "height": "estimated"
    },
    "confidence": 0.75,
    "source": {
@@ -1021,7 +1046,19 @@
     "map": "map-20261212-210117",
     "objects": [44],
     "match_m": 0.353,
-    "vision_height_m": 0.473
+    "vision_height_m": 0.473,
+    "height_estimate": {
+     "method": "the rover's keyframes of the 12-12 map, a local vision model's boxes and the old mast camera's geometry",
+     "file": "lab_2026_12_heights.json",
+     "height_m": 0.477,
+     "views": 5,
+     "stations": 3,
+     "spread_m": 0.034,
+     "systematic_m": 0.033,
+     "range_m": [0.41, 0.544],
+     "previous_height_m": 0.473,
+     "previous_basis": "labelled"
+    }
    }
   },
   {
