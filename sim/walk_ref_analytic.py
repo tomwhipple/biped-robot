@@ -588,6 +588,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_V2
     if spec == "analytic3":
         return WALK_REF_V3
+    if spec == "analytic4":
+        return WALK_REF_V4
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -880,6 +882,55 @@ WREF_ARM_SERVOS = ("L_shoulder", "R_shoulder", "L_elbow", "R_elbow")    # the ar
 WREF_V3_EXTRA = 9       # the reaction: level h, timer, turn side; the arm servos' baselines (4); time since start; seeded
 WALK_REF_V3 = os.path.join(HERE, "walk_ref_v6ar_v3.npz")
 
+# --------------------------------------------------------------------------- version 4
+# The analytic controller v4 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 22): v3 with a
+# posture response at the wall. A wall contact bounces the robot backward; within 0.3 s of the touch the
+# body's centre of mass is 30-50 mm behind the rear ankle, mostly because the step under way at the
+# touch still lands AHEAD (v3's reaction ramps in over rx_rise 0.2 s, so that step is planned on the
+# forward command). v4 commits to the back-off on the trigger tick (rx_rise one tick) and carries the
+# shaping terms the section measured, all closed form from the reaction's timer (the time since the
+# trigger = the reaction's full length less the timer):
+#   lean     the pelvis pitched forward by pz_pitch (the hip strategy) and the trunk moved forward over
+#            the feet by pz_x (both feet's targets pz_x back), x h x a window: full for the first pz_t s
+#            after the (latest) trigger, out over pz_fade s. MEASURED: the lean raises the torso's pitch
+#            reading but moves the centre of mass back, the shift makes falls more frequent; both 0
+#   pause    the back-off starts rx_pause s after the trigger (stepping in place until then) ... MEASURED
+#            worse; 0
+#   ramp     ... and its speed ramps 0 -> rx_ret over rx_ramp s. MEASURED no better; 0
+# No added state (v3's 23 floats); 6 parameters, the flag and v3's rx_rise overridden. A v4 K carries
+# v3's keys too (the envs read the arm for any K with 'v3'); v1-v3 untouched (their K has no 'v4' key).
+V4_PARAMS = dict(
+    v4=1.0,
+    rx_rise=0.02,        # s: h's ramp in -- one tick (v3: 0.2 s): the step under way lands on the back-off's plan
+    pz_pitch=0.0,        # rad: the pelvis pitched forward while leaning (added to the feedback's pitch); 0 (measured)
+    pz_x=0.0,            # m: the trunk forward over the feet while leaning (both feet's targets moved back); 0
+    pz_t=1.0,            # s after the trigger: the lean's window (the back-off's length)
+    pz_fade=0.3,         # s: the lean's ramp out at the window's end
+    rx_pause=0.0,        # s: stepping in place after the trigger before the back-off; 0 (measured)
+    rx_ramp=0.0,         # s: the back-off speed's ramp 0 -> rx_ret (0: a step, as v3); 0 (measured)
+)
+WALK_REF_V4 = os.path.join(HERE, "walk_ref_v6ar_v4.npz")
+
+
+def react_len(K):
+    """the reaction's full length from a trigger, s: v3 rx_back + rx_turn, v4 plus rx_pause"""
+    if K.get("v4"):
+        return K["rx_pause"] + K["rx_back"] + K["rx_turn"]
+    return K["rx_back"] + K["rx_turn"]
+
+
+def posture4(K, h, tmr, dt, xp=np):
+    """v4's reaction shaping from the reaction's level h and timer (..., each): (sb, lean) -- the
+    back-off speed's share (0 in the pause, ramping to 1 over rx_ramp) and the lean's level in
+    [0, 1] (h x the window: 1 for the first pz_t s after the trigger, out over pz_fade s)"""
+    tau = react_len(K) - tmr                              # time since the latest trigger (>= the length when idle)
+    if K["rx_ramp"] > 0.0:
+        sb = xp.clip((tau - K["rx_pause"]) / K["rx_ramp"], 0.0, 1.0)
+    else:
+        sb = xp.where(tau >= K["rx_pause"] - 0.5 * dt, 1.0, 0.0)
+    wp = xp.clip((K["pz_t"] - tau) / max(K["pz_fade"], dt), 0.0, 1.0)
+    return sb, h * wp
+
 
 def react_step(K, h, tmr, side, b, t_on, seeded, arm, cmd3, eng, dt, xp=np):
     """v3's wall reaction tick: (level h, timer, turn side, the arm servos' baselines (..., 4), the time
@@ -901,7 +952,7 @@ def react_step(K, h, tmr, side, b, t_on, seeded, arm, cmd3, eng, dt, xp=np):
     fwd = cmd3[..., 0] > K["rx_vmin"]
     trig = (x >= K["ad_thr"]) & walking & fwd & (t_on >= K["ad_arm"] - 0.5 * dt)
     side = xp.where(trig, xp.where(dr >= dl, 1.0, -1.0), side)
-    tmr = xp.where(trig, K["rx_back"] + K["rx_turn"], xp.where(fwd, xp.maximum(tmr - dt, 0.0), 0.0))
+    tmr = xp.where(trig, react_len(K), xp.where(fwd, xp.maximum(tmr - dt, 0.0), 0.0))
     h = xp.where(tmr > 0.0, xp.minimum(h + dt / K["rx_rise"], 1.0), xp.maximum(h - dt / K["rx_fall"], 0.0))
     kb = dt / max(K["ad_tau"], dt)
     b = xp.where((tmr > 0.0)[..., None], b, b + kb * (arm - b))
@@ -935,7 +986,15 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
                                   sd[..., None]], axis=-1)
             # the reaction's command: back off, cross-fade to the turn in place; blended in by h
             wb = xp.clip((tmr - K["rx_turn"]) / max(K["rx_blend"], dt), 0.0, 1.0)
-            rx = xp.stack([-K["rx_ret"] * wb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
+            if K.get("v4"):
+                # v4: the pause and the back-off ramp, and the forward lean (section 22)
+                sb, lean = posture4(K, h, tmr, dt, xp)
+                rx = xp.stack([-K["rx_ret"] * wb * sb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
+                dxf = K["pz_x"] * lean
+                fb = dict(fb, pitch=fb["pitch"] + K["pz_pitch"] * lean,
+                          foot=fb["foot"] - xp.stack([dxf, 0.0 * dxf], axis=-1)[..., None, :])
+            else:
+                rx = xp.stack([-K["rx_ret"] * wb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
             cmdw = (1.0 - h)[..., None] * cmdf + h[..., None] * rx
             fb = dict(fb, lift=1.0 - K["rx_lift"] * h * wb)
     g = xp.stack([xp.where(cmdw[..., 0] < 0.0, K["k_back"], 1.0), cmdw[..., 1] * 0.0 + K["k_vy"],
@@ -991,7 +1050,9 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v3"):
+    if K.get("v4"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS}}
+    elif K.get("v3"):
         params = {k: K[k] for k in dict(PARAMS, **V2_PARAMS, **V3_PARAMS)}
     else:
         params = {k: K[k] for k in (dict(PARAMS, **V2_PARAMS) if K.get("v2") else PARAMS)}
@@ -1000,7 +1061,8 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v3 2026-12-23" if K.get("v3") else
+             version=np.array("walk_ref_analytic v4 2026-12-23" if K.get("v4") else
+                              "walk_ref_analytic v3 2026-12-23" if K.get("v3") else
                               "walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
     return path
 
@@ -1123,7 +1185,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic3" if K.get("v3") else "analytic2" if K.get("v2") else "analytic",
+    extra = (dict(walk_ref="analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
+                  "analytic2" if K.get("v2") else "analytic",
                   walk_ref_residual=0.15,
                   walk_ref_feedback=bool(feedback))
              if via_env else None)
@@ -1478,12 +1541,15 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False):
-    P = dict(V2_PARAMS, **V3_PARAMS) if v3 else dict(V2_PARAMS) if v2 else {}
+def _params(items, v2=False, v3=False, v4=False):
+    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
+         else dict(V2_PARAMS) if v2 else {})
+    v3 = v3 or v4
     v2 = v2 or v3
     for it in items or []:
         k, _, v = it.partition("=")
-        if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS):
+        if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
+                and not (v4 and k in V4_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1501,6 +1567,9 @@ def main(argv=None):
         p.add_argument("--v2", action="store_true", help="the analytic controller v2 (V2_PARAMS; section 15)")
         p.add_argument("--v3", action="store_true",
                        help="the analytic controller v3 (V2_PARAMS + V3_PARAMS: the arm wall signal; section 16)")
+        p.add_argument("--v4", action="store_true",
+                       help="the analytic controller v4 (v3 + V4_PARAMS: the posture response at the wall; "
+                            "section 22)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1512,7 +1581,7 @@ def main(argv=None):
                            help="add the measured servo response (referee_env chain), e.g. sts2026:8, "
                                 "or an eval_precision --servo-chain name (measured, train-slow, ...)")
         if name == "record":
-            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz, v3: _v3.npz)")
+            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz, v3: _v3.npz, v4: _v4.npz)")
         if name == "film":
             p.add_argument("--out", required=True)
             p.add_argument("--view", default="side")
@@ -1522,7 +1591,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3)
+    P = _params(a.set, a.v2, a.v3, a.v4)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1562,7 +1631,8 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2 else WALK_REF_DEFAULT), K))
+        print(record(a.out or (WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+                               else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
         r, frames, env = film(K, a.out, c, a.view, n=a.n, feedback=a.feedback)
