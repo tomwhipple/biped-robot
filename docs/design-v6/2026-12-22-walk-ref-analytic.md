@@ -6081,6 +6081,97 @@ catch step: foot placement offset ∝ the measured CoM velocity error from the I
   zero_offset_rock. Run with `-n 4 -p no:cacheprovider`: **170 passed** (17 min).
 - `record --v6` re-records `sim/walk_ref_v6ar_v6.npz` byte for byte.
 
+## 27. v7, six R7 seeds, R13 (graded 2026-12-24 afternoon and evening, as the runs arrived)
+
+**Method.** Section 25's grade, in this worktree (`sim/walk-v9-r13`, which has `analytic7`):
+- Every student trained on `analytic3` is graded on a controller by a copy dir whose config.json has `walk_ref`
+  swapped (`cf6_*` = v6, `cf7_*` = v7; everything else verbatim), as section 25's counterfactual.
+- **Controller check** per family: the env the referee builds from each copy dir (`v5check.py`: v6 / v7 flags,
+  `wz_max` 0.70 / 0.50, `cal_*`, 29 state floats), and the zero action on the teacher's config with `walk_ref` v6 and v7
+  (`z6_*`, `z7_*`) compared card for card and seed for seed with seed 84's (`cmpcards.py`); the v6 one also with
+  `za_analytic6_8` (§24.6).
+- **Reproduction:** R7 d1's v6 grade re-run here is identical card for card, seed for seed and in the probe to
+  section 25's (`cf6chk`); the first 64 seeds of every 128-seed v6 sample below reproduce section 25.2's 64-seed
+  counts exactly; the v7 drift of R7's nine students equals their v6 drift walk for walk.
+- **"Beats the zero-action reference" on v7** uses the zero-action v7's probe on the 8 referee seeds, which equals
+  v6's (1.01 / 1.28 / 1.28 m `off`, 0.85 / 1.16 / 1.16 m `measured`); the room and open-floor terms as §25.
+- **128 seeds** = the 64 test seeds (100 i + 7, i < 64) plus §26's 64 tuning seeds (i = 64–127), one referee run per
+  card, chain and subject. "Saved / lost" counts the seeds that fell on one controller and not the other.
+- The pass chance on a fresh 8-seed grade is §20.6's estimate (binomial, terms independent, route on its falls),
+  here also from the 128-seed rates.
+- CPU only, every worker on its own core pair, at most 10 workers (a lock-guarded count across batches); a pre-push
+  test gate and the night trainer shared the machine until 15:45. Scripts in `/tmp/r14g/` (section 25's `/tmp/r10g/`
+  pointed at this worktree, plus `mkcf.sh`, `fam.sh`, `famsum.sh`, `e128.py`, `pfreshN.py`, `rockkick.sh`, `kicks.py`).
+
+### 27.1 Controller v7 against v6 on R7's nine students
+
+**The controller check.** The referee builds v7 from the `cf7_*` configs on both chains (K v3–v7, `wz_max` 0.5,
+`rx_rise` 0.08, `cal_tau` 0.2, `cal_t0` 0.3, `cal_max` 0.105, onset terms 0, 29 state floats); the `cf6_*` configs give
+`wz_max` 0.7. The zero action on v7 differs from v6 on the 8 seeds only in the room: `off` wander 2 falls (7, 107)
+against 1 (107), cables 2 / 2 falls with 5 against 4 passes `off`, 1 against 2 falls `measured`. Every open-floor card
+and the probe are identical. The zero-action v7 passes the b1r gate on both chains, as v6.
+
+**Section 19's gate, 8 seeds** (students meeting the term, of 9; v6 from 25.2):
+
+| term | v7 `off` | v7 `measured` | v6 `off` | v6 `measured` |
+|---|---|---|---|---|
+| b1r gate | **9** | **9** | 9 | 9 |
+| beats the zero-action reference (v7 / v6) | 7 (seed 84 d0, d2: 1.26–1.27 m at 0.18 / 0.24 against 1.28; as on v6) | **9** | 7 | 9 |
+| lean ≤ 3° (`line_1m` median, 1.4–1.6 s) | 9 (1.1–2.1°) | 9 (1.0–2.1°) | 9 | 9 |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | every card 0 | every card 0 |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | **9** (7.1–12.5°/m, mean 10.1; walk for walk v6's) | – | 9 |
+| **all five** | – | **9** | – | 9 |
+
+- **Walking falls of 576** (`off` → `measured`): **v7 7 → 17**, v6 8 → 14. Wander 2 / 4 (v6 5 / 5), cables 5 / 13 (v6
+  3 / 9), route 0 / 0, every open-floor card 0 on both. Room passes 203 / 198 of 216 (v6 206 / 197). A difference
+  of 3 falls in 576 is not a result (§26's noise floor).
+- **Lean, drift, the in-range probe and the open-floor cards are identical** to v6 in every student: these commands
+  turn at well under 0.5 rad/s, so the cap does not engage.
+- **Kicks** (0.03–0.3 at 0.12 m/s, 32 seeds, `measured`): 42 of 288, the same count and fall seeds per student as
+  on v6.
+
+**The three best students on 128 seeds** (seed 84 d1 = the candidate, seed 85 d2, seed 86 d1: section 25's three, and
+the best of each seed on v7's 8-seed `measured` grade too, or tied with it). Falls, v6 → v7; passes in brackets:
+
+| subject | chain | line | push | wander (up) | route (pass) | cables (pass) | five cards of 640 | wall: touching episodes survived | fresh 8-seed pass (128-seed rates) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R7 s84 d1** | measured | 0 → 0 | 0 → 0 | 15 → **13** (113 → 115) | 1 → **0** | 18 → 19 (104 → 105) | **34 → 32** | 95 / 110 → 95 / 108 (86 → 88 %) | 0.94 → 0.96 |
+| R7 s84 d1 | off | 0 → 0 | 0 → 0 | 20 → **15** | 3 → **0** | 12 → 15 | 35 → **30** | 93 / 113 → 96 / 111 (82 → 86 %) | 0.88 → 0.94 |
+| R7 s85 d2 | measured | 0 → 0 | 0 → 0 | 13 → 12 | 2 → 1 | 25 → 29 | 40 → 42 | 97 / 110 → 97 / 109 (88 → 89 %) | 0.96 → 0.97 |
+| R7 s85 d2 | off | 1 → 1 | 1 → 1 | 17 → 21 | 3 → 1 | 16 → 16 | 38 → 40 | 96 / 112 → 89 / 108 (86 → 82 %) | 0.92 → 0.87 |
+| R7 s86 d1 | measured | 1 → 1 | 0 → 0 | 15 → 15 | 1 → 0 | 19 → 21 | 36 → 37 | 101 / 116 → 97 / 112 (87 → 87 %) | 0.94 → 0.94 |
+| R7 s86 d1 | off | 0 → 0 | 0 → 0 | 15 → 14 | 1 → 0 | 19 → 15 | 35 → 29 | 97 / 112 → 93 / 107 (87 → 87 %) | 0.94 → 0.95 |
+| **three students** | measured | 1 → 1 | 0 → 0 | 43 → 40 (saved 26, lost 23) | **4 → 1** (3 / 0) | 62 → 69 (36 / 43) | **110 → 111** | | |
+| **three students** | off | 1 → 1 | 1 → 1 | 52 → 50 (29 / 27) | **7 → 1** (7 / 1) | 47 → 46 (26 / 25) | **108 → 99** | | |
+
+**On the 64 test seeds alone** (the first half of the same runs; v6 = section 25.2's 64-seed rows, reproduced):
+
+| subject | chain | line / push / wander / route / cables (v7) | of 320, v6 → v7 | fresh 8-seed pass, v6 → v7 | probe 0.12 / 0.18 / 0.24 (v7 = v6) |
+|---|---|---|---|---|---|
+| R7 s84 d1 | measured | 0 / 0 / 8 / 0 / 9 | 12 → 17 | 0.99 → 0.93 | 0, 0.92 / 0, 1.24 / 0, 1.23 |
+| R7 s84 d1 | off | 0 / 0 / 6 / 0 / 6 | 19 → 12 | 0.85 → 0.97 | 0, 0.99 / 0, 1.24 / 0, 1.25 |
+| R7 s85 d2 | measured | 0 / 0 / 6 / 0 / 13 | 20 → 19 | 0.98 → 0.97 | 3, 0.92 / 0, 1.27 / 0, 1.27 |
+| R7 s85 d2 | off | 1 / 1 / 11 / 1 / 4 | 18 → 18 | 0.93 → 0.85 | 1, 0.97 / 1, 1.25 / 1, 1.23 |
+| R7 s86 d1 | measured | 1 / 0 / 8 / 0 / 10 | 17 → 19 | 0.93 → 0.93 | 0, 1.01 / 0, 1.29 / 0, 1.28 |
+| R7 s86 d1 | off | 0 / 0 / 7 / 0 / 7 | 16 → 14 | 0.86 → 0.95 | 0, 1.02 / 0, 1.27 / 0, 1.23 |
+
+- **The route gain holds:** 11 → 2 route falls over three students, two chains and 128 seeds (10 saved, 1 lost;
+  sign test p ≈ 0.01). The one v7 route fall that v6 does not have is §26.3's s85 d2 6007 `off`.
+- **The wander does not get worse.** The candidate's `measured` 4 → 8 on the test seeds is reversed on the tuning
+  seeds (11 → 5): 15 → 13 over 128 seeds, the figure §26.3 gave. Over all six subject-chains, 95 → 90 (55 saved, 50
+  lost).
+- **The cables are a wash:** 109 → 115 over 768 episodes (62 saved, 68 lost; p ≈ 0.7). The 64-seed cables of
+  section 25 (7 / 14 / 7 `measured`) are 9 / 13 / 10 on v7.
+- **The line and push cards do not change in a single episode** (0 flips in 1536).
+- The candidate's headline "12 of 320" was a good draw of the test seeds: on 128 seeds it is 34 of 640 on v6 and 32
+  on v7 under `measured`, 35 and 30 under `off`.
+
+**Verdict: v7 replaces v6.** It removes the turn-in-place falls in `lab_route` (11 → 2), the one change that holds
+across students, chains and seed sets, and every other measure is v6's within the noise: the 8-seed gate (9 of 9 on
+all five terms), lean, drift, the probe, the open-floor cards, the kicks, the wall survival and the 128-seed wander
+and cables. Under `off` it is better on 128 seeds (108 → 99); under `measured` level (110 → 111). The rock and onset
+behaviour is unchanged by construction (straight commands; the candidate's rock probe on v7 is in 27.6).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
