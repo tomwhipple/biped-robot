@@ -257,6 +257,7 @@ def check_job(jf, seen_outs, queued=None):
                         ("--rise-ref-s2", "--rise-ref"),
                         ("--rise-ref-et", "--rise-ref"),
                         ("--walk-ref-residual", "--walk-ref"),
+                        ("--walk-ref-residual-pitch", "--walk-ref-residual"),
                         ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
@@ -287,9 +288,17 @@ def check_job(jf, seen_outs, queued=None):
         tm_src = open(os.path.join(CODE, "sim", "mjx", "train_mjx.py")).read()
     except OSError:
         tm_src = ""
-    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual"):
+    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch"):
         if flag in args and f'"{flag}"' not in tm_src:
             e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
+    if "--walk-ref-residual-pitch" in args:
+        # #417 R7: the sagittal chain's residual scale, rad >= 0 (0 = those channels do nothing)
+        try:
+            ok_ = float(getopt("--walk-ref-residual-pitch", args)) >= 0.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--walk-ref-residual-pitch: expected a scale >= 0 (rad)")
     if "--w-residual" in args:
         try:
             ok_ = float(getopt("--w-residual", args)) >= 0.0
@@ -348,6 +357,9 @@ def check_job(jf, seen_outs, queued=None):
         r_ = fget("--walk-ref-residual", float)
         if r_:
             env_kw["walk_ref_residual"] = r_
+        rp_ = fget("--walk-ref-residual-pitch", float)
+        if rp_ is not None:
+            env_kw["walk_ref_residual_pitch"] = rp_     # #417 R7 (0 is a value, not off)
         if "--walk-ref-feedback" in args:
             env_kw["walk_ref_feedback"] = True
     w_res = fget("--w-residual", float)

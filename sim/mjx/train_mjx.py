@@ -661,6 +661,13 @@ def make_parser():
                         "clip(reference + this x action); action 0 walks the reference open "
                         "loop. Train a FRESH policy (no --init-from: a free policy's actions "
                         "mean something else here)")
+    p.add_argument("--walk-ref-residual-pitch", type=float, default=None,
+                   help="rad, needs --walk-ref-residual (#417 R7): the residual scale for the sagittal "
+                        "chain (both legs' hip pitch, knee and ankle pitch) instead of "
+                        "--walk-ref-residual; every other joint keeps --walk-ref-residual. 0 = those "
+                        "channels do nothing. The policy still has 12 actions. Default off "
+                        "(bit-identical); config.json records walk_ref_residual_pitch, the referee "
+                        "and the distil inherit it")
     p.add_argument("--walk-ref-feedback", action="store_true",
                    help="needs --walk-ref: the reference runs its IMU feedback (stance ankles and "
                         "torso pitch from the tilt and the gyro; walk_ref_analytic.fb_step)")
@@ -1534,6 +1541,12 @@ def build_env_kw(args):
         if not getattr(args, "walk_ref", None):
             raise SystemExit("--walk-ref-residual needs --walk-ref")
         env_kw["walk_ref_residual"] = args.walk_ref_residual
+    if getattr(args, "walk_ref_residual_pitch", None) is not None:
+        if not (getattr(args, "walk_ref_residual", None) or 0.0) > 0.0:
+            raise SystemExit("--walk-ref-residual-pitch needs --walk-ref-residual > 0")
+        if args.walk_ref_residual_pitch < 0.0:
+            raise SystemExit("--walk-ref-residual-pitch must be >= 0")
+        env_kw["walk_ref_residual_pitch"] = args.walk_ref_residual_pitch
     if getattr(args, "walk_ref_feedback", False):
         if not getattr(args, "walk_ref", None):
             raise SystemExit("--walk-ref-feedback needs --walk-ref")

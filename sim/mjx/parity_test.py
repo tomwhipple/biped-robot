@@ -82,6 +82,9 @@ Gates (float64, so precision is not the limiter):
       synced, the chain state step for step, liveness
   R32 the residual cost (w_residual, #417): airborne residual walk with the cost on; the term
       itself from one synced state with an action past +-1 (the clipped action is priced); off == w 0
+  R33 the per-joint residual authority (walk_ref_residual_pitch, #417 section 19): airborne residual
+      walk on v3 with the sagittal chain at 0.05 rad; the map against its formula and MJX vs CPU on one
+      synced step; S 0 leaves the pitch channels at the reference; off == S at walk_ref_residual
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -105,6 +108,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --walk-ref3      # R30v3 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
+      python parity_test.py --residual-pitch # R33 only
 """
 import os
 import sys
@@ -1838,7 +1842,76 @@ def residual_cost_block():
     return ok_a and ok_b
 
 
+# -- R33: the per-joint residual authority (walk_ref_residual_pitch; #417 section 19) ---------------
+#     a: airborne parity of the residual walk on the analytic controller v3 with the sagittal chain
+#        at 0.05 rad (every other joint 0.15), feedback on;
+#     b: the map itself: from one synced state, the leg targets each env commands for an action equal
+#        clip(reference + scale x action) with scale 0.05 on the hip pitch / knee / ankle pitch and 0.15
+#        elsewhere (both envs), and at S 0 the pitch channels do nothing (the target is the reference
+#        there for any action);
+#     c: off == the parent: an env without the option and one at S = walk_ref_residual give the same
+#        targets bit for bit (the CPU env; float32 actions) and the same 20-step rewards.
+def residual_pitch_block():
+    import walk_ref_analytic as wra
+    S = 0.05
+    kw = rob_kw(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), walk_ref_residual_pitch=S)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    ok_a = run_block("R33-a. residual walk on v3, sagittal residual 0.05 rad (cmd 0.12, airborne)", 120,
+                     air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
+
+    pitch = np.array([nm[2:] in wra.RESIDUAL_PITCH_JOINTS for nm in c._act_names])
+    want_scale = np.where(pitch, S, 0.15)
+    a = (0.9 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    c.reset(seed=0)
+    hoist(c)
+    act = air_acts(c, 0.357)
+    for t in range(30):
+        c.step(act(t))
+    # the CPU env's map against the formula, at this tick's reference
+    want_c = np.clip(c._wr_q + want_scale * a, c._lo, c._hi)
+    worst_c = float(np.max(np.abs(c._action_to_ctrl(a) - want_c)))
+    # the MJX env's: one step with the action from the synced state; the target in force after it
+    st = sync(g.reset(jax.random.PRNGKey(0)), c, g)
+    st = s(st, jp.asarray(a))
+    c.step(a)
+    worst_g = float(np.max(np.abs(np.asarray(st.last_target) - c._last_target)))
+    c_z, _, _ = envs_for(dict(kw, walk_ref_residual_pitch=0.0))
+    c_z.reset(seed=0)
+    c_z.step(np.zeros(c_z._nq_act, np.float32))
+    zt = c_z._action_to_ctrl(a)
+    z0 = np.clip(c_z._wr_q, c_z._lo, c_z._hi)
+    pitch_dead = bool(np.array_equal(zt[pitch], z0[pitch]) and not np.allclose(zt[~pitch], z0[~pitch]))
+    # worst_c: the CPU env computes scale x action in the action's float32 (as the scalar map does)
+    ok_b = (worst_c < 1e-6 and worst_g < 1e-5 and pitch_dead
+            and np.allclose(np.asarray(g._wr_scale), want_scale))
+    print(f"== R33-b. the per-joint map: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   CPU targets vs clip(ref + scale a) {worst_c:.1e}; MJX vs CPU target in force after a "
+          f"synced step {worst_g:.1e} rad; S 0: pitch "
+          f"channels are the reference, the rest move: {pitch_dead}")
+
+    off_kw = {k: v for k, v in kw.items() if k != "walk_ref_residual_pitch"}
+    c_off, _, _ = envs_for(off_kw)
+    c_eq, _, _ = envs_for(dict(kw, walk_ref_residual_pitch=0.15))
+    same = True
+    for e in (c_off, c_eq):
+        e.reset(seed=3)
+    for t in range(20):
+        at = (0.8 * np.sin(np.arange(c._nq_act) * 0.7 + 0.1 * t)).astype(np.float32)
+        same &= bool(c_off.step(at)[1] == c_eq.step(at)[1])        # (the reference exists after a step)
+        same &= bool(np.array_equal(c_off._action_to_ctrl(at), c_eq._action_to_ctrl(at)))
+        same &= bool(np.array_equal(c_off.data.qpos, c_eq.data.qpos))
+    ok_c = same and c_off.walk_ref_residual_pitch is None and isinstance(c_off._wr_scale, float)
+    print(f"== R33-c. off == S at walk_ref_residual (targets and rewards, 20 steps): "
+          f"{'PASS' if ok_c else 'FAIL'} ==")
+    return ok_a and ok_b and ok_c
+
+
 def main():
+    if "--residual-pitch" in sys.argv:
+        ok = residual_pitch_block()
+        print("\nPARITY (R33):", "PASS" if ok else "FAIL")
+        return ok
     if "--residual-cost" in sys.argv:
         ok = residual_cost_block()
         print("\nPARITY (R32):", "PASS" if ok else "FAIL")
@@ -1931,7 +2004,7 @@ def main():
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), servo_chain_block(),
-               residual_cost_block()]
+               residual_cost_block(), residual_pitch_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

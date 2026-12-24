@@ -763,6 +763,7 @@ class BimoMJXEnv:
         walk_ref: str | None = None,     # #417: the analytic walking reference (sim/walk_ref_analytic.py; "analytic" = sim/walk_ref_v6ar.npz, else an npz path): evaluated every tick at the command and the gait clock, it is the imitation reference (w_mimic) instead of _mimic_ref; None = off (bit-exact). Mirror of walker_env
         walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
         walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step)
+        walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of walker_env
         # -- physics backend ---------------------------------------------------
         # "jax": MJX's JAX pipeline. "warp": MuJoCo Warp (CUDA kernels through
         # mjx impl="warp"; MuJoCo >= 3.15). Warp pools contacts across all envs:
@@ -1553,6 +1554,15 @@ class BimoMJXEnv:
             self._wr_idx = jp.asarray(_idx)
             if self.walk_ref_residual < 0.0:
                 raise ValueError("walk_ref_residual must be >= 0")
+        # the residual map's per-joint scale (#417 R7): the python float walk_ref_residual unless
+        # walk_ref_residual_pitch is set (walk_ref_analytic.residual_scale; mirror of walker_env)
+        self.walk_ref_residual_pitch = (None if walk_ref_residual_pitch is None
+                                        else float(walk_ref_residual_pitch))
+        self._wr_scale = self.walk_ref_residual
+        if self.walk_ref_residual_pitch is not None:
+            import walk_ref_analytic as _wra
+            self._wr_scale = jp.asarray(_wra.residual_scale(self._act_names, self.walk_ref_residual,
+                                                            self.walk_ref_residual_pitch), dtype=jp.float32)
         self._qpos0 = jp.asarray(m.qpos0)
 
         self._torso_bid = m.body("torso").id
@@ -3451,7 +3461,7 @@ class BimoMJXEnv:
             wref, wr_q = self._walk_ref_tick(state)
             if self.walk_ref_residual > 0.0:
                 # residual walk (mirror of walker_env._action_to_ctrl): reference + correction
-                target = jp.clip(wr_q + self.walk_ref_residual * a_t, self._lo, self._hi)
+                target = jp.clip(wr_q + self._wr_scale * a_t, self._lo, self._hi)
         else:
             wref, wr_q = state.wref, None
         if (self.rise_ref_residual > 0.0 and self.ext_cmd

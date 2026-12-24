@@ -607,6 +607,27 @@ def env_setup(spec, act_names, gait_clock, stand_band):
     return K, np.array([LEG_JOINTS.index(n) for n in names])
 
 
+# the sagittal chain of each leg: the joints walk_ref_residual_pitch scales (R7, #417 section 19)
+RESIDUAL_PITCH_JOINTS = ("hip_pitch", "knee", "ankle")
+
+
+def residual_scale(act_names, residual, pitch=None):
+    """the residual map's per-joint scale (rad per action unit) for the policy joints act_names, both envs.
+    pitch None (off): the scalar residual itself, so the map is the parent's bit for bit. pitch S >= 0: an
+    array, S for each leg's hip pitch, knee and ankle pitch and residual for every other joint (S 0: those
+    channels do nothing). The policy's action count and order are unchanged"""
+    residual = float(residual)
+    if pitch is None:
+        return residual
+    pitch = float(pitch)
+    if not residual > 0.0:
+        raise ValueError("walk_ref_residual_pitch needs walk_ref_residual > 0 (the residual map)")
+    if not pitch >= 0.0:
+        raise ValueError("walk_ref_residual_pitch must be >= 0")
+    return np.array([pitch if (n[:2] in ("L_", "R_") and n[2:] in RESIDUAL_PITCH_JOINTS) else residual
+                     for n in act_names], dtype=np.float64)
+
+
 def wref_n(K):
     """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
     WREF_N + WREF_V3_EXTRA for v3"""

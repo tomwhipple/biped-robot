@@ -1186,6 +1186,7 @@ class BimoWalkerEnv(gym.Env):
         walk_ref: str | None = None,     # #417: the analytic walking reference (sim/walk_ref_analytic.py; "analytic" = sim/walk_ref_v6ar.npz, else an npz path): evaluated every tick at the command and the gait clock, it is the imitation reference (w_mimic) instead of _mimic_ref; None = off (bit-exact). Mirror of env_mjx
         walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
         walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step: stance ankles and torso pitch from the tilt and the gyro, as a firmware could)
+        walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of env_mjx
         # from the joint axes (mirror of env_mjx)
         servo_range: float = 0.15,     # DR: stall/no-load speed scale +/- this
         servo_joint_damping: float = 0.1,  # sts3215: joint damping override --
@@ -2343,6 +2344,15 @@ class BimoWalkerEnv(gym.Env):
                                                       self.cmd_stand_band)
             if self.walk_ref_residual < 0.0:
                 raise ValueError("walk_ref_residual must be >= 0")
+        # the residual map's per-joint scale (#417 R7): the scalar walk_ref_residual unless
+        # walk_ref_residual_pitch is set (walk_ref_analytic.residual_scale; mirror of env_mjx)
+        self.walk_ref_residual_pitch = (None if walk_ref_residual_pitch is None
+                                        else float(walk_ref_residual_pitch))
+        self._wr_scale = self.walk_ref_residual
+        if self.walk_ref_residual_pitch is not None:
+            import walk_ref_analytic as _wra
+            self._wr_scale = _wra.residual_scale(self._act_names, self.walk_ref_residual,
+                                                 self.walk_ref_residual_pitch)
 
         self._up_id = self.model.sensor("torso_up").adr[0]
         self._nominal_h = float(self.model.body("torso").pos[2])  # 0.28 m
@@ -2443,7 +2453,10 @@ class BimoWalkerEnv(gym.Env):
                            self._lo, self._hi)
         if self.walk_ref_residual > 0.0:
             # residual walk (walk_ref; mirror of env_mjx step): the reference + a correction
-            return np.clip(self._wr_q + self.walk_ref_residual * action, self._lo, self._hi)
+            s = self._wr_scale
+            if self.walk_ref_residual_pitch is not None:
+                s = s.astype(action.dtype, copy=False)   # as the scalar promotes: in the action's precision
+            return np.clip(self._wr_q + s * action, self._lo, self._hi)
         if self.action_map == "full":
             # piecewise-linear: full range on both sides, action 0 = stand
             span = np.where(action >= 0.0, self._hi - self._default,
