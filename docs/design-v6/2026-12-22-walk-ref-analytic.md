@@ -2590,6 +2590,45 @@ Teacher `r4k_labc`:
 - walking falls 9 / 8 (`off` / `measured`), room passes 16 / 16;
 - in range 1.04 / 1.14 / 1.21 and 1.05 / 1.15 / 1.17 m, lean 2.8 / 1.6 / 5.2° (`off`).
 
+### 17.4 Arm summary (R3, R4, R3C, R4K, with the earlier arms and R6)
+
+The R3 replicates (`r3_labc_s1`, `_s2`) and the R4 replicates were dropped from the queue, superseded by R6
+(§18). So R3 is one seed of three students, not nine.
+
+| arm | students | b1r gate off → measured | walking falls off → measured | of | beats ref + fb off / measured |
+|---|---|---|---|---|---|
+| R1 (§12) | 9 | 0 of 9 | 154 → 168 | 576 | |
+| R1F (§12) | 9 | 0 of 9 | 154 → 141 | 576 | |
+| R2A (§14) | 3 | 0 of 3 | 50 → 37 | 192 | |
+| b1 | | 2 → 0 | 130 → 119 | | |
+| V4 | | 0 | 106 → 84 | | |
+| reference + feedback, zero action | | | 99 → 108 | | |
+| v3, zero action (§16, 18.1) | per subject | PASS / PASS | 6 → 9 per subject | 64 per subject | room passes 17 |
+| R3 (17.1) | 3 | 0 → 0 | 18 → 24 | 192 | 0 / 1 |
+| R4, no kicks (17.1) | 3 | 1 → 0 | 32 → 41 | 192 | 3 / 1 |
+| R3C, + w-residual 1.0 (17.2) | 3 | 0 → 0 | 26 → 31 | 192 | 0 / 3 |
+| R4K, R4 + kicks 0.03–0.3 (17.3) | 3 | 0 → 0 | 24 → 24 | 192 | 0 / 3 |
+| **R6, R3 on v3 (18.4)** | **9** | **9 → 9** | **21 → 42** | **576** | 3 / **8** |
+
+**Verdict lines:**
+- **R3:** fails the gate on `lab_wander` on both chains. It beats ref + fb once. Kicks in training buy
+  0.03–0.3 kick robustness (7 / 8 / 6 of 32 against 13).
+- **R4:** without kicks it walks farther but falls more (41 under `measured`). Seed 707 falls on every open
+  card, and the kick probe falls 10–12.
+- **R3C:** the residual price does not help: 31 falls and a 7.0° lean.
+- **R4K:** kicks added late remove the open-floor falls under `measured`, but not the wander falls (13). The kick
+  probe is 10–11.
+- **Where the remaining misses are:** for every v1 arm, `lab_wander` (11–17 falls of 24 per arm). The v1
+  reference has no wall reaction. That is what R6 fixed (§18: wander 2–5 falls of 24 per family).
+
+**Ranked recommendation for the v1 arms:**
+1. **None of them goes forward.** R6 (§18) supersedes them all: 9 of 9 on the gate under both chains, against 0
+   for every v1 arm under `measured`.
+2. **Keep the stage-1 kick answer** (17.1): train with kicks; 0.06–0.6 from a clean start. R4K did not meet its
+   terms, and R6K (18.5) confirms 0.03–0.3 does not beat 0.06–0.6 on the v3 controller either.
+3. **Keep the `push_gauntlet` caveat** (17.1.3): the card is line_1m run 14 s, not a shove test, until the referee
+   is fixed.
+
 ## 18. R6: the R3 recipe on the v3 controller (graded 2026-12-23, as the runs arrived)
 
 **The arm.** `robot_v9_walk_r6_labc` (seed 84), `_s1`, `_s2` are R3's flag line with only `--walk-ref analytic3`
