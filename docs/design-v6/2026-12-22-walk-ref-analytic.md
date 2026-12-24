@@ -2974,6 +2974,211 @@ kick-probe result.
 - **R6K is a faster, less careful walker than R6** at two-thirds of the steps. Whether 300M would close the room
   gap is not known from this run.
 
+## 19. Per-joint residual authority (R7) (2026-12-23 evening; job files only)
+
+**Question.** The seed-707 diagnosis ([2026-12-23-v9-seed707-yaw.md](2026-12-23-v9-seed707-yaw.md), §4 and §6)
+found that R6's remaining open-floor falls and most of its heading drift come from the residual's *pitch*
+channels: they lean the robot 7–10° forward. Holding the residual's hip pitch, knee and ankle pitch at 0 at
+grading time brought the lean to 1.5°, kept 707 up and cut the drift to 13.7°/m. Can training be given
+little pitch authority? And does R6's room benefit over the zero-action v3 survive that? Put differently: does
+the wall-impact survival come from the pitch channels or from the roll and yaw channels?
+
+**Answer.**
+- **The option.** `--walk-ref-residual-pitch S`, default off. The residual scale for both legs' hip pitch, knee
+  and ankle pitch is S instead of `--walk-ref-residual`; hip yaw, hip roll and ankle roll keep it. The policy
+  still has 12 actions and the same 165 observations. S = 0 is allowed: the pitch channels then do nothing.
+  Both envs, the trainer, config.json, preflight, the referee and the distil have it. Off, it is
+  bit-identical to the parent 30444ce6 (19.2).
+- **The counterfactual** (19.3; R6's students, trained at 0.15 everywhere, graded with a smaller pitch scale):
+  - **Seed 707 stays up on the open floor at every restricted scale**, on both students (as trained it falls on
+    `line_1m` in both).
+  - **The lean goes from 4.1 / 6.3° (median of 32) to 1.3 / 1.4° at 0.05 and 1.5 / 2.6° at 0.075.** On 707 it
+    goes from 7.5 / 10.1° to 3.4 / 4.3° (0.05) and 1.3 / 1.6° (0).
+  - **`line_1m` falls drop to v3's own draws** (2307, 2607).
+  - **The room benefit is split.**
+    - `lab_route` keeps all of it at every scale, including 0: 2–3 falls of 32 against v3's 9. That is not the
+      pitch channels.
+    - The wall survival in `lab_wander` needs some pitch authority. Touching episodes survived go from 93 / 92 %
+      as trained to 86 / 88 % at 0.05, 82 / 80 % at 0.075 and 68 / 83 % at 0. v3 is at 72 %. So wander falls
+      go 2 / 2 → 5 / 3 at 0.05 → 10 / 5 at 0, against v3's 8.
+    - So roughly half to two-thirds of R6's wall survival over v3 is carried by the roll and yaw channels. The
+      rest needs pitch.
+  - **The drift falls only to about 15°/m.** d1 goes 29 → 16 (0.05) → 15.5°/m (0), still turning left in
+    most walks. d2 (16°/m, turning right) barely changes. This is not the diagnosis's 13.7°/m without a
+    left bias; see 19.3 for the method difference.
+- **S = 0.05** (19.4). The literal rule ("the largest scale with the lean under ~3° and 707 up") gives 0.075.
+  0.05 does at least as well in the counterfactual and leaves more margin to the 3° gate. The room benefit
+  does partly need pitch authority, so 0.05 is a compromise, not a free lunch.
+- **Arm R7** (job files in `build/jobs/`, not queued): R6's line plus `--walk-ref-residual-pitch 0.05`, seeds
+  84–86, and **R7Z** (seed 84) at pitch scale 0. Each has three stock distils. `BRANCH=sim/walk-v9-r7`.
+
+### 19.1 What was built
+
+| piece | where |
+|---|---|
+| the per-joint scale (`RESIDUAL_PITCH_JOINTS` = hip_pitch, knee, ankle; `residual_scale()`: the scalar when off, else a 12-vector) | `sim/walk_ref_analytic.py` |
+| `walk_ref_residual_pitch` (None = off), `_wr_scale` in the residual map | `sim/walker_env.py`, `sim/mjx/env_mjx.py` |
+| `--walk-ref-residual-pitch S` (needs `--walk-ref-residual` > 0, S ≥ 0) → env_kw → config.json `walk_ref_residual_pitch` | `sim/mjx/train_mjx.py` |
+| preflight: needs `--walk-ref-residual`, S ≥ 0, the flag exists in the night clone's train_mjx, the env built with it | `infra/night/preflight.sh.py` |
+| the referee and the distil inherit it from config.json | no change needed: `eval_precision.make_env` passes every env parameter of config.json, `distill_student.env_kwargs` every key |
+| parity R33 (`parity_test.py --residual-pitch`) and 12 tests | `sim/mjx/parity_test.py`, `tests/test_residual_pitch.py` |
+
+- **Off** keeps the parent's expression: `_wr_scale` is the python float `walk_ref_residual`, so the map is
+  `clip(ref + 0.15 · a)` as before.
+- **On**, the CPU env casts the 12-vector to the action's dtype before the product, as numpy does with the python
+  scalar. So S = `walk_ref_residual` gives the off targets bit for bit (tested). env_mjx holds it as a float32
+  vector.
+- **The mirror loss** (`--w-mirror-loss`, R6's line) is unaffected: the scale is the same on both legs.
+
+### 19.2 Off is bit-identical, and the parity (measured)
+
+Compared against an export of the parent 30444ce6 (`git archive`; the same venv and build/). Hashes are sha256
+over the arrays, first 12 hex digits.
+- **The CPU referee env.** R6 d1's config.json (analytic3, residual 0.15, feedback), DR on, chains `off` and
+  `measured`. 3 seeds × 250 steps of uniform random actions at amplitude 0.3 (every episode runs all 250 steps)
+  and at 1.0. Hashed over obs, reward, qpos, qvel. Identical: amplitude 0.3 `off` a51e64e37a5c / 140a9afc2c26 /
+  b08291d36e29, `measured` f51cfbbec122 / 9472e139e1d6 / b35afbcd7f05.
+- **The MJX env.** R6's flag line through make_parser / build_env_kw (jax impl, the lab world on). 2 keys ×
+  40 steps of random actions, hashed over qpos, qvel, obs, reward. Identical: 0ecb615de59f / 677aeb99ef15.
+- **The trainer.** `train_mjx.main()` on R6's flag line, jax impl, 8 envs, batch 8, unroll 4, 2 minibatches:
+  - `--steps 0` (the initial params): normalizer 117003636379, policy a111c37368a9, value ee7131cf673d in both;
+  - `--steps 64` (one PPO update: 8 envs × unroll 4 × 2 minibatches, the env stepped with the policy):
+    normalizer e65f07a2372b, policy d2492c6ac9e8, value 4bba755d4bd8 in both.
+  - config.json's env keys are the same: `walk_ref_residual` 0.15 and no `walk_ref_residual_pitch`. The `train`
+    block gains `walk_ref_residual_pitch: null` (provenance, as every new flag).
+- **Parity R33** (`parity_test.py --residual-pitch`) passes.
+  - a: the airborne residual walk on v3 with the sagittal chain at 0.05 (feedback on, cmd 0.12, 120 steps):
+    qpos 9.6e-12, qvel 7.3e-10, reward 1.4e-9, obs 1.5e-8.
+  - b: the CPU map against clip(ref + scale · a): 1.2e-8 rad (the product is in the action's float32, as the
+    scalar map's is). MJX against CPU on one synced step: 0 (the quantised target in force). At S 0 the pitch
+    targets are the reference for any action, and the other channels move.
+  - c: an env without the option and one at S = 0.15 give identical targets, rewards and qpos over 20 steps.
+- **Liveness** is the counterfactual itself (19.3): the scale reaches the referee from config.json and changes
+  every outcome column.
+- **Tests.** `tests/test_residual_pitch.py` (12), plus every test file importing walker_env, env_mjx, train_mjx,
+  eval_precision or distill_student (82 files, `-n 4 -p no:cacheprovider`; 4 workers to stay within 6
+  processes next to the trainer hash runs): 829 passed, 11 skipped, 0 failed.
+
+### 19.3 The counterfactual on R6's students (measured)
+
+**What it is.** R6's students were trained with 0.15 rad on every joint. Here they are graded with the pitch
+channels' scale cut: the run dir copied and `walk_ref_residual_pitch` added to config.json, so the referee
+builds the new map. This says what the trained R6 residual's roll and yaw channels do without its pitch
+channels. It does not say what a policy trained with little pitch authority will do (that is R7).
+
+- **Method.** The CPU referee, `--servo-chain measured`, seeds 100 i + 7 (i < 32).
+  - The R3/R6 grading wrapper (`grade.py`, action log with world-contact ticks), 32 seeds per scenario.
+  - Lean: the median over 32 `line_1m` episodes of the tilt at 1.4–1.6 s (`tilt.py`'s window).
+  - Drift: the non-falling `line_1m` walks, |yaw change while the walk command is on| per metre walked.
+  - The in-range probe (`probe_seeds.py`): 8 seeds at 0.12 / 0.24 m/s; falls and mean travel.
+  - Wall survival: wander episodes with any world contact, and how many of those did not fall.
+- **The "as trained" rows reproduce §18.1's 32-seed d1 row exactly:** line 4, wander 2 (28 touched, 2 fell),
+  route 2, cables 8.
+
+| student | pitch scale | line_1m falls (707) | lab_wander falls | wander: survived / touched | lab_route falls (pass) | lab_cables falls (pass) | falls of 128 | lean median (707) | drift deg/m mean / median; signed mean, left turns | probe 0.12 / 0.24: falls, mean m |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R6 d1 (s84) | **0.15, as trained** | 4 (**F**) | 2 | 26 / 28 | 2 (30) | 8 (24) | 16 | 4.1° (7.5°) | 29.2 / 22.9; +47°, 24 of 28 | 0, 1.05 / 0, 1.17 |
+| R6 d1 | 0.075 | 3 (up) | 6 | 23 / 28 | 2 (30) | 6 (25) | 17 | 1.5° (4.4°) | 18.2 / 16.1; +24°, 26 of 29 | 0, 1.01 / 0, 1.23 |
+| R6 d1 | **0.05** | 2 (up) | 5 | 24 / 28 | 2 (30) | 10 (22) | 19 | 1.3° (3.4°) | 16.0 / 15.2; +22°, 27 of 30 | 0, 1.00 / 0, 1.22 |
+| R6 d1 | 0 | 3 (up) | 10 | 19 / 28 | 3 (29) | 6 (24) | 22 | 2.1° (1.3°) | 15.5 / 15.0; +22°, 23 of 29 | 0, 0.99 / 0, 1.20 |
+| R6 d2 (s85) | **0.15, as trained** | 5 (**F**) | 2 | 23 / 25 | 5 (27) | 9 (21) | 21 | 6.3° (10.1°) | 16.0 / 13.5; −26°, 5 of 27 | 0, 1.02 / 1, 1.16 |
+| R6 d2 | 0.075 | 2 (up) | 6 | 20 / 25 | 3 (27) | 6 (24) | 17 | 2.6° (5.7°) | 14.7 / 13.2; −21°, 5 of 30 | 0, 0.99 / 0, 1.25 |
+| R6 d2 | **0.05** | 2 (up) | 3 | 23 / 26 | 2 (30) | 7 (24) | 14 | 1.4° (4.3°) | 15.7 / 14.6; −23°, 5 of 30 | 0, 0.97 / 0, 1.25 |
+| R6 d2 | 0 | 2 (up) | 5 | 19 / 23 | 2 (30) | 11 (19) | 20 | 1.9° (1.6°) | 15.7 / 14.0; −22°, 6 of 30 | 0, 0.94 / 0, 1.21 |
+| v3, zero action (§18.1; drift from the diagnosis, 16 seeds) | – | 4 (up) | 8 | 18 / 25 | 9 (23) | 10 (20) | 31 | 1.4° (8 seeds) | 11.5 / 7.2; random sign | in range 0.90 / 1.09 m (§18, `measured`) |
+
+Falls by seed:
+- `line_1m`: as trained 707, 2307, 2607, 2907 (+2407 for d2). Restricted: 2307 and 2607 in every row, plus 2907
+  (d1 0.075) and 907 (d1 0). v3's are 107, 1807, 2307, 2607.
+- `lab_wander`: the card's seed 707 is a different draw from line's (its world spawn draws first). It survives
+  as trained and falls in all six restricted rows. 2807 falls in every row.
+- `lab_route`: 2307 and 2607 in every restricted row.
+
+**Reading.**
+- **The open floor is fixed by the restriction.** 707 never falls on `line_1m` or `lab_route` once the pitch
+  scale is ≤ 0.075. The remaining line falls are draws v3 falls on too.
+- **The lean scales with the pitch authority.** On 707 it goes 7.5–10.1° → 4.4–5.7° (0.075) → 3.4–4.3° (0.05)
+  → 1.3–1.6° (0). The 32-seed median is under 3° at every restricted scale.
+- **The route gain over v3 is not from pitch.** 2–3 route falls at every scale, including 0, against v3's 9.
+  The 4-card total stays at 14–22 of 128 against v3's 31.
+- **The wander wall survival is partly pitch.** At 0, d1's survival (68 %) is v3's (72 %). d2 keeps 83 %. At 0.05
+  both keep 86–88 % against 92–93 % as trained. Per touching episode, R6's gain over v3 is about 20 points. The
+  roll and yaw channels alone keep about 15 of them at 0.05 and 0–10 at 0. This is the part of the room
+  benefit that a pitch-restricted policy has to re-earn some other way.
+- **Cables are noise-level** (6–11 against 8–9 as trained, v3 10). d1 at 0.05 has 10.
+- **Travel is unchanged** (probe 0.94–1.05 / 1.20–1.25 m, no falls; the gate's in-range bars are 0.85 m).
+- **The drift reaches only the gate's 15°/m**, and d1's left bias stays (signed +22°, 23–27 of ~29 walks turn
+  left).
+  - The diagnosis had 13.7°/m with no bias (9 of 16 left), on 16 seeds with the pitch actions *held at 0 in the
+    policy loop*. The policy's observation then carries 0 for those channels as its previous action.
+  - Here the env scales them, so the policy still sees its own raw action (as an R7 policy will).
+  - Which of the two differences (the observation, or 16 against 32 seeds) explains the bias was not checked.
+  - d2 drifts right as trained, and restriction leaves its rate at about 15°/m.
+
+### 19.4 The choice of S
+
+- **The literal rule gives 0.075.** The lean median is 1.5 / 2.6° and 707 stays up on both students.
+- **0.05 is chosen.** Against 0.075 in this counterfactual:
+  - lean median 1.3 / 1.4° against 1.5 / 2.6° (d2 at 0.075 is 0.4° from the 3° gate); 707's lean 3.4 / 4.3°
+    against 4.4 / 5.7°;
+  - wall survival 47 / 54 touching episodes against 43 / 53; wander falls 5 / 3 against 6 / 6;
+  - falls of 128: 19 / 14 against 17 / 17 (33 against 34); the cost is d1's cables (10 against 6);
+  - the same travel and drift.
+- **A trained policy can rebuild the lean at either scale.** R6's students hold their pitch channels at mean
+  actions of about ±0.1 (hip pitch −0.10, knee +0.09…+0.15, ankle −0.01…−0.11 on `line_1m`), i.e. about
+  0.015 rad. At 0.05 rad per unit the same offset needs about 0.3. The restriction makes pitch noise smaller
+  (0.15 × 0.05 = 0.0075 rad at the init std) and pitch changes dearer in the action-rate and action-acc terms
+  (priced in action units). It does not forbid an offset. The smaller scale leaves more margin; R7Z
+  (S = 0) is the arm that forbids it.
+- **The room benefit needs some pitch authority** (19.3), so S = 0.05 is a compromise. R7Z measures the other
+  end.
+
+### 19.5 Arm R7 (job files in `build/jobs/`, not queued)
+
+| job | flags (against R6) |
+|---|---|
+| `1223270001-robot_v9_walk_r7_labc` | R6's line (1222000017) verbatim, `--out` renamed, plus `--walk-ref-residual-pitch 0.05`; `--seed 84` |
+| `1223270005-robot_v9_walk_r7_labc_s1` | the same on R6 s1's line, `--seed 85` |
+| `1223270009-robot_v9_walk_r7_labc_s2` | the same on R6 s2's line, `--seed 86` |
+| `1223270013-robot_v9_walk_r7z_labc` | R6 seed 84's line plus `--walk-ref-residual-pitch 0` |
+| `…02–04, 06–08, 10–12, 14–16-distill_…` | three stock distils each (`_s128r24`, `d1 --seed 1`, `d2 --seed 2`) |
+
+- **BRANCH `sim/walk-v9-r7`, 300M steps**, everything else R6's (analytic3, feedback, kicks 0.06–0.6, clean start,
+  lab world).
+- **Hypothesis.** Training with little pitch authority keeps R6's room robustness and removes the added lean,
+  seed 707's falls and the left drift.
+- **Gate** (students, CPU referee, 8 seeds, graded on `--servo-chain off` and `measured`):
+  - the b1r gate on both chains;
+  - beats the zero-action v3 (reference + feedback) on the same chain (§16.5 / §18 terms);
+  - lean ≤ 3° (`line_1m` median, 1.4–1.6 s);
+  - seed 707 open-floor falls ≤ 1 of 3 students per card;
+  - heading drift ≤ 15°/m (`line_1m`, 32 seeds, `measured`).
+  - R7 is read against R6 on the same seeds; R7Z against R7 seed 84.
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 16 files, `PREFLIGHT_CODE` = this worktree,
+  `NO_NOTIFY=1`): the four teacher jobs PASS (env built with the option, nq 24). The twelve distils FAIL only on
+  "infra/night_distill.sh is not on origin/sim/walk-v9-r7", as expected until the branch is pushed. The message
+  also notes, as information, that their teacher trains earlier the same night.
+- **Trainer smoke.** Each teacher line goes through make_parser / build_env_kw / BimoMJXEnv (jax impl on CPU,
+  the world on), then `train_mjx.main()` at `--steps 0` with 8 envs, then 2 DR keys × 60 jitted steps of the
+  initial policy's noise (tanh N(0, 0.15)).
+  - All four lines: observation 165, action 12, residual 0.15.
+  - The scale vector is 0.05 (R7 ×3) or 0 (R7Z) on L/R hip pitch, knee and ankle, and 0.15 elsewhere.
+  - config.json carries `walk_ref_residual_pitch` 0.05 / 0.0 and `walk_ref` analytic3. The initial params are
+    finite. Every step is finite (mean reward 3.26 / 3.28).
+  - A full PPO update on the R7 lines was started and stopped: it compiles for more than 15 minutes on CPU with
+    the world. The `--steps 64` update on R6's own line is the trainer's identity check (19.2).
+
+**Doubts.**
+- **The counterfactual is not the arm.** A policy trained at 0.05 can rebuild R6's 0.015 rad pitch offsets with
+  actions of 0.3 (19.4). Whether it does depends on what the reward pays for the lean, which this does not
+  measure. R7Z is the bound.
+- **The wall survival may drop.** The counterfactual loses 5–7 points of touching-episode survival at 0.05 and
+  more at 0. A trained policy may recover it through roll and yaw, or may not.
+- **The drift gate (15°/m) is at the counterfactual's own level.** d1 keeps a left bias without its pitch
+  channels' effect on the lean, and d2 drifts right. Half the students may miss that term even if the lean is
+  fixed. A heading hold (the diagnosis's rank (c)) is the lever for it.
+- **32 seeds:** differences of 2–3 falls per card between scales are not resolved.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
