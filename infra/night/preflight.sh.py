@@ -13,7 +13,7 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   3. --init-from checkpoint exists in sim/runs/
   4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
      --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
-     'analytic3' = sim/walk_ref_v6ar_v3.npz; #417)
+     'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz; #417)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -247,7 +247,7 @@ def check_job(jf, seen_outs, queued=None):
     wref = getopt("--walk-ref", args)
     if wref:
         named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
-                 "analytic3": "walk_ref_v6ar_v3.npz"}
+                 "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz"}
         p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
              wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
         if not os.path.exists(p):
@@ -304,9 +304,9 @@ def check_job(jf, seen_outs, queued=None):
                 ok_ = False
             if not ok_:
                 e["errors"].append(f"{flag}: expected a scale >= 0 (rad)")
-    if "--walk-ref-residual-pitch-react" in args and wref and wref != "analytic3":
+    if "--walk-ref-residual-pitch-react" in args and wref and wref not in ("analytic3", "analytic4"):
         e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
-                           "--walk-ref analytic3")
+                           "--walk-ref analytic3 or analytic4")
     if "--w-residual" in args:
         try:
             ok_ = float(getopt("--w-residual", args)) >= 0.0

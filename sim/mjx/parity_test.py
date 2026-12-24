@@ -76,6 +76,7 @@ Gates (float64, so precision is not the limiter):
   R30 the analytic walking reference (walk_ref; sim/walk_ref_analytic.py, #417)
       (R30v2: the same on the analytic controller v2, walk_ref "analytic2"; section 15)
       (R30v3: the same on v3, walk_ref "analytic3", with the arm servos' readings; section 16)
+      (R30v4: the same on v4, walk_ref "analytic4": v3 + the posture response at the wall; section 22)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -111,6 +112,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --walk-ref       # R30 only
       python parity_test.py --walk-ref2      # R30v2 only
       python parity_test.py --walk-ref3      # R30v3 only
+      python parity_test.py --walk-ref4      # R30v4 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
       python parity_test.py --residual-pitch # R33 only
@@ -1615,10 +1617,12 @@ def servo_thermal_block():
 #     name "analytic3" (`--walk-ref3`, R30v3): the same on v3 (state 23: v1's 14 + the wall
 #        reaction's 9; section 16), the tick also fed the arm servos' readings (half of them past the
 #        detector's threshold), and in c the arm readings the two envs give it (_wref_arm) compared.
+#     name "analytic4" (`--walk-ref4`, R30v4): the same on v4 (v3's state; the reaction's timer drawn over
+#        its whole length, so the pause, the back-off ramp and the lean's window are all exercised; section 22).
 def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
-    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3"}[name]
+    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -1638,7 +1642,7 @@ def walk_ref_block(name="analytic"):
     if K.get("v3"):
         N = wra.WREF_N
         s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                                    # reaction level
-        s0[:, N + 1] = rng.uniform(-0.3, 1.0, n) * (K["rx_back"] + K["rx_turn"])  # timer (most running)
+        s0[:, N + 1] = rng.uniform(-0.3, 1.0, n) * wra.react_len(K)                # timer (most running)
         s0[:, N + 2] = np.sign(rng.uniform(-1, 1, n))                             # turn side
         s0[:, N + 3:N + 7] = np.radians([-15.0, -15.0, -95.0, -95.0]) + rng.normal(0, 0.01, (n, 4))
         s0[:, N + 7] = rng.uniform(0.0, 1.2, n) * K["ad_arm"]                    # time since start
@@ -2019,6 +2023,10 @@ def main():
         ok = walk_ref_block("analytic2")
         print("\nPARITY (R30v2):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref4" in sys.argv:
+        ok = walk_ref_block("analytic4")
+        print("\nPARITY (R30v4):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref3" in sys.argv:
         ok = walk_ref_block("analytic3")
         print("\nPARITY (R30v3):", "PASS" if ok else "FAIL")
@@ -2098,7 +2106,7 @@ def main():
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
-               walk_ref_block("analytic3"), servo_chain_block(),
+               walk_ref_block("analytic3"), walk_ref_block("analytic4"), servo_chain_block(),
                residual_cost_block(), residual_pitch_block(), residual_pitch_react_block()]
     manifold_stats()
     ok = all(results)

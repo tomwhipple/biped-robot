@@ -652,7 +652,8 @@ def make_parser():
                    help="#417: the analytic walking reference (sim/walk_ref_analytic.py): "
                         "'analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = version 2 "
                         "sim/walk_ref_v6ar_v2.npz, 'analytic3' = version 3 (the arm servos "
-                        "as the wall signal) sim/walk_ref_v6ar_v3.npz, or an npz path (absolute or under "
+                        "as the wall signal) sim/walk_ref_v6ar_v3.npz, 'analytic4' = version 4 (v3 + "
+                        "a forward lean at the wall) sim/walk_ref_v6ar_v4.npz, or an npz path (absolute or under "
                         "sim/). Evaluated every tick at the command and the gait clock; the "
                         "imitation reference (--w-mimic) tracks it instead of the joint "
                         "sinusoid. Loco family, needs the gait clock (--gait-freq)")
