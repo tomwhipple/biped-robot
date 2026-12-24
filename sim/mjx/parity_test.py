@@ -85,6 +85,11 @@ Gates (float64, so precision is not the limiter):
   R33 the per-joint residual authority (walk_ref_residual_pitch, #417 section 19): airborne residual
       walk on v3 with the sagittal chain at 0.05 rad; the map against its formula and MJX vs CPU on one
       synced step; S 0 leaves the pitch channels at the reference; off == S at walk_ref_residual
+  R34 the reaction-gated pitch authority (walk_ref_residual_pitch_react, #417 section 21): airborne
+      residual walk on v3 (pitch 0.05, 0.15 while reacting) with v3's reaction started every 40 steps,
+      so the gate h ramps 0 -> 1 -> 0 inside the block; the map against its formula and MJX vs CPU on
+      one synced engaged step; react == pitch is R7 bit for bit with the reaction running, and with
+      the reaction never engaged the option changes nothing
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -109,6 +114,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
       python parity_test.py --residual-pitch # R33 only
+      python parity_test.py --residual-pitch-react # R34 only
 """
 import os
 import sys
@@ -1907,7 +1913,96 @@ def residual_pitch_block():
     return ok_a and ok_b and ok_c
 
 
+# -- R34: the reaction-gated pitch authority (walk_ref_residual_pitch_react; #417 section 21) -------
+#     a: airborne parity of the residual walk on v3 (sagittal chain 0.05 rad walking, 0.15 reacting,
+#        every other joint 0.15; feedback on) with v3's reaction started (its timer set to 0.6 s in the
+#        CPU env's state, synced into MJX) at steps 5 and 65: the gate h ramps in over 0.2 s, holds,
+#        ramps out over 0.5 s, twice;
+#     b: the map: from one synced engaged state (h 0.5, timer 2 s), the leg targets each env commands
+#        for an action against clip(reference + (0.05 + 0.10 h') x action) on the pitch chain, h' the
+#        level after the tick (0.6), and that the gate moved them off the R7 map;
+#     c: react == pitch (no increment) is R7 bit for bit with a reaction running, and with the
+#        reaction never engaged (h 0) the option changes nothing (the CPU env; 20 steps each).
+def residual_pitch_react_block():
+    import walk_ref_analytic as wra
+    S1, S2 = 0.05, 0.15
+    H, TM = wra.WREF_N, wra.WREF_N + 1
+    kw = rob_kw(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), walk_ref_residual_pitch=S1,
+                walk_ref_residual_pitch_react=S2)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    base_act = air_acts(c, 0.357)
+    hs = []
+
+    def act(t):
+        a = base_act(t)
+        if t % 60 == 5:
+            c._wref[TM] = 0.6                  # start a reaction (synced into MJX before the step)
+        hs.append(float(c._wref[H]))
+        return a
+    ok_a = run_block("R34-a. residual walk on v3, pitch 0.05 / 0.15 while reacting, reaction started "
+                     "twice (cmd 0.12, airborne)", 120, act, hoist, AIR_GATES, (c, g, s))
+    hs = np.array(hs)
+    live = bool(hs.max() == 1.0 and (hs == 0.0).sum() > 5 and ((hs > 0.0) & (hs < 1.0)).sum() >= 20)
+    print(f"   gate h over the block: {int((hs == 0).sum())} ticks 0, {int(((hs > 0) & (hs < 1)).sum())} "
+          f"ramping, {int((hs == 1).sum())} at 1: {'live' if live else 'NOT LIVE'}")
+    ok_a = ok_a and live
+
+    pitch = np.array([nm[2:] in wra.RESIDUAL_PITCH_JOINTS for nm in c._act_names])
+    a = (0.9 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    c.reset(seed=0)
+    hoist(c)
+    act2 = air_acts(c, 0.357)
+    for t in range(30):
+        c.step(act2(t))
+    c._wref[H], c._wref[TM] = 0.5, 2.0
+    st = sync(g.reset(jax.random.PRNGKey(0)), c, g)
+    st = s(st, jp.asarray(a))
+    c.step(a)
+    h1 = float(c._wref[H])
+    want_scale = np.where(pitch, S1 + (S2 - S1) * h1, 0.15)
+    want_c = np.clip(c._wr_q + want_scale * a, c._lo, c._hi)
+    r7_c = np.clip(c._wr_q + np.where(pitch, S1, 0.15) * a, c._lo, c._hi)
+    worst_c = float(np.max(np.abs(c._action_to_ctrl(a) - want_c)))
+    worst_g = float(np.max(np.abs(np.asarray(st.last_target) - c._last_target)))
+    moved = float(np.max(np.abs(want_c - r7_c)[pitch]))
+    ok_b = (worst_c < 1e-6 and worst_g < 1e-5 and abs(h1 - 0.6) < 1e-12 and moved > 1e-3
+            and float(np.max(np.abs(want_c - r7_c)[~pitch])) == 0.0
+            and np.allclose(np.asarray(g._wr_react_d), np.where(pitch, S2 - S1, 0.0)))
+    print(f"== R34-b. the gated map: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   h after the tick {h1:.3f}; CPU targets vs clip(ref + (0.05 + 0.10 h) a) {worst_c:.1e}; MJX vs "
+          f"CPU target in force after a synced step {worst_g:.1e} rad; off the R7 map by up to {moved:.4f} rad "
+          f"on the pitch chain, 0 elsewhere")
+
+    r7_kw = {k: v for k, v in kw.items() if k != "walk_ref_residual_pitch_react"}
+    same = True
+    for force, other in ((True, dict(kw, walk_ref_residual_pitch_react=S1)), (False, kw)):
+        c_r7, _, _ = envs_for(r7_kw)
+        c_x, _, _ = envs_for(other)
+        for e in (c_r7, c_x):
+            e.reset(seed=3)
+        hmax = 0.0
+        for t in range(20):
+            at = (0.8 * np.sin(np.arange(c._nq_act) * 0.7 + 0.1 * t)).astype(np.float32)
+            if force and t == 3:
+                for e in (c_r7, c_x):
+                    e._wref[TM] = 2.5
+            same &= bool(c_r7.step(at)[1] == c_x.step(at)[1])
+            same &= bool(np.array_equal(c_r7._action_to_ctrl(at), c_x._action_to_ctrl(at)))
+            same &= bool(np.array_equal(c_r7.data.qpos, c_x.data.qpos))
+            hmax = max(hmax, float(c_x._wref[H]))
+        same &= (hmax > 0.5) if force else (hmax == 0.0)
+    ok_c = same and c_r7.walk_ref_residual_pitch_react is None and c_r7._wr_react_d is None
+    print(f"== R34-c. react == pitch is R7 with a reaction running; h 0 changes nothing (20 steps each): "
+          f"{'PASS' if ok_c else 'FAIL'} ==")
+    return ok_a and ok_b and ok_c
+
+
 def main():
+    if "--residual-pitch-react" in sys.argv:
+        ok = residual_pitch_react_block()
+        print("\nPARITY (R34):", "PASS" if ok else "FAIL")
+        return ok
     if "--residual-pitch" in sys.argv:
         ok = residual_pitch_block()
         print("\nPARITY (R33):", "PASS" if ok else "FAIL")
@@ -2004,7 +2099,7 @@ def main():
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), servo_chain_block(),
-               residual_cost_block(), residual_pitch_block()]
+               residual_cost_block(), residual_pitch_block(), residual_pitch_react_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

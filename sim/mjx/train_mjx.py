@@ -668,6 +668,15 @@ def make_parser():
                         "channels do nothing. The policy still has 12 actions. Default off "
                         "(bit-identical); config.json records walk_ref_residual_pitch, the referee "
                         "and the distil inherit it")
+    p.add_argument("--walk-ref-residual-pitch-react", type=float, default=None,
+                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3 and "
+                        "--walk-ref-feedback (#417 R8): the sagittal chain's residual scale while "
+                        "v3's wall reaction is engaged, blended with --walk-ref-residual-pitch by the "
+                        "reaction's own level h (0.2 s ramp in at a shoulder trigger, held through "
+                        "the 2.5 s back-off and turn, 0.5 s out): pitch + (this - pitch) h. The "
+                        "policy still has 12 actions and the same 165 observations. Default off "
+                        "(bit-identical); config.json records walk_ref_residual_pitch_react, the "
+                        "referee and the distil inherit it")
     p.add_argument("--walk-ref-feedback", action="store_true",
                    help="needs --walk-ref: the reference runs its IMU feedback (stance ankles and "
                         "torso pitch from the tilt and the gyro; walk_ref_analytic.fb_step)")
@@ -1547,6 +1556,15 @@ def build_env_kw(args):
         if args.walk_ref_residual_pitch < 0.0:
             raise SystemExit("--walk-ref-residual-pitch must be >= 0")
         env_kw["walk_ref_residual_pitch"] = args.walk_ref_residual_pitch
+    if getattr(args, "walk_ref_residual_pitch_react", None) is not None:
+        if getattr(args, "walk_ref_residual_pitch", None) is None:
+            raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-residual-pitch")
+        if not getattr(args, "walk_ref_feedback", False):
+            raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-feedback (the wall "
+                             "reaction runs in v3's feedback controller)")
+        if args.walk_ref_residual_pitch_react < 0.0:
+            raise SystemExit("--walk-ref-residual-pitch-react must be >= 0")
+        env_kw["walk_ref_residual_pitch_react"] = args.walk_ref_residual_pitch_react
     if getattr(args, "walk_ref_feedback", False):
         if not getattr(args, "walk_ref", None):
             raise SystemExit("--walk-ref-feedback needs --walk-ref")

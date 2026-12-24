@@ -258,6 +258,8 @@ def check_job(jf, seen_outs, queued=None):
                         ("--rise-ref-et", "--rise-ref"),
                         ("--walk-ref-residual", "--walk-ref"),
                         ("--walk-ref-residual-pitch", "--walk-ref-residual"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-residual-pitch"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-feedback"),
                         ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
@@ -288,17 +290,23 @@ def check_job(jf, seen_outs, queued=None):
         tm_src = open(os.path.join(CODE, "sim", "mjx", "train_mjx.py")).read()
     except OSError:
         tm_src = ""
-    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch"):
+    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
+                 "--walk-ref-residual-pitch-react"):
         if flag in args and f'"{flag}"' not in tm_src:
             e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
-    if "--walk-ref-residual-pitch" in args:
-        # #417 R7: the sagittal chain's residual scale, rad >= 0 (0 = those channels do nothing)
-        try:
-            ok_ = float(getopt("--walk-ref-residual-pitch", args)) >= 0.0
-        except (TypeError, ValueError):
-            ok_ = False
-        if not ok_:
-            e["errors"].append("--walk-ref-residual-pitch: expected a scale >= 0 (rad)")
+    # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
+    # engaged; rad >= 0 (0 = those channels do nothing)
+    for flag in ("--walk-ref-residual-pitch", "--walk-ref-residual-pitch-react"):
+        if flag in args:
+            try:
+                ok_ = float(getopt(flag, args)) >= 0.0
+            except (TypeError, ValueError):
+                ok_ = False
+            if not ok_:
+                e["errors"].append(f"{flag}: expected a scale >= 0 (rad)")
+    if "--walk-ref-residual-pitch-react" in args and wref and wref != "analytic3":
+        e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
+                           "--walk-ref analytic3")
     if "--w-residual" in args:
         try:
             ok_ = float(getopt("--w-residual", args)) >= 0.0
@@ -360,6 +368,9 @@ def check_job(jf, seen_outs, queued=None):
         rp_ = fget("--walk-ref-residual-pitch", float)
         if rp_ is not None:
             env_kw["walk_ref_residual_pitch"] = rp_     # #417 R7 (0 is a value, not off)
+        rr_ = fget("--walk-ref-residual-pitch-react", float)
+        if rr_ is not None:
+            env_kw["walk_ref_residual_pitch_react"] = rr_   # #417 R8 (0 is a value, not off)
         if "--walk-ref-feedback" in args:
             env_kw["walk_ref_feedback"] = True
     w_res = fget("--w-residual", float)
