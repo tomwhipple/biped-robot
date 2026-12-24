@@ -3046,6 +3046,87 @@ its own log, about 606M in all), then new students.
 The training eval's episode length is flat from R6 (327 → 332 steps). The extra 300M bought speed and a smaller
 lean, not survival.
 
+### 18.7 R6H: R6 with a pitch hinge (graded 17:52–18:12)
+
+**The run.** `robot_v9_walk_r6h_labc`, seed 84: R6's recipe plus `--w-pitch-hinge 20`, a price on torso pitch
+beyond 5°. 300M steps.
+
+**Hypothesis:** a price on pitch beyond 5° removes the 6° of lean the residual adds, and seed 707's forward onset
+falls.
+
+**Verdict: the hypothesis is not supported, but R6H is the best seed-84 variant on falls.**
+- **The lean is not removed.**
+  - Referee lean on 507 / 607 / 707: 6.7° median under `measured`, 9.0–9.3° on 707 (R6 6.0°, 7.5–8.5°).
+  - The 1.4–1.6 s pitch of the drift script below: 5.0° (R6 d1 4.0°, v3 −1.4°).
+  - So the hinge at 5° barely binds. The teacher's reward per step drops (5.08 against 5.47), so it is paid
+    somewhere. Where was not measured.
+- **Seed 707 still falls at the onset.**
+  - Under `measured`, 8 of R6H's 10 falls are 707's: line 1, steps L 1, push 1, wander 2 (both forward at
+    3.3 s, the onset fall), route 1, cables 2.
+  - Under `off`, 7 of 10: line 3, push 3, wander 1.
+  - R6 seed 84 had 11 of 13 (line 3, push 3, wander 2, cables 3) and 3 of 4.
+- **The falls drop:** 10 → 10 of 192, against R6's 4 → 13. d0 has **0 falls and 24 of 24 room passes under
+  `measured`**, the only clean `measured` card set of any student. On 32 seeds, d0 has 20 and d2 25 of 160
+  (R6 d1 20, d0 22).
+- **The cost is travel:** 1.01 / 1.11 / 1.10 m in range under `measured` (R6 1.05 / 1.18 / 1.11).
+  - Beats the reference + feedback: 0 of 3 under `off` and 2 of 3 under `measured`. d1 misses at 0.18 m/s by
+    0.01 m.
+  - On 32 seeds, line_1m passes drop to 0–2 of 32 (R6 5–7).
+- **Kicks are slightly worse at speed:** 0.03–0.3 at 0.12 m/s 6 / 8 / 8 (R6 6 / 4 / 7), at 0.24 m/s 12 / 14
+  (R6 8 / 8), at 0.06–0.6 28 / 27.
+- **Heading drift on line_1m** (16 seeds, |yaw| per metre walked, mean): 28.7 / 26.7 / 25.6°/m for d0 / d1 / d2
+  (R6 d1 30.2, v3 11.8). It now turns right: left turns in 4 / 2 / 7 of 16 walks (R6 d1 14).
+- **The wall:** every touching wander episode survives on 8 seeds (19 / 19 `measured`, 22 / 22 `off`). On 32
+  seeds, 27 / 29 and 26 / 28 survive. The turn is achieved as at zero action (0.30 rad/s). |a| is the same engaged
+  and not.
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6h_labc d0 | off | 1 | 0 / 0 | 0 | 1 | 0 (8) | 0 (8) | 1 (6) | 3 | 22 | 67 % | 1.26 | 1.07 / 1.28 / 1.24 (0/0/0) | 7.1 / 5.7 / 9.6° | 0.13, 0 % | **PASS** | no: travel |
+| **r6h_labc d0** | **measured** | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 0 (8) | **0** | **24** | – | 1.23 | 1.02 / 1.11 / 1.13 (0/1/0) | 6.7 / 5.4 / 9.0° | 0.14, 0 % | **PASS** | **yes** |
+| r6h_labc d1 | off | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 1 (6) | 4 | 21 | 75 % | 1.42 | 1.06 / 1.29 / 1.15 (0/0/1) | 6.5 / 5.6 / 9.5° | 0.13, 0 % | **PASS** | no: travel |
+| r6h_labc d1 | measured | 1 | 1 / 0 | 0 | 1 | 1 (7) | 1 (7) | 3 (5) | 8 | 19 | 75 % | 1.29 | 1.02 / 1.10 / 1.07 (0/1/0) | 6.5 / 5.5 / 9.0° | 0.14, 0 % | **PASS** | no: travel |
+| r6h_labc d2 | off | 1 | 0 / 0 | 0 | 1 | 0 (8) | 0 (8) | 1 (6) | 3 | 22 | 0 % | 1.40 | 1.05 / 1.21 / 1.12 (0/1/1) | 7.1 / 6.0 / 9.8° | 0.14, 0 % | **PASS** | no: travel |
+| r6h_labc d2 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (6) | 2 | 21 | 100 % | 1.26 | 1.00 / 1.13 / 1.10 (0/1/1) | 6.8 / 5.7 / 9.3° | 0.14, 0 % | **PASS** | **yes** |
+
+(The "in range" falls are on the 11 s probe at 0.18 / 0.24 m/s. The b1r term is travel ≥ 0.85 m, so it is still
+met.)
+
+**Against R6 seed 84** (8 seeds):
+
+| arm (students) | chain | walking falls of 192 | seed 707: line / steps / push / wander / route / cables (total) | b1r gate | beats ref + fb | lean median; 707 | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | mean abs a |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R6H (3)** | off | 10 | 3 / 0 / 3 / 1 / 0 / 0 (7) | 3 | 0 | 7.1°; 9.5–9.8° | 1.06 / 1.26 / 1.17 | 65 | 3 / 0 / 0 / 3 / 1 / 0 / 3 | 0.14 |
+| **R6H (3)** | measured | 10 | 1 / 1 / 1 / 2 / 1 / 2 (8) | 3 | 2 | 6.7°; 9.0–9.3° | 1.01 / 1.11 / 1.10 | 64 | 1 / 1 / 0 / 1 / 2 / 1 / 4 | 0.14 |
+| R6 seed 84 (3) | off | 4 | 1 / 0 / 1 / 0 / 0 / 1 (3) | 3 | 0 | 6.1°; 7.4–9.0° | 1.05 / 1.26 / 1.23 | 69 | 1 / 0 / 0 / 1 / 0 / 0 / 2 | 0.16 |
+| R6 seed 84 (3) | measured | 13 | 3 / 0 / 3 / 2 / 0 / 3 (11) | 3 | 2 | 6.0°; 7.5–8.5° | 1.05 / 1.18 / 1.11 | 65 | 3 / 0 / 0 / 3 / 2 / 0 / 5 | 0.16 |
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not |
+|---|---|---|---|---|---|---|---|---|
+| R6H d0 | 4 (2) | 4 (0) | 2 (30) | 3 (29) | 7 (23) | **20** | 29 / 2; 77; 1 | −0.024; +0.30; 0.151 / 0.158 |
+| R6H d2 | 6 (0) | 5 (0) | 3 (29) | 4 (27) | 7 (22) | 25 | 28 / 2; 74; 2 | −0.021; +0.30; 0.150 / 0.157 |
+| R6 d1 (18.1) | 4 (7) | 4 (0) | 2 (30) | 2 (30) | 8 (24) | 20 | 28 / 2; 58; 1 | −0.028; +0.34; 0.194 / 0.192 |
+| v3, zero action | 4 (10) | 4 (0) | 8 (24) | 9 (23) | 10 (20) | 35 | 25 / 7; 60; 5 | −0.045; +0.30; – |
+
+**Kicks** (`measured`; falls of 32): 0.03–0.3 at 0.12 m/s d0 / d1 / d2 6 / 8 / 8; at 0.24 m/s d0 / d2 12 / 14; at
+0.06–0.6 28 / 27.
+
+**Teacher** `r6h_labc`:
+- training-eval episode 353 steps at 303M (302–355), reward per step 5.08; `policy_dist_mean_std` 0.100 at the
+  end;
+- walking falls 6 / 4, wander upright 7, route 8 (`off`), room passes 21 / 22;
+- in range 1.04 / 1.21 / 1.11 and 0.99 / 1.09 / 1.15 m, lean 7.8 / 6.3 / 10.2°.
+
+**Heading-drift method** (for R6H, R6A and the ranked table, 18.9): `sim/walk_v9_yaw707.py` from the seed-707
+diagnosis (`robot-walk-v9-film`, `2026-12-23-v9-seed707-yaw.md` §6), copied to scratch and run read-only on this
+worktree's runs. Its `batch` runs line_1m, `measured`, seeds 100 i + 7 for i < 16. The measure is the |yaw change|
+from the walk command's start to its stop, over the path length walked, averaged over the walks.
+- It reproduces the diagnosis: R6 d1 30.2°/m (there 30.0), the zero action 11.8°/m (there 11.5).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
