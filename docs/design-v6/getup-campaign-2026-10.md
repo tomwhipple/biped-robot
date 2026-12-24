@@ -6808,3 +6808,69 @@ Each teacher gets three stock distils. **Pre-committed for the morning:**
 - L3 or SL is *not held* if its seed-137 students repeat (F)'s failure: right clearance under 4 mm on C, drag over 0.30.
 - If seed 137 instead meets (F), the line gets its third seed's verdict before anything else.
 - The control at 136–138 is reported on C and on one-yield C beside the arms at the same seeds.
+
+### Night of 2026-12-23 (evaluated 2026-12-24)
+
+**L3 and SL are closed: their seed-137 students repeat (F)'s failure on plant C. L3 is the clearer case. Over three seeds it clears more on plant D, but it spins much
+more on plant C, both versions: one-yield C rate share 0.81 and 0.92, against 0.06 and 0.23 for the control at the same seeds. So the drag does not explain all of the spin.
+The IL control at seeds 136 and 137 spins much less than IL 129–134 did (one-yield C 0.06 and 0.23, against 0.40), which shows how large the seed spread is. Its
+students give a new lead candidate on the one-yield plant, IL 136 d2. Tonight: #434's pre-registered `--slip-at-sole` arm, three seeds plus three extras, each with a stored same-seed control.**
+Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** The #417 session's v9 jobs ran first (22:03–01:40). Then the legs jobs ran from 01:40 to 06:05: IL c136, L3 `_s1` (seed 137), SL `_s1` (137), IL c137, and L3 `_s2` (138, capped at
+201M of 300M), each with three stock distils. All exited 0, and origin was verified before every job (`train/legs-pin-1222`). No fixer ran last night. SL `_s2` did not fit (53M of 300M) and is now held (below).
+
+**Merged / branched.** On main since the last plan, from others: #437 (`GRADE_ONE_YIELD`), #433 (CoM follows randomised masses), #435 (`--slip-at-sole`, off by default), #438 (pre-flight accepts
+an `--init-from` that an earlier queued job trains). I merged nothing. Tonight's SS jobs run on `main`, because they need #435. The remaining IL control seeds stay on `train/legs-pin-1222`.
+
+**Grading** on main `e4a6a358`, outputs in `/tmp/plan1224/`: the rule probes on D, on C and on one-yield C (`GRADE_ONE_YIELD=1`, now primary), compass and gain on D, and `foot_drag.py` with 3 seeds on C, one-yield C and D.
+Students only, 3 per teacher.
+
+| arm (seed) | drag R / L, one-yield C | clear R / L mm, one-yield C | drag R / L, C | clear R / L mm, C | clear R / L mm, D | rate share one-yield C | rate share C | passes 11-29 rule |
+|---|---|---|---|---|---|---|---|---|
+| IL c136 (control) | 0.36 / 0.30 | 2.0 / 2.0 | 0.45 / 0.34 | 1.0 / 1.9 | 4.8 / 16.1 | 0.23 | 0.44 | 2 / 3 |
+| IL c137 (control) | 0.33 / 0.26 | 2.3 / 1.5 | 0.48 / 0.30 | 1.2 / 0.7 | 3.8 / 14.0 | 0.06 | 0.31 | 2 / 3 |
+| L3 `_s1` (137) | 0.25 / 0.26 | 3.8 / 0.7 | 0.39 / 0.34 | 0.3 / 0.9 | 7.5 / 12.6 | **0.81** | 1.00 | 3 / 3 |
+| L3 `_s2` (138, 201M) | 0.37 / 0.31 | 3.3 / 0.5 | 0.40 / 0.30 | 2.3 / 0.6 | 7.4 / 12.4 | **0.92** | 0.98 | 0 / 3 (falls walking back on D, 6–8 of 8; G 1.25) |
+| SL `_s1` (137) | 0.43 / 0.27 | 1.6 / 2.7 | 0.42 / 0.36 | 0.7 / 0.6 | 8.7 / 17.7 | 0.00 | 0.21 | 0 / 3 (`walk` ×2, compass) |
+| *12-23, seed 136: L3 / SL* | | | | | | *0.75 / 0.40* | *0.98 / 0.60* | |
+
+- x1.5: 0 misses on D, C and one-yield C. Straight share 0.98–1.00. D `steps5` rate trips 0 for every arm. The capped L3 `_s2` (201M) falls walking backward. On D, L3 walks farther (steps5 0.50–0.56 m against 0.41–0.44 m).
+
+**Verdict (pre-committed 12-23).**
+- **L3 not held.** Seed 137 on C: right clearance 0.3 mm (< 4), drag 0.39 (> 0.30). On one-yield C its drag is 0.25 and its clearance 3.8 mm, which is not a strict repeat of the failure. But its spin
+  is far worse than the same-seed control on every seed (one-yield C 0.75 / 0.81 / 0.92 against 0.23 / 0.06), so it misses the 0.15 remedy bar on the harmful side. The effect holds on 3 of 3 seeds.
+- **SL not held.** Seed 137 on C: right clearance 0.7 mm, drag 0.42. Rate share against the same-seed control: +0.17 (136) and −0.06 (137) on one-yield C, so neither seed is 0.15 better. It also loses `walk` travel and compass headings.
+- **What this says about the cause.** L3 lowers the right foot's drag on D and on one-yield C and still spins more. The 12-22 pre-commit's reading applies: the drag is not the whole cause. L3 also walks faster on D. Whether
+  the spin scales with speed is untested. The spin line stays parked (rule 4); this is recorded for when it comes back with robot data.
+
+**Candidate (16 new seeds, 8–23; four probes, 64 walks per cell; body-rate trips / any trip; no falls).** These are the three rule-passing students of last night with at most 2 body-rate trips of 16 on one-yield C,
+plus the incumbent:
+
+| student | D | C (old) | one-yield C | x1.5 falls (D / one-yield C) | G 1.5 falls | compass |
+|---|---|---|---|---|---|---|
+| IZ 106 d2 (candidate since 12-20) | 0 / 0 | 4 / 4 | 0 / 7 | 0 / 4 of 24 (12-23 record) | 11 of 56 | 16 |
+| **IL c136 d2** (`robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2`) | **0 / 0** | 16 / 16 | **1 / 1** | 0 / 0 | **0** | 14 |
+| IL c137 d0 | 0 / 13 | 2 / 14 | 0 / 23 | 0 / 0 | 4 | 15 |
+| IL c137 d1 | 0 / 2 | 18 / 24 | 0 / 16 | 0 / 0 | 19 | 15 |
+
+- **The lead candidate is now IL c136 d2 (rule 0, mine).** On one-yield C, the primary plant since 12-23, it trips once in 64 walks, against 7 for IZ 106 d2. It has no x1.5 or G 1.5 falls.
+  The price: 16 of 64 on the old C (the plant that counts the roll give twice), compass 14 against 16, and 3 trips on `stride1 0.6` (D), a speed the firmware clamps to 0.24.
+  IZ 106 d2 is the runner-up. Its sibling c136 d0 trips 9 of 16, so this is one student and not a property of its teacher. Nothing is flashed.
+
+**Decision (rule 0, mine).**
+- **L3 and SL closed.** SL `_s2` (seed 138) and its distils are held (`queue/held/WHY-1224-sl-s2.txt`).
+- **Tonight: #434's slip-at-sole arm (SS), exactly as pre-registered** in `docs/design-v6/2026-12-23-slip-at-sole.md`. It is the IL recipe with `--slip-at-sole` and nothing else, at seeds 129–131 (counted), with stored IL teachers 129–131 as the same-seed control.
+  Seeds 132–134 run as extras; their controls are also stored. This is not a fourth flag on the parked spin line. It corrects what the reward measures (about 70 % of today's slip charge is not slip). Drag is its measure, and the bars are fixed in that doc:
+  - (A) mean drag of both feet over the 9 students is at most 0.27 (control 0.37), and lower than the same-seed control on at least 2 of 3 teachers;
+  - (N) foot slip is at most 2.2 cm/s; at least 4 of 9 students pass; at most one x1.5 miss and one WALK miss; straight share at least 0.90; D `steps5` rate trips at most 0.15.
+  - The doc's reading table decides. I grade drag on plant C as the doc specifies, and on one-yield C beside it.
+- IL seeds 138–140 and 135 stay queued as candidate-pool replicates; they count toward no verdict. `fallback.job` stays IL (seed 122). Get-up stays out of my queue. v9 belongs to the #417 session.
+
+**Tonight (2026-12-24; 40 jobs, 10 teacher blocks of about 52 min; preflight PASSED 0 bad of 40).** The #417 session's jobs, if it queues any, sort first; whatever does not fit carries over.
+
+| order | run | parent | variable | why |
+|---|---|---|---|---|
+| 1–3 | SS `robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss` (+ `_s1`, `_s2`; seeds 129–131), `main` | IL | `--slip-at-sole` | #434's counted arm |
+| 4–6 | SS `_s3`, `_s4`, `_s5` (seeds 132–134) | IL | `--slip-at-sole` | extras, paired with stored controls |
+| 7–10 | IL `_c138`, `_c139`, `_c140`, `_c135` (`train/legs-pin-1222`) | IL | none | candidate pool |
