@@ -628,6 +628,37 @@ def residual_scale(act_names, residual, pitch=None):
                      for n in act_names], dtype=np.float64)
 
 
+# the reaction-gated pitch authority (R8, #417 section 21): the sagittal chain's residual scale is
+# walk_ref_residual_pitch (S1) while walking and walk_ref_residual_pitch_react (S2) while v3's wall
+# reaction is engaged, blended by the reaction's own level h: S1 + (S2 - S1) h. h is the state's
+# WREF_N-th float (react_step: ramps in over rx_rise 0.2 s at a trigger, 1 for the timer's 2.5 s, out
+# over rx_fall 0.5 s), as the reference uses it to blend its own command.
+def residual_react_delta(act_names, residual, pitch, react):
+    """the per-joint scale's increment at a full gate (rad per action unit, float64, policy order):
+    react - pitch on each leg's hip pitch, knee and ankle pitch, 0 on every other joint. The scale in
+    force is residual_scale(act_names, residual, pitch) + g x this (residual_react_scale)"""
+    if pitch is None:
+        raise ValueError("walk_ref_residual_pitch_react needs walk_ref_residual_pitch (the base pitch scale)")
+    react = float(react)
+    if not react >= 0.0:
+        raise ValueError("walk_ref_residual_pitch_react must be >= 0")
+    base = residual_scale(act_names, residual, pitch)          # validates residual and pitch
+    return np.array([react - float(pitch) if (n[:2] in ("L_", "R_") and n[2:] in RESIDUAL_PITCH_JOINTS)
+                     else 0.0 for n in act_names], dtype=base.dtype)
+
+
+def react_gate(s):
+    """the gate of the reaction-gated pitch authority, from the reference state s (..., n) after this
+    tick's step: v3's reaction level h (0 walking, 1 reacting), numpy or jax"""
+    return s[..., WREF_N]
+
+
+def residual_react_scale(base, delta, g):
+    """the residual map's per-joint scale with one env's gate g (a scalar): base + g x delta. g 0 gives
+    base exactly (the R7 map); delta 0 (react == pitch) gives base for any g"""
+    return base + g * delta
+
+
 def wref_n(K):
     """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
     WREF_N + WREF_V3_EXTRA for v3"""
