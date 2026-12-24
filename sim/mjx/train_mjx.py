@@ -670,7 +670,7 @@ def make_parser():
                         "(bit-identical); config.json records walk_ref_residual_pitch, the referee "
                         "and the distil inherit it")
     p.add_argument("--walk-ref-residual-pitch-react", type=float, default=None,
-                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3 and "
+                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3/analytic4 and "
                         "--walk-ref-feedback (#417 R8): the sagittal chain's residual scale while "
                         "v3's wall reaction is engaged, blended with --walk-ref-residual-pitch by the "
                         "reaction's own level h (0.2 s ramp in at a shoulder trigger, held through "
@@ -1562,7 +1562,7 @@ def build_env_kw(args):
             raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-residual-pitch")
         if not getattr(args, "walk_ref_feedback", False):
             raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-feedback (the wall "
-                             "reaction runs in v3's feedback controller)")
+                             "reaction runs in the analytic3/analytic4 feedback controller)")
         if args.walk_ref_residual_pitch_react < 0.0:
             raise SystemExit("--walk-ref-residual-pitch-react must be >= 0")
         env_kw["walk_ref_residual_pitch_react"] = args.walk_ref_residual_pitch_react
