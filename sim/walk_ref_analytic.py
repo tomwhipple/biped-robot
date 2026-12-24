@@ -470,6 +470,9 @@ def ref_q(K, phase, freq, cmd3, eng, xp=np, clip=True, fb=None):
             st = xp.where(sw[..., i], 0.0, 1.0)
             q = xp.concatenate([q[..., :4], q[..., 4:5] + (st * fb["ankle"])[..., None], q[..., 5:6]
                                 + (st * fb["ankle_roll"])[..., None]], axis=-1)
+            if "ankle_leg" in fb:                       # v5: this leg's own stance-ankle trim
+                q = xp.concatenate([q[..., :4], q[..., 4:5] + (st * fb["ankle_leg"][..., i])[..., None],
+                                    q[..., 5:]], axis=-1)
         if clip:
             am = K["ankle_max"]
             q = xp.concatenate([q[..., :4], xp.clip(q[..., 4:5], -am, am), q[..., 5:]], axis=-1)
@@ -590,6 +593,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_V3
     if spec == "analytic4":
         return WALK_REF_V4
+    if spec == "analytic5":
+        return WALK_REF_V5
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -664,6 +669,8 @@ def residual_react_scale(base, delta, g):
 def wref_n(K):
     """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
     WREF_N + WREF_V3_EXTRA for v3"""
+    if K.get("v5"):
+        return WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA
     if K.get("v3"):
         return WREF_N + WREF_V3_EXTRA
     return WREF_N + (WREF_V2_EXTRA if K.get("v2") else 0)
@@ -911,6 +918,61 @@ V4_PARAMS = dict(
 )
 WALK_REF_V4 = os.path.join(HERE, "walk_ref_v6ar_v4.npz")
 
+# --------------------------------------------------------------------------- version 5
+# The analytic controller v5 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 23): v4 with the wall
+# reaction's ramp-in at 0.08 s (rx_rise; v4 one tick, a 22 deg leg-target step: too harsh for the servos) and
+# terms for the walk onset, all off at 0 unless the committed values below say otherwise. State: v3's 23 floats
+# + WREF_V5_EXTRA (4): the time since the move began (the sway engagement left 0), the time since the step
+# engagement left 0, and the two stance trims (L, R).
+#   gate       (on_gate) the step engagement waits, after the sway, until the capture pitch is within on_gate
+#              (the body settled over the feet), at most on_gate_t s past the sway's ramp: a state-based start
+#   onset      an acceleration limit on the forward speed walked from the first step (on_a, m/s^2); over the
+#              first on_t s of stepping (a window fading 1 -> 0): extra stance-ankle gain on the capture pitch
+#              (on_ka) and on the pitch rate (on_kd, rad per rad/s), the trunk on_dx m forward over the feet
+# Section 23 measured every term on seeds 6407-12707 and committed them all at 0: none removes the walk-onset
+# fall (a per-leg pitch-chain calibration asymmetry), and each one that delays it costs falls on the training
+# chain (train-slow). v5 as committed is v4 with the 0.08 s ramp-in.
+#   trim       (st_k) each leg's mean torso-pitch deviation while it alone carries the body (low-pass st_tau s,
+#              held otherwise) fed back on that leg's stance ankle: the per-leg sagittal error a calibration
+#              offset leaves (one leg leans the body forward, the other back) is trimmed out step by step
+V5_PARAMS = dict(
+    v5=1.0,
+    rx_rise=0.08,        # s: h's ramp in (v4: one tick; v3: 0.2 s); 0.08: the leg targets step over 4 ticks
+    on_gate=0.0,         # rad: |capture pitch| under this before the first step (0: off, the timed start)
+    on_gate_t=1.0,       # s: ... the longest wait past the sway's ramp
+    on_t=0.0,            # s: the onset window (0: off)
+    on_a=0.0,            # m/s^2: the forward speed walked <= on_a x the time since the first step (0: off)
+    on_ka=0.0,           # extra stance-ankle gain on the capture pitch in the window (rad per rad)
+    on_kd=0.0,           # extra stance-ankle gain on the pitch rate in the window (rad per rad/s)
+    on_dx=0.0,           # m: the trunk forward over the feet in the window (both feet's targets back)
+    st_k=0.0,            # the stance trim's gain on the stance ankle (rad per rad of mean deviation; 0: off)
+    st_tau=1.0,          # s: the trim's low-pass while that leg is in single support
+    st_max=0.06,         # rad: the trim's clip
+)
+WREF_V5_EXTRA = 4       # time since the move began, time since the first step, stance trims (L, R)
+WALK_REF_V5 = os.path.join(HERE, "walk_ref_v6ar_v5.npz")
+
+
+def onset_step5(K, eng_old, eng, mv, t_mv, t_st, cap_p, dt, xp=np):
+    """v5's onset timers and the state-based step start: (engagement, time since the move began, time since
+    the first step). cap_p: the capture pitch of the previous tick (rad, the feedback state)"""
+    if K["on_gate"] > 0.0:
+        wait = ((eng_old[..., 1] <= 0.0) & (xp.abs(cap_p) >= K["on_gate"])
+                & (t_mv < K["t_sway_on"] + K["on_gate_t"]) & mv)
+        eng = xp.stack([eng[..., 0], xp.where(wait, eng_old[..., 1], eng[..., 1])], axis=-1)
+    t_mv = xp.where(eng[..., 0] > 0.0, t_mv + dt, 0.0 * t_mv)
+    t_st = xp.where(eng[..., 1] > 0.0, t_st + dt, 0.0 * t_st)
+    return eng, t_mv, t_st
+
+
+def trim_step5(K, tr, dev_p, phase, eng, dt, xp=np):
+    """v5's stance trims (..., 2): each leg's low-passed torso-pitch deviation while it alone is on the floor
+    (the other leg swinging) and the gait stepping; held otherwise"""
+    sw, _ = swing_u(K, phase, xp)
+    single = xp.stack([sw[..., 1], sw[..., 0]], axis=-1) & (eng[..., 1] >= 1.0)[..., None]
+    k = dt / max(K["st_tau"], dt)
+    return xp.where(single, tr + k * (dev_p[..., None] - tr), tr)
+
 
 def react_len(K):
     """the reaction's full length from a trigger, s: v3 rx_back + rx_turn, v4 plus rx_pause"""
@@ -968,6 +1030,12 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
     mv = is_moving(K, cmd3, xp)
     cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
     eng = eng_step(K, eng, mv, dt, xp)
+    v5 = bool(K.get("v5"))
+    if v5:                                              # v5: the onset timers and the step start's gate
+        n3 = WREF_N + WREF_V3_EXTRA
+        x5 = s[..., n3:n3 + WREF_V5_EXTRA]
+        eng, t_mv, t_st = onset_step5(K, s[..., 0:2], eng, mv, x5[..., 0], x5[..., 1], s[..., 11], dt, xp)
+        tr = x5[..., 2:4]
     rest = s[..., 5:WREF_N]
     ext = s[..., WREF_N:WREF_N + WREF_V3_EXTRA]
     fb = None
@@ -997,9 +1065,31 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
                 rx = xp.stack([-K["rx_ret"] * wb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
             cmdw = (1.0 - h)[..., None] * cmdf + h[..., None] * rx
             fb = dict(fb, lift=1.0 - K["rx_lift"] * h * wb)
+        if v5:
+            # v5's onset window and stance trims (section 23)
+            # (each term is skipped outright at 0, so the committed v5 -- all of them 0 -- is v4 with rx_rise
+            # 0.08 bit for bit in the targets and the first 23 floats of the state)
+            gl = smoothstep(eng[..., 1], xp)
+            tr = trim_step5(K, tr, dev[..., 0], phase, eng, dt, xp)
+            if K["on_t"] > 0.0:
+                w = xp.clip(1.0 - t_st / K["on_t"], 0.0, 1.0) * gl
+                am = K["fb_a_max"]
+                ank = (K["on_ka"] * cap[..., 0] + K["on_kd"] * gyro[..., 1]) * w
+                dxo = K["on_dx"] * w
+                fb = dict(fb, ankle=xp.clip(fb["ankle"] + ank, -am, am),
+                          foot=fb["foot"] - xp.stack([dxo, 0.0 * dxo], axis=-1)[..., None, :])
+            if K["st_k"] > 0.0:
+                fb = dict(fb, ankle_leg=K["st_k"] * xp.clip(tr, -K["st_max"], K["st_max"]) * gl[..., None])
+            if K["on_a"] > 0.0:                         # the forward speed's acceleration limit from the first step
+                vx = cmdw[..., 0]
+                vx = xp.where(vx > 0.0, xp.minimum(vx, K["on_a"] * t_st), vx)
+                cmdw = xp.concatenate([vx[..., None], cmdw[..., 1:]], axis=-1)
     g = xp.stack([xp.where(cmdw[..., 0] < 0.0, K["k_back"], 1.0), cmdw[..., 1] * 0.0 + K["k_vy"],
                   cmdw[..., 2] * 0.0 + K["k_wz"]], axis=-1)
     q = ref_q(K, phase, freq, cmdw * g, eng, xp, fb=fb)
+    if v5:
+        x5n = xp.concatenate([t_mv[..., None], t_st[..., None], tr], axis=-1)
+        return xp.concatenate([eng, cmdf, rest, ext, x5n], axis=-1), q
     return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
 
 
@@ -1050,7 +1140,9 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v4"):
+    if K.get("v5"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS}}
+    elif K.get("v4"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS}}
     elif K.get("v3"):
         params = {k: K[k] for k in dict(PARAMS, **V2_PARAMS, **V3_PARAMS)}
@@ -1061,7 +1153,8 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v4 2026-12-23" if K.get("v4") else
+             version=np.array("walk_ref_analytic v5 2026-12-24" if K.get("v5") else
+                              "walk_ref_analytic v4 2026-12-23" if K.get("v4") else
                               "walk_ref_analytic v3 2026-12-23" if K.get("v3") else
                               "walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
     return path
@@ -1185,7 +1278,7 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
+    extra = (dict(walk_ref="analytic5" if K.get("v5") else "analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
                   "analytic2" if K.get("v2") else "analytic",
                   walk_ref_residual=0.15,
                   walk_ref_feedback=bool(feedback))
@@ -1541,15 +1634,17 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False, v4=False):
-    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
+def _params(items, v2=False, v3=False, v4=False, v5=False):
+    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
          else dict(V2_PARAMS) if v2 else {})
+    v4 = v4 or v5
     v3 = v3 or v4
     v2 = v2 or v3
     for it in items or []:
         k, _, v = it.partition("=")
         if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
-                and not (v4 and k in V4_PARAMS):
+                and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1570,6 +1665,9 @@ def main(argv=None):
         p.add_argument("--v4", action="store_true",
                        help="the analytic controller v4 (v3 + V4_PARAMS: the posture response at the wall; "
                             "section 22)")
+        p.add_argument("--v5", action="store_true",
+                       help="the analytic controller v5 (v4 + V5_PARAMS: the 0.08 s ramp-in, the walk-onset "
+                            "terms and the stance trim; section 23)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1581,7 +1679,8 @@ def main(argv=None):
                            help="add the measured servo response (referee_env chain), e.g. sts2026:8, "
                                 "or an eval_precision --servo-chain name (measured, train-slow, ...)")
         if name == "record":
-            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz, v3: _v3.npz, v4: _v4.npz)")
+            p.add_argument("--out", default=None, help="default sim/walk_ref_v6ar.npz (v2: _v2.npz, v3: _v3.npz, v4: _v4.npz, "
+                                                           "v5: _v5.npz)")
         if name == "film":
             p.add_argument("--out", required=True)
             p.add_argument("--view", default="side")
@@ -1591,7 +1690,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3, a.v4)
+    P = _params(a.set, a.v2, a.v3, a.v4, a.v5)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1631,7 +1730,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+        print(record(a.out or (WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
                                else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
