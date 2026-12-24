@@ -5373,7 +5373,7 @@ Falls by seed, `measured`: wander 107, 307 (backward, within 1.5 s of a contact,
 | **R12 seed 84** | off | 5 | 0 / 0 / 0 / 3 | 3 | 3 (v6) | 1.9 / 2.0 / 1.8°; 5.6–5.8° | 1.04 / 1.36 / 1.35 | 65 | 0 / 0 / 0 / 0 / 0 / 0 / 5 | 0.181 / 0.143 (0.009 / 0.021) |
 | **R12 seed 84** | measured | 5 | 0 / 0 / 1 / 1 | 3 | 3 (v6) | 2.3 / 2.3 / 2.2°; 5.8–5.9° | 1.04 / 1.26 / 1.24 | 67 | 0 / 0 / 0 / 0 / 2 / 1 / 2 | 0.183 / 0.145 (0.009 / 0.022) |
 | R7 seed 84 on v6 (25.2) | off / measured | 1 / 3 | 0 / 0 / 0 / 0; 0 / 0 / 0 / 1 | 3 / 3 | 1 / 3 (v6) | 1.9 / 1.6 / 1.9°; 2.0 / 1.7 / 2.1° | 1.03 / 1.27 / 1.27; 1.00 / 1.25 / 1.24 | 71 / 66 | wander 1 / 1, cables 0 / 2 | – |
-| R7 seed 84 (§20.1) | off / measured | 5 / 7 | 0 / 2 / 0 / 0; 0 / 3 / 0 / 0 | 3 / 2 | 0 / 3 (v3) | 1.6 / 1.6 / 1.7°; 1.9 / 1.7 / 2.0° | 1.01 / 1.24 / 1.23; 0.98 / 1.22 / 1.20 | 67 / 63 | wander 4 / 7, cables 1 / 0 | 0.122 / 0.144 (0.006 / 0.022) |
+| R7 seed 84 (§20.1) | off / measured | 5 / 7 | 0 / 2 / 0 / 0; 0 / 3 / 0 / 0 | 3 / 2 | 0 / 3 (v3) | 1.6 / 1.6 / 1.7°; 1.9 / 1.7 / 2.0° | 1.01 / 1.24 / 1.23; 0.98 / 1.22 / 1.20 | 67 / 63 | wander 4 / 7, cables 1 / 0 | 0.124 / 0.145 (0.006 / 0.022) |
 
 **Heading drift** (16 seeds, `measured`): d0 / d1 / d2 12.4 / 17.5 / 16.5°/m mean (medians 5.6 / 5.5 / 7.6); signed
 −17 / −28 / −15°; left turns 9 / 7 / 10 of 16; no fall; 1.4–1.6 s pitch 2.9 / 2.8 / 2.8°; 707 spins (−73 / −34 /
@@ -5423,6 +5423,73 @@ Falls by seed, `measured`: wander 107, 307 (backward, within 1.5 s of a contact,
 **Teacher** `r12_labc`: training-eval episode 339 steps at 303M (305–356), reward per step 5.43, `policy_dist_mean_std`
 0.093 (R7 341, 5.39, 0.093); walking falls 0 / 1, wander upright 8, route 8 (`off`), room passes 23 / 23; in range
 1.00 / 1.36 / 1.36 and 1.04 / 1.23 / 1.22 m; lean 3.8 / 3.1 / 5.8°.
+
+### 25.4 R12 seed 85 (`robot_v9_walk_r12_labc_s1`; graded 09:26–09:50)
+
+**Controller check:** as seed 84 (v6 from the config; the zero action on the teacher's config = §24.6's rows on both
+chains, probe 1.01 / 1.28 / 1.28 and 0.85 / 1.16 / 1.16 m).
+
+**Answer: the cleanest family so far everywhere but the cables.**
+- **b1r and beats-v6 3 of 3 on both chains. Walking falls 7 → 10 of 192** (R7 seed 85 10 → 15; on v6 5 → 5), and
+  **every one is in `lab_cables`, except one late route fall on 707**. No wander fall on 8 seeds on either chain;
+  41 of 41 touching episodes survive.
+- **Lean 1.6–1.7°** under `measured` (`line_1m` median; R7 seed 85 1.7–1.9°), 1.8–2.2° under `off`; 32 seeds 1.7–1.8°.
+  The pitch-chain |a| is R7's (0.134 against 0.129; hip pitch −0.14 / −0.13 on `line_1m`).
+- **Drift 7.4 / 10.1 / 7.3°/m** (medians 4.4 / 6.2 / 5.4), no bias (9 / 10 / 7 of 16 left). 707 walks at 7–15°/m; the
+  largest single walk is d1's 1307 (+35°/m).
+- **Cables are the cost:** 7 / 9 falls of 24 (R7 seed 85 5 / 9; on v6 3 / 5), all after touching the cable, 5 forward,
+  2 back, 2 sideways under `measured` (307 ×3, 507 ×2, 707 ×2, 107, 607). On 32 seeds 6–9 of 32 (R7 s85 5–11).
+- **Kicks** (0.03–0.3 at 0.12 m/s): 3 / 5 / 4 of 32 (R7 seed 85 8 / 10 / 10; on v6 3 / 6 / 5).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r12_labc_s1 d0 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (5) | 2 | 21 | 0 % | 1.30 | 1.04 / 1.30 / 1.30 (0/0/0) | 3.3 / 1.7 / 4.8° | 0.14, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d0 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 1 (7) | 3 (4) | 4 | 19 | 50 % | 1.11 | 1.06 / 1.30 / 1.30 (0/0/0) | 3.2 / 1.7 / 4.7° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (6) | 2 | 22 | 100 % | 1.25 | 1.03 / 1.30 / 1.31 (0/0/0) | 3.4 / 2.0 / 4.9° | 0.14, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d1 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 4 (4) | 4 | 20 | 75 % | 1.09 | 1.01 / 1.30 / 1.30 (0/0/0) | 3.2 / 1.8 / 4.8° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d2 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 3 (5) | 3 | 21 | 33 % | 1.25 | 1.05 / 1.30 / 1.29 (0/0/0) | 3.2 / 1.7 / 4.6° | 0.14, 0 % | **PASS** | **yes** |
+| **r12_labc_s1 d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (5) | **2** | 21 | 50 % | 1.12 | 1.04 / 1.31 / 1.30 (0/0/0) | 3.1 / 1.6 / 4.5° | 0.15, 0 % | **PASS** | **yes** |
+
+**Against R7 seed 85 and R7 seed 85 on v6** (8 seeds):
+
+| family | chain | walking falls of 192 | 707: open floor / wander / route / cables | b1r gate | beats ref | lean, 3 students | in range, mean m | room passes of 72 | wander / route / cables falls (others 0) | mean abs a pitch / roll-yaw (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R12 seed 85** | off | 7 | 0 / 0 / 0 / 2 | 3 | 3 (v6) | 1.9 / 2.2 / 1.8° | 1.04 / 1.30 / 1.30 | 64 | 0 / 0 / 7 | 0.132 / 0.143 (0.007 / 0.021) |
+| **R12 seed 85** | measured | 10 | 0 / 0 / 1 / 2 | 3 | 3 (v6) | 1.7 / 1.7 / 1.6° | 1.04 / 1.30 / 1.30 | 60 | 0 / 1 / 9 | 0.135 / 0.146 (0.007 / 0.022) |
+| R7 seed 85 on v6 (25.2) | off / measured | 5 / 5 | 0 / 1 / 0 / 1; 0 / 0 / 0 / 2 | 3 / 3 | 3 / 3 (v6) | 2.1 / 2.1 / 2.0°; 1.7 / 1.9 / 1.7° | 1.04 / 1.28 / 1.29; 1.03 / 1.29 / 1.29 | 66 / 65 | 2 / 0 / 3; 0 / 0 / 5 | – |
+| R7 seed 85 (§20.4) | off / measured | 10 / 15 | 0 / 3 / – / 0; 0 / 3 / – / 2 | 3 / 2 | 3 / 3 (v3) | 2.1 / 2.2 / 2.1°; 1.7 / 1.9 / 1.7° | 1.03 / 1.27 / 1.28; 1.03 / 1.28 / 1.29 | 58 / 55 | 5 / 0 / 5; 6 / 0 / 9 | 0.129 / 0.136 (0.006 / 0.020) |
+
+**Heading drift** (16 seeds, `measured`): d0 / d1 / d2 7.4 / 10.1 / 7.3°/m mean (medians 4.4 / 6.2 / 5.4); signed +4 /
++7 / +2°; left turns 9 / 10 / 7 of 16; no fall; 1.4–1.6 s pitch 1.6 / 1.7 / 1.6°.
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median (707) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R12 s85 d2** | 0 (14) | 0 (0) | 3 (29) | 0 (32) | 6 (25) | **9** | 29 / 3; 55; 1 | −0.029; +0.32; 0.186 / 0.181 | 1.7° (4.5°) |
+| R12 s85 d1 | 0 (13) | 0 (0) | 2 (30) | 0 (32) | 9 (22) | 11 | 28 / 2; 56; 1 | −0.027; +0.31; 0.186 / 0.183 | 1.8° (4.8°) |
+| R12 s85 d0 | 0 (10) | 0 (0) | 2 (30) | 1 (31) | 9 (20) | 12 | 28 / 2; 74; 2 | −0.028; +0.32; 0.189 / 0.183 | 1.7° (4.7°) |
+| R7 s85 d2 (§20.4) | 3 (9) | 2 (0) | 4 (28) | 3 (29) | 5 (26) | 17 | 27 / 3; 87; 2 | −0.024; +0.30 | 2.0° (5.0°) |
+
+- No line or push fall (R7 s85: 2307, 2607). Wander: 2807 at 5.9–7.5 s (backward) in every student, the rest late
+  contacts. Route: only d0's 707 (31.5 s).
+
+**64 seeds, d2** (the best by the 8-seed `measured` grade; falls of 64, passes in brackets):
+- `measured`: line 0 (26), push 0 (0), wander 5 (59), route 4 (60), cables 16 (44): **25 of 320**; probe 0, 0.97 /
+  0, 1.27 / 0, 1.26 m. `off`: 2 (27), 3 (0), 8 (56), 4 (59), 8 (49): **25**; probe 0, 0.97 / 0, 1.24 / 0, 1.21. The `off`
+  line / push falls are two seeds (5107, 6007, backward at 10–12 s, the same in both cards) and push 4707.
+- R7 s85 d2 (§20.6): 38 / 30; **R7 s85 d2 on v6 (25.2): 20 / 18.** Wander and route beat both (5 / 8 and 4 / 4
+  against 5 / 8 and 1 / 2 on v6), cables are the worst of the three under `measured` (16; on v6 14, on v3 18).
+- The wall, `measured`: 51 of 56 touching episodes survive (91 %; R7 s85 d2 on v6 91 %); `off` 50 / 58 (86 %).
+- Estimated fresh 8-seed pass: **0.97 `measured`, 0.92 `off`** (R7 s85 d2 0.84 / 0.74; on v6 0.98 / 0.93).
+- Kicks (`measured`, of 32): 0.03–0.3 at 0.12 m/s 4, at 0.24 m/s 4, 0.06–0.6 26 (R7 s85 d2 on v6 6, 4, 28).
+- **Rock probe:** one fall in 1536 episodes (−3°, 0.12 m/s, after 4 s); **plain 0 / 0, ±4 0 / 0 of 384** (R7 s85 d2 on v6
+  0 / 3 and 1 / 5, §24.6).
+
+**R12 gate, seed 85:** b1r 3 / 3, beats v6 3 / 3 (both chains), lean 3 / 3 (1.6–1.7° `measured`), 707 open floor 0 on
+every card, drift 3 / 3 (7.3–10.1°/m), rock ±4 0 of 384: **all five met by 3 of 3 students.**
 
 ## Still open
 
