@@ -3324,6 +3324,288 @@ falls move into `lab_wander` (7 of 7, all backward), the b1r gate is 2 of 3 unde
 wander falls are v3's (7 against 8; R6 2). On 32 seeds the total is R6's (19 against 20): the room has traded
 wander for cables. One full pass of five terms (d1).
 
+## 21. Reaction-gated pitch authority (R8) (2026-12-23 night; job files only)
+
+**Question.** R7 (pitch authority 0.05 rad) fixed the open floor and lost the wall: 14 of 18 touching wander
+episodes survive under `measured` against R6's 19 of 19 (§20.1), every wall fall backward. R6 (0.15 everywhere)
+survives the wall but leans 6° and falls forward on calibration-offset draws. Can the pitch chain get R6's
+authority only around a wall contact, gated by v3's own reaction (§16), and keep R7's open floor? Is the reaction
+level h in time for that, or is the helpful pitch action in the 0.02–0.2 s between the contact and the shoulder
+trigger?
+
+**Answer.**
+- **h is in time.** The shoulder trigger fires a median 0.02 s after the first arm contact (p90 0.16–0.17 s). 93 %
+  of R6's post-contact pitch-chain action (1.5 s) comes after it (21.1). Every arm-first R7 wall fall became
+  unrecoverable 0.86–1.94 s after the contact, with h already at 1 (and 1807, leaning on furniture for 6 s, at h 1). The R7 falls that h misses are leg-first contacts with low
+  furniture (shoulders ≤ 1 tick) and the walk-onset draw 707. No shoulder threshold sees those, so a lower threshold
+  buys nothing.
+- **But the gate does not bring back R6's wall survival on R6's own students** (21.2; counterfactual, trained at
+  0.15). With pitch 0.05 + 0.10 h, 82 / 88 % of touching episodes survive: 0.05's 86 / 88 %, not R6's 93 / 92 %.
+  Holding h for 0.5 or 1 s, or stepping to full authority at the trigger, does no better (75–85 %).
+- **The inverse keeps it.** 0.15 while walking and 0.05 while reacting gives 89 / 92 %. R6's wall benefit comes from
+  what its pitch authority does *before* the contact: its posture, +3.0° torso pitch at the contact against R7's
+  0.0°. It does not come from the pitch action during the reaction. The same lean is what R7 removed on purpose.
+- **On R7's own student** (trained at 0.05), gating up to 0.15 at grading time adds wander falls (7 → 9 of 32). The
+  policy never saw the extra authority.
+- **Built anyway, as asked, default off:** `--walk-ref-residual-pitch-react S2`. The sagittal chain's scale is
+  `S1 + (S2 − S1) h`, with S1 = `--walk-ref-residual-pitch` and h the reaction level in the reference state, in both
+  envs. There is no hold parameter (21.3). Off and react = pitch are bit-identical to the parent 69e644bf (21.5).
+  Parity R34 passes.
+- **What the policy can condition on:** not h. Its observation carries the operator's command, not the reaction's,
+  and the gait clock is unchanged by the reaction. It can only infer the reaction from its leg encoders: they walk
+  the back-off and the turn while the command channel still says forward. A genuinely unused slot exists (21.4).
+  It is left alone in R8.
+- **Arm R8** (job files, not queued): R7's line plus `--walk-ref-residual-pitch-react 0.15`, seeds 84–86, three
+  distils each. The counterfactual gives it no support: it can only work if training finds a reaction-specific
+  pitch response that R6 never needed (21.6).
+
+### 21.1 Contact timing (measured; R6 d1 and R7 d1 students, `lab_wander`, 32 seeds, `measured`)
+
+**Method.**
+- A read-only wrapper of `eval_precision.main()` (`/tmp/r8w/timing.py`) logs every control tick right after the
+  env's `_walk_ref_tick`: h, the timer, the turn side, the shoulders' deflection from their baselines, the torso pitch
+  (forward +), the robot bodies touching the world, and the action.
+- *Events* are first world contacts after ≥ 1 s without any (§16.2's definition). *Detected* means a new trigger
+  (the timer reset) within 0.5 s.
+- The pitch chain's action is the deviation from its mean over the second before the contact, in rad (action × the
+  run's scale).
+- *Unrecoverable* is the tick from which |torso pitch| stays above 15° to the fall.
+- The wrapper reproduces the 32-seed rows: R6 d1 2 falls, R7 d1 7 falls.
+
+| | R6 d1 (0.15) | R7 d1 (0.05) |
+|---|---|---|
+| wander falls; touched episodes survived | 2; 26 / 28 | 7; 20 / 26 |
+| contact events (arm / leg) | 61 (49 / 12) | 60 (52 / 8) |
+| already reacting at contact | 7 | 9 |
+| detected ≤ 0.5 s: n; delay median / p75 / p90 / max | 33; 0.02 / 0.04 / 0.16 / 0.38 s | 37; 0.02 / 0.04 / 0.17 / 0.42 s |
+| detected on the contact tick / ≤ 0.02 s | 4 / 22 | 3 / 26 |
+| not detected (arm / leg) | 21 (10 / 11) | 14 (7 / 7) |
+| mean h after a detected contact, +0.02 / 0.04 / 0.1 / 0.2 / 0.5 s | 0.09 / 0.17 / 0.40 / 0.83 / 0.98 | 0.08 / 0.17 / 0.43 / 0.86 / 0.98 |
+| pitch chain \|dev\| (rad, mean of 6 channels), 0–0.04 / 0.04–0.1 / 0.1–0.2 / 0.2–0.5 / 0.5–1 / 1–1.5 s | 0.022 / 0.024 / 0.024 / 0.016 / 0.011 / 0.015 | 0.006 / 0.007 / 0.007 / 0.005 / 0.004 / 0.004 |
+| share of the pitch chain's \|dev\| (1.5 s after a detected contact) before the trigger | 7.2 % (2.8 s of 49 s) | 5.7 % |
+| torso pitch at contact, median; minimum over 1.5 s, median (p10) | **+3.0°**; −0.7° (−3.3°) | **0.0°**; −3.8° (−6.5°) |
+| events followed by a fall within 3 s | 0 | 4 |
+
+- **R6's action after a contact is small and spread out.** Hip pitch drifts +0.003…+0.009 rad (L), knee
+  +0.001…+0.007, with no sharp transient at the impact. Its |dev| is largest in the first 0.2 s, while h is still
+  ramping (0.09 → 0.83).
+- **Every R7 wander fall** (`falls.py`):
+
+| seed | what | trigger | unrecoverable (\|pitch\| > 15° for good) | h then |
+|---|---|---|---|---|
+| 2207 | L forearm on a wall | +0.04 s | +0.86 s after the contact | 1.00 |
+| 2607 | L forearm | +0.32 s | +0.96 s | 1.00 |
+| 2807 | L forearm, already reacting (fires at 5.2, 5.3, 9.0, 9.2 s) | engaged | +1.94 s | 1.00 |
+| 1807 | head on furniture, 4 fires from 16.8 s | engaged | 21.9 s, falls at 27.6 s | 1.00 |
+| 107 | feet and thighs on low furniture | none (shoulders ≤ 1 tick) | +2.26 s | 0 |
+| 807 | feet, thighs, torso (489 contact ticks) | none (shoulders ≤ 1 tick) | 24.5 s | 0 |
+| 707 | no contact, 3.5 s (before the detector arms at 4 s) | – | – | 0 |
+
+- **The two R6 falls:**
+  - 2807: forearm contact, reacting (h 1) when it toppled.
+  - 1107: a foot contact, no trigger.
+
+**Answer to the timing question.** The helpful pitch action, if it is the post-contact one, happens after h rises.
+Only 6–7 % of it falls between the contact and the trigger, and the falls tip over long after h reached 1. Gating
+on h is not too late. A lower shoulder threshold would catch no fall: the undetected falls are leg contacts that
+leave the shoulders within a tick. "During non-forward commands" is the reaction's own back-off and turn, which is
+h. But 21.2 shows the post-contact action is not where R6's benefit is.
+
+### 21.2 Counterfactual on R6's students (trained at 0.15 on every joint; measured)
+
+**Method.** The CPU referee, `--servo-chain measured`, 32 seeds (100 i + 7).
+- A grading wrapper (`/tmp/r8w/cf.py`) sets the env's per-joint scale every tick, right after the reference's tick:
+  pitch chain `0.05 + 0.10 g`, the other joints the run's 0.15.
+- The rollout is otherwise the referee's. The policy is the student as trained, so its pitch actions are 0.15-trained
+  actions.
+- g = 1 and g = 0 reproduce §19.3's "as trained" and 0.05 rows exactly, falls by seed and lean.
+- Lean: the `line_1m` median tilt at 1.4–1.6 s (`tilt.py`'s window).
+- Wall survival: wander episodes with any robot–world contact that did not fall.
+
+| student | pitch scale | line_1m falls (seeds) | lean median (707) | lab_wander falls (seeds) | wander survived / touched | wander episodes / ticks with g > 0 |
+|---|---|---|---|---|---|---|
+| R6 d1 | 0.15 (as trained; §19.3) | 4 (707, 2307, 2607, 2907) | 4.1° (7.5°) | 2 (1107, 2807) | 26 / 28 (93 %) | – |
+| R6 d1 | 0.05 (§19.3) | 2 (2307, 2607) | 1.3° (3.4°) | 5 (207, 707, 1207, 2807, 3007) | 24 / 28 (86 %) | – |
+| R6 d1 | **0.05 + 0.10 h** | 2 (2307, 2607) | 1.3° (3.4°) | 6 (+2007) | 23 / 28 (82 %) | 19 / 6909 |
+| R6 d1 | 0.05 + 0.10 max(h over 0.5 s) | 2 | 1.3° (3.4°) | 8 (+1507, 2007, 2307) | 21 / 28 (75 %) | 19 / 7275 |
+| R6 d1 | 0.05 + 0.10 max(h over 1.0 s) | 2 | 1.3° (3.4°) | 7 (+2007, 2307) | 22 / 28 (79 %) | 19 / 7632 |
+| R6 d1 | 0.05 + 0.10 [1 while the timer runs, else h] | 2 | 1.3° (3.4°) | 7 (+2007, 2307) | 22 / 28 (79 %) | 19 / 6472 |
+| R6 d1 | *inverse: 0.15 − 0.10 h* | (= as trained) | (= as trained) | 3 (1107, 1507, 2807) | 25 / 28 (89 %) | – |
+| R6 s1 d2 | 0.15 (as trained; §19.3) | 5 (707, 2307, 2407, 2607, 2907) | 6.3° (10.1°) | 2 (1907, 2807) | 23 / 25 (92 %) | – |
+| R6 s1 d2 | 0.05 (§19.3) | 2 (2307, 2607) | 1.4° (4.3°) | 3 (707, 807, 2807) | 23 / 26 (88 %) | – |
+| R6 s1 d2 | **0.05 + 0.10 h** | 2 (2307, 2607) | 1.4° (4.3°) | 3 (707, 807, 2807) | 23 / 26 (88 %) | 21 / 7939 |
+| R6 s1 d2 | 0.05 + 0.10 max(h over 0.5 s) | 2 | 1.4° (4.3°) | 5 (+1107, 2207) | 21 / 26 (81 %) | 21 / 8477 |
+| R6 s1 d2 | 0.05 + 0.10 max(h over 1.0 s) | 2 | 1.4° (4.3°) | 4 (+1107) | 22 / 26 (85 %) | 21 / 8887 |
+| R6 s1 d2 | 0.05 + 0.10 [1 while the timer runs, else h] | 2 | 1.4° (4.3°) | 6 (+1107, 2507, 3007) | 20 / 26 (77 %) | 21 / 7441 |
+| R6 s1 d2 | *inverse: 0.15 − 0.10 h* | (= as trained) | (= as trained) | 2 (1907, 2807) | 23 / 25 (92 %) | – |
+| R7 d1 | 0.05 (as trained) | 3 (2307, 2607, 2907) | 2.2° (5.4°) | 7 (107, 707, 807, 1807, 2207, 2607, 2807) | 20 / 26 (77 %) | – |
+| R7 d1 | *0.05 + 0.10 h (on a 0.05-trained policy)* | 3 | 2.2° (5.4°) | 9 (+2007, 2307) | 18 / 26 (69 %) | 22 / 7741 |
+
+- **The open floor is untouched by any h gate.** No `line_1m` tick has g > 0 on either student (0 triggers on the
+  open floor, as §16.5), so the line and lean columns are the 0.05 row's.
+- **The wall is not restored by the gate.** Every variant is at or below the 0.05 row's survival (82–88 % at h,
+  75–85 % with a hold or a step) against 92–93 % as trained. The hold and the step add falls. 32 seeds resolve
+  differences of about 3 episodes, so these are "no better", not "worse".
+- **The inverse restores it** (89 / 92 % against 93 / 92 %). The pitch authority that saves R6 at walls is the
+  one it has while walking. Before a contact it leans (+3.0° median at contact against R7's 0.0°, 21.1). After the
+  contact it falls less far back (−0.7° against −3.8°).
+- **R7 + gate** (counterfactual on the policy trained at 0.05): 9 falls against 7. Authority the policy has
+  never had does not help it.
+
+### 21.3 The design (built; default off)
+
+- **The scale.** `--walk-ref-residual-pitch-react S2` sets the scale on both legs' hip pitch, knee and ankle pitch
+  to `S1 + (S2 − S1) h`.
+  - S1 is `--walk-ref-residual-pitch`. Every other joint keeps `--walk-ref-residual`.
+  - h is the reaction level after this tick's reference step (§16.3): 0 walking, ramping to 1 over 0.2 s at a
+    shoulder trigger, 1 through the 2.5 s back-off and turn, back to 0 over 0.5 s. The reference blends its own
+    command with the same h.
+- **Single source.** `walk_ref_analytic.residual_react_delta` gives the 12-vector increment at h = 1: S2 − S1 on
+  the pitch chain, 0 elsewhere. `react_gate(s)` reads h from the state, and `residual_react_scale(base, delta, h)` is
+  `base + h · delta`.
+  - `walker_env._action_to_ctrl` and `env_mjx.step` both call them, at the same point in the tick.
+  - The CPU env casts the scale to the action's float32 before the product, as R7 does. env_mjx holds the
+    increment as float32.
+- **Requirements.** `--walk-ref-residual-pitch`, `--walk-ref analytic3` and `--walk-ref-feedback`; the reaction
+  runs only in v3's feedback controller. The envs, train_mjx and preflight each reject a missing one. S2 ≥ 0.
+- **No hold or decay parameter.** h already stays at 1 for the timer's 2.5 s after the last trigger, and fades over
+  0.5 s. Every contact-linked R7 fall was unrecoverable 0.86–1.94 s after the contact, inside that window. A 0.5 or
+  1 s hold did no better in 21.2.
+- **Plumbing.**
+  - train_mjx: the flag → env_kw → config.json `walk_ref_residual_pitch_react` (and the `train` block).
+  - Preflight: the flag must exist in the clone's train_mjx, S2 ≥ 0, needs `--walk-ref-residual-pitch`,
+    `--walk-ref-feedback` and analytic3; the env is built with it.
+  - The referee (`eval_precision.make_env`: every env parameter in config.json) and the distil
+    (`distill_student.env_kwargs`: every key) inherit it with no change. Tested.
+- **Shapes are unchanged:** 12 actions, 165 observations.
+- **Firmware cost:** six multiply-adds per tick. h is already in the reference's state (§16.7).
+
+### 21.4 What the policy can observe
+
+- **The frame** (55 × 3): 12 leg encoders, 12 joint speeds, the IMU up vector, 3 linear-velocity slots, the gyro,
+  its 12 previous actions, a height slot, sin/cos of the gait clock, and the 7 command channels.
+- **h, the timer and the turn side are not in it.**
+  - The command channels carry the operator's command (`env._cmd`), not the reaction's blended command.
+  - The gait clock runs at the episode's fixed frequency, which the reaction does not change.
+  - Its previous action is its own. The arm servos are not observed.
+- **What it can infer.** The reaction changes the reference's targets: a back-off at 0.05 m/s with half the swing
+  lift, then a 0.5 rad/s turn in place. The leg encoders and speeds follow those targets within the servo chain's
+  delay. So "the legs walk backward or turn while the command says forward" is visible in the 3-frame history, and
+  so is the impact in the gyro and the up vector. That is indirect and a few ticks late.
+- **An unused slot exists.** Under `imu_obs` (this recipe), frame entries 27–29 (linear velocity) and 45 (height)
+  are hard zeros:
+  - in `walker_env._obs` and `env_mjx._obs` ("no sensor → zeroed");
+  - in the firmware's `components/obs/assembler.cpp` (`out[kOffLinVel + i] = 0`, `out[kOffHeight] = 0`).
+  - h could go into the height slot without changing the 165 shape. The firmware would write h there, which it
+    has once the reference runs on the robot.
+  - The command channels 3–6 (crouch, lift, swing dx / dz) are not spare: `ext_mix` trains them.
+- **Not done in R8.** It is a second variable, and it changes the firmware's observation contract. 21.2 also says
+  the post-contact pitch action is not R6's mechanism, so letting the policy see h targets the wrong part. It is
+  the natural follow-up if R8's students show a reaction-specific pitch response that arrives late.
+
+### 21.5 Off is bit-identical, parity, tests (measured)
+
+**Off is bit-identical.** Compared against an export of the parent 69e644bf (`git archive`, the same venv and
+build/), with §19.2's hash script pointed at R7 (`/tmp/r8w/offhash.py`). Hashes are sha256 over the arrays, first
+12 hex digits.
+- **The CPU referee env.** R7 d1's config.json (analytic3, residual 0.15, pitch 0.05, feedback), DR on, chains `off`
+  and `measured`, 3 seeds × 250 steps of uniform random actions, hashed over obs, reward, qpos and qvel. Identical:
+  - amplitude 0.3: `off` aee9acbabcf4 / 42f6d9fdbf10 / d49b7156de4f, `measured` 465eb3fb6730 / 1e0225fd7e2f /
+    ecabc174a83f;
+  - amplitude 1.0: `off` 23bdd943b62e / d77314e9ba9e / 2f145b4a6981, `measured` bec6c136ad51 / fbda38aa93e7 /
+    933f173b60f7.
+  - The same config plus `walk_ref_residual_pitch_react` 0.05 (= the pitch scale, no increment) gives the
+    amplitude-0.3 hashes again.
+- **The MJX env.** R7's flag line through make_parser / build_env_kw (jax impl, the lab world on), 2 keys × 40 steps
+  of random actions, hashed over qpos, qvel, obs and reward. Identical: 7b81e003f70c / 96c282eb081d.
+- **The trainer.** `train_mjx.main()` on R7's line, jax impl, 8 envs, batch 8, unroll 4, 2 minibatches:
+  - `--steps 0`: normalizer 117003636379, policy a111c37368a9, value ee7131cf673d in both (§19.2's: the zero-init
+    policy does not depend on the scales);
+  - `--steps 64` (one PPO update, the env stepped with the policy): normalizer 2986cbafa2fd, policy edae284bb754,
+    value 7b0ad101d465 in both;
+  - config.json's env keys are the same (no `walk_ref_residual_pitch_react`). The `train` block gains
+    `walk_ref_residual_pitch_react: null`.
+
+**Parity R34** (`parity_test.py --residual-pitch-react`): PASS.
+- **a.** The airborne residual walk on v3 at pitch 0.05 / 0.15 while reacting. The reaction is started twice, so
+  h is 0 on 14 ticks, ramping on 68 and 1 on 38 of the 120. qpos 9.6e-12, qvel 7.3e-10, reward 1.5e-9, obs 1.5e-8.
+- **b.** From one synced engaged state (h 0.5, so 0.6 after the tick):
+  - the CPU targets against `clip(ref + (0.05 + 0.10 h) a)`: 1.2e-8 rad (the float32 product);
+  - MJX against CPU on the target in force: 0;
+  - the gate moves the pitch chain off R7's map by up to 0.051 rad, and the other joints by 0.
+- **c.** react = pitch equals R7 bit for bit with a reaction running. With h 0 the option changes nothing (CPU, 20
+  steps each).
+- R34 is in the full parity suite (`main()`).
+
+**Tests.**
+- `tests/test_residual_pitch_react.py`, 12 tests:
+  - default off and not recorded; the helpers;
+  - react = pitch is R7 bit for bit with a forearm push running the reaction; no reaction, no difference;
+  - the gated map follows h through a pushed walk at S2 0.15 and 0;
+  - the MJX vectors, and the envs rejecting a missing pitch scale, missing feedback, analytic2 or S2 < 0;
+  - one MJX step with h forced to 0 and to 1 moves only the pitch chain;
+  - the trainer flag and its rejections; preflight (one pass, four rejections); the distil and referee
+    inheritance;
+  - R34 in a subprocess.
+- **The suite.** Every test file importing walker_env, env_mjx, train_mjx, eval_precision or distill_student (83
+  files: §19.2's 82 plus the new one), `-n 4 -p no:cacheprovider`: 841 passed, 11 skipped, 0 failed (§19.2: 829 +
+  the 12 new).
+
+### 21.6 Arm R8 (job files in `build/jobs/`, not queued)
+
+| job | flags (against R7) |
+|---|---|
+| `1223280001-robot_v9_walk_r8_labc` | R7's line (1223270001) verbatim, `--out` renamed, plus `--walk-ref-residual-pitch-react 0.15`; `--seed 84` |
+| `1223280005-robot_v9_walk_r8_labc_s1` | the same on R7 s1's line, `--seed 85` |
+| `1223280009-robot_v9_walk_r8_labc_s2` | the same on R7 s2's line, `--seed 86` |
+| `…02–04, 06–08, 10–12-distill_…` | three stock distils each (`_s128r24`, `d1 --seed 1`, `d2 --seed 2`) |
+
+- **BRANCH `sim/walk-v9-r8`, 300M steps.** Everything else is R7's: analytic3, feedback, pitch 0.05, kicks 0.06–0.6,
+  clean start, lab world.
+- **Hypothesis.** R8 keeps R7's open floor (0 falls, lean ≤ 3°) and R6's wall survival.
+- **Gate** (students, CPU referee, 8 seeds, graded under `--servo-chain off` and `measured`):
+  - section 19's R7 gate: the b1r gate on both chains, beats the zero-action v3, lean ≤ 3° (`line_1m` median,
+    1.4–1.6 s), seed 707 open-floor falls ≤ 1 of 3 students per card, drift ≤ 15°/m (16 seeds, `measured`);
+  - **plus wander touched-episode survival ≥ 90 %** (32 seeds, `measured`; R6 d1 93 %, R7 d1 77 %, v3 72 %).
+  - R8 is read against R7 and R6 on the same seeds.
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 12 files, `PREFLIGHT_CODE` = this worktree, `NO_NOTIFY=1`):
+  - the three teacher jobs PASS (the env built with the option, nq 24);
+  - the nine distils FAIL only on "infra/night_distill.sh is not on origin/sim/walk-v9-r8", as expected until the
+    branch is pushed. Their message also notes that the teacher trains earlier the same night.
+- **Trainer smoke** (`offhash.py smoke`, each teacher line, jax impl on CPU, the world on). Each line goes through
+  make_parser / build_env_kw / BimoMJXEnv, then `train_mjx.main()` at `--steps 0` with 8 envs, then 2 DR keys ×
+  60 jitted steps of the initial policy's noise.
+  - All three: observation 165, action 12, residual 0.15. The scale is 0.05 on the pitch chain and 0.15
+    elsewhere; the increment at h 1 is 0.10 on L/R hip pitch, knee and ankle and 0 elsewhere.
+  - config.json carries `walk_ref_residual_pitch` 0.05, `walk_ref_residual_pitch_react` 0.15 (also in `train`) and
+    `walk_ref` analytic3.
+  - The initial params are finite. Every step is finite (mean reward 3.26, R7's: the reaction does not fire in
+    60 steps).
+  - Forcing h to 1 on the last state moves the targets. That check is confounded: it also changes the
+    reference's own blended command, and the servo delays hold some joints. The clean check is the unit test on a
+    standing state.
+  - No PPO update was run on the R8 lines: §19.5 measured over 15 minutes of CPU compile per line. The `--steps 64`
+    update on R7's own line above is the trainer's identity check.
+
+**Doubts.**
+- **The counterfactual argues against the hypothesis.** R6's wall survival came with its pitch authority while
+  walking (the inverse gate keeps it). The gate gives authority only while reacting.
+  - R8 can work only if training finds a reaction-specific pitch response that R6, with constant authority, never
+    developed. R6's post-contact pitch action is a 0.01–0.02 rad drift, not a reflex.
+  - The policy also cannot see h (21.4).
+  - The likeliest R8 result is R7's open floor with R7's wall.
+- **The wall and the open floor want the same lever in opposite directions.**
+  - The forward lean that carries R6 through a backward bounce is the lean that topples 707 forward.
+  - Levers this measurement points at, none built:
+    - a forward torso bias in the reference while the reaction backs off. Every contact-linked fall tips backward
+      during or after the back-off, which walks backward right after a backward push;
+    - a stand-still pause before the back-off;
+    - h in the height slot (21.4).
+- **Leg-first contacts (107, 807) and the walk onset (707)** are 3 of R7's 7 wander falls. No arm-based gate reaches
+  them.
+- **32 seeds:** differences of 2–3 falls per row are not resolved. The hold and step rows are "no better", not
+  shown worse.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -3386,3 +3668,8 @@ wander for cables. One full pass of five terms (d1).
     hit): turning toward open space needs a map or a range sensor.
 - **`walk_ref: analytic` resolves at run time** to `sim/walk_ref_v6ar.npz` in the checkout. A later re-record
   changes what an old run's config means. Record a new npz under a new name.
+- **The wall and the open floor pull the pitch authority in opposite directions** (§21). R6's wall survival
+  comes from its pitch authority while walking: its forward posture at the contact. Gating the authority on the
+  reaction does not restore it in the counterfactual; the inverse gate does. R8 (job files) tests whether
+  training changes that. Untried levers: a forward torso bias in the reference during the back-off, a pause
+  before backing off, the reaction level in the unused height slot of the observation.
