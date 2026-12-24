@@ -387,6 +387,8 @@ class State(NamedTuple):
     th_t: jax.Array           # (n_servo,) servo temperature, degC (sim/servo_thermal.py); (0,) when
                               # servo_thermal is off
     th_off: jax.Array         # (n_servo,) 1 = cut off over temperature (latched); (0,) when off
+    wref: jax.Array           # (wref_n(K),) the analytic walking reference's state (walk_ref_analytic
+                              # wref_step: engagement, command filter, feedback); (0,) when off
 
 
 def _quat_yaw(q):
@@ -592,6 +594,9 @@ class BimoMJXEnv:
         w_height: float = 0.0,
         w_energy: float = 0.002,
         w_action_rate: float = 0.05,
+        w_residual: float = 0.0,       # #417: -w mean(a^2) over the policy joints, every tick (the
+        # clipped policy action, before loop-gain DR): under walk_ref_residual action 0 is the
+        # reference, so this prices leaving it. 0 = off (bit-exact). Mirror of walker_env
         w_action_acc: float = 0.0,     # -w sum (a_t - 2 a_t-1 + a_t-2)^2: the action's
         # second difference (Tom 2026-11-03: "avoid big jerks, especially when a joint
         # comes to a stop"), next to w_action_rate's first difference
@@ -755,6 +760,11 @@ class BimoMJXEnv:
         mimic_volume_ref: bool = False,  # #263: the imitation reference for the whole command volume (walker_env.mimic_lead_out): lateral strides lead-foot-out / trail-foot-closes, saturation along the command's direction; False = the cardinal-band reference (bit-exact)
         mimic_turn_ref: bool = False,    # #263, needs mimic_volume_ref: a turn command yaws the soles (hip yaw) per step about the stance hip, lead foot out / trail foot closes, so the reference yaws the body wz/f per cycle (walker_env.mimic_turn_out); False = hip yaws held at home (bit-exact)
         mimic_volume_cal: bool = False,  # #263, needs mimic_volume_ref: the stride amplitudes come from the plant's forward kinematics (walker_env.mimic_travel_cal), so the reference's travel per cycle matches the command below saturation (the fixed gains 1.4 / 1.1 over-travel 1.2-1.44x); False = the fixed gains (bit-exact)
+        walk_ref: str | None = None,     # #417: the analytic walking reference (sim/walk_ref_analytic.py; "analytic" = sim/walk_ref_v6ar.npz, else an npz path): evaluated every tick at the command and the gait clock, it is the imitation reference (w_mimic) instead of _mimic_ref; None = off (bit-exact). Mirror of walker_env
+        walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
+        walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step)
+        walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of walker_env
+        walk_ref_residual_pitch_react: float | None = None,  # rad, needs walk_ref_residual_pitch, walk_ref analytic3/analytic4/analytic5 and walk_ref_feedback (#417 R8): the sagittal chain's residual scale while v3's wall reaction is engaged, blended by its level h: walk_ref_residual_pitch + (this - walk_ref_residual_pitch) h; None = walk_ref_residual_pitch always (bit-exact). Mirror of walker_env
         # -- physics backend ---------------------------------------------------
         # "jax": MJX's JAX pipeline. "warp": MuJoCo Warp (CUDA kernels through
         # mjx impl="warp"; MuJoCo >= 3.15). Warp pools contacts across all envs:
@@ -1528,6 +1538,46 @@ class BimoMJXEnv:
             self._cal_b, self._cal_tb = jp.asarray(_b), jp.asarray(_tb)
             self._cal_ka = tuple(float((_a[-1] - _a[-2]) / (t[-1] - t[-2])) for t in _ta)
             self._cal_kb = float((_b[-1] - _b[-2]) / (_tb[-1] - _tb[-2]))
+        # the analytic walking reference (#417; mirror of walker_env walk_ref): the constants are
+        # python floats (traced as literals), the state one (WREF_N,) vector per env (State.wref)
+        self.walk_ref = walk_ref or None
+        self.walk_ref_residual = float(walk_ref_residual)
+        self.walk_ref_feedback = bool(walk_ref_feedback)
+        self._wr_K = self._wr_idx = None
+        if self.walk_ref is None:
+            if self.walk_ref_residual or self.walk_ref_feedback:
+                raise ValueError("walk_ref_residual / walk_ref_feedback need walk_ref")
+        else:
+            import walk_ref_analytic as _wra             # numpy + xp-generic, shared with the CPU env
+            self._wra = _wra
+            self._wr_K, _idx = _wra.env_setup(self.walk_ref, self._act_names, gait_clock,
+                                              self.cmd_stand_band)
+            self._wr_idx = jp.asarray(_idx)
+            if self.walk_ref_residual < 0.0:
+                raise ValueError("walk_ref_residual must be >= 0")
+        # the residual map's per-joint scale (#417 R7): the python float walk_ref_residual unless
+        # walk_ref_residual_pitch is set (walk_ref_analytic.residual_scale; mirror of walker_env)
+        self.walk_ref_residual_pitch = (None if walk_ref_residual_pitch is None
+                                        else float(walk_ref_residual_pitch))
+        self._wr_scale = self.walk_ref_residual
+        if self.walk_ref_residual_pitch is not None:
+            import walk_ref_analytic as _wra
+            self._wr_scale = jp.asarray(_wra.residual_scale(self._act_names, self.walk_ref_residual,
+                                                            self.walk_ref_residual_pitch), dtype=jp.float32)
+        # the reaction-gated pitch authority (#417 R8; mirror of walker_env): the scale's increment at
+        # a full gate; the gate is v3's reaction level h in the reference state (react_gate)
+        self.walk_ref_residual_pitch_react = (None if walk_ref_residual_pitch_react is None
+                                              else float(walk_ref_residual_pitch_react))
+        self._wr_react_d = None
+        if self.walk_ref_residual_pitch_react is not None:
+            import walk_ref_analytic as _wra
+            if not (self._wr_K is not None and self._wr_K.get("v3") and self.walk_ref_feedback):
+                raise ValueError("walk_ref_residual_pitch_react needs walk_ref analytic3/analytic4/analytic5 "
+                                 "(v3, v4 or v5) with walk_ref_feedback: the wall reaction runs in their "
+                                 "feedback controller")
+            self._wr_react_d = jp.asarray(_wra.residual_react_delta(
+                self._act_names, self.walk_ref_residual, self.walk_ref_residual_pitch,
+                self.walk_ref_residual_pitch_react), dtype=jp.float32)
         self._qpos0 = jp.asarray(m.qpos0)
 
         self._torso_bid = m.body("torso").id
@@ -1580,6 +1630,9 @@ class BimoMJXEnv:
         self.w_energy = w_energy
         self.w_action_rate = w_action_rate
         self.w_action_acc = float(w_action_acc)
+        if not float(w_residual) >= 0.0:
+            raise ValueError(f"w_residual {w_residual!r}: want >= 0")
+        self.w_residual = float(w_residual)
         self.w_qacc = float(w_qacc)
         self.w_joint_speed = float(w_joint_speed)
         self._joint_speed_soft = float(np.radians(joint_speed_soft_dps))
@@ -3226,7 +3279,7 @@ class BimoMJXEnv:
                      ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
                      fs_amp=fs_amp, fs_defl=fs_defl,
                      trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-                     th_t=th_t, th_off=th_off)
+                     th_t=th_t, th_off=th_off, wref=self._wref0())
 
     def reseed(self, first: State, rng: jax.Array, model=None) -> State:
         """Fresh episode that REUSES the cached first physics state (brax-style
@@ -3324,7 +3377,43 @@ class BimoMJXEnv:
             ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
             fs_amp=fs_amp, fs_defl=fs_defl,
             trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-            th_t=th_t, th_off=th_off, metrics=metrics)
+            th_t=th_t, th_off=th_off, metrics=metrics, wref=self._wref0())
+
+    def _wref0(self):
+        """the walking reference's state at an episode start (stand, command filter at 0,
+        feedback unseeded); (0,) when walk_ref is off"""
+        if self._wr_K is None:
+            return jp.zeros((0,), dtype=jp.float32)
+        return jp.zeros((self._wra.wref_n(self._wr_K),), dtype=jp.float32)
+
+    def _walk_ref_tick(self, state):
+        """the analytic walking reference's tick (mirror of walker_env._walk_ref_tick): (its new
+        state, the 12 targets in policy order) at the command and the clock as they stand before
+        this tick's action"""
+        up = self._tk.up_from_quat(state.data.qpos[3:7], xp=jp)
+        gyro = state.data.qvel[3:6]
+        if self.imu_obs:
+            up = state.imu_R @ up
+            gyro = gyro + state.imu_bias
+        arm = self._wref_arm(state) if self._wr_K.get("v3") else None
+        wref, q = self._wra.wref_step(self._wr_K, state.wref, state.cmd[:3], state.gait_phase,
+                                      state.gait_freq, up, gyro, self.control_dt,
+                                      self.walk_ref_feedback, xp=jp, arm=arm)
+        return wref.astype(state.wref.dtype), q[self._wr_idx]
+
+    def _wref_arm(self, state):
+        """the arm servos' (L shoulder, R shoulder, L elbow, R elbow) angles as the firmware reads
+        them: the joint less the calibration offset, at encoder ticks -- the analytic reference v3's
+        wall signal (mirror of walker_env's)"""
+        names = self._wra.WREF_ARM_SERVOS
+        try:
+            idx = np.array([self._sname2i[n] for n in names])
+        except KeyError:
+            raise ValueError(f"walk_ref analytic3 reads the arm servos {names}: this plant lacks some") from None
+        q = state.data.qpos[self._jq0 + idx] - state.zero_off[idx]
+        if self.quantize_ticks:
+            q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
+        return q
 
     def _trim0(self, r_ep):
         """The stance trim's state at an episode start: off, with this episode's learned trims."""
@@ -3382,6 +3471,19 @@ class BimoMJXEnv:
         else:
             target = jp.clip(self._default + self._scale * a_t,
                              self._lo, self._hi)
+        if self._wr_K is not None:
+            # the analytic walking reference (walk_ref): this tick's targets
+            wref, wr_q = self._walk_ref_tick(state)
+            if self.walk_ref_residual > 0.0:
+                # residual walk (mirror of walker_env._action_to_ctrl): reference + correction
+                wr_s = self._wr_scale
+                if self._wr_react_d is not None:
+                    # reaction-gated pitch authority (#417 R8): this tick's gate from the new state
+                    wr_s = self._wra.residual_react_scale(wr_s, self._wr_react_d,
+                                                          self._wra.react_gate(wref))
+                target = jp.clip(wr_q + wr_s * a_t, self._lo, self._hi)
+        else:
+            wref, wr_q = state.wref, None
         if (self.rise_ref_residual > 0.0 and self.ext_cmd
                 and self.recover_mix > 0):
             # residual get-up (2026-10-11): reference + correction while down
@@ -3906,6 +4008,9 @@ class BimoMJXEnv:
                   - self.w_qacc * qacc_sq
                   - self.w_joint_speed * joint_speed_over
                   - self.w_power * power_w)
+        if self.w_residual:
+            # the price of leaving the reference (walk_ref_residual: action 0 is the reference)
+            reward -= self.w_residual * jp.mean(action ** 2)
 
         # gait shaping: on for moving commands, double-support bonus for stand
         sb = self.cmd_stand_band
@@ -4072,7 +4177,10 @@ class BimoMJXEnv:
                    + jp.maximum(q - self._soft_hi, 0.0))
             reward -= self.w_dof_limits * jp.sum(out)
         if self.w_mimic:
-            if self.mimic_march != 0.0:
+            if wr_q is not None:
+                mimic_on_march = None
+                q_ref = wr_q                  # the analytic reference of this tick (walk_ref)
+            elif self.mimic_march != 0.0:
                 # a gait-clock march (mode 4) is a lifted command, which gates
                 # the reference off; mimic_march turns it back on for the march
                 # only (one-leg balance and circles stay off). The draw's first
@@ -4506,7 +4614,7 @@ class BimoMJXEnv:
                                else ser_defl),
                      rp_h=state.rp_h, rp_off=rp_off,
                      fs_amp=state.fs_amp, fs_defl=fs_defl, trim=trim, cmd_tgt=cmd_tgt,
-                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off)
+                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off, wref=wref)
 
 
 

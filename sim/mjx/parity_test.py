@@ -73,6 +73,25 @@ Gates (float64, so precision is not the limiter):
   R29 the servo temperature and over-temperature cutoff (servo_thermal; sim/servo_thermal.py,
       #6): the kernel numpy vs jax, airborne arithmetic with half the servos a hair under the
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
+  R30 the analytic walking reference (walk_ref; sim/walk_ref_analytic.py, #417)
+      (R30v2: the same on the analytic controller v2, walk_ref "analytic2"; section 15)
+      (R30v3: the same on v3, walk_ref "analytic3", with the arm servos' readings; section 16)
+      (R30v4: the same on v4, walk_ref "analytic4": v3 + the posture response at the wall; section 22)
+      (R30v5: the same on v5, walk_ref "analytic5": v4 + the 0.08 s ramp-in and the walk-onset terms; section 23)
+  R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
+      goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
+      --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
+      synced, the chain state step for step, liveness
+  R32 the residual cost (w_residual, #417): airborne residual walk with the cost on; the term
+      itself from one synced state with an action past +-1 (the clipped action is priced); off == w 0
+  R33 the per-joint residual authority (walk_ref_residual_pitch, #417 section 19): airborne residual
+      walk on v3 with the sagittal chain at 0.05 rad; the map against its formula and MJX vs CPU on one
+      synced step; S 0 leaves the pitch channels at the reference; off == S at walk_ref_residual
+  R34 the reaction-gated pitch authority (walk_ref_residual_pitch_react, #417 section 21): airborne
+      residual walk on v3 (pitch 0.05, 0.15 while reacting) with v3's reaction started every 40 steps,
+      so the gate h ramps 0 -> 1 -> 0 inside the block; the map against its formula and MJX vs CPU on
+      one synced engaged step; react == pitch is R7 bit for bit with the reaction running, and with
+      the reaction never engaged the option changes nothing
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -91,6 +110,15 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --cmd-slew       # R23 only
       python parity_test.py --stand-band     # R25 only
       python parity_test.py --servo-thermal  # R29 only
+      python parity_test.py --walk-ref       # R30 only
+      python parity_test.py --walk-ref2      # R30v2 only
+      python parity_test.py --walk-ref3      # R30v3 only
+      python parity_test.py --walk-ref4      # R30v4 only
+      python parity_test.py --walk-ref5      # R30v5 only
+      python parity_test.py --servo-chain    # R31 only
+      python parity_test.py --residual-cost  # R32 only
+      python parity_test.py --residual-pitch # R33 only
+      python parity_test.py --residual-pitch-react # R34 only
 """
 import os
 import sys
@@ -175,6 +203,8 @@ def sync(state, cpu, gpu_env):
               if getattr(cpu, "_th_t", None) is not None else state.th_t),
         th_off=(jp.asarray(np.array(cpu._th_off, dtype=np.float64))
                 if getattr(cpu, "_th_t", None) is not None else state.th_off),
+        wref=(jp.asarray(np.array(cpu._wref, dtype=np.float64))
+              if getattr(cpu, "_wref", None) is not None else state.wref),
     )
 
 
@@ -185,8 +215,9 @@ def _mjx_ncon(state):
 
 
 def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
-              matched_only=False, min_frac=0.8):
+              matched_only=False, min_frac=0.8, sync_fn=None):
     cpu_e, gpu_e, step_e = envs
+    sync_ = sync_fn or sync
     # every SERVO's qpos/qvel, held ones included
     jq, jv = cpu_e._sqpos, cpu_e._sqvel
     obs_c, _ = cpu_e.reset(seed=0)
@@ -196,7 +227,7 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
     used = skipped = 0
     for t in range(n_steps):
         a = act_fn(t)
-        state = sync(state, cpu_e, gpu_e)
+        state = sync_(state, cpu_e, gpu_e)
         # matched_only screens on the SYNCED (pre-step) manifold: the one the
         # step's contact forces are computed from. A post-step screen misses
         # steps where the engines disagree pre-step and re-converge post-step.
@@ -1575,7 +1606,449 @@ def servo_thermal_block():
     return ok_a and ok_b and ok_c and ok_d
 
 
+# -- R30: the analytic walking reference (walk_ref; sim/walk_ref_analytic.py; #417) --------------
+#     a: the reference's tick (wref_step), numpy vs jit-compiled jax, with the feedback, over
+#        random states, commands, clocks and IMU readings;
+#     b: airborne parity of the residual walk on the reference with its feedback and the mimic
+#        on it (the IMU in the loop), the reference state synced like the rest;
+#     c: the reference state and targets step for step from the same synced state;
+#     d: liveness: action 0 is the reference; the env without the option carries an empty state
+#        and pays differently.
+#     name "analytic2" (`--walk-ref2`, R30v2): the same four on the analytic controller v2 (its own
+#        state of wref_n(K) = 21: v1's 14 + the halt's 7; section 15).
+#     name "analytic3" (`--walk-ref3`, R30v3): the same on v3 (state 23: v1's 14 + the wall
+#        reaction's 9; section 16), the tick also fed the arm servos' readings (half of them past the
+#        detector's threshold), and in c the arm readings the two envs give it (_wref_arm) compared.
+#     name "analytic4" (`--walk-ref4`, R30v4): the same on v4 (v3's state; the reaction's timer drawn over
+#        its whole length, so the pause, the back-off ramp and the lean's window are all exercised; section 22).
+#     name "analytic5" (`--walk-ref5`, R30v5): the same on v5 (state 27: v3's 23 + the onset timers and the
+#        stance trims, drawn over the onset window and the trims' clip; section 23).
+def walk_ref_block(name="analytic"):
+    import walk_ref_analytic as wra
+    K = wra.load_consts(wra.resolve_walk_ref(name))
+    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
+           "analytic5": "R30v5"}[name]
+    rng = np.random.default_rng(30)
+    n = 64
+    s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
+    s0[:, 0:2] = np.clip(s0[:, 0:2], 0.0, 1.0)
+    s0[:, 13] = rng.uniform(size=n) < 0.5
+    if K.get("v2") and not K.get("v3"):
+        N = wra.WREF_N
+        s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                   # halt level
+        s0[:, N + 1] = rng.uniform(-0.5, 1.0, n) * K["hb_t"]     # timer (half of them running)
+        s0[:, N + 5] = rng.normal(0.0, 0.08, n)                  # the detector's low-pass
+        s0[:, N + 6] = rng.uniform(0.0, 1.2, n) * K["hb_arm"]    # arming time (some armed)
+    cmd = rng.uniform([-0.1, -0.1, -0.7], [0.2, 0.1, 0.7], (n, 3))
+    ph, fr = rng.uniform(-np.pi, np.pi, n), rng.uniform(0.7, 0.8, n)
+    up = rng.normal([0.0, 0.0, 1.0], 0.05, (n, 3))
+    gy = rng.normal(0.0, 0.5, (n, 3))
+    arm = None
+    if K.get("v3"):
+        N = wra.WREF_N
+        s0[:, N] = np.clip(s0[:, N], 0.0, 1.0)                                    # reaction level
+        s0[:, N + 1] = rng.uniform(-0.3, 1.0, n) * wra.react_len(K)                # timer (most running)
+        s0[:, N + 2] = np.sign(rng.uniform(-1, 1, n))                             # turn side
+        s0[:, N + 3:N + 7] = np.radians([-15.0, -15.0, -95.0, -95.0]) + rng.normal(0, 0.01, (n, 4))
+        s0[:, N + 7] = rng.uniform(0.0, 1.2, n) * K["ad_arm"]                    # time since start
+        s0[:, N + 8] = rng.uniform(size=n) < 0.8                                  # seeded
+        s0[:, N + 1] = np.maximum(s0[:, N + 1], 0.0)
+        cmd[:, 0] = rng.uniform(-0.05, 0.25, n)                                   # mostly forward
+        arm = s0[:, N + 3:N + 7] + rng.normal(0.0, 1.5 * K["ad_thr"], (n, 4))     # half past the threshold
+    if K.get("v5"):
+        N5 = wra.WREF_N + wra.WREF_V3_EXTRA
+        s0[:, N5] = rng.uniform(0.0, 3.0, n)                                      # time since the move began
+        s0[:, N5 + 1] = np.maximum(rng.uniform(-0.5, 3.0, n), 0.0)                # time since the first step
+        s0[:, N5 + 2:N5 + 4] = rng.normal(0.0, 0.04, (n, 2))                      # stance trims
+    worst_k = 0.0
+    for fb in (False, True):
+        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm)
+        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6]))(
+            *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)), None if arm is None else jp.asarray(arm))
+        worst_k = max(worst_k, float(np.max(np.abs(s_np - np.asarray(s_j)))),
+                      float(np.max(np.abs(q_np - np.asarray(q_j)))))
+    ok_a = worst_k < 1e-9
+    print(f"== {tag}-a. walk reference tick, numpy vs jax ({n} states, feedback off/on): "
+          f"{'PASS' if ok_a else 'FAIL'} ==")
+    print(f"   worst {worst_k:.1e}")
+
+    kw = rob_kw(walk_ref=name, walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    ok_b = run_block(f"{tag}-b. residual walk on the analytic reference, feedback on (cmd 0.12, "
+                     "airborne)", 120, air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
+
+    c.reset(seed=0)
+    hoist(c)
+    st = g.reset(jax.random.PRNGKey(0))
+    act = air_acts(c, 0.357)
+    worst_s = worst_q = worst_arm = 0.0
+    for t in range(80):
+        a = act(t)
+        st = sync(st, c, g)
+        if K.get("v3"):
+            worst_arm = max(worst_arm, float(np.max(np.abs(
+                np.asarray(g._wref_arm(st)) - c._wref_arm(c._wref_arm_idx())))))
+        c.step(a)
+        q_c = c._wr_q.copy()
+        st2 = s(st, jp.asarray(a))
+        _, q_g = g._walk_ref_tick(st)
+        st = st2
+        worst_s = max(worst_s, float(np.max(np.abs(np.asarray(st.wref) - c._wref))))
+        worst_q = max(worst_q, float(np.max(np.abs(np.asarray(q_g) - q_c))))
+    eng = c._wref[:2].copy()
+    ok_c = worst_s < 1e-5 and worst_q < 1e-5 and eng[0] > 0.5 and worst_arm < 1e-5
+    print(f"== {tag}-c. walk reference state and targets, step for step: {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"   worst |d state| {worst_s:.1e}, |d q_ref| {worst_q:.1e} rad; engagement at the end {eng}"
+          + (f"; arm readings |d| {worst_arm:.1e} rad" if K.get("v3") else ""))
+
+    c.reset(seed=1)
+    c.step(np.zeros(c._nq_act, np.float32))
+    zero_is_ref = bool(np.array_equal(c._action_to_ctrl(np.zeros(c._nq_act, np.float32)),
+                                      np.clip(c._wr_q, c._lo, c._hi)))
+    c0, g0, _ = envs_for(dict(kw, walk_ref=None, walk_ref_residual=0.0, walk_ref_feedback=False))
+    st0 = g0.reset(jax.random.PRNGKey(0))
+    c.reset(seed=3)
+    c0.reset(seed=3)
+    z = np.zeros(c._nq_act, np.float32)
+    r_on = r_off = 0.0
+    for _ in range(40):
+        r_on += c.step(z)[1]
+        r_off += c0.step(z)[1]
+    ok_d = (zero_is_ref and c0._wref is None and st0.wref.shape == (0,)
+            and abs(r_on - r_off) > 1e-3)
+    print(f"== {tag}-d. walk reference liveness: {'PASS' if ok_d else 'FAIL'} ==")
+    print(f"   action 0 = the reference: {zero_is_ref}; off: empty state; 40-step reward with / "
+          f"without {r_on:.3f} / {r_off:.3f}")
+    return ok_a and ok_b and ok_c and ok_d
+
+
+# -- R31: the training's servo chain in the CPU env (the referee's --servo-chain; #417) ------------
+#     walker_env's act_delay_type_ticks / act_lag_stages / goal_speed_slew against env_mjx's
+#     act_delay_types / act_lag_order / fw_goal_speed, behind the firmware shaper with tick
+#     quantisation and sub-step latency (the b1 recipe's chain: per-type dead time, a first-order
+#     pole with the hip rolls x4, goal speed):
+#     a: airborne arithmetic, each episode's draws (per-servo dead time, pole) and the chain state
+#        (shaper, dead-time ring, lag) synced from the CPU env like the rest;
+#     b: the chain step for step from the same synced state: the served set point at the end of the
+#        tick (goal speed), the lag state, the dead-time ring;
+#     c: liveness: the goal speed slews (the set point ends short of the target), the dead time
+#        holds the STS3215s back while the STS3250 hip rolls move, and both envs draw per servo.
+def _chain_kw():
+    common = dict(fw_shaper_hz=8.0, act_lag_hz=2.65, act_lag_scale="sts2026",
+                  cmd_fixed=(0.12, 0.0, 0.1, 1.0, 0.0, 0.0, 0.0))
+    types = {"sts3215": (1, 3), "sts3250": (0, 1)}
+    cpu = dict(act_delay_type_ticks=types, act_lag_stages=1, act_lag_dr_max=8.0, goal_speed_slew=True)
+    gpu = dict(act_delay_types=types, act_lag_order=1, act_lag_hz_max=8.0, fw_goal_speed=True)
+    return rob_kw(**common), cpu, gpu
+
+
+def sync_chain(state, cpu, gpu_env):
+    """sync() plus the servo chain: this episode's draws and the shaper / dead-time / lag state"""
+    st = sync(state, cpu, gpu_env)
+    c0 = np.asarray(cpu._chain0 if cpu._chain0 is not None else cpu._sdefault, np.float64)
+    n = c0.shape[0]
+    shp = np.stack([c0] * 3) if cpu._shp_y is None else np.array(cpu._shp_y, np.float64)
+    lag = np.stack([c0] * 3) if cpu._lag_y is None else np.array(cpu._lag_y, np.float64)
+    H = gpu_env._act_hist_len
+    hist = np.tile(c0, (H, 1))
+    if cpu._act_hist is not None:
+        ring = np.stack(cpu._act_hist)          # oldest first; the newest is one tick ago
+        nd = ring.shape[0]
+        hist[:nd] = ring[::-1]                  # MJX row j = j + 1 ticks ago
+    return st._replace(
+        act_delay=jp.asarray(np.array(cpu._act_delay_type, dtype=np.int32)),
+        act_lag=jp.asarray(float(cpu._act_lag_ep)),
+        shp_hz=jp.asarray(float(cpu.fw_shaper_hz)),
+        shp_y=jp.asarray(shp), lag_y=jp.asarray(lag), act_hist=jp.asarray(hist))
+
+
+def servo_chain_block():
+    kw, ckw, gkw = _chain_kw()
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL, cpu_kw=ckw, gpu_kw=gkw)
+    ok_a = run_block("R31-a. servo chain (shaper 8 Hz, per-type dead time drawn, first-order "
+                     "lag 2.65-8 Hz drawn, hip rolls x4, goal speed, ticks, 6 ms latency), airborne",
+                     150, air_acts(c, 0.351), hoist, AIR_GATES, (c, g, s), sync_fn=sync_chain)
+
+    worst = dict(served=0.0, lag=0.0, hist=0.0)
+    short = 0
+    seen_draws = set()
+    for ep in range(3):
+        c.reset(seed=10 + ep)
+        hoist(c)
+        seen_draws.add(tuple(int(x) for x in c._act_delay_type))
+        st = g.reset(jax.random.PRNGKey(ep))
+        act = air_acts(c, 0.349)
+        for t in range(60):
+            a = act(t)
+            st = sync_chain(st, c, g)
+            c.step(a)
+            st = s(st, jp.asarray(a))
+            worst["served"] = max(worst["served"], float(np.max(np.abs(
+                np.asarray(st.last_target) - c._last_target))))
+            worst["lag"] = max(worst["lag"], float(np.max(np.abs(np.asarray(st.lag_y) - c._lag_y))))
+            ring = np.stack(c._act_hist)[::-1]
+            worst["hist"] = max(worst["hist"], float(np.max(np.abs(
+                np.asarray(st.act_hist)[:ring.shape[0]] - ring))))
+            short += int(np.any(np.abs(c._last_target - c.data.ctrl - (
+                0.0 if c._zero_off is None else c._zero_off)) > 1e-6))
+    # gate 1e-6 rad (a tick is 1.5e-3): env_mjx keeps float32 leaves in the chain (the goal ticks,
+    # the action map's constants), so its state sits ~1e-8 off the float64 CPU env's
+    ok_b = max(worst.values()) < 1e-6
+    print(f"== R31-b. servo chain state, step for step: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   worst |d served set point| {worst['served']:.1e}, |d lag| {worst['lag']:.1e}, "
+          f"|d dead-time ring| {worst['hist']:.1e} rad")
+
+    # liveness: per-type dead time (one tick of a step input), goal speed, per-servo draws
+    cl, _, _ = envs_for(dict(kw, fw_shaper_hz=0.0, act_lag_hz=0.0, latency_ms=0.0, quantize_ticks=False),
+                        cpu_kw=dict(act_delay_type_ticks={"sts3215": (2, 2), "sts3250": (0, 0)}),
+                        gpu_kw=dict(act_delay_types={"sts3215": (2, 2), "sts3250": (0, 0)}))
+    cl.reset(seed=0)
+    hip = np.array([nm.endswith("hip_roll") for nm in cl._servo_names])
+    a1 = 0.4 * np.ones(cl._nq_act, np.float32)
+    t1 = cl._to_servo(cl._action_to_ctrl(a1))
+    cl.step(a1)
+    moved = np.abs(cl.data.ctrl - cl._sdefault) > 1e-6
+    held = np.abs(t1 - cl._sdefault) > 1e-6
+    dead_ok = bool(np.all(moved[hip & held]) and not np.any(moved[~hip & held]))
+    keys = [g.reset(jax.random.PRNGKey(i)).act_delay for i in range(6)]
+    gd = {tuple(int(x) for x in np.asarray(k)) for k in keys}
+    ok_c = dead_ok and short > 0 and len(seen_draws) > 1 and len(gd) > 1
+    print(f"== R31-c. servo chain liveness: {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"   hip rolls move on tick 0, the STS3215s wait: {dead_ok}; ticks where the goal speed "
+          f"left the set point short of the target: {short}/180; distinct per-servo draws CPU "
+          f"{len(seen_draws)}/3, MJX {len(gd)}/6")
+    return ok_a and ok_b and ok_c
+
+
+# -- R32: the residual cost (w_residual; #417 section 13) -------------------------------------------
+#     a: airborne parity of the residual walk on the analytic reference with the cost on (weight 2,
+#        so the term is a visible share of the reward);
+#     b: the term itself: from one synced state and an action past +-1, reward(w) - reward(0) =
+#        -w mean(clip(a)^2) in each env (both price the CLIPPED action), and the env without the
+#        option is the env at w = 0. (A whole rollout past +-1 is not a parity case: the CPU env
+#        keeps the unclipped action as prev_action -- obs and action rate -- and env_mjx the
+#        clipped one. The policy's tanh never leaves [-1, 1].)
+def residual_cost_block():
+    W = 2.0
+    kw = rob_kw(walk_ref="analytic", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), w_residual=W)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    ok_a = run_block("R32-a. residual walk with the residual cost (w 2, cmd 0.12, airborne)", 120,
+                     air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
+
+    c0, g0, s0 = envs_for(dict(kw, w_residual=0.0), solver_tol=ARITH_TOL)
+    worst = 0.0
+    a = (1.4 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    want = -W * float(np.mean(np.clip(a, -1.0, 1.0) ** 2))
+    for seed in (0, 1):
+        c.reset(seed=seed)
+        c0.reset(seed=seed)
+        st = g.reset(jax.random.PRNGKey(seed))
+        st = sync(st, c, g)
+        r_c, r_c0 = c.step(a)[1], c0.step(a)[1]
+        r_g, r_g0 = float(s(st, jp.asarray(a)).reward), float(s0(st, jp.asarray(a)).reward)
+        worst = max(worst, abs((r_c - r_c0) - want), abs((r_g - r_g0) - want))
+    off_c = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=False,
+                          **{k: v for k, v in kw.items() if k != "w_residual"})
+    off_c.model.opt.tolerance = ARITH_TOL
+    off_c.reset(seed=3)
+    c0.reset(seed=3)
+    same = all(off_c.step(a)[1] == c0.step(a)[1] for _ in range(20))
+    ok_b = worst < 1e-5 and same and c.w_residual == W and off_c.w_residual == 0.0
+    print(f"== R32-b. the residual cost term: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   reward(w) - reward(0) vs -w mean(clip(a)^2) = {want:.4f}: worst {worst:.1e}; "
+          f"off == w 0 over 20 steps: {same}")
+    return ok_a and ok_b
+
+
+# -- R33: the per-joint residual authority (walk_ref_residual_pitch; #417 section 19) ---------------
+#     a: airborne parity of the residual walk on the analytic controller v3 with the sagittal chain
+#        at 0.05 rad (every other joint 0.15), feedback on;
+#     b: the map itself: from one synced state, the leg targets each env commands for an action equal
+#        clip(reference + scale x action) with scale 0.05 on the hip pitch / knee / ankle pitch and 0.15
+#        elsewhere (both envs), and at S 0 the pitch channels do nothing (the target is the reference
+#        there for any action);
+#     c: off == the parent: an env without the option and one at S = walk_ref_residual give the same
+#        targets bit for bit (the CPU env; float32 actions) and the same 20-step rewards.
+def residual_pitch_block():
+    import walk_ref_analytic as wra
+    S = 0.05
+    kw = rob_kw(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), walk_ref_residual_pitch=S)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    ok_a = run_block("R33-a. residual walk on v3, sagittal residual 0.05 rad (cmd 0.12, airborne)", 120,
+                     air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
+
+    pitch = np.array([nm[2:] in wra.RESIDUAL_PITCH_JOINTS for nm in c._act_names])
+    want_scale = np.where(pitch, S, 0.15)
+    a = (0.9 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    c.reset(seed=0)
+    hoist(c)
+    act = air_acts(c, 0.357)
+    for t in range(30):
+        c.step(act(t))
+    # the CPU env's map against the formula, at this tick's reference
+    want_c = np.clip(c._wr_q + want_scale * a, c._lo, c._hi)
+    worst_c = float(np.max(np.abs(c._action_to_ctrl(a) - want_c)))
+    # the MJX env's: one step with the action from the synced state; the target in force after it
+    st = sync(g.reset(jax.random.PRNGKey(0)), c, g)
+    st = s(st, jp.asarray(a))
+    c.step(a)
+    worst_g = float(np.max(np.abs(np.asarray(st.last_target) - c._last_target)))
+    c_z, _, _ = envs_for(dict(kw, walk_ref_residual_pitch=0.0))
+    c_z.reset(seed=0)
+    c_z.step(np.zeros(c_z._nq_act, np.float32))
+    zt = c_z._action_to_ctrl(a)
+    z0 = np.clip(c_z._wr_q, c_z._lo, c_z._hi)
+    pitch_dead = bool(np.array_equal(zt[pitch], z0[pitch]) and not np.allclose(zt[~pitch], z0[~pitch]))
+    # worst_c: the CPU env computes scale x action in the action's float32 (as the scalar map does)
+    ok_b = (worst_c < 1e-6 and worst_g < 1e-5 and pitch_dead
+            and np.allclose(np.asarray(g._wr_scale), want_scale))
+    print(f"== R33-b. the per-joint map: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   CPU targets vs clip(ref + scale a) {worst_c:.1e}; MJX vs CPU target in force after a "
+          f"synced step {worst_g:.1e} rad; S 0: pitch "
+          f"channels are the reference, the rest move: {pitch_dead}")
+
+    off_kw = {k: v for k, v in kw.items() if k != "walk_ref_residual_pitch"}
+    c_off, _, _ = envs_for(off_kw)
+    c_eq, _, _ = envs_for(dict(kw, walk_ref_residual_pitch=0.15))
+    same = True
+    for e in (c_off, c_eq):
+        e.reset(seed=3)
+    for t in range(20):
+        at = (0.8 * np.sin(np.arange(c._nq_act) * 0.7 + 0.1 * t)).astype(np.float32)
+        same &= bool(c_off.step(at)[1] == c_eq.step(at)[1])        # (the reference exists after a step)
+        same &= bool(np.array_equal(c_off._action_to_ctrl(at), c_eq._action_to_ctrl(at)))
+        same &= bool(np.array_equal(c_off.data.qpos, c_eq.data.qpos))
+    ok_c = same and c_off.walk_ref_residual_pitch is None and isinstance(c_off._wr_scale, float)
+    print(f"== R33-c. off == S at walk_ref_residual (targets and rewards, 20 steps): "
+          f"{'PASS' if ok_c else 'FAIL'} ==")
+    return ok_a and ok_b and ok_c
+
+
+# -- R34: the reaction-gated pitch authority (walk_ref_residual_pitch_react; #417 section 21) -------
+#     a: airborne parity of the residual walk on v3 (sagittal chain 0.05 rad walking, 0.15 reacting,
+#        every other joint 0.15; feedback on) with v3's reaction started (its timer set to 0.6 s in the
+#        CPU env's state, synced into MJX) at steps 5 and 65: the gate h ramps in over 0.2 s, holds,
+#        ramps out over 0.5 s, twice;
+#     b: the map: from one synced engaged state (h 0.5, timer 2 s), the leg targets each env commands
+#        for an action against clip(reference + (0.05 + 0.10 h') x action) on the pitch chain, h' the
+#        level after the tick (0.6), and that the gate moved them off the R7 map;
+#     c: react == pitch (no increment) is R7 bit for bit with a reaction running, and with the
+#        reaction never engaged (h 0) the option changes nothing (the CPU env; 20 steps each).
+def residual_pitch_react_block():
+    import walk_ref_analytic as wra
+    S1, S2 = 0.05, 0.15
+    H, TM = wra.WREF_N, wra.WREF_N + 1
+    kw = rob_kw(walk_ref="analytic3", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), walk_ref_residual_pitch=S1,
+                walk_ref_residual_pitch_react=S2)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    base_act = air_acts(c, 0.357)
+    hs = []
+
+    def act(t):
+        a = base_act(t)
+        if t % 60 == 5:
+            c._wref[TM] = 0.6                  # start a reaction (synced into MJX before the step)
+        hs.append(float(c._wref[H]))
+        return a
+    ok_a = run_block("R34-a. residual walk on v3, pitch 0.05 / 0.15 while reacting, reaction started "
+                     "twice (cmd 0.12, airborne)", 120, act, hoist, AIR_GATES, (c, g, s))
+    hs = np.array(hs)
+    live = bool(hs.max() == 1.0 and (hs == 0.0).sum() > 5 and ((hs > 0.0) & (hs < 1.0)).sum() >= 20)
+    print(f"   gate h over the block: {int((hs == 0).sum())} ticks 0, {int(((hs > 0) & (hs < 1)).sum())} "
+          f"ramping, {int((hs == 1).sum())} at 1: {'live' if live else 'NOT LIVE'}")
+    ok_a = ok_a and live
+
+    pitch = np.array([nm[2:] in wra.RESIDUAL_PITCH_JOINTS for nm in c._act_names])
+    a = (0.9 * np.sin(np.arange(c._nq_act) * 0.9 + 0.3)).astype(np.float32)
+    c.reset(seed=0)
+    hoist(c)
+    act2 = air_acts(c, 0.357)
+    for t in range(30):
+        c.step(act2(t))
+    c._wref[H], c._wref[TM] = 0.5, 2.0
+    st = sync(g.reset(jax.random.PRNGKey(0)), c, g)
+    st = s(st, jp.asarray(a))
+    c.step(a)
+    h1 = float(c._wref[H])
+    want_scale = np.where(pitch, S1 + (S2 - S1) * h1, 0.15)
+    want_c = np.clip(c._wr_q + want_scale * a, c._lo, c._hi)
+    r7_c = np.clip(c._wr_q + np.where(pitch, S1, 0.15) * a, c._lo, c._hi)
+    worst_c = float(np.max(np.abs(c._action_to_ctrl(a) - want_c)))
+    worst_g = float(np.max(np.abs(np.asarray(st.last_target) - c._last_target)))
+    moved = float(np.max(np.abs(want_c - r7_c)[pitch]))
+    ok_b = (worst_c < 1e-6 and worst_g < 1e-5 and abs(h1 - 0.6) < 1e-12 and moved > 1e-3
+            and float(np.max(np.abs(want_c - r7_c)[~pitch])) == 0.0
+            and np.allclose(np.asarray(g._wr_react_d), np.where(pitch, S2 - S1, 0.0)))
+    print(f"== R34-b. the gated map: {'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   h after the tick {h1:.3f}; CPU targets vs clip(ref + (0.05 + 0.10 h) a) {worst_c:.1e}; MJX vs "
+          f"CPU target in force after a synced step {worst_g:.1e} rad; off the R7 map by up to {moved:.4f} rad "
+          f"on the pitch chain, 0 elsewhere")
+
+    r7_kw = {k: v for k, v in kw.items() if k != "walk_ref_residual_pitch_react"}
+    same = True
+    for force, other in ((True, dict(kw, walk_ref_residual_pitch_react=S1)), (False, kw)):
+        c_r7, _, _ = envs_for(r7_kw)
+        c_x, _, _ = envs_for(other)
+        for e in (c_r7, c_x):
+            e.reset(seed=3)
+        hmax = 0.0
+        for t in range(20):
+            at = (0.8 * np.sin(np.arange(c._nq_act) * 0.7 + 0.1 * t)).astype(np.float32)
+            if force and t == 3:
+                for e in (c_r7, c_x):
+                    e._wref[TM] = 2.5
+            same &= bool(c_r7.step(at)[1] == c_x.step(at)[1])
+            same &= bool(np.array_equal(c_r7._action_to_ctrl(at), c_x._action_to_ctrl(at)))
+            same &= bool(np.array_equal(c_r7.data.qpos, c_x.data.qpos))
+            hmax = max(hmax, float(c_x._wref[H]))
+        same &= (hmax > 0.5) if force else (hmax == 0.0)
+    ok_c = same and c_r7.walk_ref_residual_pitch_react is None and c_r7._wr_react_d is None
+    print(f"== R34-c. react == pitch is R7 with a reaction running; h 0 changes nothing (20 steps each): "
+          f"{'PASS' if ok_c else 'FAIL'} ==")
+    return ok_a and ok_b and ok_c
+
+
 def main():
+    if "--residual-pitch-react" in sys.argv:
+        ok = residual_pitch_react_block()
+        print("\nPARITY (R34):", "PASS" if ok else "FAIL")
+        return ok
+    if "--residual-pitch" in sys.argv:
+        ok = residual_pitch_block()
+        print("\nPARITY (R33):", "PASS" if ok else "FAIL")
+        return ok
+    if "--residual-cost" in sys.argv:
+        ok = residual_cost_block()
+        print("\nPARITY (R32):", "PASS" if ok else "FAIL")
+        return ok
+    if "--servo-chain" in sys.argv:
+        ok = servo_chain_block()
+        print("\nPARITY (R31):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref2" in sys.argv:
+        ok = walk_ref_block("analytic2")
+        print("\nPARITY (R30v2):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref4" in sys.argv:
+        ok = walk_ref_block("analytic4")
+        print("\nPARITY (R30v4):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref5" in sys.argv:
+        ok = walk_ref_block("analytic5")
+        print("\nPARITY (R30v5):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref3" in sys.argv:
+        ok = walk_ref_block("analytic3")
+        print("\nPARITY (R30v3):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref" in sys.argv:
+        ok = walk_ref_block()
+        print("\nPARITY (R30):", "PASS" if ok else "FAIL")
+        return ok
     if "--servo-thermal" in sys.argv:
         ok = servo_thermal_block()
         print("\nPARITY (R29):", "PASS" if ok else "FAIL")
@@ -1646,7 +2119,10 @@ def main():
                roll_play_block(), march_unload_block(), stance_trim_block(), sole_inset_block(),
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
-               volume_cal_block(), servo_thermal_block()]
+               volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
+               walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
+               servo_chain_block(),
+               residual_cost_block(), residual_pitch_block(), residual_pitch_react_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

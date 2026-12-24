@@ -1,0 +1,11 @@
+# walk_ref_analytic film  (2026-12-22; params defaults)
+walked docs/design-v6/walk_ref_2026-12-22/film_side_0.12.png
+  swing L: apex 14.6 mm (lowest pad), 14 ticks in the air, sole pitch at touchdown -3.0 deg
+  swing L: apex 14.7 mm (lowest pad), 14 ticks in the air, sole pitch at touchdown -3.1 deg
+  swing R: apex 20.2 mm (lowest pad), 18 ticks in the air, sole pitch at touchdown -3.8 deg
+  swing R: apex 20.4 mm (lowest pad), 18 ticks in the air, sole pitch at touchdown -3.7 deg
+walked docs/design-v6/walk_ref_2026-12-22/film_front_0.12.png
+  swing L: apex 14.6 mm (lowest pad), 14 ticks in the air, sole pitch at touchdown -3.0 deg
+  swing L: apex 14.7 mm (lowest pad), 14 ticks in the air, sole pitch at touchdown -3.1 deg
+  swing R: apex 20.2 mm (lowest pad), 18 ticks in the air, sole pitch at touchdown -3.8 deg
+  swing R: apex 20.4 mm (lowest pad), 18 ticks in the air, sole pitch at touchdown -3.7 deg

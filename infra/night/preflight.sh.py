@@ -11,7 +11,10 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   1. job file parses to an arg list (comments/BRANCH stripped like night_run.sh)
   2. --out unique across queue/, queue/done/ and sim/runs/
   3. --init-from checkpoint exists in sim/runs/
-  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>)
+  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
+     --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
+     'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz,
+     'analytic5' = sim/walk_ref_v6ar_v5.npz; #417)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -241,10 +244,25 @@ def check_job(jf, seen_outs, queued=None):
     # extra flags the env would reject without their dependencies
     if "--rise-ref-hold" in args and not npz:
         e["errors"].append("--rise-ref-hold requires --rise-ref")
+    # the analytic walking reference (#417): the npz as walk_ref_analytic.resolve_walk_ref finds it
+    wref = getopt("--walk-ref", args)
+    if wref:
+        named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
+                 "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
+                 "analytic5": "walk_ref_v6ar_v5.npz"}
+        p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
+             wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
+        if not os.path.exists(p):
+            e["errors"].append(f"missing --walk-ref npz {p}")
     for flag, needs in (("--w-rise-root", "--rise-ref"),
                         ("--rise-ref-residual", "--rise-ref"),
                         ("--rise-ref-s2", "--rise-ref"),
-                        ("--rise-ref-et", "--rise-ref")):
+                        ("--rise-ref-et", "--rise-ref"),
+                        ("--walk-ref-residual", "--walk-ref"),
+                        ("--walk-ref-residual-pitch", "--walk-ref-residual"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-residual-pitch"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-feedback"),
+                        ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
     # the Warp OOM at the 16th eval (convex_narrowphase, 229M of 300M steps): hit 3 times by
@@ -258,6 +276,46 @@ def check_job(jf, seen_outs, queued=None):
     if mirror > 0 and n_evals >= 16:
         e["errors"].append(f"--w-mirror-loss with --num-evals {n_evals}: add --num-evals 12 "
                            "(the 16th-eval Warp OOM, fixer.log 2026-11-09/11)")
+    # the policy's initial distribution (#417; train_mjx.policy_init_check): a fresh policy only,
+    # and a std above brax's min_std
+    if "--policy-init-std" in args:
+        try:
+            s_ = float(getopt("--policy-init-std", args))
+        except (TypeError, ValueError):
+            s_ = None
+        if s_ is None or not s_ > 0.001:
+            e["errors"].append("--policy-init-std: expected a std > 0.001")
+    if init and ("--policy-zero-init" in args or "--policy-init-std" in args):
+        e["errors"].append("--policy-zero-init / --policy-init-std shape a fresh policy; "
+                           "--init-from replaces it")
+    try:
+        tm_src = open(os.path.join(CODE, "sim", "mjx", "train_mjx.py")).read()
+    except OSError:
+        tm_src = ""
+    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
+                 "--walk-ref-residual-pitch-react"):
+        if flag in args and f'"{flag}"' not in tm_src:
+            e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
+    # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
+    # engaged; rad >= 0 (0 = those channels do nothing)
+    for flag in ("--walk-ref-residual-pitch", "--walk-ref-residual-pitch-react"):
+        if flag in args:
+            try:
+                ok_ = float(getopt(flag, args)) >= 0.0
+            except (TypeError, ValueError):
+                ok_ = False
+            if not ok_:
+                e["errors"].append(f"{flag}: expected a scale >= 0 (rad)")
+    if "--walk-ref-residual-pitch-react" in args and wref and wref not in ("analytic3", "analytic4", "analytic5"):
+        e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
+                           "--walk-ref analytic3, analytic4 or analytic5")
+    if "--w-residual" in args:
+        try:
+            ok_ = float(getopt("--w-residual", args)) >= 0.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--w-residual: expected a weight >= 0")
     if e["errors"]:
         return e
     # 5) THE REAL TEST — construct the env on CPU with the recipe's kw
@@ -301,6 +359,25 @@ def check_job(jf, seen_outs, queued=None):
         v = fget(flag, float)
         if v:
             env_kw[key] = v
+    if wref:
+        # the env takes the reference, its residual map and its feedback at construction (it
+        # needs the gait clock, which the loco family turns on)
+        env_kw["walk_ref"] = wref
+        env_kw["gait_clock"] = True
+        r_ = fget("--walk-ref-residual", float)
+        if r_:
+            env_kw["walk_ref_residual"] = r_
+        rp_ = fget("--walk-ref-residual-pitch", float)
+        if rp_ is not None:
+            env_kw["walk_ref_residual_pitch"] = rp_     # #417 R7 (0 is a value, not off)
+        rr_ = fget("--walk-ref-residual-pitch-react", float)
+        if rr_ is not None:
+            env_kw["walk_ref_residual_pitch_react"] = rr_   # #417 R8 (0 is a value, not off)
+        if "--walk-ref-feedback" in args:
+            env_kw["walk_ref_feedback"] = True
+    w_res = fget("--w-residual", float)
+    if w_res:
+        env_kw["w_residual"] = w_res      # #417: the env takes it (an old checkout's TypeError shows here)
     f = fget("--joint-frictionloss", float)
     if f:
         env_kw["joint_frictionloss"] = f
