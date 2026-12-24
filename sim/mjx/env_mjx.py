@@ -831,6 +831,9 @@ class BimoMJXEnv:
         # per 3 mm pad is a ~2 cm patch radius: a yaw brake no small sole pad has.
         zero_offset_deg: float = 0.0,   # per-episode per-joint zero offset
         # drawn uniform(-z, +z) deg (calibration-error DR, 2026-09-03)
+        zero_offset_rock_deg: float = 0.0,   # #417 R11: on a share zero_offset_rock_prob of the
+        # episodes add a per-leg tilt r ~ U(-R, R) deg to the zero-offset draw (walker_env.rock_layout)
+        zero_offset_rock_prob: float = 0.0,
         act_lag_hz: float = 0.0,
         act_lag_hz_max: float | None = None,
         # stages in the act-lag cascade: 3 = the historical stand-in for shaper PLUS servo
@@ -1825,6 +1828,14 @@ class BimoMJXEnv:
              "shaped or limited targets)")
         self.zero_offset_deg = float(zero_offset_deg)
         self.zero_offset_rad = float(np.deg2rad(zero_offset_deg))
+        from walker_env import check_rock, rock_layout, ROCK_CLIP_DEG
+        check_rock(self.zero_offset_deg, float(zero_offset_rock_deg), float(zero_offset_rock_prob))
+        self.zero_offset_rock_deg = float(zero_offset_rock_deg)
+        self.zero_offset_rock_prob = float(zero_offset_rock_prob)
+        self.zero_offset_rock_rad = float(np.deg2rad(zero_offset_rock_deg))
+        if self.zero_offset_rock_deg > 0.0:
+            self._rock_w = jp.asarray(rock_layout(self._servo_names), dtype=jp.float32)
+            self._rock_clip = float(np.deg2rad(ROCK_CLIP_DEG))
         self.push_prob = (0.01 if domain_rand else 0.0) if push_prob is None else push_prob
         self.push_force = (5.0 if domain_rand else 0.0) if push_force is None else push_force
         self.fall_height = fall_height
@@ -2704,6 +2715,16 @@ class BimoMJXEnv:
                                           (self._n_servo,),
                                           minval=-self.zero_offset_rad,
                                           maxval=self.zero_offset_rad)
+            if self.zero_offset_rock_rad > 0.0:
+                # #417 R11: the per-leg tilt on a share of the episodes (fold_in: every existing
+                # draw keeps its stream; the CPU env draws the same two numbers after its own)
+                from walker_env import rock_apply
+                r_rk = jax.random.fold_in(rng, 4417)
+                u = jax.random.uniform(jax.random.fold_in(r_rk, 0))
+                r = jax.random.uniform(jax.random.fold_in(r_rk, 1), minval=-self.zero_offset_rock_rad,
+                                       maxval=self.zero_offset_rock_rad)
+                zero_off = jp.where(u < self.zero_offset_rock_prob,
+                                    rock_apply(zero_off, r, self._rock_w, self._rock_clip, jp), zero_off)
         else:
             zero_off = jp.zeros((self._n_servo,), dtype=jp.float32)
         if self.domain_rand:
@@ -3396,10 +3417,25 @@ class BimoMJXEnv:
             up = state.imu_R @ up
             gyro = gyro + state.imu_bias
         arm = self._wref_arm(state) if self._wr_K.get("v3") else None
-        wref, q = self._wra.wref_step(self._wr_K, state.wref, state.cmd[:3], state.gait_phase,
-                                      state.gait_freq, up, gyro, self.control_dt,
-                                      self.walk_ref_feedback, xp=jp, arm=arm)
+        if self._wr_K.get("v6"):
+            wref, q = self._wra.wref_step(self._wr_K, state.wref, state.cmd[:3], state.gait_phase,
+                                          state.gait_freq, up, gyro, self.control_dt,
+                                          self.walk_ref_feedback, xp=jp, arm=arm, legerr=self._wref_legerr(state))
+        else:
+            wref, q = self._wra.wref_step(self._wr_K, state.wref, state.cmd[:3], state.gait_phase,
+                                          state.gait_freq, up, gyro, self.control_dt,
+                                          self.walk_ref_feedback, xp=jp, arm=arm)
         return wref.astype(state.wref.dtype), q[self._wr_idx]
+
+    def _wref_legerr(self, state):
+        """v6's stand calibration input (#417 section 24): the six pitch-chain servos' goal in force (the
+        served set point less the calibration offset) less their encoder reading (mirror of walker_env's)"""
+        idx = np.array([self._sname2i[n] for n in self._wra.CAL_LEG_JOINTS])
+        goal = state.last_target[idx] - state.zero_off[idx]
+        q = state.data.qpos[self._jq0 + idx] - state.zero_off[idx]
+        if self.quantize_ticks:
+            q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
+        return goal - q
 
     def _wref_arm(self, state):
         """the arm servos' (L shoulder, R shoulder, L elbow, R elbow) angles as the firmware reads

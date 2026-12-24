@@ -725,6 +725,59 @@ def footoff_sag_layout(servo_names, ankle_share=None):
     return mask, side, sign, part
 
 
+# #417 R11 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 24): the per-leg calibration tilt
+# ("rock") DR. With the sole flat a leg's sagittal zero offsets tilt the pelvis by
+# -(off_ankle - off_knee + off_hip_pitch) (leg_ik: q_ankle = sole_pitch + q_knee - q_hip; the ankle is
+# toe-down +). lean = the mean of the two legs' tilts, rock = half their difference (L - R).
+# On a share of the episodes zero_offset_rock_deg adds r ~ U(-R, R) to the rock with the lean kept: the
+# left leg's tilt +r, the right leg's -r, each split in thirds over hip pitch, knee and ankle pitch
+# (the minimum-norm split, every joint has a unit coefficient in the tilt), clipped per joint.
+ROCK_JOINTS = (("ankle", -1.0), ("knee", 1.0), ("hip_pitch", -1.0))   # dq per unit tilt change, / 3
+ROCK_CLIP_DEG = 3.0       # deg: no pitch-chain joint's total zero offset exceeds this with the option on
+
+
+def rock_layout(servo_names):
+    """(n_servo,) w: zero_off + r w moves the left leg's sole-flat tilt by +r and the right leg's by -r
+    (rad per rad): -/+1/3 on the ankle, +/-1/3 on the knee, -/+1/3 on the hip pitch, 0 elsewhere"""
+    w = np.zeros(len(servo_names))
+    for i, n in enumerate(servo_names):
+        for j, js in ROCK_JOINTS:
+            if n == f"L_{j}":
+                w[i] = js / 3.0
+            elif n == f"R_{j}":
+                w[i] = -js / 3.0
+    if np.count_nonzero(w) != 6:
+        raise ValueError(f"rock_layout: want L/R hip_pitch, knee, ankle in {servo_names}")
+    return w
+
+
+def rock_apply(zero_off, r, w, clip_rad, xp=np):
+    """zero_off + r w, the six pitch-chain joints clipped to +-clip_rad (the others as drawn). numpy or jax"""
+    return xp.where(w != 0.0, xp.clip(zero_off + r * w, -clip_rad, clip_rad), zero_off)
+
+
+def leg_tilts(servo_names, zero_off):
+    """(tilt_L, tilt_R, lean, rock), the units of zero_off: tilt = -(ankle - knee + hip_pitch) per leg,
+    lean their mean, rock half their difference (L - R). zero_off (..., n_servo), numpy"""
+    zo = np.asarray(zero_off)
+    ix = {n: i for i, n in enumerate(servo_names)}
+    t = [-(zo[..., ix[f"{s}_ankle"]] - zo[..., ix[f"{s}_knee"]] + zo[..., ix[f"{s}_hip_pitch"]]) for s in "LR"]
+    return t[0], t[1], 0.5 * (t[0] + t[1]), 0.5 * (t[0] - t[1])
+
+
+def check_rock(zero_offset_deg, rock_deg, rock_prob):
+    """the zero_offset_rock_* arguments' constraints (both envs); raises ValueError"""
+    if rock_deg < 0.0 or not 0.0 <= rock_prob <= 1.0:
+        raise ValueError(f"zero_offset_rock_deg {rock_deg} must be >= 0 and zero_offset_rock_prob "
+                         f"{rock_prob} in [0, 1]")
+    if rock_deg > 0.0:
+        if not rock_prob > 0.0:
+            raise ValueError("zero_offset_rock_deg needs zero_offset_rock_prob > 0")
+        if not 0.0 < zero_offset_deg <= ROCK_CLIP_DEG:
+            raise ValueError(f"zero_offset_rock_deg adds to the zero-offset draw: needs 0 < zero_offset_deg "
+                             f"<= {ROCK_CLIP_DEG:g} (the per-joint clip), got {zero_offset_deg}")
+
+
 def footoff_load_share(pad_z, pad_r, xp=np):
     """(2,) each foot's share of the floor load, from its sole pads' penetration: pad_z (2, P)
     pad-centre heights above the local ground, pad_r their radius. 0 for a foot off the floor;
@@ -1262,6 +1315,9 @@ class BimoWalkerEnv(gym.Env):
         # uniform(backlash_deg, max) -- backlash DR
         zero_offset_deg: float = 0.0,  # per-episode per-joint zero offset,
         # uniform(-z, +z) deg: calibration-error DR (mirror of env_mjx)
+        zero_offset_rock_deg: float = 0.0,   # #417 R11: on a share zero_offset_rock_prob of the
+        # episodes add a per-leg tilt r ~ U(-R, R) deg to the zero-offset draw (rock_layout; 0 = off)
+        zero_offset_rock_prob: float = 0.0,
         roll_lash_deg: float = 0.0,    # EXTRA deadzone width (peak-to-peak, deg)
         # on the four roll joints (hip_roll, ankle_roll) only, on top of
         # backlash_deg: the play downstream of the encoders (hw 2026-10-24,
@@ -1697,6 +1753,10 @@ class BimoWalkerEnv(gym.Env):
         self.torso_com_x = float(torso_com_x)
         self.zero_offset_deg = float(zero_offset_deg)
         self._zero_off = None            # (n_servo,) rad, drawn at reset
+        check_rock(self.zero_offset_deg, float(zero_offset_rock_deg), float(zero_offset_rock_prob))
+        self.zero_offset_rock_deg = float(zero_offset_rock_deg)
+        self.zero_offset_rock_prob = float(zero_offset_rock_prob)
+        self._rock_r = 0.0               # deg: the rock added this episode (0 when off or not drawn)
         self.play_deg = float(play_deg)
         self.play_joints = tuple(play_joints) if play_joints else None
         self._play_rad = np.deg2rad(self.play_deg)
@@ -3378,6 +3438,15 @@ class BimoWalkerEnv(gym.Env):
             # (gen_obs_spec, DR off) stay a pure function of scripted inputs
             self._zero_off = np.deg2rad(self.np_random.uniform(
                 -self.zero_offset_deg, self.zero_offset_deg, self._n_servo))
+            if self.zero_offset_rock_deg > 0.0:
+                # #417 R11: the per-leg tilt on a share of the episodes (both numbers drawn every
+                # episode, so the stream after it does not depend on the outcome; only drawn when on)
+                u = float(self.np_random.uniform())
+                r = float(self.np_random.uniform(-self.zero_offset_rock_deg, self.zero_offset_rock_deg))
+                self._rock_r = r if u < self.zero_offset_rock_prob else 0.0
+                if u < self.zero_offset_rock_prob:
+                    self._zero_off = rock_apply(self._zero_off, np.deg2rad(r), rock_layout(self._servo_names),
+                                                np.deg2rad(ROCK_CLIP_DEG))
         else:
             self._zero_off = None
         if self._crouch_dr:
@@ -3571,10 +3640,26 @@ class BimoWalkerEnv(gym.Env):
             up = self._imu_R @ up
             gyro = gyro + self._imu_gyro_bias
         arm = self._wref_arm(self._wref_arm_idx()) if self._wr_K.get("v3") else None
-        self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
-                                       self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
-                                       self.walk_ref_feedback, arm=arm)
+        if self._wr_K.get("v6"):
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm, legerr=self._wref_legerr())
+        else:
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm)
         self._wr_q = q[self._wr_idx]
+
+    def _wref_legerr(self):
+        """v6's stand calibration input (#417 section 24): the six pitch-chain servos' (CAL_LEG_JOINTS) goal less
+        their reading, in the firmware's frame -- the goal in force (the served set point less the calibration
+        offset) less the encoder reading (_wref_arm's law). Mirror of env_mjx _wref_legerr"""
+        import walk_ref_analytic as _wra
+        idx = np.array([self._sname2i[n] for n in _wra.CAL_LEG_JOINTS])
+        goal = np.asarray(self._last_target[idx], dtype=np.float64)
+        if self._zero_off is not None:
+            goal = goal - self._zero_off[idx]
+        return goal - self._wref_arm(idx)
 
     def _wref_arm_idx(self):
         """the servo indices of the arm servos (L shoulder, R shoulder, L elbow, R elbow): the analytic

@@ -120,6 +120,9 @@ def make_env(cfg, seed_payload=True, getup_start_mix=None, act_lag_hz=0.0):
     backlash, DR) over whatever the run trained with.
     """
     kw = {k: v for k, v in cfg.items() if k in _ENV_PARAMS}
+    # #417 R11: the rock oversampling is a training distribution (as eval_precision.make_env)
+    kw.pop("zero_offset_rock_deg", None)
+    kw.pop("zero_offset_rock_prob", None)
     # Training-time reset machinery must not leak into the scored episodes.
     if "recover_mix" in _ENV_PARAMS:
         kw["recover_mix"] = 0.0
