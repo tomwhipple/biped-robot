@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-24 card: night 64 -- L3 / SL closed; new lead candidate on the one-yield plant; tonight the slip-at-sole arm.
+fig_1224 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2_line_1m',
+                 'usual recipe, seed 136, student d2: the new lead candidate (1 guard trip in 64 walks on the one-yield harder plant, no falls at loop gain x1.5)'),
+    video_figure('robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s1_s128r24_line_1m',
+                 '3 cm target step (L3), seed 137: lifts more on the training plant, but spins in 15 of 16 walks on the harder plant (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s1_s128r24_line_1m',
+                 'slow clock (SL), seed 137: no spin at this seed, but the usual recipe at the same seed barely spins either; walks too short'),
+] if f)
 # 2026-12-23 card: night 63 -- the slower clock and the 3 cm reference do not lift the feet; the spin line is parked.
 fig_1223 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s128r24', ['line_1m'],
@@ -1577,6 +1589,18 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·24 · night 64: a higher step spins more, and a new lead student</span></p>
+    <p><b>The higher target step is closed, and so is the slower rhythm.</b> On three seeds the higher step lifts the feet more on the training plant, yet it trips the
+    spin guard in 75&ndash;92 % of walks on the harder plant, against 6&ndash;23 % for the usual recipe trained at the same seeds. So the dragging foot is not the whole cause of the spin.
+    The slower rhythm is no better than the usual recipe at the same seed, and its walks are too short.</p>
+    <p><b>New lead candidate:</b> a student of the usual recipe at seed 136. Over 64 walks on fresh seeds it trips once on the one-yield harder plant, and it does not fall at loop gain x1.5. Nothing is flashed.</p>
+    <p>Tonight trains a fix to the slip penalty: it now reads the sole instead of the foot's centre of mass, as pre-registered in #434. Simulation only; the robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1224}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·23 · night 63: a higher, slower step does not lift the feet</span></p>
     <p><b>Neither change lifts the feet.</b> We trained a slower rhythm, a higher target step, and both together. On the harder plant the right foot still clears the floor
