@@ -5236,7 +5236,9 @@ walk_ref_analytic, parity_test, preflight, walk_speed_probe or the walk_v9 tools
   `walk_v9_yaw707.py batch`, 16 seeds of `line_1m`, `measured`.
 - The 32-seed five-card sample under `measured` for all three students of each seed. The best student (by the 8-seed
   `measured` grade, ties by the 32-seed sample) gets the kick probes at 0.24 m/s and 0.06–0.6, the 64-seed samples on
-  both chains (with the reaction log, for the wall statistics) and the 64-seed in-range probe.
+  both chains (with the reaction log, for the wall statistics) and the 64-seed in-range probe. The estimated chance
+  that a fresh 8-seed grade passes is §20.6's (binomial from the 64-seed rates, terms independent, the route term on
+  the route falls as there).
 - **The rock probe** for each best student: `walk_v9_onset.py rock` (§24.3), 64 test draws × 0.12 / 0.18 / 0.24 m/s,
   `measured`, rock plain, 0, ±2, ±3, ±4. **Its `plain` row is §23.3's onset test** (start → walk on the open floor,
   64 seeds, an onset fall = a fall before 5 s with no contact).
@@ -5723,6 +5725,69 @@ rock drawn in a quarter of the episodes at up to 4° (3° after the clip, 24.9) 
 to learn the per-leg correction that v6's stand calibration does in the reference. **R11 verdict: gate terms met on
 v5 except the rock term (259 of 384 against ≤ 140); no reason to prefer it to R7's students, and v6 does what R11
 tried to learn.**
+
+### 25.8 R10 (`robot_v9_walk_r10_labc`, seed 84; graded 12:26–12:50)
+
+The R7 recipe on v5 (`--walk-ref analytic5`), built on the r8 branch (config git 14538bd1). The referee here builds
+v5 from it (K v3–v5, `rx_rise` 0.08, 27 state floats, no rock keys), and the zero action on the teacher's config
+equals `za_analytic5_8` card for card on both chains, probe 1.00 / 1.26 / 1.26 and 0.90 / 1.09 / 1.09 m.
+
+**Answer: training on v5 gives a sound seed-84 family, but not a better one than R7's students on v5, and it keeps
+v5's onset and rock failures.**
+- **Gate on v5:** b1r and beats-v5 3 of 3 on both chains (R7 seed 84 on v5: 2 / 3 and 3 / 3); lean 1.2–1.5° (R7 seed 84
+  1.7–2.0°); drift 13.8 / 13.0 / 13.9°/m, 3 of 3, with a right bias (4–5 of 16 left, signed −15…−19°; R7 seed 84 16.4 /
+  13.0 / 22.6); 707 open floor 0 on every card. All five on v5: 3 of 3.
+- **Walking falls 8 → 8 of 192** (R7 seed 84 on v5 6 → 6, on v3 5 → 7, on v6 1 → 3). Seed 707 falls in `lab_wander` at
+  3.7 s (backward, no contact; `off` 4.0–4.6 s) and in `lab_cables` at 6.2–6.7 s in all three students on both chains.
+- **The onset test** (rock probe plain row, d2): **4 / 6** of 192, the onset falls on 2307 and 2607 (R7 d1 on v3 5 / 5,
+  R11 d1 6 / 6, R12 0 / 0–2).
+- **Rock probe, d2:** ±4° **238 / 330 of 384**, ±3° 36 / 94 (R7 d1 on v5 146 / 229 and 19 / 43; R11 d1 149 / 259). R10 is
+  the most rock-sensitive student graded here.
+
+**Per student** (reference: the zero-action v5):
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats v5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r10_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 1.07 / 1.32 / 1.32 (0/0/0) | 2.8 / 1.5 / 4.3° | **PASS** | **yes** |
+| r10_labc d0 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.03 / 1.28 / 1.27 (0/0/0) | 3.1 / 1.8 / 4.5° | **PASS** | **yes** |
+| r10_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.08 / 1.32 / 1.31 (0/0/0) | 3.3 / 1.9 / 4.8° | **PASS** | **yes** |
+| r10_labc d1 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.03 / 1.28 / 1.28 (0/0/0) | 3.6 / 2.1 / 4.8° | **PASS** | **yes** |
+| r10_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (5) | 3 | 20 | 1.07 / 1.32 / 1.31 (0/0/0) | 3.1 / 1.7 / 4.5° | **PASS** | **yes** |
+| **r10_labc d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (5) | **2** | 20 | 1.03 / 1.27 / 1.27 (0/0/0) | 3.2 / 1.9 / 4.6° | **PASS** | **yes** |
+
+- Falls by seed, `measured`: wander 707 ×3 (3.7 s), 7 ×2 (late contacts); cables 707 ×3. `off`: wander 707 ×3, 107;
+  cables 707 ×3, 607.
+- Lean (`line_1m` median) `off` 1.2 / 1.3 / 1.3°, `measured` 1.3 / 1.5 / 1.5°; 707 lean 4.3–5.2°.
+- Pitch-chain |a| 0.118 (R7 0.124); `line_1m` hip pitch −0.09 / −0.15.
+- Wall, 8 seeds: 17 of 19 touching episodes survive under `measured`, 20 / 21 under `off`.
+- Kicks (0.03–0.3 at 0.12 m/s, `measured`): 9 / 10 / 11 of 32 (R7 seed 84 10 / 7 / 9).
+- 32 seeds `measured`: d0 18 (line 2, push 2, wander 4, route 3, cables 7), d1 14 (2 / 2 / 3 / 2 / 5), d2 18 (1 / 1 / 4 /
+  2 / 10); lean 1.5–2.0°. Line and push lose 2307 (onset); route loses 2307 / 2607; wander 707 at 3.7 s in every student.
+- Teacher: eval episode 348 (302–367) at 303M, reward per step 5.38; walking falls 3 / 2; room passes 21 / 21.
+
+**64 seeds, d2** (the only student with 2 falls on the 8-seed `measured` grade; d1 is better on 32 seeds, 14 against 18):
+- `measured`: line 2 (10), push 2 (0), wander 10 (54), route 3 (60), cables 19 (33): **36 of 320**; probe 3, 0.90 /
+  1, 1.23 / 2, 1.21 m. `off`: 2 (11), 2 (0), 11 (53), 3 (60), 10 (45): **28**; probe 1, 0.96 / 1, 1.25 / 1, 1.24.
+- R7 s84 d1 on v5 (25.1): 30 / 22; on v3 30 / 23; on v6 12 / 19.
+- Wall: 45 / 54 (83 %) `measured`, 45 / 55 (82 %) `off`. Fresh 8-seed pass 0.88 / 0.85.
+- Kicks: 0.03–0.3 at 0.24 m/s 12, 0.06–0.6 27 of 32.
+
+**R10 verdict: gate met on v5 by 3 of 3 (b1r, beats v5, lean, 707, drift), but its best student is no better than
+R7's on v5 (36 / 28 against 30 / 22 on 64 seeds), the onset falls stay (4 / 6), and the rock sensitivity is the
+worst of the graded students (330 of 384 at ±4°). Training on v5 does not beat swapping v5 under R7's students,
+and both are beaten by R7's students on v6.**
+
+### 25.9 Recommendation
+
+- **Deploy `robot_v9_walk_r7_labc_s128r24d1` on analytic controller v6** (25.6, with its scorecard there). Of every
+  student graded in this record (R6, R7 on v3 / v5 / v6, R10, R11, R12) it has the fewest falls under `measured` on
+  64 seeds (12 of 320) and none on the 8-seed grade, and v6 removes the rock and onset failures for it.
+- **The recommended recipe stays R7's**; what moved the numbers is the controller, not training on it. R12 (trained on
+  v6) is the fallback if a v6-trained policy is wanted (`robot_v9_walk_r12_labc_s1_s128r24d2`); R11's rock DR and R10's
+  v5 training are not worth repeating as they are.
+- **Before the robot uses v6, measure it** (25.6, list 1–3): the six sagittal servo errors standing still, ten stands;
+  re-zero the servos if |L − R| tilt reads several degrees; fall back to v5 if the estimate does not repeat between
+  stands; every walk starts from a stand of at least 1.2 s.
 
 ## Still open
 
