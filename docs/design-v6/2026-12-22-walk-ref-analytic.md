@@ -2974,6 +2974,78 @@ kick-probe result.
 - **R6K is a faster, less careful walker than R6** at two-thirds of the steps. Whether 300M would close the room
   gap is not known from this run.
 
+### 18.6 R6L: R6 continued +300M (graded 16:49–17:12)
+
+**The run.** `robot_v9_walk_r6l_labc`: `--init-from robot_v9_walk_r6_labc`, R6's recipe, 300M more steps (303M in
+its own log, about 606M in all), then new students.
+
+**Hypothesis:** more steps reduce the remaining falls.
+
+**Verdict: not supported. The falls go up and the residual grows.**
+- **Walking falls: 11 → 18 of 192** (R6 seed 84: 4 → 13).
+- **The b1r gate drops to 3 / 2 of 3:** d0 has 3 wander falls under `measured`. Beats the reference + feedback
+  1 / 3.
+- **On 32 seeds:** d1 falls 30 and d2 34 of 160 (R6 d1 20, d0 22; v3 35).
+- **What it does reduce:**
+  - **The lean** falls by 1.3°: 4.7° median under `measured`, 6.4–7.5° on 707 (R6 6.0°, 7.5–8.5°).
+  - **Seed 707's open-floor falls** go from R6's 6 to 2 (line and push, both at 8.9 s, not at the onset).
+- **What it adds:**
+  - **Cable trips:** 10 under `measured` against R6's 5, all after touching the cable, on five seeds. On 32
+    seeds, 12–16 against 8.
+  - **Line falls on 32 seeds:** 5–6 against 4.
+- **The residual grows:** mean |a| 0.22 (R6 0.16).
+  - It now rises while the reaction is engaged: 0.27–0.28 against 0.25–0.26 not engaged. R6's was flat.
+  - The achieved turn drops to 0.18–0.22 rad/s on 32 seeds (R6 0.31–0.34, v3 0.30).
+  - So the longer-trained residual has begun to lean against the reaction's turn. Wall survival still holds: 57
+    of 63 touching episodes on 32 seeds.
+- **Kicks are unchanged:** 0.03–0.3 at 0.12 m/s 6 / 7 / 6, at 0.24 m/s 8 / 8, at 0.06–0.6 26 / 27 (R6 6 / 4 / 7,
+  8 / 8, 27 / 26).
+- **Travel rises:** 1.16 / 1.36 / 1.27 m in range under `measured` (R6 1.05 / 1.18 / 1.11).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r6l_labc d0 | off | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 2 (5) | 5 | 20 | 80 % | 1.42 | 1.15 / 1.27 / 1.17 (0/0/0) | 4.1 / 3.4 / 7.4° | 0.22, 0 % | **PASS** | no: travel |
+| r6l_labc d0 | measured | 1 | 0 / 0 | 0 | 1 | 3 (5) | 0 (8) | 3 (4) | 8 | 17 | 75 % | 1.37 | 1.16 / 1.34 / 1.24 (0/0/0) | 3.9 / 3.1 / 6.4° | 0.22, 0 % | no: wander | **yes** |
+| r6l_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 1 (7) | 3 (5) | 4 | 20 | 75 % | 1.55 | 1.17 / 1.34 / 1.32 (0/0/0) | 4.6 / 4.4 / 8.1° | 0.23, 0 % | **PASS** | **yes** |
+| **r6l_labc d1** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 1 (7) | 2 (6) | 4 | 20 | 75 % | 1.46 | 1.16 / 1.38 / 1.36 (0/0/0) | 4.7 / 4.1 / 7.5° | 0.22, 0 % | **PASS** | **yes** |
+| r6l_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 0 (6) | 2 | 20 | 50 % | 1.42 | 1.17 / 1.32 / 1.21 (0/0/0) | 5.6 / 4.2 / 8.1° | 0.22, 0 % | **PASS** | no: travel |
+| r6l_labc d2 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 1 (7) | 5 (3) | 6 | 18 | 50 % | 1.33 | 1.17 / 1.35 / 1.20 (0/0/0) | 4.8 / 3.2 / 7.0° | 0.22, 0 % | **PASS** | **yes** |
+
+**Against R6 seed 84** (8 seeds):
+
+| arm (students) | chain | steps | walking falls of 192 | of which seed 707 | b1r gate | beats ref + fb | lean median | lean 707, range | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | mean abs a |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **R6L (3)** | off | 606M | 11 | 7 | 3 | 1 | 4.6° | 7.4–8.1° | 1.16 / 1.31 / 1.23 | 60 | 1 / 0 / 0 / 1 / 3 / 1 / 5 | 0.22 |
+| **R6L (3)** | measured | 606M | 18 | 8 | 2 | 3 | 4.7° | 6.4–7.5° | 1.16 / 1.36 / 1.27 | 55 | 1 / 0 / 0 / 1 / 4 / 2 / 10 | 0.22 |
+| R6 seed 84 (3) | off | 303M | 4 | 3 | 3 | 0 | 6.1° | 7.4–9.0° | 1.05 / 1.26 / 1.23 | 69 | 1 / 0 / 0 / 1 / 0 / 0 / 2 | 0.16 |
+| R6 seed 84 (3) | measured | 303M | 13 | 11 | 3 | 2 | 6.0° | 7.5–8.5° | 1.05 / 1.18 / 1.11 | 65 | 3 / 0 / 0 / 3 / 2 / 0 / 5 | 0.16 |
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not |
+|---|---|---|---|---|---|---|---|---|
+| R6L d1 | 6 (10) | 4 (0) | 4 (28) | 4 (28) | 12 (18) | 30 | 31 / 4; 85; 3 | −0.020; +0.20; 0.277 / 0.253 |
+| R6L d2 | 5 (6) | 5 (0) | 2 (30) | 6 (26) | 16 (16) | 34 | 32 / 2; 87; 2 | −0.019; +0.22; 0.270 / 0.252 |
+| R6 d1 (18.1) | 4 (7) | 4 (0) | 2 (30) | 2 (30) | 8 (24) | 20 | 28 / 2; 58; 1 | −0.028; +0.34; 0.194 / 0.192 |
+| v3, zero action | 4 (10) | 4 (0) | 8 (24) | 9 (23) | 10 (20) | 35 | 25 / 7; 60; 5 | −0.045; +0.30; – |
+
+**Kicks** (`measured`; falls of 32):
+
+| subject | 0.03–0.3 at 0.12 m/s | 0.03–0.3 at 0.24 | 0.06–0.6 at 0.12 |
+|---|---|---|---|
+| R6L d0 / d1 / d2 | 6 / 7 / 6 | – / 8 / 8 | – / 26 / 27 |
+
+**Teacher** `r6l_labc`:
+- training-eval episode 332 steps at +303M (319–366), reward per step 5.53; `policy_dist_mean_std` 0.096 at the
+  end (R6 0.087);
+- walking falls 6 / 7, wander upright 7, route 7 (`off`), room passes 20 / 18;
+- in range 1.16 / 1.33 / 1.31 and 1.16 / 1.36 / 1.32 m, lean 5.5 / 3.8 / 8.0°.
+
+The training eval's episode length is flat from R6 (327 → 332 steps). The extra 300M bought speed and a smaller
+lean, not survival.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
