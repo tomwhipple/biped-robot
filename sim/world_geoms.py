@@ -330,7 +330,8 @@ class RoomVariation:
     An OBJECT is the primitives whose ids share the part before "_" (a chair's legs and seat move as one). Per object,
     from 6 uniform numbers u in [0, 1): its centre moves within ROOM_MOVE, it turns by up to ROOM_TURN about its
     centre, its footprint scales by ROOM_SCALE, its height is drawn from its label's range in lab_world.HEIGHTS (the
-    plausible range the world's converter keeps; ROOM_UNLABELLED_H for an unlabelled block; a measured height stays),
+    plausible range the world's converter keeps, also for a height estimated from the keyframes, which
+    lab_world.apply_heights() keeps inside it; ROOM_UNLABELLED_H for an unlabelled block; a measured height stays),
     every z scaling with it; with ROOM_DROP it is not there. A CABLE moves the same, lies in any direction, scales
     its length by ROOM_CABLE_LEN and draws its radius from ROOM_CABLE_R. An object or cable that would come within
     ROOM_CLEAR of the home marker keeps its place.
