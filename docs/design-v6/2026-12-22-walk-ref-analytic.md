@@ -3701,7 +3701,7 @@ route falls):
 - **The thin travel term** is seed 84 d1 at 0.12 m/s: 0.87 m under `measured` against the 0.85 bar (R6 seed 85 had
   the same 0.87).
 
-**Recommendation** (provisional on R7B, 20.7):
+**Recommendation** (written before R7B; R7B's result in 20.7 does not change items 1 and 2, see 20.8):
 1. **R7 replaces R6 as the walking recipe.** On 64 seeds it falls less on every seed and both chains (30–38 against
    38–59 `measured`, 23–30 against 38–47 `off`). It removes what R6 left on the open floor (707, the lean, the left
    drift), and its pass chance does not depend on the seed. What it gives up is exactly located:
@@ -3724,6 +3724,122 @@ route falls):
       paid for its drift gain with room falls.
    5. **R7 + pitch hinge:** dropped. The hinge prices |torso pitch| beyond 5°, and R7 stands at 1–2°; it would not
       bind.
+
+### 20.7 R7B: pitch scale 0.075 (`robot_v9_walk_r7b_labc`, seed 84; graded 01:40–02:00)
+
+**The run.** R7 seed 84's line with `--walk-ref-residual-pitch 0.075`, 303M steps. The referee's scale vector is
+0.075 on the six pitch joints and 0.15 elsewhere (checked from its config.json). **Hypothesis:** 0.075 gets back
+the wall survival that 0.05 lost and keeps the open floor clean.
+
+**Verdict: half supported.** The wall comes most of the way back; the open floor does not stay clean.
+- **The wall:** wander 3 / 5 falls on 8 seeds (R7 4 / 7); 19 of 21 touching episodes survive under `measured`.
+  On 32 seeds wander is 2–4 of 32 (R6 d1 2, R7 d1 7) with 26 of 27 touching episodes surviving for d2. On 64
+  seeds d2 falls 9 in wander (R6 seed 84 d1 5, R7 d1 11): 48 of 56 touching episodes (86 %; R6 91 %, R7 81 %).
+- **The b1r gate is 3 of 3 on both chains** (R7 3 / 2), and every student beats v3 on both (travel 1.06 / 1.32 /
+  1.32 m in range, the most of any seed-84 student).
+- **The lean comes back over the gate:** `line_1m` median 3.1–3.3° under `measured` (2.7–3.0° `off`), 6.9–7.5° on
+  707; 3.9–4.0° on 32 seeds. The 1.4–1.6 s pitch is 3.8–4.0° (R6 4.0–4.9°, R7 2.3–2.5°).
+- **Seed 707 falls on the open floor again**, late and sideways (line 1, push 2 under `measured` at 11.0–12.5 s;
+  line 1, push 1 under `off`), not R6's forward onset fall. Under `measured` 707 has 9 of R7B's 13 falls (wander 3,
+  backward at 10.4 s; cables 3, forward).
+- **The posture is half of R6's:** pitch-chain |a| 0.161 = 0.012 rad (R7 0.006, R6 0.022); on `line_1m` hip pitch
+  −0.11 / −0.13 action = −0.008 / −0.010 rad, knee +0.17 / +0.23 = +0.013 / +0.017 rad, ankle +0.07 / +0.06.
+- **At a wall contact** (`contact.py`, 64 seeds, as 20.2): R7B holds hip pitch at −0.014 / −0.016 rad through the
+  contact (R6 −0.03, R7 −0.002), with no change between the seconds before and after (−0.001 / +0.000 rad). In its 5
+  falling contacts the hip pitch moves backward by +0.004 / +0.003 rad in the second after, as R7's fallers did;
+  the reaction was engaged within 1 s in 2 of the 5.
+- **Drift 10.6 / 15.1 / 16.1°/m** (medians 8.8 / 7.6 / 5.9), no bias (10 / 8 / 6 of 16 left). d1's mean holds 707's
+  spin and fall (93°/m).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r7b_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 0 (8) | 1 | 23 | 0 % | 1.40 | 1.08 / 1.34 / 1.35 (0/0/0) | 5.8 / 4.1 / 7.5° | 0.16, 0 % | **PASS** | **yes** |
+| r7b_labc d0 | measured | 0 | 0 / 0 | 0 | 1 | 2 (6) | 0 (8) | 1 (7) | 4 | 21 | 25 % | 1.23 | 1.06 / 1.32 / 1.32 (0/0/0) | 6.0 / 4.0 / 7.2° | 0.16, 0 % | **PASS** | **yes** |
+| r7b_labc d1 | off | 1 | 0 / 0 | 0 | 1 | 1 (7) | 0 (8) | 1 (5) | 4 | 20 | 25 % | 1.42 | 1.08 / 1.34 / 1.34 (0/0/0) | 5.7 / 4.0 / 7.1° | 0.15, 0 % | **PASS** | **yes** |
+| r7b_labc d1 | measured | 1 | 0 / 0 | 0 | 1 | 2 (6) | 0 (8) | 2 (6) | 6 | 20 | 33 % | 1.30 | 1.05 / 1.32 / 1.32 (0/0/0) | 5.8 / 4.0 / 6.9° | 0.16, 0 % | **PASS** | **yes** |
+| r7b_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 0 (7) | 1 | 22 | 0 % | 1.45 | 1.08 / 1.35 / 1.34 (0/0/0) | 5.8 / 4.3 / 7.7° | 0.15, 0 % | **PASS** | **yes** |
+| **r7b_labc d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (6) | **3** | 21 | 67 % | 1.22 | 1.06 / 1.32 / 1.32 (0/0/0) | 5.9 / 4.2 / 7.5° | 0.16, 0 % | **PASS** | **yes** |
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median (707) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R7B d2** | 2 (12) | 2 (0) | **2** (30) | 3 (29) | 8 (23) | **17** | 27 / 1; 72; 1 | −0.024; +0.27; 0.192 / 0.189 | 4.0° (7.5°) |
+| R7B d0 | 2 (13) | 3 (0) | 4 (28) | 2 (30) | 6 (24) | 17 | 27 / 3; 63; 2 | −0.029; +0.26; 0.193 / 0.189 | 3.9° (7.2°) |
+| R7B d1 | 4 (16) | 3 (0) | 4 (28) | 3 (29) | 10 (20) | 24 | 27 / 3; 59; 2 | −0.028; +0.26; 0.192 / 0.188 | 3.9° (6.9°, falls) |
+
+- Line / push: 2307 and 2607 in every student (v3's draws), plus 707 (sideways, 11–12.5 s) for d0 / d1 and 807 for d1.
+- Wander: 707 at 10.4 s and 2807 at 5.5 s in every student, all backward.
+
+**Kicks** (`measured`; falls of 32): 0.03–0.3 at 0.12 m/s d0 / d1 / d2 7 / 10 / 8; d2 at 0.24 m/s 10, at 0.06–0.6 28.
+
+**64 seeds, d2:** `measured` line 2 (24), push 2 (0), wander 9 (55), route 4 (60), cables 16 (47): **33 of 320**; probe
+2, 0.95 / 3, 1.20 / 2, 1.21 m. `off`: 3 (24), 1 (0), 8 (56), 5 (59), 10 (51): **27**; probe 2, 0.98 / 1, 1.23 / 1, 1.21.
+Estimated fresh 8-seed pass (18.4's card terms): 0.90 `measured`, 0.91 `off`.
+
+**Teacher** `r7b_labc`: training-eval episode 354 steps at 303M (311–371), reward per step 5.48; walking falls 3 / 5,
+wander upright 6, route 8 (`off`), room passes 21 / 19; in range 1.08 / 1.36 / 1.35 and 1.06 / 1.33 / 1.33 m; lean
+6.0 / 4.3 / 7.4°.
+
+**R7B gate:**
+
+| term | `off` | `measured` | met? |
+|---|---|---|---|
+| b1r gate | 3 | 3 | **yes** |
+| beats the zero-action v3 | 3 | 3 | **yes** |
+| lean ≤ 3° | 3 (2.7–3.0°) | 0 (3.1–3.3°; 32 seeds 3.9–4.0°) | **no** under `measured` |
+| seed 707 open-floor falls ≤ 1 of 3 per card | line 1, push 1 | line 1, **push 2** | **no** under `measured` (push) |
+| drift ≤ 15°/m | – | 1 (d0 10.6; d1 15.1, d2 16.1) | 1 of 3 |
+| all five | – | **0** | |
+
+**Seed 84 side by side** (pitch scale; 8 seeds × nine cards unless marked; `measured` unless marked; "best" = the
+family's best student on 32 seeds):
+
+| arm | pitch scale | walking falls of 192, `off` → `measured` | open-floor falls, `off` / `measured` | 707: open floor / all (`measured`) | lean, `line_1m` median, 3 students; 707 | 1.4–1.6 s pitch | drift °/m, 3 students; mean | wander touched / survived: 8 seeds; 32 seeds best | cables: 8 seeds; 32 seeds best | 32 seeds, best, falls of 160 | 64 seeds, best, of 320 `measured` / `off` | pitch-chain hold (rad): mean abs a; hip pitch at a contact | b1r `off` / `measured` | R7 gate, all five |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| R6 | 0.15 | 4 → 13 | 2 / 6 | 6 / 11 | 4.1 / 3.5 / 3.3°; 7.5–8.5° | 4.0–4.9° | 49.9 / 30.2 / 22.6; 34.2 | 19 / 19; 28 / 26 | 5; 8 | 20 (d1) | 38 / 38 | 0.022; −0.03 | 3 / 3 | 0 |
+| **R7B** | **0.075** | 6 → 13 | 2 / 3 | 3 / 9 | 3.2 / 3.1 / 3.3°; 6.9–7.5° | 3.8–4.0° | 10.6 / 15.1 / 16.1; 13.9 | 21 / 19; 27 / 26 | 5; 8 | **17** (d2, d0) | 33 / 27 | 0.012; −0.015 | **3 / 3** | 0 |
+| **R7** | **0.05** | 5 → **7** | **0 / 0** | **0** / 3 | 1.9 / 1.7 / 2.0°; 5.4–5.8° | 2.3–2.5° | 16.4 / 13.0 / 22.6; 17.3 | 18 / 14; 26 / 20 | **0**; **3** | 19 (d1) | **30 / 23** | 0.006; −0.002 | 3 / 2 | **1** |
+| R7Z (267M) | 0 | 10 → 11 | 0 / 0 | 0 / 3 | 1.9 / 1.9 / 1.9°; 1.3° | −1.4° | 14.0 / 12.9 / 12.4; 13.1 | 21 / 17; 27 / 20 | 4; 10 | 22 (d0) | – | 0; 0 | 2 / 2 | **2** |
+| v3, zero action | – | 6 / 9 per subject | 1 / 4 per subject | – | 1.4° | −1.4° | 11.8 | 6 / 6; 25 / 18 | 3; 10 | 35 | 64 / 58 | – | PASS / PASS | – |
+
+**Reading.**
+- **One variable, the pitch posture, trades the wall against the open floor.** As the pitch authority goes 0 → 0.05 →
+  0.075 → 0.15, the policy holds 0 → 0.006 → 0.012 → 0.022 rad of pitch-chain action and stands at −1.4 → 2.4 →
+  3.9 → 4.0–4.9° of torso pitch. Touching wander episodes survive 74 → 77 → 96 → 93 % (32 seeds, best student), and
+  64-seed wander falls go 11 (R7) → 9 (R7B) → 5 (R6). The open floor goes the other way: 707 stands at 0 and 0.05,
+  falls late at 0.075 and at the onset at 0.15, and the lean crosses 3° between 0.05 and 0.075.
+- **The cables do not follow it:** R7 at 0.05 is the best (3 of 32, 0 of 24 on 8 seeds); R7Z and R7B have 8–10.
+- **On 64 seeds R7 is still the best seed-84 subject** (30 / 23 against R7B's 33 / 27 and R6's 38 / 38). R7B's lead on
+  32 seeds (17 against 19) is within noise, and on 64 seeds R7B's wander (9) is only 2 better than R7's (11) while its
+  cables are 8 worse (16 against 8).
+
+### 20.8 Recommendation (after R7B)
+
+1. **R7 at 0.05 replaces R6 as the walking recipe.** It is the only seed-84 setting that meets the lean and 707 terms
+   on both chains, it has the fewest 64-seed falls of every seed-84 subject (30 / 23 of 320), and the arm passes all
+   five section-19 terms with 5 of 9 students against R6's 0 (R6 fails the lean on every student). Its cost is the wall:
+   b1r gate 6 of 9 under `measured` (each miss = seed 707's wander draw + two contact falls) and 81–84 % of touching
+   wander episodes surviving on 64 seeds against R6's 80–91 %.
+2. **R7B (0.075) is not adopted.** It returns the b1r gate to 3 of 3 and the 32-seed wall to R6's level, but fails the
+   lean (3.1–3.3°) and 707 (push 2 of 3) terms under `measured`, meets drift with 1 of 3, and is no better than R7 on 64
+   seeds (33 against 30). One seed only; the trade it shows is the posture, which a second seed would not remove.
+3. **The next single change, ranked:**
+   1. **Diagnose seed 707's `lab_wander` draw** (the seed-707 script, no training). It is one of the three wander
+      falls of every student that misses the b1r gate, it falls backward with no contact in every R7 and R7Z student
+      (3.6–3.9 s) and in R7B (10.4 s), and in every restricted row of the counterfactual (19.3). Fixing it alone would
+      have given R7 9 of 9 on the b1r gate under `measured` (every failing student had exactly 3).
+   2. **Pitch authority gated on the wall reaction** (the planned follow-up), at 0.05 off the reaction and about 0.10–
+      0.15 while it is engaged. 20.2 and 20.7 show what it must buy: a forward hip-pitch hold of 0.015–0.03 rad, which
+      at 0.075–0.15 the policies keep for the whole episode and which costs the open floor. A gate would confine it to
+      the reaction. Its ceiling is limited: the reaction was engaged within 1 s in only 3 of R7's 6 and 2 of R7B's 5
+      falling contacts, so at best it removes about half of the contact falls (about 3 of R7's 11 wander falls on 64
+      seeds, plus whatever 707 is).
+   3. **R7 + kicks 0.03–0.3 for drift:** not needed. Drift is met by 6 of 9 R7 students (mean 14.5°/m), and kicks
+      cost R6K room falls.
+   4. **R7 + pitch hinge:** dropped. The hinge prices |torso pitch| beyond 5°; R7 stands at 1–2°.
 
 ## Still open
 
