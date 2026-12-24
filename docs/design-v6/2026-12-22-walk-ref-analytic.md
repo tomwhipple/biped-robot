@@ -3288,7 +3288,7 @@ ankle −0.10…−0.12 / −0.06…−0.09. The roll / yaw channels are a littl
 - **The turn is achieved a little less** (0.27–0.28 rad/s against R6's 0.34 and v3's 0.30); the back-off is R6's.
   |a| is the same engaged and not: the residual neither fights nor drives the reaction.
 - **Cables improve** (3–7 against 8; d1's 3 are 807, 2307, 2407, all forward).
-- d1 is the family's best on 32 seeds (19 against d2's 24), so it is the seed-84 student for the margin (20.7).
+- d1 is the family's best on 32 seeds (19 against d2's 24), so it is the seed-84 student for the margin (20.6).
 
 **Kicks** (`kickprobe.py`, `measured`; falls of 32):
 
@@ -3329,7 +3329,7 @@ wander for cables. One full pass of five terms (d1).
 **Question** (for a follow-up arm that would give the pitch channels more authority only while the wall reaction
 is engaged): in the second after a contact, what does R6's pitch chain do that R7's does not?
 
-**Method.** The 64-seed `lab_wander` samples under `measured` (20.7) of R6 seed 84 d1 and R7 seed 84 d1, the same
+**Method.** The 64-seed `lab_wander` samples under `measured` (20.6) of R6 seed 84 d1 and R7 seed 84 d1, the same
 draws. `contact.py` reads the grade's per-tick action log (`RXDIR`) and its touch log. An event is the first tick
 t0 at which a given wall or furniture object is touched, after the first second. "Fell" = the episode ended in a
 fall within 2 s of t0. Per event: the mean action of each joint over [t0, t0 + 1 s) and over the second before, and
@@ -3530,6 +3530,73 @@ lean 3.4 / 2.0 / 5.0°.
 | seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | **yes** (wander 3 / 3) |
 | drift ≤ 15°/m | – | 3 (10.4–14.2) | **yes** |
 | all five | – | **2 (d1, d2)** | |
+
+### 20.5 R7 seed 86 (`robot_v9_walk_r7_labc_s2`; graded 00:31–00:45)
+
+**It replicates again: clean open floor, the least lean of the three, the wall still the miss.**
+- **Open floor: 0 falls on both chains** (R6 seed 86: 0 / 1, 707 on `line_1m`).
+- **Lean 1.0–1.1°** under `measured` (`line_1m` median; R6 seed 86 4.5–5.7°), 3.7–4.0° on 707 (R6 8.3–9.7°). The
+  1.4–1.6 s pitch is 0.7–0.9°.
+- **Walking falls 7 → 12 of 192** (R6 seed 86 10 → 13). All in the room: wander 7 / 6, cables 0 / 6.
+  - Wander: 707 ×3 (backward, 3.7–3.8 s), 7 and 107 ×2 (backward, within 1.5 s of a contact).
+  - Cables (`measured`): 6, after the cable, 5 backward, on 107, 207 ×3, 607, 707.
+- **Gate:** b1r 2 of 3 on both chains (`off` d0, `measured` d2: 3 wander falls each). Beats v3 3 of 3 on both.
+- **Drift 12.5 / 14.9 / 15.5°/m.** d2 misses the 15°/m term by 0.5. All three turn right in 12 of 16 walks
+  (signed −13 / −17 / −23°), a right bias like seed 84's (R6 seed 86's drift was not measured).
+- **32 seeds:** d0 18, d1 19, d2 19 of 160 (v3 35). Line / push 1 each (2307), wander 6–7, cables 7–8.
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats ref + fb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r7_labc_s2 d0 | off | 0 | 0 / 0 | 0 | 0 | 3 (5) | 0 (8) | 0 (8) | 3 | 21 | 0 % | 1.22 | 1.04 / 1.28 / 1.27 (0/0/0) | 2.6 / 0.8 / 3.9° | 0.13, 0 % | no: wander | **yes** |
+| **r7_labc_s2 d0** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (6) | **3** | 21 | 0 % | 1.05 | 1.02 / 1.27 / 1.27 (0/0/0) | 2.7 / 0.9 / 4.0° | 0.14, 0 % | **PASS** | **yes** |
+| r7_labc_s2 d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 0 (7) | 2 | 21 | 0 % | 1.23 | 1.06 / 1.30 / 1.29 (0/0/0) | 2.2 / 0.6 / 3.7° | 0.13, 0 % | **PASS** | **yes** |
+| r7_labc_s2 d1 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (7) | 3 | 21 | 0 % | 1.08 | 1.03 / 1.28 / 1.27 (0/0/0) | 2.4 / 0.7 / 3.8° | 0.13, 0 % | **PASS** | **yes** |
+| r7_labc_s2 d2 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 0 (8) | 2 | 22 | 0 % | 1.24 | 1.05 / 1.29 / 1.28 (0/0/0) | 2.2 / 0.6 / 3.5° | 0.13, 0 % | **PASS** | **yes** |
+| r7_labc_s2 d2 | measured | 0 | 0 / 0 | 0 | 0 | 3 (5) | 0 (8) | 3 (5) | 6 | 18 | 17 % | 1.07 | 1.03 / 1.28 / 1.28 (0/0/0) | 2.5 / 0.8 / 3.7° | 0.14, 0 % | no: wander | **yes** |
+
+(d0 and d1 tie on the 8-seed `measured` grade; d0 is the best on 32 seeds, 18 against 19.)
+
+**Against R6 seed 86** (8 seeds):
+
+| family | chain | walking falls of 192 | 707: open floor / wander / cables | b1r gate | beats ref + fb | lean, 3 students; 707 | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | mean abs a pitch / roll-yaw (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R7 seed 86** | off | 7 | 0 / 3 / 0 | 2 | 3 | 1.1 / 1.1 / 1.2°; 3.5–3.9° | 1.05 / 1.29 / 1.28 | 64 | 0 / 0 / 0 / 0 / 7 / 0 / 0 | 0.110 / 0.147 (0.006 / 0.022) |
+| **R7 seed 86** | measured | 12 | 0 / 3 / 1 | 2 | 3 | 1.0 / 1.0 / 1.1°; 3.7–4.0° | 1.03 / 1.28 / 1.27 | 60 | 0 / 0 / 0 / 0 / 6 / 0 / 6 | 0.112 / 0.148 (0.006 / 0.022) |
+| R6 seed 86 (18.3) | off / measured | 10 / 13 | 0 / – / – ; 1 / – / – | 3 / 3 | 1 / 3 | 5.7 / 4.5 / 4.6° (`measured`); 8.3–10.2° | 1.11 / 1.24 / 1.28; 1.10 / 1.28 / 1.32 | 62 / 59 | 0 / 0 / 0 / 0 / 2 / 2 / 6; 1 / 0 / 0 / 0 / 5 / 2 / 5 | – |
+
+**Heading drift** (16 seeds, `measured`): d0 / d1 / d2 12.5 / 14.9 / 15.5°/m mean (medians 9.2 / 11.8 / 11.1); signed
+−13 / −17 / −23°; left turns 4 / 4 / 4 of 16; no fall; 1.4–1.6 s pitch 0.9 / 0.7 / 0.7°; 707 walks at 0.8–4.6°/m.
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median (707) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R7 s86 d0** | 1 (8) | 1 (0) | 6 (26) | 2 (30) | 8 (24) | **18** | 28 / 5; 66; 4 | −0.031; +0.34; 0.172 / 0.166 | 1.1° (4.0°) |
+| R7 s86 d1 | 1 (8) | 1 (0) | 7 (25) | 2 (30) | 8 (23) | 19 | 28 / 6; 70; 5 | −0.036; +0.35; 0.173 / 0.166 | 1.2° (3.8°) |
+| R7 s86 d2 | 1 (4) | 1 (0) | 7 (25) | 3 (29) | 7 (24) | 19 | 29 / 6; 69; 3 | −0.028; +0.32; 0.175 / 0.167 | 1.2° (3.7°) |
+
+- Line / push: 2307 only. Wander: backward except one; 707 (3.7–3.8 s) and 2807 (5.8–6.3 s) in every student.
+- Cables split forward / backward (5 / 3 for d0).
+
+**Kicks** (`measured`; falls of 32): 0.03–0.3 at 0.12 m/s d0 / d1 / d2 9 / 8 / 6 (R6 seed 86 8 / 8 / 8); d0 at
+0.24 m/s 7, at 0.06–0.6 27.
+
+**Teacher** `r7_labc_s2`: training-eval episode 338 steps at 303M (294–376), reward per step 5.35; walking falls 2 /
+4, wander upright 6, route 8 (`off`), room passes 20 / 20; in range 1.05 / 1.28 / 1.28 and 1.03 / 1.28 / 1.27 m;
+lean 2.6 / 0.7 / 3.7°.
+
+**R7 gate, seed 86:**
+
+| term | `off` | `measured` | met? |
+|---|---|---|---|
+| b1r gate | 2 (d0: 3 wander falls) | 2 (d2: 3 wander falls) | 2 of 3 on each |
+| beats the zero-action v3 | 3 | 3 | **yes** |
+| lean ≤ 3° | 3 (1.1–1.2°) | 3 (1.0–1.1°; 32 seeds 1.1–1.2°) | **yes** |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | **yes** (wander 3 / 3) |
+| drift ≤ 15°/m | – | 2 (d2 15.5) | 2 of 3 |
+| all five | – | **2 (d0, d1)** | |
 
 ## Still open
 
