@@ -80,6 +80,8 @@ Gates (float64, so precision is not the limiter):
       (R30v5: the same on v5, walk_ref "analytic5": v4 + the 0.08 s ramp-in and the walk-onset terms; section 23)
       (R30v6: the same on v6, walk_ref "analytic6": v5 + the stand's per-leg calibration estimate; and e, the
       estimate in the envs on the floor, synced; section 24)
+      (R30v7: the same on v7, walk_ref "analytic7": v6 with the turn rate capped at 0.5 rad/s; a-e as R30v6;
+      section 26)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -124,6 +126,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --walk-ref4      # R30v4 only
       python parity_test.py --walk-ref5      # R30v5 only
       python parity_test.py --walk-ref6      # R30v6 only
+      python parity_test.py --walk-ref7      # R30v7 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
       python parity_test.py --residual-pitch # R33 only
@@ -1637,11 +1640,13 @@ def servo_thermal_block():
 #        time; 40 % of the states standing still, the servo errors drawn), plus e: the stand calibration in
 #        the envs, on the floor with a +4 deg rock in both envs' zero offsets, synced every tick: the servo
 #        errors (_wref_legerr), the state and the targets step for step, rock_hat converging (section 24).
+#     name "analytic7" (`--walk-ref7`, R30v7): a-e on v7 (v6's state and terms, the turn rate capped at 0.5 rad/s:
+#        the drawn turn commands, up to 0.7, saturate; section 26).
 def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
     tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
-           "analytic5": "R30v5", "analytic6": "R30v6"}[name]
+           "analytic5": "R30v5", "analytic6": "R30v6", "analytic7": "R30v7"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -2222,6 +2227,10 @@ def main():
         ok = walk_ref_block("analytic6")
         print("\nPARITY (R30v6):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref7" in sys.argv:
+        ok = walk_ref_block("analytic7")
+        print("\nPARITY (R30v7):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref3" in sys.argv:
         ok = walk_ref_block("analytic3")
         print("\nPARITY (R30v3):", "PASS" if ok else "FAIL")
@@ -2302,7 +2311,7 @@ def main():
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
-               walk_ref_block("analytic6"),
+               walk_ref_block("analytic6"), walk_ref_block("analytic7"),
                servo_chain_block(),
                residual_cost_block(), residual_pitch_block(), residual_pitch_react_block(),
                zero_offset_rock_block()]

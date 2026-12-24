@@ -287,6 +287,7 @@ B1 = "robot_v9_walk_b1_labc"
 SUBJECTS = {
     "z3": (B1, "analytic3", True), "z4": (B1, "analytic4", True), "z5": (B1, "analytic5", True),
     "z6": (B1, "analytic6", True),                 # #417 section 24
+    "z7": (B1, "analytic7", True),                 # #417 section 26
     "r7d1": ("robot_v9_walk_r7_labc_s128r24d1", None, False),
     "r7s1d2": ("robot_v9_walk_r7_labc_s1_s128r24d2", None, False),
     "r7s2d0": ("robot_v9_walk_r7_labc_s2_s128r24", None, False),
@@ -295,6 +296,7 @@ for _n in ("r7d1", "r7s1d2", "r7s2d0"):         # the R7 students graded with v4
     SUBJECTS[_n + "v4"] = (SUBJECTS[_n][0], "analytic4", False)
     SUBJECTS[_n + "v5"] = (SUBJECTS[_n][0], "analytic5", False)
     SUBJECTS[_n + "v6"] = (SUBJECTS[_n][0], "analytic6", False)      # #417 section 24
+    SUBJECTS[_n + "v7"] = (SUBJECTS[_n][0], "analytic7", False)      # #417 section 26
 SUBJECTS["r6d1"] = ("robot_v9_walk_r6_labc_s128r24d1", None, False)       # #417 R11: R6 (pitch authority 0.15)
 
 

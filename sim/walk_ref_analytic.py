@@ -597,6 +597,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_V5
     if spec == "analytic6":
         return WALK_REF_V6
+    if spec == "analytic7":
+        return WALK_REF_V7
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -978,6 +980,23 @@ V6_PARAMS = dict(
 )
 WREF_V6_EXTRA = 2       # rock_hat (rad), the time standing still (s)
 WALK_REF_V6 = os.path.join(HERE, "walk_ref_v6ar_v6.npz")
+
+# --------------------------------------------------------------------------- version 7
+# The analytic controller v7 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 26): v6 with the turn rate
+# capped lower. No new term and no new state: a v7 K is v6's (every v3-v6 key; the envs feed it the arm and the leg
+# errors; its state is v6's 29 floats) with the 'v7' marker and the overrides in V7_PARAMS_SET. v1-v6 are untouched
+# (no code reads 'v7' but the name, the record and this table).
+#   wz_max 0.70 -> 0.50 rad/s   section 26.3: the open-floor falls in lab_route are turns in place at the 0.6 rad/s
+#                               the route steers with (2-5 s, forward pitch +15 deg); saturated at 0.5 they go
+#                               8 -> 1 for R7's three students on both chains and 11 -> 4 at action 0, 64 seeds
+V7_PARAMS = dict(
+    v7=1.0,
+)
+# the committed values of earlier versions' keys that v7 changes (record --v7 applies them; --set still wins)
+V7_PARAMS_SET = dict(
+    wz_max=0.50,
+)
+WALK_REF_V7 = os.path.join(HERE, "walk_ref_v6ar_v7.npz")
 CAL_LEG_JOINTS = ("L_hip_pitch", "L_knee", "L_ankle", "R_hip_pitch", "R_knee", "R_ankle")
 # per LEG_JOINTS: the target change per rad of per-leg tilt (left +, right -): walker_env.rock_layout's pattern
 CAL_W = np.array([{"hip_pitch": -1.0, "knee": 1.0, "ankle": -1.0}.get(n[2:], 0.0) / 3.0 * (1.0 if n[0] == "L" else -1.0)
@@ -1195,7 +1214,10 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v6"):
+    if K.get("v7"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
+                                    **V7_PARAMS}}
+    elif K.get("v6"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS}}
     elif K.get("v5"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS}}
@@ -1210,7 +1232,8 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v6 2026-12-24" if K.get("v6") else
+             version=np.array("walk_ref_analytic v7 2026-12-24" if K.get("v7") else
+                              "walk_ref_analytic v6 2026-12-24" if K.get("v6") else
                               "walk_ref_analytic v5 2026-12-24" if K.get("v5") else
                               "walk_ref_analytic v4 2026-12-23" if K.get("v4") else
                               "walk_ref_analytic v3 2026-12-23" if K.get("v3") else
@@ -1336,7 +1359,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic6" if K.get("v6") else "analytic5" if K.get("v5") else
+    extra = (dict(walk_ref="analytic7" if K.get("v7") else "analytic6" if K.get("v6") else
+                  "analytic5" if K.get("v5") else
                   "analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
                   "analytic2" if K.get("v2") else "analytic",
                   walk_ref_residual=0.15,
@@ -1694,11 +1718,13 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False):
-    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS} if v6 else
+def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False):
+    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET} if v7 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS} if v6 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
          else dict(V2_PARAMS) if v2 else {})
+    v6 = v6 or v7
     v5 = v5 or v6
     v4 = v4 or v5
     v3 = v3 or v4
@@ -1706,7 +1732,8 @@ def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False):
     for it in items or []:
         k, _, v = it.partition("=")
         if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
-                and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS) and not (v6 and k in V6_PARAMS):
+                and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS) and not (v6 and k in V6_PARAMS) \
+                and not (v7 and k in V7_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1733,6 +1760,9 @@ def main(argv=None):
         p.add_argument("--v6", action="store_true",
                        help="the analytic controller v6 (v5 + V6_PARAMS: the stand's per-leg calibration "
                             "estimate from the leg servos' error and its re-zero of the leg targets; section 24)")
+        p.add_argument("--v7", action="store_true",
+                       help="the analytic controller v7 (v6 + V7_PARAMS and the committed overrides "
+                            "V7_PARAMS_SET; section 26)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1755,7 +1785,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6)
+    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6, a.v7)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1795,7 +1825,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+        print(record(a.out or (WALK_REF_V7 if a.v7 else WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
                                else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
