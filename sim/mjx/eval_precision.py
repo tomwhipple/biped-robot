@@ -405,6 +405,11 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     servo_chain: one of SERVO_CHAINS (None / 'off' = the default referee, unchanged):
     the servo dead time, act-lag and goal speed of servo_chain_kwargs, over act_lag_hz."""
     kw = {k: v for k, v in cfg.items() if k in _ENV_PARAMS}
+    # #417 R11: the rock oversampling is a training distribution, not the robot: the referee grades every
+    # run on the plain zero-offset draw (its seeds' draws do not change). Grading under a forced rock is
+    # sim/walk_v9_onset.py's rock probe.
+    kw.pop("zero_offset_rock_deg", None)
+    kw.pop("zero_offset_rock_prob", None)
     kw.update(
         floor_contacts="all",       # a training-only setting: grade the plant as drawn
         xml_path=xml, command_mode=True, ext_cmd=True,
@@ -3035,7 +3040,7 @@ def main():
                         "walk_ref -> REF ('analytic' = sim/walk_ref_v6ar.npz, the default; "
                         "'analytic2' = the controller v2, sim/walk_ref_v6ar_v2.npz; 'analytic3' = "
                         "v3, sim/walk_ref_v6ar_v3.npz; 'analytic4' = v4, sim/walk_ref_v6ar_v4.npz; 'analytic5' = v5, "
-                        "sim/walk_ref_v6ar_v5.npz; or an "
+                        "sim/walk_ref_v6ar_v5.npz; 'analytic6' = v6, sim/walk_ref_v6ar_v6.npz; or an "
                         "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
                         "action 0 -- the analytic gait open loop through the deploy chain. The "
                         "baseline a --walk-ref residual run must beat. Writes "

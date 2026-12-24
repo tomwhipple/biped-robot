@@ -14,7 +14,7 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
      --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
      'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz,
-     'analytic5' = sim/walk_ref_v6ar_v5.npz; #417)
+     'analytic5' = sim/walk_ref_v6ar_v5.npz, 'analytic6' = sim/walk_ref_v6ar_v6.npz; #417)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -249,7 +249,7 @@ def check_job(jf, seen_outs, queued=None):
     if wref:
         named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
                  "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
-                 "analytic5": "walk_ref_v6ar_v5.npz"}
+                 "analytic5": "walk_ref_v6ar_v5.npz", "analytic6": "walk_ref_v6ar_v6.npz"}
         p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
              wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
         if not os.path.exists(p):
@@ -262,6 +262,9 @@ def check_job(jf, seen_outs, queued=None):
                         ("--walk-ref-residual-pitch", "--walk-ref-residual"),
                         ("--walk-ref-residual-pitch-react", "--walk-ref-residual-pitch"),
                         ("--walk-ref-residual-pitch-react", "--walk-ref-feedback"),
+                        ("--zero-offset-rock-deg", "--zero-offset-deg"),
+                        ("--zero-offset-rock-deg", "--zero-offset-rock-prob"),
+                        ("--zero-offset-rock-prob", "--zero-offset-rock-deg"),
                         ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
@@ -293,7 +296,7 @@ def check_job(jf, seen_outs, queued=None):
     except OSError:
         tm_src = ""
     for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
-                 "--walk-ref-residual-pitch-react"):
+                 "--walk-ref-residual-pitch-react", "--zero-offset-rock-deg", "--zero-offset-rock-prob"):
         if flag in args and f'"{flag}"' not in tm_src:
             e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
     # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
@@ -306,9 +309,21 @@ def check_job(jf, seen_outs, queued=None):
                 ok_ = False
             if not ok_:
                 e["errors"].append(f"{flag}: expected a scale >= 0 (rad)")
-    if "--walk-ref-residual-pitch-react" in args and wref and wref not in ("analytic3", "analytic4", "analytic5"):
+    # #417 R11: the per-leg calibration tilt adds to the zero-offset draw: R > 0, P in (0, 1], and the
+    # zero-offset range within the per-joint clip (3 deg)
+    if "--zero-offset-rock-deg" in args:
+        try:
+            r_, p_, z_ = (float(getopt(f, args)) for f in ("--zero-offset-rock-deg", "--zero-offset-rock-prob",
+                                                           "--zero-offset-deg"))
+            ok_ = r_ > 0.0 and 0.0 < p_ <= 1.0 and 0.0 < z_ <= 3.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--zero-offset-rock-deg R --zero-offset-rock-prob P: expected R > 0, P in (0, 1] "
+                               "and --zero-offset-deg in (0, 3]")
+    if "--walk-ref-residual-pitch-react" in args and wref and wref not in ("analytic3", "analytic4", "analytic5", "analytic6"):
         e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
-                           "--walk-ref analytic3, analytic4 or analytic5")
+                           "--walk-ref analytic3, analytic4, analytic5 or analytic6")
     if "--w-residual" in args:
         try:
             ok_ = float(getopt("--w-residual", args)) >= 0.0
@@ -329,6 +344,13 @@ def check_job(jf, seen_outs, queued=None):
         except (IndexError, ValueError):
             return None
 
+    if "--zero-offset-rock-deg" in args:
+        # #417 R11: the env checks the option against the zero-offset range (built with both)
+        for flag, key in (("--zero-offset-deg", "zero_offset_deg"), ("--zero-offset-rock-deg", "zero_offset_rock_deg"),
+                          ("--zero-offset-rock-prob", "zero_offset_rock_prob")):
+            v = fget(flag, float)
+            if v is not None:
+                env_kw[key] = v
     if "--rise-ref-hold" in args:
         env_kw["rise_ref_hold"] = True
     if "--rise-ref-et-hold" in args:

@@ -654,7 +654,9 @@ def make_parser():
                         "sim/walk_ref_v6ar_v2.npz, 'analytic3' = version 3 (the arm servos "
                         "as the wall signal) sim/walk_ref_v6ar_v3.npz, 'analytic4' = version 4 (v3 + "
                         "a forward lean at the wall) sim/walk_ref_v6ar_v4.npz, 'analytic5' = version 5 "
-                        "(v4 + a 0.08 s wall ramp-in and walk-onset terms) sim/walk_ref_v6ar_v5.npz, or an "
+                        "(v4 + a 0.08 s wall ramp-in and walk-onset terms) sim/walk_ref_v6ar_v5.npz, 'analytic6' = "
+                        "version 6 (v5 + the stand's per-leg calibration estimate from the leg servos' error, "
+                        "#417 section 24) sim/walk_ref_v6ar_v6.npz, or an "
                         "npz path (absolute or under "
                         "sim/). Evaluated every tick at the command and the gait clock; the "
                         "imitation reference (--w-mimic) tracks it instead of the joint "
@@ -1067,6 +1069,16 @@ def make_parser():
     p.add_argument("--zero-offset-deg", type=float, default=None,
                    help="per-episode per-joint zero-offset DR, +-deg (the "
                         "hardware zero is set by eye; moved 1-4.7 deg 2026-09-03)")
+    p.add_argument("--zero-offset-rock-deg", type=float, default=None,
+                   help="deg, needs --zero-offset-deg (<= 3) and --zero-offset-rock-prob (#417 R11): on that "
+                        "share of the episodes add a per-leg calibration tilt r ~ U(-this, this) to the "
+                        "zero-offset draw -- the left leg's sole-flat torso tilt +r, the right's -r (the "
+                        "lean kept), split in thirds over hip pitch, knee and ankle pitch, each joint's "
+                        "total clipped to +-3 deg (walker_env.rock_layout). Default off (bit-identical); "
+                        "config.json records zero_offset_rock_deg/_prob; the distil inherits it, the "
+                        "referee drops it (its draws stay the plain ones)")
+    p.add_argument("--zero-offset-rock-prob", type=float, default=None,
+                   help="the share of episodes for --zero-offset-rock-deg, in (0, 1]")
     p.add_argument("--gyro-gain-range", default=None,
                    help="per-episode gyro OBS gain DR 'lo,hi' (2026-09-03: the "
                         "robot stands with the gyro obs at 0.5x, falls at 1x)")
@@ -1446,6 +1458,20 @@ def build_env_kw(args):
         env_kw.update(backlash_deg=lo, backlash_deg_max=hi)
     if args.zero_offset_deg is not None:
         env_kw["zero_offset_deg"] = float(args.zero_offset_deg)
+    if getattr(args, "zero_offset_rock_deg", None) is not None:
+        # #417 R11: the per-leg calibration tilt on a share of the episodes
+        from walker_env import ROCK_CLIP_DEG
+        if args.zero_offset_rock_prob is None:
+            raise SystemExit("--zero-offset-rock-deg needs --zero-offset-rock-prob")
+        if not args.zero_offset_rock_deg > 0.0 or not 0.0 < args.zero_offset_rock_prob <= 1.0:
+            raise SystemExit("--zero-offset-rock-deg must be > 0 and --zero-offset-rock-prob in (0, 1]")
+        if not 0.0 < (args.zero_offset_deg or 0.0) <= ROCK_CLIP_DEG:
+            raise SystemExit(f"--zero-offset-rock-deg adds to the zero-offset draw: needs --zero-offset-deg "
+                             f"in (0, {ROCK_CLIP_DEG:g}] (the per-joint clip)")
+        env_kw["zero_offset_rock_deg"] = float(args.zero_offset_rock_deg)
+        env_kw["zero_offset_rock_prob"] = float(args.zero_offset_rock_prob)
+    elif getattr(args, "zero_offset_rock_prob", None) is not None:
+        raise SystemExit("--zero-offset-rock-prob needs --zero-offset-rock-deg")
     if args.gyro_gain_range is not None:
         env_kw["gyro_gain_range"] = tuple(
             float(x) for x in args.gyro_gain_range.split(","))

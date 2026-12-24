@@ -78,6 +78,8 @@ Gates (float64, so precision is not the limiter):
       (R30v3: the same on v3, walk_ref "analytic3", with the arm servos' readings; section 16)
       (R30v4: the same on v4, walk_ref "analytic4": v3 + the posture response at the wall; section 22)
       (R30v5: the same on v5, walk_ref "analytic5": v4 + the 0.08 s ramp-in and the walk-onset terms; section 23)
+      (R30v6: the same on v6, walk_ref "analytic6": v5 + the stand's per-leg calibration estimate; and e, the
+      estimate in the envs on the floor, synced; section 24)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -92,6 +94,12 @@ Gates (float64, so precision is not the limiter):
       so the gate h ramps 0 -> 1 -> 0 inside the block; the map against its formula and MJX vs CPU on
       one synced engaged step; react == pitch is R7 bit for bit with the reaction running, and with
       the reaction never engaged the option changes nothing
+  R35 the per-leg calibration tilt DR (zero_offset_rock_deg / _prob, #417 section 24): the pattern (the
+      same base offsets and r through each env's rock_apply: equal; the tilts move +r / -r, the lean
+      stays, every pitch-chain joint within the clip); the draw (MJX: 4096 keys, CPU: 512 seeds, each
+      against its own off draw: identical where the tilt is not added, the added part is r x the layout
+      with r in [-R, R], the share and the |rock| tails agree between the envs within binomial noise);
+      a rock-drawn offset carried by one airborne synced step per tick in both envs (targets, obs)
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -115,10 +123,12 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --walk-ref3      # R30v3 only
       python parity_test.py --walk-ref4      # R30v4 only
       python parity_test.py --walk-ref5      # R30v5 only
+      python parity_test.py --walk-ref6      # R30v6 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
       python parity_test.py --residual-pitch # R33 only
       python parity_test.py --residual-pitch-react # R34 only
+      python parity_test.py --zero-offset-rock     # R35 only
 """
 import os
 import sys
@@ -1623,11 +1633,15 @@ def servo_thermal_block():
 #        its whole length, so the pause, the back-off ramp and the lean's window are all exercised; section 22).
 #     name "analytic5" (`--walk-ref5`, R30v5): the same on v5 (state 27: v3's 23 + the onset timers and the
 #        stance trims, drawn over the onset window and the trims' clip; section 23).
+#     name "analytic6" (`--walk-ref6`, R30v6): the same on v6 (state 29: v5's 27 + rock_hat and the standing
+#        time; 40 % of the states standing still, the servo errors drawn), plus e: the stand calibration in
+#        the envs, on the floor with a +4 deg rock in both envs' zero offsets, synced every tick: the servo
+#        errors (_wref_legerr), the state and the targets step for step, rock_hat converging (section 24).
 def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
     tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
-           "analytic5": "R30v5"}[name]
+           "analytic5": "R30v5", "analytic6": "R30v6"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -1660,11 +1674,21 @@ def walk_ref_block(name="analytic"):
         s0[:, N5] = rng.uniform(0.0, 3.0, n)                                      # time since the move began
         s0[:, N5 + 1] = np.maximum(rng.uniform(-0.5, 3.0, n), 0.0)                # time since the first step
         s0[:, N5 + 2:N5 + 4] = rng.normal(0.0, 0.04, (n, 2))                      # stance trims
+    legerr = None
+    if K.get("v6"):
+        N6 = wra.WREF_N + wra.WREF_V3_EXTRA + wra.WREF_V5_EXTRA
+        s0[:, N6] = rng.uniform(-1.0, 1.0, n) * K["cal_max"]                     # rock_hat
+        s0[:, N6 + 1] = rng.uniform(0.0, 1.0, n)                                  # time standing still
+        st_ = rng.uniform(size=n) < 0.4                                           # 40 % standing still
+        s0[st_, 0:2] = 0.0
+        cmd[st_] = 0.0
+        legerr = rng.normal(0.0, 0.03, (n, 6))
     worst_k = 0.0
     for fb in (False, True):
-        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm)
-        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6]))(
-            *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)), None if arm is None else jp.asarray(arm))
+        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm, legerr=legerr)
+        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6], legerr=a[7]))(
+            *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)), None if arm is None else jp.asarray(arm),
+            None if legerr is None else jp.asarray(legerr))
         worst_k = max(worst_k, float(np.max(np.abs(s_np - np.asarray(s_j)))),
                       float(np.max(np.abs(q_np - np.asarray(q_j)))))
     ok_a = worst_k < 1e-9
@@ -1720,7 +1744,37 @@ def walk_ref_block(name="analytic"):
     print(f"== {tag}-d. walk reference liveness: {'PASS' if ok_d else 'FAIL'} ==")
     print(f"   action 0 = the reference: {zero_is_ref}; off: empty state; 40-step reward with / "
           f"without {r_on:.3f} / {r_off:.3f}")
-    return ok_a and ok_b and ok_c and ok_d
+    ok_e = True
+    if K.get("v6"):
+        # v6's stand calibration in the envs: standing on the floor (command 0) with a rock of +4 deg in the
+        # zero offsets of both envs, synced every tick: the servo errors each env feeds the reference, the
+        # state (rock_hat, the standing time) and the targets step for step; rock_hat converges to the rock
+        from walker_env import rock_layout, leg_tilts
+        kw6 = dict(kw, cmd_fixed=(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+        c6, g6, s6 = envs_for(kw6)
+        zo = np.deg2rad(4.0) * rock_layout(c6._servo_names)
+        rock = float(leg_tilts(c6._servo_names, np.degrees(zo))[3])
+        c6.reset(seed=0)
+        c6._zero_off = zo.copy()
+        st = g6.reset(jax.random.PRNGKey(0))
+        z = np.zeros(c6._nq_act, np.float32)
+        we = ws = wq = 0.0
+        N6 = wra.WREF_N + wra.WREF_V3_EXTRA + wra.WREF_V5_EXTRA
+        for t in range(60):
+            st = sync(st, c6, g6)._replace(zero_off=jp.asarray(zo))
+            we = max(we, float(np.max(np.abs(np.asarray(g6._wref_legerr(st)) - c6._wref_legerr()))))
+            _, q_g = g6._walk_ref_tick(st)
+            st = s6(st, jp.asarray(z))
+            c6.step(z)
+            ws = max(ws, float(np.max(np.abs(np.asarray(st.wref) - c6._wref))))
+            wq = max(wq, float(np.max(np.abs(np.asarray(q_g) - c6._wr_q))))
+        rk = float(np.degrees(c6._wref[N6]))
+        ok_e = we < 1e-9 and ws < 1e-6 and wq < 1e-6 and abs(rk - rock) < 1.5 and c6._wref[N6 + 1] > 1.0
+        print(f"== {tag}-e. the stand calibration in the envs (on the floor, rock {rock:+.1f} deg, 60 synced "
+              f"ticks): {'PASS' if ok_e else 'FAIL'} ==")
+        print(f"   servo errors |d| {we:.1e} rad, state |d| {ws:.1e}, targets |d| {wq:.1e}; rock_hat at 1.2 s "
+              f"{rk:+.2f} deg, standing {c6._wref[N6 + 1]:.2f} s")
+    return ok_a and ok_b and ok_c and ok_d and ok_e
 
 
 # -- R31: the training's servo chain in the CPU env (the referee's --servo-chain; #417) ------------
@@ -2012,7 +2066,130 @@ def residual_pitch_react_block():
     return ok_a and ok_b and ok_c
 
 
+# -- R35: the per-leg calibration tilt DR (zero_offset_rock_deg / _prob; #417 section 24) -------------
+ROCK_R, ROCK_P, ROCK_Z = 4.0, 0.25, 2.0
+
+
+def _rock_r_hat(names, on, off):
+    """the rock each episode gained (deg) and whether the change is exactly the layout's pattern"""
+    from walker_env import leg_tilts
+    return leg_tilts(names, on)[3] - leg_tilts(names, off)[3]
+
+
+def zero_offset_rock_block():
+    from walker_env import rock_apply, rock_layout, leg_tilts, ROCK_CLIP_DEG
+    kw = rob_kw(zero_offset_deg=ROCK_Z, zero_offset_rock_deg=ROCK_R, zero_offset_rock_prob=ROCK_P)
+    c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
+    names = c._servo_names
+    assert g._servo_names == names
+    w = rock_layout(names)
+    clip = np.deg2rad(ROCK_CLIP_DEG)
+
+    # a: the pattern, the same inputs through each env's arithmetic
+    rng = np.random.default_rng(35)
+    base = np.deg2rad(rng.uniform(-ROCK_Z, ROCK_Z, (256, len(names))))
+    r = np.deg2rad(rng.uniform(-ROCK_R, ROCK_R, 256))
+    zc = rock_apply(base, r[:, None], w[None], clip)
+    zg = np.asarray(jax.vmap(lambda b, x: rock_apply(b, x, g._rock_w, g._rock_clip, jp))(
+        jp.asarray(base), jp.asarray(r)))
+    d_cg = float(np.max(np.abs(zc - zg)))
+    t0, t1 = leg_tilts(names, np.degrees(base)), leg_tilts(names, np.degrees(zc))
+    unclipped = np.all(np.abs(base + r[:, None] * w[None]) <= clip, axis=1)
+    dl = np.max(np.abs((t1[0] - t0[0] - np.degrees(r))[unclipped]))
+    dr = np.max(np.abs((t1[1] - t0[1] + np.degrees(r))[unclipped]))
+    dlean = np.max(np.abs((t1[2] - t0[2])[unclipped]))
+    within = float(np.max(np.abs(zc[:, w != 0]))) <= clip + 1e-12
+    others = bool(np.array_equal(zc[:, w == 0], base[:, w == 0]))
+    ok_a = d_cg < 1e-7 and dl < 1e-9 and dr < 1e-9 and dlean < 1e-9 and within and others and unclipped.mean() > 0.3
+    print(f"== R35-a. the pattern (256 draws): {'PASS' if ok_a else 'FAIL'} ==")
+    print(f"   CPU vs MJX rock_apply {d_cg:.1e} rad; unclipped {int(unclipped.sum())} of 256: tilt L - r "
+          f"{dl:.1e}, tilt R + r {dr:.1e}, lean change {dlean:.1e} deg; every pitch-chain joint within "
+          f"{ROCK_CLIP_DEG:g} deg: {within}; the other joints untouched: {others}")
+
+    # b: the draw, each env against its own off draw
+    g_off = BimoMJXEnv(domain_rand=False, **dict(kw, zero_offset_rock_deg=0.0, zero_offset_rock_prob=0.0))
+    keys = jax.random.split(jax.random.PRNGKey(35), 4096)
+    zo_on = np.degrees(np.asarray(jax.vmap(lambda k: g._draw_episode(k)[-1])(keys), np.float64))
+    zo_off = np.degrees(np.asarray(jax.vmap(lambda k: g_off._draw_episode(k)[-1])(keys), np.float64))
+    c_on = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=True, **kw)
+    c_off = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=True,
+                          **dict(kw, zero_offset_rock_deg=0.0, zero_offset_rock_prob=0.0))
+    zc_on, zc_off, rr = [], [], []
+    for sd in range(512):
+        c_on.reset(seed=sd)
+        c_off.reset(seed=sd)
+        zc_on.append(np.degrees(c_on._zero_off))
+        zc_off.append(np.degrees(c_off._zero_off))
+        rr.append(c_on._rock_r)
+    zc_on, zc_off, rr = np.array(zc_on), np.array(zc_off), np.array(rr)
+    stats = {}
+    ok_b = True
+    for tag, on, off, n in (("MJX", zo_on, zo_off, 4096), ("CPU", zc_on, zc_off, 512)):
+        hit = np.any(on != off, axis=1)
+        same_rest = bool(np.array_equal(on[~hit], off[~hit]))
+        rh = _rock_r_hat(names, on, off)
+        rec = rock_apply(np.deg2rad(off[hit]), np.deg2rad(rh[hit])[:, None], w[None], clip)
+        uncl = np.all(np.abs(np.deg2rad(off[hit]) + np.deg2rad(rh[hit])[:, None] * w[None]) < clip - 1e-9, axis=1)
+        pattern = float(np.max(np.abs(np.degrees(rec[uncl]) - on[hit][uncl]))) if uncl.any() else 0.0
+        share = hit.mean()
+        sig = np.sqrt(ROCK_P * (1 - ROCK_P) / n)
+        rk = np.abs(leg_tilts(names, on)[3])
+        stats[tag] = (share, np.mean(rk > 3), np.mean(rk > 4), n)
+        ok_t = (same_rest and pattern < 1e-6 and abs(share - ROCK_P) < 4 * sig
+                and float(np.max(np.abs(rh[hit]))) <= ROCK_R + 1e-6)
+        print(f"   {tag}: {n} draws, tilt added on {share:.3f} (P {ROCK_P}, 4 sigma {4 * sig:.3f}); the rest equal "
+              f"to the off draw: {same_rest}; added part = r x layout (unclipped {int(uncl.sum())}) to "
+              f"{pattern:.1e} deg; |r| max {np.max(np.abs(rh[hit])):.2f} (R {ROCK_R}); |rock| > 3 / 4: "
+              f"{np.mean(rk > 3):.3f} / {np.mean(rk > 4):.3f}")
+        ok_b &= ok_t
+    # CPU: the env's own record of r equals the recovered one where unclipped; vs MJX within binomial noise
+    hitc = np.any(zc_on != zc_off, axis=1)
+    rh_c = _rock_r_hat(names, zc_on, zc_off)
+    uncl_c = np.all(np.abs(np.deg2rad(zc_off) + np.deg2rad(rr)[:, None] * w[None]) < clip - 1e-9, axis=1)
+    ok_rr = bool(np.all((rr != 0) == hitc)) and float(np.max(np.abs((rh_c - rr)[uncl_c]))) < 1e-6
+    for i in (1, 2):
+        pm, pc = stats["MJX"][i], stats["CPU"][i]
+        se = np.sqrt(pm * (1 - pm) / 512 + pm * (1 - pm) / 4096)
+        ok_rr &= abs(pm - pc) < 4 * se + 1e-9
+    ok_b &= ok_rr
+    print(f"== R35-b. the draw: {'PASS' if ok_b else 'FAIL'} == (CPU env's r record = the recovered r, the "
+          f"|rock| tails CPU vs MJX within 4 sigma: {ok_rr})")
+
+    # c: a rock-drawn offset carried by synced airborne steps (targets in force, obs)
+    zo = np.deg2rad(zc_on[np.flatnonzero(hitc)[0]])
+    c.reset(seed=0)
+    hoist(c)
+    c._zero_off = zo.copy()
+    st = g.reset(jax.random.PRNGKey(0))
+    act = air_acts(c)
+    wt = wo = 0.0
+    for t in range(40):
+        a = act(t)
+        st = sync(st, c, g)._replace(zero_off=jp.asarray(zo))
+        st = s(st, jp.asarray(a))
+        o, _, _, _, _ = c.step(a)
+        wt = max(wt, float(np.max(np.abs(np.asarray(st.last_target) - c._last_target))))
+        wo = max(wo, float(np.max(np.abs(np.asarray(st.obs) - o))))
+    # liveness: the same synced step without the offset commands targets that differ by it (one tick
+    # quantum, the targets are written in servo ticks)
+    st0 = sync(st, c, g)
+    a = act(40)
+    t_on = np.asarray(s(st0._replace(zero_off=jp.asarray(zo)), jp.asarray(a)).last_target)
+    t_off = np.asarray(s(st0._replace(zero_off=jp.zeros_like(st0.zero_off)), jp.asarray(a)).last_target)
+    gap = float(np.max(np.abs((t_on - t_off) - zo)))
+    live = float(np.max(np.abs(zo[w != 0]))) > np.deg2rad(0.5) and gap < 2e-3
+    ok_c = wt < 1e-8 and wo < AIR_GATES["obs"] and live
+    print(f"== R35-c. a rock-drawn offset through 40 synced airborne steps: {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"   worst |d target| {wt:.1e} rad, |d obs| {wo:.1e} (gate {AIR_GATES['obs']:.0e}); the offset's rock "
+          f"{leg_tilts(names, np.degrees(zo))[3]:+.2f} deg; target with - without it = the offset to {gap:.1e} rad")
+    return ok_a and ok_b and ok_c
+
+
 def main():
+    if "--zero-offset-rock" in sys.argv:
+        ok = zero_offset_rock_block()
+        print("\nPARITY (R35):", "PASS" if ok else "FAIL")
+        return ok
     if "--residual-pitch-react" in sys.argv:
         ok = residual_pitch_react_block()
         print("\nPARITY (R34):", "PASS" if ok else "FAIL")
@@ -2040,6 +2217,10 @@ def main():
     if "--walk-ref5" in sys.argv:
         ok = walk_ref_block("analytic5")
         print("\nPARITY (R30v5):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref6" in sys.argv:
+        ok = walk_ref_block("analytic6")
+        print("\nPARITY (R30v6):", "PASS" if ok else "FAIL")
         return ok
     if "--walk-ref3" in sys.argv:
         ok = walk_ref_block("analytic3")
@@ -2121,8 +2302,10 @@ def main():
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
+               walk_ref_block("analytic6"),
                servo_chain_block(),
-               residual_cost_block(), residual_pitch_block(), residual_pitch_react_block()]
+               residual_cost_block(), residual_pitch_block(), residual_pitch_react_block(),
+               zero_offset_rock_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

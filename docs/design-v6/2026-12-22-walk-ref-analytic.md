@@ -4776,6 +4776,1019 @@ tests.
   pct first command). Setting each of these alone to nominal leaves the zero action falling, but they may set how
   close it is to the edge for the students.
 
+## 24. Per-leg calibration tilt in training (R11)
+
+(2026-12-24 early morning; job files only)
+
+**Question.** §23 traced the walk-onset fall (lab_wander 707, probe 2307 / 2607) to the draw's *rock*: the two legs'
+pitch-chain zero offsets tilt the torso opposite ways. The training's ±2° per-joint draw gives |rock| > 3° on
+1–2 of 64 episodes, too few to learn from. This section asks three things:
+- Can a default-off DR option raise that share?
+- What do the current subjects do on a probe with the rock forced?
+- Can an analytic, stance-dependent correction work without knowing the offsets?
+
+**Answer.**
+- **The DR option** is `--zero-offset-rock-deg R --zero-offset-rock-prob P`, in both envs (24.1). At R 4, P 0.25
+  the share of episodes above 3° rises from 3.4 % to 9.6 %, and above 4° from 0.3 % to 3.6 %. The lean is
+  unchanged. Off is bit-identical (24.2).
+- **The rock probe** (`walk_v9_onset.py rock`, 24.3) is the test set: start → walk at 0.12 / 0.18 / 0.24 m/s on
+  64 test draws with the rock forced.
+  - Zero-action v5 falls on 368 of 384 episodes at ±4°. The R7 students fall on 229 and 333 of 384, the R6
+    student on 256.
+  - Forcing rock 0 instead removes most of the plain draws' falls: zero-action v5 14 → 6 of 192, the students
+    5–8 → 1–2.
+- **An IMU estimator does not work.** A per-leg integrator on the stance torso pitch (24.4) is no better than
+  §23.4's trim. Walking observes the rock only after the steps begin, and the fall comes within 2–3 steps.
+- **An encoder estimator does.** While the robot stands, the two legs fight each other, and the leg servos'
+  own errors measure the rock directly, without the IMU and independent of the lean. Controller **`analytic6`**
+  = v5 + that stand calibration (24.5).
+  - At zero action it falls on 0 of 1536 rock-probe episodes in the first 4 s and on 3–5 of 192 per rock
+    value overall, at every rock from −4° to +4°. v5 falls on 131–187 of 192 at ±4°.
+  - Elsewhere it is better (24.6):
+    - the 64-draw forward grids lose fewer: `measured` 13 → 8 falls, `train-slow` 25 → 5;
+    - the referee gate passes on both chains, and seed 707's wander draw walks;
+    - 64-seed wander drops 15 / 17 → 10 / 12 falls (`off` / `measured`) and route 11 / 18 → 5 / 6.
+  - The one cost: in-range travel at 0.12 m/s under `measured` is 0.85 m, exactly the floor (v5 0.90).
+  - **R7's nine students graded on v6, without retraining:**
+    - b1r passes 9 of 9 on both chains, with 0–2 wander falls each and five students at 0 under `measured`;
+    - seed 707 walks in all nine under `measured`;
+    - rock-probe falls at ±4° drop from 229 / 333 to 1 / 5 of 384 (R7 d1 / s1 d2), and travel in range is
+      1.00–1.07 m at 0.12 m/s.
+- **Jobs:** R11 (seeds 84–86) = R10's line + `--zero-offset-rock-deg 4 --zero-offset-rock-prob 0.25`. R12
+  (seed 84) = R10 on `analytic6`, without the rock DR. Preflight passes the teachers; the distils fail only
+  because the branch is not on origin yet (24.8).
+
+### 24.1 The DR pattern (built; default off)
+
+On a share P of the episodes, after the plain independent draw (`--zero-offset-deg`, unchanged), r ~ U(−R, R) is
+added to the rock with the lean kept:
+
+| joint | left leg | right leg |
+|---|---|---|
+| hip pitch | −r / 3 | +r / 3 |
+| knee | +r / 3 | −r / 3 |
+| ankle pitch (toe down +) | −r / 3 | +r / 3 |
+| every other joint | 0 | 0 |
+
+- **Why this split.** The sole-flat tilt is T = −(off_ankle − off_knee + off_hip_pitch) (§23.1), so the left tilt
+  moves by +r and the right by −r. The lean does not move and the rock moves by r. Each joint has a unit
+  coefficient in T, so equal thirds are the minimum-norm split of a tilt change over the chain, the same static
+  model §23.3 used.
+- **Clip.** Each pitch-chain joint's total offset (plain + added) is clipped to ±3° (`ROCK_CLIP_DEG`). The option
+  requires `--zero-offset-deg` in (0, 3]. At R 4, P 0.25 the clip binds on 1.3 % of episodes, which then get a
+  little less rock than r.
+- **Code.** `walker_env.rock_layout / rock_apply / leg_tilts / check_rock`, shared by both envs. `rock_apply`
+  takes numpy or jax.
+- **Random draws.**
+  - CPU env: two extra `np_random` uniforms (the gate u and r) after the plain draw, drawn only when R > 0. The
+    env records r as `_rock_r`.
+  - MJX env: a separate stream `fold_in(rng, 4417)` in `_draw_episode`, so reset and reseed (the Warp path) are
+    the same code. With the option on, the episodes that get no tilt keep their off draw bit for bit.
+- **Wiring.**
+  - `train_mjx` flags and validation: both flags or neither; R > 0; P in (0, 1]; base in (0, 3]. config.json
+    records the two values.
+  - Preflight checks the flags and builds the env with them.
+  - The distil inherits them (`distill_student.env_kwargs` takes every key).
+  - **The referee drops them:** `eval_precision.make_env` and `eval_ref` pop the keys, so a student is graded on
+    the referee's own plain draws. A test checks that seeds 7 and 707 draw the same offsets with and without the
+    keys in the config.
+
+**The |rock| distribution** (CPU env, 4096 resets of the R7 line's DR; MJX in brackets, 16384 keys; the lean's
+sd is 1.42° in every row):
+
+| setting | > 2° | > 3° | > 4° | > 5° | rock sd (°) |
+|---|---|---|---|---|---|
+| plain (`--zero-offset-deg 2`) | 16.9 % (16.0) | 3.4 % (3.3) | 0.3 % | 0.0 % | 1.42 |
+| **R 4, P 0.25** | 24.8 % | **9.6 % (9.8)** | **3.6 % (3.7)** | 1.3 % (1.2) | 1.81 |
+| R 5, P 0.25 | 26.7 % | 12.2 % | 5.8 % | 2.3 % | – |
+| R 4, P 0.33 | 28.1 % | 12.2 % | 4.9 % | 1.7 % | – |
+| R 5, P 0.33 | 31.0 % | 15.7 % | 8.0 % | 3.3 % | – |
+| R 3, P 0.5 | 28.8 % | 11.4 % | 3.5 % | 0.7 % | – |
+
+### 24.2 Off is bit-identical, parity (measured)
+
+**Off is bit-identical.** The parent export (14538bd1, `git archive`, the same venv) was compared with §23.9's hash
+script (`sim/runs/r11tmp/offhash.py`, git-ignored). Every hash equals the parent's and §23.9's:
+- **CPU referee env** (R7 d1's config, DR on, 3 seeds × 250 steps): amplitude 0.3 `off` aee9acbabcf4 / 42f6d9fdbf10 /
+  d49b7156de4f, `measured` 465eb3fb6730 / 1e0225fd7e2f / ecabc174a83f; amplitude 1.0 `off` 23bdd943b62e /
+  d77314e9ba9e / 2f145b4a6981, `measured` bec6c136ad51 / fbda38aa93e7 / 933f173b60f7.
+- **MJX env** (R7's line, jax impl, world on, 2 keys × 40 steps): 7b81e003f70c / 96c282eb081d.
+- **Trainer** (`train_mjx.main()`, R7's line): `--steps 0` 117003636379 / a111c37368a9 / ee7131cf673d; `--steps 64`
+  2986cbafa2fd / edae284bb754 / 7b0ad101d465.
+- **Reference ticks** (256 random states × 100 ticks): analytic a08536187cb2, analytic2 9e7aa687226b, analytic3
+  853b89695558, analytic4 4cdc1d753b53, **analytic5 213de021bb06** (new here; the parent's value).
+- The CPU, MJX and trainer hashes were taken twice: on both trees before analytic6 went into the envs and the
+  reference, then on this worktree after it. Both runs gave the values above. The reference ticks were taken after.
+- v1–v5 npz untouched. `record --v5` today reproduces the committed v5 npz byte for byte (md5 352a96b1…).
+
+**Parity R35** (`parity_test.py --zero-offset-rock`, in `main()`): PASS.
+- a, the pattern through CPU and MJX `rock_apply`, 256 draws: they agree to 6.9e-10 rad. On the 238 unclipped
+  draws the tilts move by exactly ±r and the lean by 0. Every pitch-chain joint stays within 3° and no other
+  joint moves.
+- b, the draw:
+  - MJX, 4096 keys: tilt added on 0.252 of them; CPU, 512 seeds: 0.244.
+  - The rest equal their off draws bit for bit. The added part is r × the layout.
+  - |rock| > 3 / 4°: MJX 0.104 / 0.041, CPU 0.102 / 0.045.
+- c: 40 synced airborne steps with a rock-drawn offset (rock +5.1°). The targets and observations agree exactly.
+  The target with the offset minus the target without it equals the offset.
+
+### 24.3 The rock probe and its baselines (64 test draws, `measured`)
+
+**The tool:** `sim/walk_v9_onset.py rock OUT.jsonl --subjects … [--rocks plain,0,2,-2,3,-3,4,-4]
+[--speeds 0.12,0.18,0.24] [--n 64]`, and `rock-report`.
+- Each episode is the CPU referee's probe scenario: 1 s standing, then vx V straight, open floor, 10 s.
+- The draws are the referee's test draws 100 i + 7. The rock is forced to the value (`--set rock=X`: the
+  pitch-chain offsets moved in thirds as in 24.1, the lean kept, no clip); `plain` = as drawn.
+- Cells: falls in the first 4 s of walking (before 5 s) / all falls, summed over the three speeds, of 192. The
+  referee's own seeds and scenarios are untouched.
+- Subjects: `z5` / `z6` zero action on the b1 config, the R7 students `r7d1` / `r7s1d2`, the R6 student `r6d1`;
+  `run:RUN` and `zero:RUN[:REF]` for any run dir.
+
+| rock | zero-action v5 | R6 d1 | R7 d1 | R7 s1 d2 | **zero-action v6** (24.5) |
+|---|---|---|---|---|---|
+| plain | 6 / 14 | 4 / 5 | 5 / 5 | 4 / 8 | **0 / 4** |
+| 0 | 0 / 6 | 0 / 1 | 0 / 1 | 0 / 2 | 0 / 1 |
+| +2 | 0 / 10 | 17 / 19 | 1 / 2 | 3 / 8 | 0 / 5 |
+| −2 | 2 / 9 | 5 / 7 | 0 / 2 | 0 / 5 | 0 / 4 |
+| +3 | 34 / 62 | 51 / 54 | 15 / 26 | 22 / 35 | 0 / 3 |
+| −3 | 38 / 86 | 19 / 45 | 4 / 17 | 14 / 44 | 0 / 4 |
+| +4 | 131 / 181 | 101 / 122 | 72 / 99 | 124 / 169 | **0 / 3** |
+| −4 | 154 / 187 | 84 / 134 | 74 / 130 | 110 / 164 | **0 / 3** |
+| **±4 (of 384)** | 285 / 368 | 185 / 256 | **146 / 229** | **234 / 333** | **0 / 6** |
+
+- **The plain draws' falls are mostly rock.** With the rock forced to 0 (the lean and every other DR term as
+  drawn), zero-action v5 goes from 14 to 6 falls, R7 d1 from 5 to 1, R6 d1 from 5 to 1, and none falls in the
+  first 4 s.
+- **Rock ±4° is the discriminating level.** Every subject falls on most episodes there. R7 d1 is the best
+  student, and it still falls on 60 % of them.
+- **R6's pitch authority 0.15 is not a cure.** It falls more than R7 d1 at every rock value, and it is the worst
+  student at +2° and +3°.
+- Per-speed tables: `sim/runs/r11tmp/probe/base.out` and `z6.out` (git-ignored; regenerate with `rock-report`).
+
+### 24.4 Can the reference estimate the rock from the IMU? (no)
+
+**What §23.4 tried.** The v5 stance trim (`st_k` 0.5–2, `st_tau` 0.2–1 s) low-passes the torso-pitch deviation
+during each leg's single support and puts st_k × that on the same leg's stance ankle. That makes it a lagged
+*proportional* term per leg. It made the zero action worse: its lag adds phase to an oscillation that is
+already growing.
+
+**The integrator variant** (`sim/runs/r11tmp/integ.py`, monkeypatched; zero-action v5, tuning draws i = 64–95,
+probe 0.18, `measured`):
+- One state z integrates +dev during left single support and −dev during right single support, with time
+  constant τ. dev is the feedback's torso-pitch deviation from its stand baseline.
+- z drives v5's ankle trims (z, −z), clipped at 0.1 rad. A common lean cancels between the stances; a rock
+  drives z.
+- The sign follows the stance-ankle feedback; a flipped-sign run checks it.
+
+| integrator | plain | rock +4 | rock −4 |
+|---|---|---|---|
+| none (v5) | 3 (1) | 31 (21) | 32 (25) |
+| τ 0.5 s | 7 (4) | 30 (24) | 31 (28) |
+| τ 1 s | 4 (2) | 29 (25) | 32 (28) |
+| τ 2 s | 3 (2) | 29 (21) | 32 (27) |
+| τ 4 s | 4 (2) | 30 (22) | 32 (25) |
+| τ 1 s, sign flipped | 17 (2) | 27 (19) | 25 (19) |
+
+Falls of 32 (first 4 s).
+- **It is not the same as §23.4's trim, but it fails for the same reason.** The tilt is observable from the IMU
+  only once the robot is on one leg. The fall comes 2–3 single supports after the command (§23.3). An
+  integrator slow enough to ignore the gait's own sway has not converged by then, and a fast one is §23.4's
+  lagged proportional term again.
+- The flipped sign is far worse on the plain draws (17 against 3), so the sign above is the right one, and it
+  still does not help.
+- **Verdict:** no per-stance IMU estimator was found; not pursued further.
+
+### 24.5 The stand calibration: controller v6 (built; `--walk-ref analytic6`, `sim/walk_ref_v6ar_v6.npz`)
+
+**The observation.** In double support with both soles flat, two legs whose zero offsets disagree cannot both
+reach their targets. The pelvis settles at some pitch θ between them, and each leg's servos hold a steady error.
+- Summed with the tilt weights, a leg's errors give tilt(e) = −(e_ankle − e_knee + e_hip_pitch) = T_leg − θ (e =
+  the servo goal minus its reading).
+- Half the L − R difference cancels θ and the lean: **rock = (tilt(e_L) − tilt(e_R)) / 2**.
+- That is a measurement from the encoders alone. Gravity's load on the knees is common to both legs and cancels.
+
+**Tuning experiment** (`sim/runs/r11tmp/calib.py`, monkeypatched v5; tuning draws i = 64–127, probe 0.18,
+`measured`). Gain 1 on the estimate during the 1 s stand, then the leg targets moved by −rock_hat × the 24.1
+layout:
+
+| rock | v5 falls of 64 (first 4 s) | with the stand calibration | estimate (mean ± sd, °) |
+|---|---|---|---|
+| plain | 5 (3) | 3 (3) | – |
+| +3 | 21 (13) | 3 (2) | +2.88 ± 0.19 |
+| −3 | 26 (12) | 3 (3) | −2.87 ± 0.20 |
+| +4 | 63 (42) | 5 (4) | +3.67 ± 0.31 |
+| −4 | 64 (48) | 4 (4) | −3.66 ± 0.35 |
+
+The estimate reads 0.92–0.96 of the forced rock (the feet's compliance and the hip-roll coupling take the
+rest). That is enough.
+
+**The design** (one source, numpy and jax, `V6_PARAMS`, the `v6` flag; a v6 K carries every v3–v5 key):
+- **Input:** the six sagittal leg servos' errors (`CAL_LEG_JOINTS`). Each env computes them itself
+  (`_wref_legerr`): the last goal and the reading as the policy sees it, after the zero offset and quantization.
+  On the robot this is goal − present position from the servo bus.
+- **Standing still:** command 0, sway and step engagement 0, not moving. The standing timer counts it.
+- **Estimator:** after `cal_t0` 0.3 s of standing, rock_hat integrates the measured rock with time constant
+  `cal_tau` 0.2 s. It is clipped to ±`cal_max` 6°, and it holds (frozen) whenever the robot is not standing still.
+- **Correction:** the leg targets get −rock_hat × `CAL_W`. `CAL_W` is the DR layout (a test checks
+  `CAL_W == rock_layout`), so each leg's sole-flat tilt is re-zeroed to the lean.
+- **State: 29 floats** (v5's 27 + rock_hat and the standing time). Observation (165) and actions (12) are
+  unchanged.
+- **Without an estimate it is v5:** with rock_hat 0 and the errors absent or 0, v6 equals v5 bit for bit in the
+  targets and v5's 27 floats (unit test, 128 random states).
+- **Firmware cost:** six subtractions and a weighted sum per tick while standing, one integrator, and one
+  constant vector added to the leg targets.
+
+**Zero action on the rock probe** (24.3's last column): **0 of 1536 episodes fall in the first 4 s.** Overall it
+falls on 3–5 of 192 per rock value, the same as at rock 0 (1) and on the plain draws (4, against v5's 14).
+
+### 24.6 v6 elsewhere (zero action, CPU referee, the b1 config, feedback on)
+
+**The 64-draw forward grids** (seeds 3000–3063, the 10 scenarios, `grid --v6 --feedback --via-env`; v5's from
+§23.6):
+
+| scenario | v5 `measured` falls / ok | **v6 `measured`** | v5 `train-slow` | **v6 `train-slow`** |
+|---|---|---|---|---|
+| stand | 0 / 64 | 0 / 64 | 0 / 64 | 0 / 64 |
+| fwd 0.12 | 2 / 60 | **1 / 61** | 4 / 58 | **1 / 61** |
+| fwd 0.18 (= 0.24, capped) | 2 / 60 | 2 / 62 | 7 / 57 | **1 / 62** |
+| start_stop | 1 / 63 | 1 / 63 | 1 / 63 | 0 / 64 |
+| back 0.08 | 3 / 39 | **2 / 49** | 1 / 34 | 2 / 38 |
+| side L / R | 0 / 15, 0 / 17 | 0 / 16, 0 / 16 | 0 / 23, 0 / 28 | 0 / 24, 0 / 24 |
+| turn L / R | 0 / 39, 3 / 30 | **0 / 55, 0 / 47** | 3 / 27, 2 / 31 | **0 / 40, 0 / 42** |
+
+- `measured`: 13 → 8 falls over the grid (fwd_0.24 counted, as in the tables). Travel at 0.12 m/s is 0.94 m
+  (v5 0.90). The mean heading on fwd_0.12 is −13° (v5 −7°), but the median |yaw| is lower (17° against 23°).
+- `train-slow` (the training chain, where every v5 onset term cost falls, §23.4): 25 → 5 falls over the grid
+  (fwd 0.18 7 → 1). Back has 1 → 2 falls, side R 28 → 24 ok; every other scenario has as many or more ok.
+
+**Gate table** (the referee's 8 seeds; falls / passes of 8; v5 from §23.6):
+
+| card | v5 off | v5 meas | **v6 off** | **v6 meas** |
+|---|---|---|---|---|
+| stand_10s (8/8) | 8 | 8 | 8 | 8 |
+| line_1m falls (≤ 2) | 0 | 1 | 0 | 0 |
+| walk_steps_L / R falls | 0 / 0 | 1 / 0 | 0 / 0 | 1 / 0 |
+| push_gauntlet falls | 0 | 1 | 0 | 1 |
+| **lab_wander upright (≥ 6)** | 7 | 7 | **6** (7, 107) | **8** |
+| lab_route passes (≥ 6) | 8 | 7 | 8 | 7 |
+| in-range 0.12 / 0.18 / 0.24 m (≥ 0.85) | 1.00 / 1.26 / 1.26 | 0.90 / 1.09 / 1.09 | 1.01 / 1.28 / 1.28 | **0.85** / 1.16 / 1.16 |
+| (lab_cables falls; passes) | 5; 3 | 3; 3 | 2; 5 | 1; 5 |
+| (turn_180 falls) | 1 | 1 | 0 | 0 |
+| **gate** | PASS | PASS | **PASS** | **PASS** |
+
+- **Seed 707's wander draw** (rock +4.4°) **walks on both chains,** where v3, v4 and v5 fell. The remaining wander
+  falls on `off` (7, 107) are wall contacts.
+- **The in-range travel at 0.12 m/s under `measured` is 0.85 m,** exactly the gate's floor (v5 0.90). It is the
+  one card term where v6 is worse. At 0.18 / 0.24 v6 walks further (1.16 against 1.09). The 8-seed probe falls
+  0 / 0 / 0 on both chains (v5 `measured` 0 / 1 / 1).
+
+**64-seed samples** (falls of 64; v5 from §23.6):
+
+| | wander off | wander meas | route off | route meas | cables off (pass) | cables meas (pass) |
+|---|---|---|---|---|---|---|
+| v5 | 15 | 17 | 11 | 18 | 27 (37) | 20 (38) |
+| **v6** | **10** | **12** | **5** | **6** | **16 (41)** | 23 (36) |
+
+- **Wander:** −5 falls on each chain, and seed 707 walks on both. The remaining falls are not traced here
+  (`measured` 1307, 1507, 2607, 2807, 4007, 4607, 4707, 5007, 5107, 5307, 6007, 6107).
+- **Route: 11 → 5 (`off`) and 18 → 6 (`measured`) falls.**
+- **Cables:** `off` 27 → 16 falls (37 → 41 passes); `measured` +3 falls and −2 passes, inside the noise of about
+  ±4 of 64.
+
+**Counterfactual: R7's students graded on v6** (trained on v3; config.json `walk_ref` → `analytic6`, everything
+else verbatim, run dirs `cf6_*`).
+
+*Rock probe* (onset / all falls of 192; their own v3 rows from 24.3 in brackets):
+
+| rock | R7 d1 on v6 | R7 s1 d2 on v6 |
+|---|---|---|
+| plain | 0 / 0 (5 / 5) | 0 / 3 (4 / 8) |
+| 0 | 0 / 1 (0 / 1) | 0 / 3 (0 / 2) |
+| ±2 | 0 / 1 (1 / 4) | 0 / 8 (3 / 13) |
+| ±3 | 0 / 0 (19 / 43) | 0 / 5 (36 / 79) |
+| **±4 (of 384)** | **0 / 1** (146 / 229) | **1 / 5** (234 / 333) |
+
+The students trained on v3 inherit v6's rock immunity without retraining. Both pass R11's rock-probe gate term
+(≤ 140) as they stand.
+
+*b1r gate* (all nine R7 students, the referee's 8 seeds, CPU; wander falls of 8 with the fall seeds; v3 and v5
+from §23.7):
+
+| student | v3 `measured` | v5 `measured` | **v6 `measured`** | **v6 `off`** |
+|---|---|---|---|---|
+| R7 (seed 84) d0 | 3: no | 2: PASS | **1 (207): PASS** | 0: PASS |
+| R7 d1 | 2: PASS | 2: PASS | **0: PASS** | 1 (7): PASS |
+| R7 d2 | 2: PASS | 2: PASS | **0: PASS** | 0: PASS |
+| R7 s1 d0 | 3: no | 2: PASS | **0: PASS** | 1 (707): PASS |
+| R7 s1 d1 | 2: PASS | 2: PASS | **0: PASS** | 0: PASS |
+| R7 s1 d2 | 1: PASS | 1: PASS | **0: PASS** | 1 (7): PASS |
+| R7 s2 d0 | 1: PASS | 1: PASS | **1 (7): PASS** | 1 (7): PASS |
+| R7 s2 d1 | 2: PASS | 2: PASS | **1 (107): PASS** | 1 (107): PASS |
+| R7 s2 d2 | 3: no | 2: PASS | **2 (7, 107): PASS** | 0: PASS |
+| **passes** | 6 of 9 | 9 of 9 | **9 of 9** | **9 of 9** (v5 8 of 9) |
+
+- **Seed 707 walks in all nine students under `measured`** and in eight of nine under `off`. On v3 and v5 it fell
+  in all nine under `measured`.
+- **Wander falls per student drop from 1–3 (v3) or 1–2 (v5) to 0–2** under `measured`. Five of nine have none.
+  What remains is the wall seeds 7, 107 and 207.
+- **Every other card term holds or improves.** Stand, line, steps, turn, push and route have 0 falls everywhere.
+  Cables fall 0–2. The in-range probe has no falls at 1.00–1.07 / 1.25–1.31 / 1.24–1.30 m on both chains, so the
+  zero action's 0.85 m at 0.12 does not carry over to the students.
+- **So the onset fix needs no retraining** for the b1r gate's terms. The rest of section 19's gate (lean, drift
+  on 16 seeds, beating the zero-action reference, now v6) is not graded here.
+
+### 24.7 R and P, and the training env
+
+**The choice: R 4°, P 0.25** (the suggestion, kept).
+- **Rock ±4° is where every subject fails** (24.3). R 4 puts 3.6 % of the episodes above 4°, 12 times the plain
+  draw's share, and 9.6 % above 3° (3 times).
+- **P 0.25 keeps the plain distribution on three quarters of the episodes,** so the open-floor gait is trained on
+  the same draws as R10.
+- **R 5 was not chosen.** It adds 2 % of episodes above 5°, beyond the probe's test level. More of its draws
+  hit the 3° per-joint clip, so the tilt they get is less than r. Its zero-action training-env falls equal R 4's
+  (below).
+
+**Training-env check** (`policy_init_probe.py` on the R10 job, the reference's zero action: the trainer's MJX env
+on CPU, jax impl, 64 DR keys, open floor, no kicks, 10 s at a fixed command):
+
+| option | cmd 0.18: falls of 64 | cmd 0.12 |
+|---|---|---|
+| off (R10) | 22 | 17 |
+| **R 4, P 0.25** | **26** | **20** |
+| R 5, P 0.25 | 26 | 20 |
+| R 4, P 1 (every episode) | 33 | 32 |
+
+The zero action's falls rise by 3–4 of 64 at P 0.25, inside the run-to-run noise of about ±5. At P 1 they rise by
+11–15. The training env does not explode at the chosen setting. (The training env's high base rate at action 0 is
+§13's known open item: its DR is harsher than the referee's.)
+
+### 24.8 Arms R11 and R12 (job files in `build/jobs/`, not queued)
+
+| job | flags (against R10) |
+|---|---|
+| `1224110001-robot_v9_walk_r11_labc` | R10's line (1224100001) verbatim, `--out` renamed, + `--zero-offset-rock-deg 4 --zero-offset-rock-prob 0.25`; `--seed 84` |
+| `1224110005-robot_v9_walk_r11_labc_s1` | the same on R10 s1's line, `--seed 85` |
+| `1224110009-robot_v9_walk_r11_labc_s2` | the same on R10 s2's line, `--seed 86` |
+| `1224110013-robot_v9_walk_r12_labc` | R10's line, `--out` renamed, `--walk-ref analytic5` → `analytic6`, no rock DR; `--seed 84` |
+| `…02–04, 06–08, 10–12, 14–16-distill_…` | three stock distils each (`_s128r24`, `d1 --seed 1`, `d2 --seed 2`) |
+
+- **BRANCH `sim/walk-v9-r11`, 300M steps.** The generator is `sim/runs/r11tmp/mkjobs11.py [--r12]`. A word diff
+  against R10's line is the name plus the two flags (R11), or the name plus `analytic6` (R12).
+- **The branch must be pushed before the queue runs.** The runner checks out `origin/sim/walk-v9-r11`; the rock
+  option and analytic6 exist only in this commit.
+- **Hypothesis R11:** training on high-rock draws removes the onset falls (seed 707 in wander, 2307 / 2607 in
+  the probe) without costing the 64-seed five-card falls.
+- **Hypothesis R12:** a policy trained on the stand-calibrated reference keeps v6's zero-action rock immunity,
+  and the policy adds R10's wall gains on top.
+- **Reading the arms after the counterfactual (24.6).** R7's students on v6 already pass the b1r terms 9 of 9 and
+  the rock-probe term. So:
+  - R12 must at least match that counterfactual;
+  - R11 matters only if v6 does not hold on the robot (its servo errors at rest, see the doubts). R11 is the
+    policy-side fallback.
+  - The cheapest next step needs no GPU: grade the R7-on-v6 counterfactual on the rest of section 19's gate
+    (lean, drift).
+- **Gate (both arms;** students, CPU referee, 8 seeds, graded under `--servo-chain off` and `measured`):
+  - section 19's R7 gate with b1r ≥ 8 of 9 under `measured`. That is: the b1r gate on both chains, beats the
+    zero-action reference (v5 + feedback for R11, v6 for R12), lean ≤ 3° (`line_1m` median, 1.4–1.6 s), seed
+    707 open-floor falls ≤ 1 of 3 students per card, drift ≤ 15°/m (16 seeds, `measured`);
+  - **plus the rock probe:** all falls at ±4° (both signs, three speeds, 384 episodes per student) ≤ half the
+    R7 students' mean, i.e. **≤ 140 of 384** (R7 d1 229, R7 s1 d2 333).
+  - R11 is read against R10, R12 against R10 and against zero-action v6.
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 16 files, `PREFLIGHT_CODE` = this worktree, `NO_NOTIFY=1`,
+  `PREFLIGHT_LOG` in /tmp):
+  - **the four teachers PASS** (env built with the rock option or on analytic6, nq 24);
+  - the 12 distils fail only on "infra/night_distill.sh is not on origin/sim/walk-v9-r11", because the branch is
+    not pushed. Their other checks pass (the teacher trains earlier the same night). Re-run the pre-flight after
+    the push.
+- **Trainer smoke** (`offhash.py smoke`, the R11 seed-84 and R12 lines, jax impl on CPU, world on):
+  - make_parser, build_env_kw, BimoMJXEnv, then `train_mjx.main()` at `--steps 0` with 8 envs, then 2 DR keys ×
+    60 jitted steps of the initial policy's noise;
+  - both: observation 165, action 12, residual 0.15, pitch chain 0.05, initial params finite, every step finite;
+  - R11: config.json `zero_offset_rock_deg` 4.0, `_prob` 0.25, `walk_ref` analytic5, mean reward 3.373;
+  - R12: `walk_ref` analytic6, no rock keys at the top level, mean reward 3.262.
+
+### 24.9 Tests
+
+**Parity R30v6** (`parity_test.py --walk-ref6`, in `main()`): PASS. It runs a–d as R30v5 does, on the 29-float
+state, with standing states, rock_hat and servo errors drawn. It adds e, the stand calibration in the envs: on the
+floor at command 0, with a +4° rock offset in both envs, over 60 synced ticks.
+- The servo errors differ by 0.0 rad, the state by 5.6e-17 and the targets by 0.0.
+- rock_hat reaches +3.87° at 1.2 s.
+
+**`tests/test_zero_offset_rock.py`** (13 tests):
+- the layout keeps the lean; the clip; leg_tilts reproduces seed 707's numbers; check_rock;
+- off by default and not recorded; the CPU env's off draws are unchanged;
+- the CPU draw adds the pattern on a share P; the MJX draw likewise, with its off episodes identical (fold_in);
+- the trainer's flags and their rejections; preflight; the distil inherits the option and the referee drops it
+  (seeds 7 / 707 draw the same offsets);
+- the rock-probe job list and table; R35 in a subprocess.
+
+**`tests/test_walk_ref_v6.py`** (10 tests):
+- state 29, the name and keys; `CAL_W == rock_layout`; numpy == jax; the committed npz is current;
+- without an estimate v6 = v5 bit for bit; the estimator's gate, convergence, hold while walking and clip; the
+  correction = −rock_hat × `CAL_W`;
+- v1–v5 carry no v6 keys; both envs (state 29, the servo errors), the trainer, preflight and the referee's
+  replay;
+- a +4° rock on the CPU referee is estimated within 1° in a 1 s stand; R30v6 in a subprocess.
+
+**The suite.** Every test file importing walker_env, env_mjx, train_mjx, eval_precision, distill_student,
+walk_ref_analytic, parity_test, preflight, walk_speed_probe or the walk_v9 tools, plus `test_night_runner.py`
+(91 files). Run at `-n 4 -p no:cacheprovider`, because of the 8-process cap with grading running alongside:
+**920 passed, 11 skipped, 0 failed**. That is §23.9's 897 plus the 23 new tests.
+
+**Doubts.**
+- **v6's estimate on the robot is unproven.** In the sim the servo error at rest is the leg mismatch plus
+  quantization and the 0–0.25° backlash draw. A real STS3215 also has a deadband and static friction, and the
+  feet need not be flat on the floor. Before a firmware runs it, log the six sagittal errors with the robot
+  standing still. If |L − R| tilt is noise-level, v6 does nothing harmful; if it reads several degrees, re-zero
+  the servos (§23.8), which is cheaper still.
+- **v6 needs a stand before walking.** The referee's scenarios and the robot start standing. The training env
+  draws its first command at reset: 20 % of the draws are stands (`ext_mix`), held 2.5–4.5 s, then resampled. So
+  an R12 episode carries rock_hat 0 (v5 behaviour) until its first stand command, and R12 trains on that mix.
+  The training-env check (24.7) pins the command from reset, so v6 never estimates there and it says nothing
+  about R12.
+- **The probe forces the rock without the clip,** so a ±4° probe draw can put a joint at 3.3° (2° plain +
+  1.3°). The training draw clips at 3°.
+- **The training-env check is one sample of 64 per cell** (noise about ±5). The +4 at P 0.25 is not
+  distinguishable from 0.
+- **v6's heading:** the mean yaw on fwd_0.12 `measured` moved from −7° to −13°, although the median |yaw| fell.
+
+## 25. R12, R11, R10 results (graded 2026-12-24, as the runs arrived)
+
+**The arms** (24.8, 23.10), each a teacher and three stock distils (`_s128r24`, `d1`, `d2`), R7's recipe otherwise
+(pitch-chain residual 0.05 rad, clean start, kicks 0.06–0.6, lab world, 300M steps):
+- **R12** (the main arm): `--walk-ref analytic6`, seeds 84 / 85 / 86 (`robot_v9_walk_r12_labc`, `_s1`, `_s2`);
+- **R11**: `--walk-ref analytic5` + `--zero-offset-rock-deg 4 --zero-offset-rock-prob 0.25`, seed 84 only;
+- **R10**: `--walk-ref analytic5`, seed 84 only (its seeds 85 / 86 were dropped from the queue).
+
+**Method.** Section 20's per-family grade, in this worktree:
+- 8 seeds × nine cards, `--trace`, chains `off` and `measured`, the in-range probe; `grade.py` with `RXDIR` and
+  `ACTLOG`; `doctable.py`, `fails.py`, `wallsurv.py`, `rxsum.py`, `teachers.py`, `chgroups.py`; the 0.03–0.3 kick
+  probe at 0.12 m/s (32 seeds) for every student.
+- **"Beats the zero-action reference"** is §19's term against the arm's own controller: for R12 the zero-action v6
+  (travel ≥ 1.01 / 1.28 / 1.28 m `off`, 0.85 / 1.16 / 1.16 m `measured`, §24.6), for R11 and R10 v5 (= v3's travel);
+  room passes > 14 of 24 and no open-floor card above 2 falls in both cases.
+- **The controller check** before each family: the env the referee builds from the run's config.json (`v5check.py`:
+  K flags, `rx_rise`, v6's `cal_*`, state size, the residual scale vector, the rock keys), and the zero action on the
+  teacher's own config graded on both chains and compared card for card and seed for seed with §23.6's v5 or
+  §24.6's v6 gate rows (`cmpcards.py`).
+- Lean (the gate's term): the median over the grade's `line_1m` episodes of the tilt at 1.4–1.6 s (`tilt.py`). Drift:
+  `walk_v9_yaw707.py batch`, 16 seeds of `line_1m`, `measured`.
+- The 32-seed five-card sample under `measured` for all three students of each seed. The best student (by the 8-seed
+  `measured` grade, ties by the 32-seed sample) gets the kick probes at 0.24 m/s and 0.06–0.6, the 64-seed samples on
+  both chains (with the reaction log, for the wall statistics) and the 64-seed in-range probe. The estimated chance
+  that a fresh 8-seed grade passes is §20.6's (binomial from the 64-seed rates, terms independent, the route term on
+  the route falls as there).
+- **The rock probe** for each best student: `walk_v9_onset.py rock` (§24.3), 64 test draws × 0.12 / 0.18 / 0.24 m/s,
+  `measured`, rock plain, 0, ±2, ±3, ±4. **Its `plain` row is §23.3's onset test** (start → walk on the open floor,
+  64 seeds, an onset fall = a fall before 5 s with no contact).
+- CPU only (`CUDA_VISIBLE_DEVICES=`, `JAX_PLATFORMS=cpu`), every worker single-threaded and pinned to its own two
+  cores, at most 10 workers (another job shared the machine). Scripts in `/tmp/r10g/` (copies of `/tmp/r7g/` pointed
+  at this worktree, plus `v5check.py`, `cmpcards.py`, `cardsum.py`, `onsetjobs.py`, `rockseeds.py`, `best.sh`).
+- **Tool checks.** The drift tool reproduces R7 d1's 13.0 / 8.8°/m (signed −14.0°, 6 of 16 left); the onset test
+  (`walk_v9_onset.py` on `probe:V`) reproduces R7 d1's 1 / 2 / 2 probe falls, all onset (23.3); `cardsum.py`
+  reproduces §20.6's R7 totals (22 → 34 walking falls, room 189 / 178); the rock probe reproduces §24.6's R7 d1 and
+  s1 d2 on v6 rows (plain 0 / 0 and 0 / 3, ±4 0 / 1 and 1 / 5).
+
+### 25.1 R7's best students on v5, 64 seeds on both chains (for R10)
+
+§23.7 had the R7-on-v5 counterfactual's 64-seed wander, line and cables under `measured`. Re-graded here on all five
+cards and both chains (copy dirs of `cf5_*`; the in-range probe is R7's own, since v5's reaction never fires on the
+open floor):
+
+| subject | chain | line_1m | push | lab_wander (up) | lab_route (pass) | lab_cables (pass) | card falls of 320 | wander: touched survived |
+|---|---|---|---|---|---|---|---|---|
+| R7 s84 d1 on v5 | measured | 3 (10) | 3 (0) | 11 (53) | 5 (58) | 8 (52) | 30 | 43 / 53 (81 %) |
+| R7 s85 d2 on v5 | measured | 4 (16) | 3 (0) | 8 (56) | 6 (57) | 14 (48) | 35 | 48 / 55 (87 %) |
+| R7 s86 d0 on v5 | measured | 1 (19) | 1 (0) | 9 (55) | 4 (60) | 17 (45) | 32 | 49 / 57 (86 %) |
+| R7 s84 d1 on v5 | off | 1 (12) | 1 (0) | 11 (53) | 3 (60) | 6 (52) | 22 | 45 / 56 (80 %) |
+| R7 s85 d2 on v5 | off | 1 (14) | 2 (0) | 13 (51) | 4 (58) | 10 (45) | 30 | 44 / 55 (80 %) |
+| R7 s86 d0 on v5 | off | 1 (13) | 1 (0) | 13 (51) | 3 (59) | 6 (54) | 24 | 43 / 55 (78 %) |
+
+- Against R7 on v3 (§20.6: 30 / 38 / 34 `measured`, 23 / 30 / 25 `off`) v5 saves 0–3 falls per subject; the
+  estimated fresh 8-seed pass is 0.83 / 0.89 / 0.90 `measured`, 0.85 / 0.78 / 0.79 `off` (v3 0.83 / 0.84 / 0.85, 0.87 /
+  0.74 / 0.75).
+- On 8 seeds (all nine students, the `cf5_*` grades of §23.7): walking falls 20 → 31 of 576 (R7 on v3 22 → 34),
+  room passes 192 / 181 of 216, wander 13 / 16, cables 7 / 15.
+
+### 25.2 R7's students graded on v6: the rest of section 19's gate (the baseline R12 must beat)
+
+§24.6 graded R7's nine students on v6 (trained on v3, config.json `walk_ref` → `analytic6`, run dirs `cf6_*`) on
+the b1r terms only. Here they get the rest of section 19's gate from the same grade's traces, plus the drift, the
+kick probe, and for the best student of each seed (by the 8-seed `measured` grade on v6: seed 84 d1, seed 85 d2,
+seed 86 d1) the 64-seed samples on both chains, the wall statistics and the rock probe.
+
+**Per term** (students meeting it, of 9; R7 on v3 from §20.6, R7 on v5 from §23.7 / 25.1):
+
+| term | R7 on v6 `off` | R7 on v6 `measured` | R7 on v3 (`off` / `measured`) | R7 on v5 |
+|---|---|---|---|---|
+| b1r gate | **9** | **9** | 8 / 6 | 8 / 9 |
+| beats the zero-action reference (v6 for v6) | 7 (seed 84 d0, d2: 0.18 m/s travel 1.26–1.27 m against v6's 1.28) | **9** | 6 / 9 | – |
+| lean ≤ 3° (`line_1m` median, 1.4–1.6 s) | 9 (1.1–2.1°) | 9 (1.0–2.1°) | 9 / 9 | (= v3) |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | every card 0 | (= v3) |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | **9** (7.1–12.5°/m; mean 10.1) | – / 6 (10.4–22.6) | (= v3) |
+| **all five** | – | **9** | – / 5 | – |
+
+- **Walking falls 8 → 14 of 576** (`off` → `measured`; R7 on v3 22 → 34, on v5 20 → 31). Wander 5 / 5, cables 3 / 9,
+  every other card 0. Room passes 206 / 197 of 216 (v3 189 / 178).
+- **The drift improves on v6**, though nothing in v6 targets it: 7.1–12.5°/m (seed 84 11.8 / 9.3 / 12.1, seed 85 12.5 /
+  7.1 / 12.4, seed 86 7.2 / 8.4 / 9.8) against 10.4–22.6 on v3; signed means −16…+5°, no student turns one way in more
+  than 15 of 16 walks. 707 walks straight in all nine (|yaw| ≤ 11.5°/m).
+- **The lean is v3's** (1.0–2.1° under `measured`; on 707 3.7–6.5°): the stand calibration re-zeroes each leg's tilt
+  to the common lean and does not move the lean itself.
+- **Kicks** (0.03–0.3 at 0.12 m/s, 32 seeds, `measured`): **42 of 288** (3–6 per student), against 77 on v3; the
+  zero-action v6 falls 9 of 32.
+
+**64 seeds** (falls of 64, passes in brackets; probe = falls of 64 and mean travel):
+
+| subject | chain | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | card falls of 320 | probe 0.12 | probe 0.18 | probe 0.24 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| v6, zero action | measured | 1 (25) | 2 (0) | 12 (52) | 6 (58) | 23 (36) | 44 | 2, 0.93 | 1, 1.22 | 1, 1.22 |
+| R7 s84 d1 on v6 | measured | 0 (13) | 0 (0) | **4** (60) | 1 (61) | 7 (52) | **12** | 0, 0.92 | 0, 1.24 | 0, 1.23 |
+| R7 s85 d2 on v6 | measured | 0 (19) | 0 (0) | 5 (59) | 1 (61) | 14 (44) | 20 | 3, 0.92 | 0, 1.27 | 0, 1.27 |
+| R7 s86 d1 on v6 | measured | 1 (25) | 0 (0) | 8 (56) | 1 (63) | 7 (56) | 17 | 0, 1.01 | 0, 1.29 | 0, 1.28 |
+| v6, zero action | off | 0 (24) | 0 (0) | 10 (54) | 5 (59) | 16 (41) | 31 | 1, 0.99 | 0, 1.24 | 0, 1.24 |
+| R7 s84 d1 on v6 | off | 0 (19) | 0 (0) | 11 (53) | 2 (62) | 6 (55) | 19 | 0, 0.99 | 0, 1.24 | 0, 1.25 |
+| R7 s85 d2 on v6 | off | 1 (20) | 1 (0) | 8 (56) | 2 (61) | 6 (54) | 18 | 1, 0.97 | 1, 1.25 | 1, 1.23 |
+| R7 s86 d1 on v6 | off | 0 (23) | 0 (0) | 11 (53) | 1 (62) | 4 (57) | 16 | 0, 1.02 | 0, 1.27 | 0, 1.23 |
+
+The same students' R7-on-v3 rows (§20.6, seed 86's d0 there): 30 / 38 / 34 `measured`, 23 / 30 / 25 `off`; on v5
+(re-graded here on both chains, R7's best students of §20.6): 30 / 35 / 32 and 22 / 30 / 24.
+
+- **On 64 seeds v6 halves R7's falls without retraining:** 12–20 of 320 under `measured` against 30–38 on v3; 16–19
+  under `off` against 23–30. The gain is line and push (0–1 against 1–4), route (1 against 4–6) and, under
+  `measured`, wander (4–8 against 10–11).
+- **Under `off` the wander is v3's** (8–11 of 64; v3 10–14). v6's wall gain is on the `measured` chain.
+- **Estimated chance that a fresh 8-seed grade passes** (§20.6's method): 0.99 / 0.98 / 0.93 `measured`, 0.85 / 0.93 /
+  0.86 `off` (R7 on v3 0.83–0.85 / 0.74–0.87; zero-action v6 0.80 / 0.87).
+- **The wall on 64 seeds** (`measured`): touching episodes survived 51 / 55 (93 %), 52 / 57 (91 %), 50 / 58 (86 %);
+  falls ≤ 3 s after a fire 3 / 0 / 2 (R7 on v3 81–84 %; the zero-action v6 45 / 57, 79 %, 10 falls after a fire).
+  Under `off` 45 / 56, 50 / 57, 46 / 57 (80–88 %).
+- **Rock probe** (onset / all falls of 192 per row, `measured`): s84 d1 plain 0 / 0, ±4 0 / 1 of 384; s85 d2 plain
+  0 / 3, ±4 1 / 5 (both = §24.6); s86 d1 plain 0 / 0, every rock row 0 / 0 or 0 / 1, ±4 **0 / 0**.
+- **Kicks, best students:** 0.03–0.3 at 0.24 m/s 3 / 4 / 4 of 32 (R7 on v3 6–11); 0.06–0.6 at 0.12 28 / 28 / 28 (R7
+  on v3 27–28).
+
+### 25.3 R12 seed 84 (`robot_v9_walk_r12_labc`; graded 08:24–08:50)
+
+**The controller check.** The referee builds v6 from the run's config.json on both chains (the env's K has v3–v6
+set, `rx_rise` 0.08, `cal_tau` 0.2, `cal_t0` 0.3, `cal_max` 0.105, every onset term 0, a 29-float state, residual
+0.15 with 0.05 on the six pitch joints; the same for the three students). The zero action on the teacher's own
+config equals §24.6's v6 gate rows card for card and seed for seed on both chains (`cmpcards.py` against
+`za_analytic6_8`), and its probe gives v6's 1.01 / 1.28 / 1.28 (`off`) and 0.85 / 1.16 / 1.16 m (`measured`).
+
+**Answer.**
+- **Every student passes the b1r gate and beats the zero-action v6 on both chains.** Walking falls 5 → 5 of 192
+  (R7 seed 84: 5 → 7; R7 seed 84 on v6: 1 → 3). Line, steps, turn and push have 0 falls on both chains.
+- **The wall:** `measured` wander 1 / 1 / 0 of 8 (R7 seed 84 3 / 2 / 2); 20 of 22 touching episodes survive. On 32
+  seeds wander is 2 / 4 / 3 of 32 with 27 / 29, 24 / 28, 25 / 28 touching episodes surviving (86–93 %; R7 d1 77 %).
+  Seed 707's wander draw walks in all three on both chains.
+- **The lean is under the gate but up from R7:** `line_1m` median 2.2–2.3° under `measured` (R7 1.7–2.0°), 1.8–2.0°
+  under `off`; on 32 seeds 2.9 / 2.9 / 2.9°. The 1.4–1.6 s pitch is 2.8–2.9° (R7 2.3–2.5°).
+- **The policy rebuilt part of R6's hip-pitch offset:** pitch-chain |a| 0.182 (R7 0.124; = 0.009 rad), `line_1m` hip
+  pitch −0.21…−0.23 / −0.33 (L / R, action units; R7 −0.04 / +0.01).
+- **Drift misses on two of three:** 12.4 / 17.5 / 16.5°/m mean, but medians 5.6 / 5.5 / 7.6. The means carry a few
+  right-turn spins without a fall: seed 707 (−73 / −34 / −86°/m, −79…−187° of heading over the walk), 1307 (d0 −30,
+  d1 −147°/m), 807 (−23…−42°/m) and 1207. 707 walked straight for every R7 student on v3 and v6.
+- **Kicks** (0.03–0.3 at 0.12 m/s): 6 / 7 / 10 of 32 (R7 seed 84 10 / 7 / 9; R7 seed 84 on v6 5 / 5 / 6).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r12_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 1 (6) | 1 | 22 | 100 % | 1.34 | 1.06 / 1.37 / 1.37 (0/0/0) | 3.8 / 2.9 / 5.8° | 0.17, 0 % | **PASS** | **yes** |
+| r12_labc d0 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 1 (7) | 1 (7) | 3 | 21 | 67 % | 1.15 | 1.05 / 1.24 / 1.20 (0/0/0) | 4.2 / 3.1 / 5.9° | 0.17, 0 % | **PASS** | **yes** |
+| r12_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (5) | 2 | 21 | 100 % | 1.32 | 1.02 / 1.35 / 1.35 (0/0/0) | 3.9 / 3.1 / 5.7° | 0.17, 0 % | **PASS** | **yes** |
+| **r12_labc d1** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 0 (8) | **1** | 23 | 0 % | 1.16 | 1.03 / 1.34 / 1.30 (0/0/0) | 4.2 / 3.2 / 5.9° | 0.17, 0 % | **PASS** | **yes** |
+| r12_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (6) | 2 | 22 | 50 % | 1.28 | 1.03 / 1.35 / 1.34 (0/0/0) | 3.9 / 2.9 / 5.6° | 0.17, 0 % | **PASS** | **yes** |
+| r12_labc d2 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 1 (7) | 1 | 23 | 100 % | 1.06 | 1.03 / 1.20 / 1.22 (0/0/0) | 4.1 / 3.1 / 5.8° | 0.17, 0 % | **PASS** | **yes** |
+
+(d1 and d2 tie on the 8-seed `measured` grade; d1 is the best on 32 seeds, 8 against 9 of 160.)
+
+Falls by seed, `measured`: wander 107, 307 (backward, within 1.5 s of a contact, 23–30 s); route 707 (forward,
+32.7 s, no recent contact); cables 507, 707 (forward, after the cable). `off`: cables 7, 507, 707 ×3.
+
+**Against R7 seed 84 and R7 seed 84 on v6** (8 seeds):
+
+| family | chain | walking falls of 192 | 707: open floor / wander / route / cables | b1r gate | beats ref | lean, 3 students; 707 | in range, mean m | room passes of 72 | line / steps L / steps R / push / wander / route / cables falls | mean abs a pitch / roll-yaw (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R12 seed 84** | off | 5 | 0 / 0 / 0 / 3 | 3 | 3 (v6) | 1.9 / 2.0 / 1.8°; 5.6–5.8° | 1.04 / 1.36 / 1.35 | 65 | 0 / 0 / 0 / 0 / 0 / 0 / 5 | 0.181 / 0.143 (0.009 / 0.021) |
+| **R12 seed 84** | measured | 5 | 0 / 0 / 1 / 1 | 3 | 3 (v6) | 2.3 / 2.3 / 2.2°; 5.8–5.9° | 1.04 / 1.26 / 1.24 | 67 | 0 / 0 / 0 / 0 / 2 / 1 / 2 | 0.183 / 0.145 (0.009 / 0.022) |
+| R7 seed 84 on v6 (25.2) | off / measured | 1 / 3 | 0 / 0 / 0 / 0; 0 / 0 / 0 / 1 | 3 / 3 | 1 / 3 (v6) | 1.9 / 1.6 / 1.9°; 2.0 / 1.7 / 2.1° | 1.03 / 1.27 / 1.27; 1.00 / 1.25 / 1.24 | 71 / 66 | wander 1 / 1, cables 0 / 2 | – |
+| R7 seed 84 (§20.1) | off / measured | 5 / 7 | 0 / 2 / 0 / 0; 0 / 3 / 0 / 0 | 3 / 2 | 0 / 3 (v3) | 1.6 / 1.6 / 1.7°; 1.9 / 1.7 / 2.0° | 1.01 / 1.24 / 1.23; 0.98 / 1.22 / 1.20 | 67 / 63 | wander 4 / 7, cables 1 / 0 | 0.124 / 0.145 (0.006 / 0.022) |
+
+**Heading drift** (16 seeds, `measured`): d0 / d1 / d2 12.4 / 17.5 / 16.5°/m mean (medians 5.6 / 5.5 / 7.6); signed
+−17 / −28 / −15°; left turns 9 / 7 / 10 of 16; no fall; 1.4–1.6 s pitch 2.9 / 2.8 / 2.8°; 707 spins (−73 / −34 /
+−86°/m).
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median (707) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R12 d1** | 0 (19) | 0 (0) | 4 (28) | 2 (30) | 2 (28) | **8** | 28 / 4; 69; 2 | −0.027; +0.38; 0.190 / 0.197 | 2.9° (5.9°) |
+| R12 d2 | 0 (17) | 0 (0) | 3 (29) | 3 (29) | 3 (27) | 9 | 28 / 3; 63; 2 | −0.028; +0.36; 0.192 / 0.198 | 2.9° (5.8°) |
+| R12 d0 | 0 (19) | 0 (0) | 2 (30) | 3 (29) | 5 (26) | 10 | 29 / 2; 72; 2 | −0.027; +0.35; 0.194 / 0.196 | 2.9° (5.9°) |
+| R7 d1 (§20.1) | 3 (3) | 3 (0) | 7 (25) | 3 (29) | 3 (26) | 19 | 26 / 6; 70; 3 | −0.032; +0.28 | 2.2° (5.4°) |
+
+- Line / push: no fall on 32 seeds (R7 d1: 2307, 2607, 2907). Wander: 2807 at 5.7–6.0 s in every student (backward),
+  the rest late contacts. Route: 1307 and 1907 at 42 s in every student.
+- Cables 2–5 (R7 d1 3).
+
+**Kicks** (`measured`; falls of 32): 0.03–0.3 at 0.12 m/s d0 / d1 / d2 6 / 7 / 10; d1 at 0.24 m/s 8, at 0.06–0.6 27
+(R7 d2 6 and 27; R7 d1 on v6 3 and 28).
+
+**64 seeds, d1** (the 64-seed margin's seed-84 subject; falls of 64, passes in brackets):
+- `measured`: line 0 (37), push 0 (0), wander 9 (55), route 6 (55), cables 12 (50): **27 of 320**; probe 1, 0.91 /
+  1, 1.24 / 0, 1.24 m. `off`: 0 (40), 0 (0), 10 (54), 5 (55), 14 (43): **29**; probe 2, 0.94 / 0, 1.28 / 1, 1.26.
+- R7 d1 (§20.6): 30 / 23; **R7 d1 on v6 (25.2): 12 / 19.** The open floor is clean (0 line / push falls on both
+  chains; R7 d1 3 / 1), but wander (9 / 10), route (6 / 5) and cables (12 / 14) are all worse than R7 d1 on v6
+  (4 / 11, 1 / 2, 7 / 6).
+- The wall, `measured`: 46 of 55 touching episodes survive (84 %; R7 d1 81 %, R7 d1 on v6 93 %); 2 falls ≤ 3 s after
+  a fire. `off` 44 / 54 (81 %).
+- Estimated fresh 8-seed pass: 0.88 `measured`, 0.87 `off` (R7 d1 0.83 / 0.87; R7 d1 on v6 0.99 / 0.85).
+- **Rock probe** (onset / all of 192 per row): plain 0 / 2, 0 0 / 4, ±2 0 / 6, ±3 0 / 5, **±4 0 / 7 of 384**; no fall
+  in the first 4 s of walking at any rock. The late falls (1307, 3707, 5107, 6207, at 6.5–9.7 s) are the same seeds
+  at rock 0. R11 / R12's rock term (≤ 140 of 384) is met; R7 d1 on v6 has 0 / 1.
+
+**R12 gate, seed 84** (section 19's terms with the reference = zero-action v6; students meeting the term of 3):
+
+| term | `off` | `measured` | met? |
+|---|---|---|---|
+| b1r gate | 3 | 3 | **yes** |
+| beats the zero-action v6 | 3 | 3 | **yes** |
+| lean ≤ 3° | 3 (1.8–2.0°) | 3 (2.2–2.3°; 32 seeds 2.9°) | **yes** |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | **yes** (707 falls in route 1, cables 1 / 3) |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | 1 (d0 12.4; d1 17.5, d2 16.5) | **1 of 3** |
+| rock probe ±4° ≤ 140 of 384 (best student) | – | d1 7 | **yes** |
+| all five | – | **1 (d0)** | |
+
+**Teacher** `r12_labc`: training-eval episode 339 steps at 303M (305–356), reward per step 5.43, `policy_dist_mean_std`
+0.093 (R7 341, 5.39, 0.093); walking falls 0 / 1, wander upright 8, route 8 (`off`), room passes 23 / 23; in range
+1.00 / 1.36 / 1.36 and 1.04 / 1.23 / 1.22 m; lean 3.8 / 3.1 / 5.8°.
+
+### 25.4 R12 seed 85 (`robot_v9_walk_r12_labc_s1`; graded 09:26–09:50)
+
+**Controller check:** as seed 84 (v6 from the config; the zero action on the teacher's config = §24.6's rows on both
+chains, probe 1.01 / 1.28 / 1.28 and 0.85 / 1.16 / 1.16 m).
+
+**Answer: the cleanest family so far everywhere but the cables.**
+- **b1r and beats-v6 3 of 3 on both chains. Walking falls 7 → 10 of 192** (R7 seed 85 10 → 15; on v6 5 → 5), and
+  **every one is in `lab_cables`, except one late route fall on 707**. No wander fall on 8 seeds on either chain;
+  41 of 41 touching episodes survive.
+- **Lean 1.6–1.7°** under `measured` (`line_1m` median; R7 seed 85 1.7–1.9°), 1.8–2.2° under `off`; 32 seeds 1.7–1.8°.
+  The pitch-chain |a| is R7's (0.134 against 0.129; hip pitch −0.14 / −0.13 on `line_1m`).
+- **Drift 7.4 / 10.1 / 7.3°/m** (medians 4.4 / 6.2 / 5.4), no bias (9 / 10 / 7 of 16 left). 707 walks at 7–15°/m; the
+  largest single walk is d1's 1307 (+35°/m).
+- **Cables are the cost:** 7 / 9 falls of 24 (R7 seed 85 5 / 9; on v6 3 / 5), all after touching the cable, 5 forward,
+  2 back, 2 sideways under `measured` (307 ×3, 507 ×2, 707 ×2, 107, 607). On 32 seeds 6–9 of 32 (R7 s85 5–11).
+- **Kicks** (0.03–0.3 at 0.12 m/s): 3 / 5 / 4 of 32 (R7 seed 85 8 / 10 / 10; on v6 3 / 6 / 5).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r12_labc_s1 d0 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (5) | 2 | 21 | 0 % | 1.30 | 1.04 / 1.30 / 1.30 (0/0/0) | 3.3 / 1.7 / 4.8° | 0.14, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d0 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 1 (7) | 3 (4) | 4 | 19 | 50 % | 1.11 | 1.06 / 1.30 / 1.30 (0/0/0) | 3.2 / 1.7 / 4.7° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d1 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (6) | 2 | 22 | 100 % | 1.25 | 1.03 / 1.30 / 1.31 (0/0/0) | 3.4 / 2.0 / 4.9° | 0.14, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d1 | measured | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 4 (4) | 4 | 20 | 75 % | 1.09 | 1.01 / 1.30 / 1.30 (0/0/0) | 3.2 / 1.8 / 4.8° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s1 d2 | off | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 3 (5) | 3 | 21 | 33 % | 1.25 | 1.05 / 1.30 / 1.29 (0/0/0) | 3.2 / 1.7 / 4.6° | 0.14, 0 % | **PASS** | **yes** |
+| **r12_labc_s1 d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 2 (5) | **2** | 21 | 50 % | 1.12 | 1.04 / 1.31 / 1.30 (0/0/0) | 3.1 / 1.6 / 4.5° | 0.15, 0 % | **PASS** | **yes** |
+
+**Against R7 seed 85 and R7 seed 85 on v6** (8 seeds):
+
+| family | chain | walking falls of 192 | 707: open floor / wander / route / cables | b1r gate | beats ref | lean, 3 students | in range, mean m | room passes of 72 | wander / route / cables falls (others 0) | mean abs a pitch / roll-yaw (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R12 seed 85** | off | 7 | 0 / 0 / 0 / 2 | 3 | 3 (v6) | 1.9 / 2.2 / 1.8° | 1.04 / 1.30 / 1.30 | 64 | 0 / 0 / 7 | 0.132 / 0.143 (0.007 / 0.021) |
+| **R12 seed 85** | measured | 10 | 0 / 0 / 1 / 2 | 3 | 3 (v6) | 1.7 / 1.7 / 1.6° | 1.04 / 1.30 / 1.30 | 60 | 0 / 1 / 9 | 0.135 / 0.146 (0.007 / 0.022) |
+| R7 seed 85 on v6 (25.2) | off / measured | 5 / 5 | 0 / 1 / 0 / 1; 0 / 0 / 0 / 2 | 3 / 3 | 3 / 3 (v6) | 2.1 / 2.1 / 2.0°; 1.7 / 1.9 / 1.7° | 1.04 / 1.28 / 1.29; 1.03 / 1.29 / 1.29 | 66 / 65 | 2 / 0 / 3; 0 / 0 / 5 | – |
+| R7 seed 85 (§20.4) | off / measured | 10 / 15 | 0 / 3 / – / 0; 0 / 3 / – / 2 | 3 / 2 | 3 / 3 (v3) | 2.1 / 2.2 / 2.1°; 1.7 / 1.9 / 1.7° | 1.03 / 1.27 / 1.28; 1.03 / 1.28 / 1.29 | 58 / 55 | 5 / 0 / 5; 6 / 0 / 9 | 0.129 / 0.136 (0.006 / 0.020) |
+
+**Heading drift** (16 seeds, `measured`): d0 / d1 / d2 7.4 / 10.1 / 7.3°/m mean (medians 4.4 / 6.2 / 5.4); signed +4 /
++7 / +2°; left turns 9 / 10 / 7 of 16; no fall; 1.4–1.6 s pitch 1.6 / 1.7 / 1.6°.
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median (707) |
+|---|---|---|---|---|---|---|---|---|---|
+| **R12 s85 d2** | 0 (14) | 0 (0) | 3 (29) | 0 (32) | 6 (25) | **9** | 29 / 3; 55; 1 | −0.029; +0.32; 0.186 / 0.181 | 1.7° (4.5°) |
+| R12 s85 d1 | 0 (13) | 0 (0) | 2 (30) | 0 (32) | 9 (22) | 11 | 28 / 2; 56; 1 | −0.027; +0.31; 0.186 / 0.183 | 1.8° (4.8°) |
+| R12 s85 d0 | 0 (10) | 0 (0) | 2 (30) | 1 (31) | 9 (20) | 12 | 28 / 2; 74; 2 | −0.028; +0.32; 0.189 / 0.183 | 1.7° (4.7°) |
+| R7 s85 d2 (§20.4) | 3 (9) | 2 (0) | 4 (28) | 3 (29) | 5 (26) | 17 | 27 / 3; 87; 2 | −0.024; +0.30 | 2.0° (5.0°) |
+
+- No line or push fall (R7 s85: 2307, 2607). Wander: 2807 at 5.9–7.5 s (backward) in every student, the rest late
+  contacts. Route: only d0's 707 (31.5 s).
+
+**64 seeds, d2** (the best by the 8-seed `measured` grade; falls of 64, passes in brackets):
+- `measured`: line 0 (26), push 0 (0), wander 5 (59), route 4 (60), cables 16 (44): **25 of 320**; probe 0, 0.97 /
+  0, 1.27 / 0, 1.26 m. `off`: 2 (27), 3 (0), 8 (56), 4 (59), 8 (49): **25**; probe 0, 0.97 / 0, 1.24 / 0, 1.21. The `off`
+  line / push falls are two seeds (5107, 6007, backward at 10–12 s, the same in both cards) and push 4707.
+- R7 s85 d2 (§20.6): 38 / 30; **R7 s85 d2 on v6 (25.2): 20 / 18.** Wander and route beat both (5 / 8 and 4 / 4
+  against 5 / 8 and 1 / 2 on v6), cables are the worst of the three under `measured` (16; on v6 14, on v3 18).
+- The wall, `measured`: 51 of 56 touching episodes survive (91 %; R7 s85 d2 on v6 91 %); `off` 50 / 58 (86 %).
+- Estimated fresh 8-seed pass: **0.97 `measured`, 0.92 `off`** (R7 s85 d2 0.84 / 0.74; on v6 0.98 / 0.93).
+- Kicks (`measured`, of 32): 0.03–0.3 at 0.12 m/s 4, at 0.24 m/s 4, 0.06–0.6 26 (R7 s85 d2 on v6 6, 4, 28).
+- **Rock probe:** one fall in 1536 episodes (−3°, 0.12 m/s, after 4 s); **plain 0 / 0, ±4 0 / 0 of 384** (R7 s85 d2 on v6
+  0 / 3 and 1 / 5, §24.6).
+
+**R12 gate, seed 85:** b1r 3 / 3, beats v6 3 / 3 (both chains), lean 3 / 3 (1.6–1.7° `measured`), 707 open floor 0 on
+every card, drift 3 / 3 (7.3–10.1°/m), rock ±4 0 of 384: **all five met by 3 of 3 students.**
+
+### 25.5 R12 seed 86 (`robot_v9_walk_r12_labc_s2`; graded 10:26–10:50)
+
+**Controller check:** as seeds 84 and 85 (the zero action on the teacher's config = §24.6's v6 rows on both chains).
+
+**Answer: the third clean family; its lean is up from R7 seed 86's unusually low 1.0°, its drift has a small left bias.**
+- **b1r and beats-v6 3 of 3 on both chains. Walking falls 8 → 6 of 192** (R7 seed 86 7 → 12; on v6 2 → 6): wander 4 /
+  3, cables 4 / 3, nothing else. The wander falls are one draw, 107, in all three students (backward at 25–30 s,
+  after 15–20 s pressed against furniture, contact `c1` from 9.9 s); 707's wander draw walks in all.
+- **Lean 1.5–1.6°** under `measured` (R7 seed 86 1.0–1.1°; R7 seed 86 on v6 1.0–1.1°), 1.6–1.7° under `off`; 32 seeds
+  1.7°. Pitch-chain |a| 0.147 (R7 0.112), hip pitch −0.10 / −0.06 on `line_1m`.
+- **Drift 8.4 / 7.6 / 10.9°/m** (medians 6.5 / 6.0 / 6.9), but **12–14 of 16 walks turn left** (signed +9 / +4 / +7°;
+  707 +12…+21°/m). Under the term on every student.
+- **Kicks** (0.03–0.3 at 0.12 m/s): 7 / 8 / 8 of 32 (R7 seed 86 9 / 8 / 6; on v6 4 / 4 / 4).
+
+**Per student:**
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | forward share | swing peak cm | in range m (falls) | lean 507 / 607 / 707 | mean abs a, share >= 0.8 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r12_labc_s2 d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (5) | 3 | 20 | 33 % | 1.34 | 1.05 / 1.29 / 1.29 (0/0/0) | 3.3 / 1.7 / 4.7° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s2 d0 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 0 % | 1.17 | 1.04 / 1.29 / 1.30 (0/0/0) | 3.4 / 1.8 / 4.9° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s2 d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 0 % | 1.37 | 1.06 / 1.29 / 1.30 (0/0/0) | 3.2 / 1.8 / 4.7° | 0.15, 0 % | **PASS** | **yes** |
+| **r12_labc_s2 d1** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | **2** | 22 | 0 % | 1.19 | 1.05 / 1.30 / 1.30 (0/0/0) | 3.3 / 1.9 / 4.8° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s2 d2 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 0 % | 1.37 | 1.05 / 1.29 / 1.29 (0/0/0) | 3.0 / 1.8 / 4.6° | 0.15, 0 % | **PASS** | **yes** |
+| r12_labc_s2 d2 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (6) | 2 | 21 | 0 % | 1.19 | 1.05 / 1.30 / 1.30 (0/0/0) | 3.3 / 1.9 / 4.8° | 0.16, 0 % | **PASS** | **yes** |
+
+(All three tie at 2 on the 8-seed `measured` grade; d1 and d2 tie at 7 on 32 seeds; d1 is taken for its room passes
+and drift.)
+
+**Against R7 seed 86 and R7 seed 86 on v6** (8 seeds):
+
+| family | chain | walking falls of 192 | 707: open floor / wander / route / cables | b1r gate | beats ref | lean, 3 students | in range, mean m | room passes of 72 | wander / route / cables falls (others 0) | mean abs a pitch / roll-yaw (rad) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **R12 seed 86** | off | 8 | 0 / 0 / 0 / 1 | 3 | 3 (v6) | 1.7 / 1.6 / 1.7° | 1.05 / 1.29 / 1.29 | 62 | 4 / 0 / 4 | 0.146 / 0.152 (0.007 / 0.023) |
+| **R12 seed 86** | measured | 6 | 0 / 0 / 0 / 1 | 3 | 3 (v6) | 1.6 / 1.5 / 1.6° | 1.05 / 1.30 / 1.30 | 65 | 3 / 0 / 3 | 0.147 / 0.152 (0.007 / 0.023) |
+| R7 seed 86 on v6 (25.2) | off / measured | 2 / 6 | 0 on the open floor | 3 / 3 | 3 / 3 (v6) | 1.1 / 1.1 / 1.2°; 1.0 / 1.0 / 1.1° | 1.06 / 1.30 / 1.29; 1.05 / 1.30 / 1.29 | 69 / 66 | 2 / 0 / 0; 4 / 0 / 2 | – |
+| R7 seed 86 (§20.5) | off / measured | 7 / 12 | 0 / 3 / – / 0; 0 / 3 / – / 1 | 2 / 2 | 3 / 3 (v3) | 1.1 / 1.1 / 1.2°; 1.0 / 1.0 / 1.1° | 1.05 / 1.29 / 1.28; 1.03 / 1.28 / 1.27 | 64 / 60 | 7 / 0 / 0; 6 / 0 / 6 | 0.110–0.112 / 0.148 (0.006 / 0.022) |
+
+**Heading drift** (16 seeds, `measured`): d0 / d1 / d2 8.4 / 7.6 / 10.9°/m mean (medians 6.5 / 6.0 / 6.9); signed +9 /
++4 / +7°; left turns 14 / 12 / 13 of 16; no fall; 1.4–1.6 s pitch 1.5 / 1.6 / 1.6°.
+
+**32 seeds, `measured`:**
+
+| subject | line_1m | push_gauntlet | lab_wander (up) | lab_route (pass) | lab_cables (pass) | falls of 160 | wander: touched / fell; fires; falls ≤ 3 s after a fire | back-off m/s; turn × side rad/s; mean abs a engaged / not | lean 1.4–1.6 s median |
+|---|---|---|---|---|---|---|---|---|---|
+| **R12 s86 d1** | 0 (15) | 0 (0) | 3 (29) | 0 (32) | 4 (27) | **7** | 28 / 3; 67; 1 | −0.023; +0.30; 0.183 / 0.181 | 1.7° |
+| R12 s86 d2 | 0 (11) | 0 (0) | 4 (28) | 0 (32) | 3 (27) | 7 | 29 / 4; 76; 3 | −0.032; +0.28; 0.188 / 0.181 | 1.7° |
+| R12 s86 d0 | 0 (12) | 0 (0) | 3 (29) | 1 (31) | 4 (27) | 8 | 28 / 3; 62; 2 | −0.031; +0.28; 0.186 / 0.180 | 1.7° |
+| R7 s86 d0 (§20.5) | 1 (8) | 1 (0) | 6 (26) | 2 (30) | 8 (24) | 18 | 28 / 5; 66; 4 | −0.031; +0.34; 0.172 / 0.166 | 1.1° |
+
+- No line or push fall (R7 s86: 2307). Wander: 2807 at 6.8–7.1 s (backward) in every student and 107 late; the
+  onset-type wander fall on 707 (R7 s86 3.7–3.8 s, every student) is gone. Route only d0's 1307.
+
+**64 seeds, d1** (falls of 64, passes in brackets):
+- `measured`: line 0 (32), push 0 (0), wander 7 (57), route 3 (61), cables 11 (49): **21 of 320**; probe 1, 0.95 /
+  0, 1.25 / 0, 1.26 m. `off`: 1 (23), 1 (0), 13 (51), 2 (60), 8 (50): **25**; probe 0, 1.00 / 0, 1.22 / 0, 1.22. The `off`
+  open-floor falls are one seed (1307, backward at 13.4 s, in line and push).
+- R7 s86 d0 (§20.6): 34 / 25; **R7 s86 d1 on v6 (25.2): 17 / 16.**
+- The wall: 49 of 56 touching episodes survive under `measured` (88 %), 43 / 56 under `off` (77 %; 6 falls ≤ 3 s after
+  a fire). `off` wander 13 of 64 is the weakest number of the three best students.
+- Estimated fresh 8-seed pass: 0.95 `measured`, **0.79 `off`** (R7 s86 d0 0.85 / 0.75; R7 s86 d1 on v6 0.93 / 0.86).
+- Kicks (`measured`, of 32): 0.03–0.3 at 0.12 m/s 8, at 0.24 m/s 7, 0.06–0.6 29 (R7 s86 d1 on v6 4, 4, 28).
+- **Rock probe:** plain 0 / 1, ±2 1 / 2, ±3 1 / 2, **±4 0 / 3 of 384**. Every fall is at 0.12 m/s and 8 of the 9
+  are one draw (1307, at 4.9–6.3 s, at every rock including plain and 0; the ninth is 5307 at +4°, 10.2 s); the two "first 4 s" cells are the same backward fall at 4.92 /
+  4.96 s, 3.9 s into the walk, with no contact.
+
+**R12 gate, seed 86:** b1r 3 / 3, beats v6 3 / 3 (both chains), lean 3 / 3 (1.5–1.6°), 707 open floor 0 on every card,
+drift 3 / 3 (7.6–10.9°/m), rock ±4 3 of 384: **all five met by 3 of 3 students.**
+
+### 25.6 R12 arm verdict (nine students, three seeds)
+
+**Per term** (students meeting it, of 9):
+
+| term | R12 `off` | R12 `measured` | R7 on v6 (25.2) `off` / `measured` | R7 on v3 (§20.6) `off` / `measured` |
+|---|---|---|---|---|
+| b1r gate | **9** | **9** | 9 / 9 | 8 / 6 |
+| beats the zero-action reference (v6; R7 on v3: v3) | **9** | **9** | 7 / 9 | 6 / 9 |
+| lean ≤ 3° | 9 (1.6–2.2°) | 9 (1.5–2.3°) | 9 / 9 (1.0–2.1°) | 9 / 9 (1.0–2.2°) |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | every card 0 | every card 0 |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | **7** (7.3–17.5; mean 10.9) | – / 9 (7.1–12.5; mean 10.1) | – / 6 |
+| rock probe ±4° ≤ 140 of 384 (best student of each seed) | – | 3 of 3 (7 / 0 / 3) | – / 3 of 3 (1 / 5 / 0) | – |
+| arm bar: b1r ≥ 8 of 9 under `measured` | – | **met (9)** | met (9) | not met (6) |
+| **all five** | – | **7** (seed 84 d1, d2 miss drift) | – / **9** | – / 5 |
+
+**Falls on 8 seeds** (`off` → `measured`, of 576):
+
+| arm | walking falls | wander | route | cables | open floor | room passes of 216 |
+|---|---|---|---|---|---|---|
+| **R12** | **20 → 21** | 4 / 5 | 0 / 2 | 16 / 14 | 0 / 0 | 191 / 192 |
+| R7 on v6 (25.2) | 8 → 14 | 5 / 5 | 0 / 0 | 3 / 9 | 0 / 0 | 206 / 197 |
+| R7 on v5 (25.1) | 20 → 31 | 13 / 16 | 0 / 0 | 7 / 15 | 0 / 0 | 192 / 181 |
+| R7 (§20.6) | 22 → 34 | 16 / 19 | 0 / 0 | 6 / 15 | 0 / 0 | 189 / 178 |
+| R6 (§18.4) | 21 → 42 | – | – | – | – | – |
+
+**The 64-seed margin** (best student of each seed; card falls of 320 on line, push, wander, route, cables):
+
+| subject | `measured` | `off` | fresh 8-seed pass `measured` / `off` | wall survived, `measured` (`off`) | 64-seed probe falls, `measured` |
+|---|---|---|---|---|---|
+| **R12 s84 d1** | 27 (0 / 0 / 9 / 6 / 12) | 29 (0 / 0 / 10 / 5 / 14) | 0.88 / 0.87 | 46 / 55, 84 % (81 %) | 1 / 1 / 0 |
+| **R12 s85 d2** | 25 (0 / 0 / 5 / 4 / 16) | 25 (2 / 3 / 8 / 4 / 8) | **0.97 / 0.92** | 51 / 56, 91 % (86 %) | 0 / 0 / 0 |
+| **R12 s86 d1** | 21 (0 / 0 / 7 / 3 / 11) | 25 (1 / 1 / 13 / 2 / 8) | 0.95 / 0.79 | 49 / 56, 88 % (77 %) | 1 / 0 / 0 |
+| R7 s84 d1 on v6 | **12** (0 / 0 / 4 / 1 / 7) | 19 (0 / 0 / 11 / 2 / 6) | **0.99** / 0.85 | 51 / 55, 93 % (80 %) | 0 / 0 / 0 |
+| R7 s85 d2 on v6 | 20 (0 / 0 / 5 / 1 / 14) | 18 (1 / 1 / 8 / 2 / 6) | 0.98 / **0.93** | 52 / 57, 91 % (88 %) | 3 / 0 / 0 |
+| R7 s86 d1 on v6 | 17 (1 / 0 / 8 / 1 / 7) | **16** (0 / 0 / 11 / 1 / 4) | 0.93 / 0.86 | 50 / 58, 86 % (81 %) | 0 / 0 / 0 |
+| R7 on v3 (§20.6) | 30 / 38 / 34 | 23 / 30 / 25 | 0.83–0.85 / 0.74–0.87 | 81–84 % | – |
+| R6 (§18.4) | 38 / 49 / 59 | 38 / 41 / 47 | 0.67–0.89 / 0.68–0.90 | – | – |
+| zero-action v6 | 44 | 31 | 0.80 / 0.87 | 45 / 57, 79 % | 2 / 1 / 1 |
+| zero-action v3 | 64 | 58 | – | – | – |
+
+- **Against R7 on v3, R12 is better under `measured` and level under `off`:** 21–27 against 30–38, and 25–29 against
+  23–30. The gain is line and push (0 under `measured` in all three, against 1–4) and the wall (wander 5–9 against
+  10–11). Every best student's estimated fresh-pass chance is 0.88–0.97 under `measured`; under `off` s86 d1 drops to
+  0.79 (13 wander falls). The weak card is the cables (11–16 of 64 under `measured`, R7 on v3 8–17).
+- **The onset test** (§23.3; the rock probe's plain row, 64 seeds × 0.12 / 0.18 / 0.24, start → walk on the open
+  floor): R12's best students fall 0 / 2, 0 / 0 and 0 / 1 of 192, **no onset fall in 576 starts** (R7 d1 on v3 1 / 2 / 2,
+  all onset; on v6 0 / 0). The late falls are 1307 / 6207 for s84 d1 and 1307 for s86 d1.
+- **The rock probe** (`measured`, ±2 / ±3 / ±4, onset / all of 384): s84 d1 0 / 6, 0 / 5, 0 / 7; s85 d2 0 / 0, 0 / 1,
+  0 / 0; s86 d1 1 / 2, 1 / 2, 0 / 3. Against §24.3's baselines at ±4° (R7 d1 on v5 146 / 229, R7 s1 d2 on v5 234 / 333,
+  the zero-action v5 285 / 368, the zero-action v6 0 / 6) every R12 cell is at the zero-action v6's level: v6 removes
+  the rock failure for any policy run on it, and R12's training on v6 adds nothing measurable there.
+- **Kicks** (0.03–0.3 at 0.12 m/s, nine students): 58 of 288 (R7 on v3 77, R7 on v6 42); best students at 0.24 m/s 8 /
+  4 / 7 (R7 on v6 3 / 4 / 4), 0.06–0.6 27 / 26 / 29 (28 / 28 / 28).
+
+**Does R12 replace R7, i.e. is training on v6 better than swapping v6 under R7's students? No.** On every count where
+the two differ, R7's existing students on v6 are as good or better:
+- all five gate terms 9 of 9 against 7 (R12 seed 84's d1 and d2 spin on 707, 1307 and 807 and miss the drift);
+- 8-seed walking falls 8 → 14 against 20 → 21, mostly the cables (3 / 9 against 16 / 14);
+- 64-seed falls of the three best students 49 `measured` / 53 `off` against 73 / 79 (a difference of about three
+  standard deviations of the Poisson counts), the cables again (28 against 39 under `measured`) and the `off` wander;
+- wall survival 86–93 % against 84–91 %, kicks 42 against 58 of 288, lean 1.0–2.1° against 1.5–2.3°.
+R12 is better than R7 on v3 on the gate and under `measured`, and gives up nothing on the open floor, the onset or
+the rock. It adds no
+robustness that the controller change alone does not already give. One reason (§24.9): an R12 training episode
+runs v6 with rock_hat 0, as v5, until its first stand command, so much of R12's training sees v5. The seed-to-seed
+spread is large (seed 84's drift and pitch-chain |a| 0.18 against seeds 85 / 86's 0.13 / 0.15; R7 0.11–0.13).
+
+**The single best candidate: `robot_v9_walk_r7_labc_s128r24d1` run on analytic controller v6** (R7 seed 84 d1, the
+student trained on v3; config `walk_ref` → `analytic6`, as the `cf6_r7_labc_s128r24d1` dirs). Lowest `measured` 64-seed
+count of any subject graded (12 of 320), 0 falls on 8 seeds `measured`, all five gate terms. The runner-up, if a
+policy trained on v6 is wanted, is `robot_v9_walk_r12_labc_s1_s128r24d2` (R12 s85 d2: 25 / 25, 0.97 / 0.92, rock 0).
+
+**Its full scorecard:**
+
+| chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `off` | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 0 (8) | 1 | 23 | 1.04 / 1.29 / 1.29 (0/0/0) | 3.9 / 2.5 / 5.4° | **PASS** | **yes** |
+| `measured` | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 0 (7) | **0** | 23 | 1.00 / 1.25 / 1.25 (0/0/0) | 3.9 / 2.5 / 5.3° | **PASS** | **yes** |
+
+| chain | 64 seeds: line / push / wander / route / cables (passes) | of 320 | probe 0.12 / 0.18 / 0.24 (falls, m) | wall: touched / survived; falls ≤ 3 s after a fire | fresh 8-seed pass |
+|---|---|---|---|---|---|
+| `off` | 0 (19) / 0 (0) / 11 (53) / 2 (62) / 6 (55) | 19 | 0, 0.99 / 0, 1.24 / 0, 1.25 | 56 / 45 (80 %); 7 | 0.85 |
+| `measured` | 0 (13) / 0 (0) / 4 (60) / 1 (61) / 7 (52) | **12** | 0, 0.92 / 0, 1.24 / 0, 1.23 | 55 / 51 (93 %); 3 | 0.99 |
+
+- Lean (`line_1m` median) 1.6° `off`, 1.7° `measured`; 707 open floor 0 on every card.
+- Drift 9.3°/m mean (median 8.3), signed −9.6°, 5 of 16 left, no fall; 707 2.7°/m.
+- Kicks (`measured`, of 32): 0.03–0.3 at 0.12 m/s 5, at 0.24 m/s 3, 0.06–0.6 28.
+- Rock probe (`measured`, onset / all of 192): plain 0 / 0, 0 0 / 1, ±2 0 / 1, ±3 0 / 0, ±4 0 / 1.
+- Its weak term: the wall under `off` (11 of 64 wander falls, fresh pass 0.85). Under `measured`, the chain the robot
+  has, it is the best subject in this record.
+
+**Before the robot uses v6** (§24.9's doubt; the sim cannot settle it):
+1. **Log the six sagittal servo errors (hip, knee, ankle pitch, L and R) with the robot standing still** on the lab
+   floor, feet flat: about ten 3 s stands, re-placing the robot between them, at the firmware's stand pose. From
+   them compute each leg's pitch-chain tilt (§24's `rock_layout`) and the rock = (L − R) / 2.
+2. **Decide from the numbers:** if |L − R| is at noise level and repeats between stands, v6 does nothing harmful and
+   the candidate can run. If it reads several degrees and repeats, re-zero the servos first (§23.8), then repeat 1.
+   If it changes from stand to stand by more than about 1° (deadband, static friction, feet not flat), v6's
+   estimate is noise on the robot: run the same student on v5 (`analytic5`, 25.1's numbers) instead.
+3. **Every walk must start from a stand** of at least 1.2 s (`cal_t0` 0.3 s, `cal_tau` 0.2 s; the estimate reaches
+   97 % of a 4° rock in 1.2 s, 24.9). The firmware's start sequence has to hold the stand that long.
+
+### 25.7 R11 (`robot_v9_walk_r11_labc`, seed 84; graded 11:23–11:45)
+
+R10's line on v5 (`--walk-ref analytic5`) with the rock DR `--zero-offset-rock-deg 4 --zero-offset-rock-prob 0.25`
+(24.1, 24.8). Graded on v5, which the referee builds from the config: K v3–v5, `rx_rise` 0.08, 27 state floats; the
+config's rock keys (4.0 / 0.25) are dropped by the env (rock 0.0), as 24.1 intends. The zero action on the teacher's
+config equals `za_analytic5_8` (§23.6's v5 rows) card for card on both chains, probe 1.00 / 1.26 / 1.26 and
+0.90 / 1.09 / 1.09 m (`measured` 1 fall at 0.18 and 0.24).
+
+**Answer: the rock DR did not teach the policy to walk on a rock.**
+- **The rock probe fails R11's own term:** best student d1 at ±4° falls **259 of 384** (149 in the first 4 s), against
+  R7 d1 on v5's 229 (146) and the zero-action v5's 368 (§24.3); at ±3° 49 (R7 d1 43). The term is ≤ 140. Rock 0 and
+  ±2: 0–1 falls.
+- **The onset test** (the probe's plain row): **6 / 6**, every one an onset fall on 2307 and 2607 at each speed (R7 d1
+  on v3 1 / 2 / 2, §23.3). On the referee's 8 seeds 707's wander draw falls at 3.9 s in all three students under
+  `measured` (backward, no contact), as R7's did.
+- **Otherwise a sound family on v5:** b1r and beats-v5 (= v3's travel) 3 of 3 on both chains; walking falls 10 → 6 of
+  192 (wander 6 / 5, cables 4 / 1; R7 seed 84 on v5 6 → 6, on v3 5 → 7); lean 1.2–1.4° (`line_1m` median; R7 seed 84
+  1.7–2.0°); drift 13.7 / 12.7 / 10.3°/m, 3 of 3 (R7 seed 84 16.4 / 13.0 / 22.6); 707 open floor 0 on every card.
+  Pitch-chain |a| 0.12 (R7 0.124), with a hip-pitch asymmetry on `line_1m` (−0.01…−0.04 L / −0.16 R).
+
+**Per student** (reference: the zero-action v5):
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats v5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r11_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (7) | 3 | 21 | 1.03 / 1.28 / 1.28 (0/0/0) | 1.9 / 0.8 / 3.9° | **PASS** | **yes** |
+| r11_labc d0 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 0 (8) | 2 | 22 | 1.01 / 1.27 / 1.27 (0/0/0) | 2.3 / 1.3 / 4.3° | **PASS** | **yes** |
+| r11_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (7) | 3 | 21 | 1.04 / 1.28 / 1.30 (0/0/0) | 2.3 / 1.1 / 4.2° | **PASS** | **yes** |
+| **r11_labc d1** | **measured** | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 0 (8) | **2** | 22 | 1.00 / 1.25 / 1.27 (0/0/0) | 2.7 / 1.3 / 4.3° | **PASS** | **yes** |
+| r11_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 2 (6) | 4 | 20 | 1.03 / 1.27 / 1.27 (0/0/0) | 2.1 / 0.8 / 3.9° | **PASS** | **yes** |
+| r11_labc d2 | measured | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 1.01 / 1.26 / 1.26 (0/0/0) | 2.5 / 1.1 / 4.3° | **PASS** | **yes** |
+
+- Falls by seed, `measured`: wander 707 ×3 (3.9 s, onset), 107 ×2 (late contacts); cables 7. `off`: wander 707 ×3
+  (4.3–12.5 s), 107 ×2, 7; cables 107, 207, 307, 507.
+- Lean (`line_1m` median) `off` 1.4 / 1.2 / 1.4°, `measured` 1.2 / 1.3 / 1.2°; drift signed +7 / +2 / −3°, left 11 / 11 / 8
+  of 16, no fall; 707 9–15°/m.
+- Wall, 8 seeds: 16 of 18 touching episodes survive under `measured`, 17 / 20 under `off`.
+- Kicks (0.03–0.3 at 0.12 m/s, `measured`): 7 / 8 / 7 of 32 (R7 seed 84 10 / 7 / 9).
+- 32 seeds `measured`: d0 15 (line 2, push 2, wander 5, route 2, cables 4), d1 15 (3 / 3 / 4 / 2 / 3), d2 16 (2 / 2 / 6 /
+  2 / 4); lean 1.3–1.4°. Line, push and route lose 2307 and 2607 at 3.7–4.5 s in every student (the onset draws);
+  wander loses 707 at 3.9 s in every student.
+- Teacher: eval episode 328 (290–357) at 303M, reward per step 5.34; walking falls 3 / 4; room passes 21 / 20.
+
+**64 seeds, d1** (best by the 8-seed `measured` grade, ties broken by the 32-seed sample and drift):
+- `measured`: line 3 (20), push 3 (0), wander 7 (57), route 4 (60), cables 9 (54): **26 of 320**; probe 2, 0.92 /
+  2, 1.19 / 2, 1.20 m. `off`: 2 (24), 2 (0), 14 (50), 3 (61), 11 (51): **32**; probe 1, 0.97 / 2, 1.18 / 2, 1.20.
+- R7 s84 d1 on v5 (25.1): 30 / 22; R7 s84 d1 on v6: 12 / 19.
+- Wall: 50 / 56 (89 %) `measured`, 42 / 54 (78 %) `off`. Fresh 8-seed pass 0.93 / 0.75.
+- Kicks: 0.03–0.3 at 0.24 m/s 10, 0.06–0.6 29 of 32.
+
+**Rock probe, d1** (`measured`, onset / all of 192):
+
+| rock | plain | 0 | +2 | −2 | +3 | −3 | +4 | −4 | **±4 of 384** |
+|---|---|---|---|---|---|---|---|---|---|
+| R11 d1 | 6 / 6 | 0 / 0 | 0 / 1 | 0 / 0 | 17 / 28 | 6 / 21 | 104 / 145 | 45 / 114 | **149 / 259** |
+| R7 d1 on v5 (§24.3) | 5 / 5 | 0 / 1 | 1 / 2 | 0 / 2 | 15 / 26 | 4 / 17 | 72 / 99 | 74 / 130 | 146 / 229 |
+| zero-action v6 (§24.3) | 0 / 4 | 0 / 1 | 0 / 5 | 0 / 4 | 0 / 3 | 0 / 4 | 0 / 3 | 0 / 3 | 0 / 6 |
+
+R11 moves R7's ±4° failure from −4 towards +4 (+4 is worse than R7's, −4 better), and the total is no better. A
+rock drawn in a quarter of the episodes at up to 4° (3° after the clip, 24.9) is not enough for a 0.05 rad residual
+to learn the per-leg correction that v6's stand calibration does in the reference. **R11 verdict: gate terms met on
+v5 except the rock term (259 of 384 against ≤ 140); no reason to prefer it to R7's students, and v6 does what R11
+tried to learn.**
+
+### 25.8 R10 (`robot_v9_walk_r10_labc`, seed 84; graded 12:26–12:50)
+
+The R7 recipe on v5 (`--walk-ref analytic5`), built on the r8 branch (config git 14538bd1). The referee here builds
+v5 from it (K v3–v5, `rx_rise` 0.08, 27 state floats, no rock keys), and the zero action on the teacher's config
+equals `za_analytic5_8` card for card on both chains, probe 1.00 / 1.26 / 1.26 and 0.90 / 1.09 / 1.09 m.
+
+**Answer: training on v5 gives a sound seed-84 family, but not a better one than R7's students on v5, and it keeps
+v5's onset and rock failures.**
+- **Gate on v5:** b1r and beats-v5 3 of 3 on both chains (R7 seed 84 on v5: 2 / 3 and 3 / 3); lean 1.2–1.5° (R7 seed 84
+  1.7–2.0°); drift 13.8 / 13.0 / 13.9°/m, 3 of 3, with a right bias (4–5 of 16 left, signed −15…−19°; R7 seed 84 16.4 /
+  13.0 / 22.6); 707 open floor 0 on every card. All five on v5: 3 of 3.
+- **Walking falls 8 → 8 of 192** (R7 seed 84 on v5 6 → 6, on v3 5 → 7, on v6 1 → 3). Seed 707 falls in `lab_wander` at
+  3.7 s (backward, no contact; `off` 4.0–4.6 s) and in `lab_cables` at 6.2–6.7 s in all three students on both chains.
+- **The onset test** (rock probe plain row, d2): **4 / 6** of 192, the onset falls on 2307 and 2607 (R7 d1 on v3 5 / 5,
+  R11 d1 6 / 6, R12 0 / 0–2).
+- **Rock probe, d2:** ±4° **238 / 330 of 384**, ±3° 36 / 94 (R7 d1 on v5 146 / 229 and 19 / 43; R11 d1 149 / 259). R10 is
+  the most rock-sensitive student graded here.
+
+**Per student** (reference: the zero-action v5):
+
+| student | chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats v5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r10_labc d0 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (7) | 2 | 22 | 1.07 / 1.32 / 1.32 (0/0/0) | 2.8 / 1.5 / 4.3° | **PASS** | **yes** |
+| r10_labc d0 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.03 / 1.28 / 1.27 (0/0/0) | 3.1 / 1.8 / 4.5° | **PASS** | **yes** |
+| r10_labc d1 | off | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.08 / 1.32 / 1.31 (0/0/0) | 3.3 / 1.9 / 4.8° | **PASS** | **yes** |
+| r10_labc d1 | measured | 0 | 0 / 0 | 0 | 0 | 2 (6) | 0 (8) | 1 (6) | 3 | 20 | 1.03 / 1.28 / 1.28 (0/0/0) | 3.6 / 2.1 / 4.8° | **PASS** | **yes** |
+| r10_labc d2 | off | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 2 (5) | 3 | 20 | 1.07 / 1.32 / 1.31 (0/0/0) | 3.1 / 1.7 / 4.5° | **PASS** | **yes** |
+| **r10_labc d2** | **measured** | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 1 (5) | **2** | 20 | 1.03 / 1.27 / 1.27 (0/0/0) | 3.2 / 1.9 / 4.6° | **PASS** | **yes** |
+
+- Falls by seed, `measured`: wander 707 ×3 (3.7 s), 7 ×2 (late contacts); cables 707 ×3. `off`: wander 707 ×3, 107;
+  cables 707 ×3, 607.
+- Lean (`line_1m` median) `off` 1.2 / 1.3 / 1.3°, `measured` 1.3 / 1.5 / 1.5°; 707 lean 4.3–5.2°.
+- Pitch-chain |a| 0.118 (R7 0.124); `line_1m` hip pitch −0.09 / −0.15.
+- Wall, 8 seeds: 17 of 19 touching episodes survive under `measured`, 20 / 21 under `off`.
+- Kicks (0.03–0.3 at 0.12 m/s, `measured`): 9 / 10 / 11 of 32 (R7 seed 84 10 / 7 / 9).
+- 32 seeds `measured`: d0 18 (line 2, push 2, wander 4, route 3, cables 7), d1 14 (2 / 2 / 3 / 2 / 5), d2 18 (1 / 1 / 4 /
+  2 / 10); lean 1.5–2.0°. Line and push lose 2307 (onset); route loses 2307 / 2607; wander 707 at 3.7 s in every student.
+- Teacher: eval episode 348 (302–367) at 303M, reward per step 5.38; walking falls 3 / 2; room passes 21 / 21.
+
+**64 seeds, d2** (the only student with 2 falls on the 8-seed `measured` grade; d1 is better on 32 seeds, 14 against 18):
+- `measured`: line 2 (10), push 2 (0), wander 10 (54), route 3 (60), cables 19 (33): **36 of 320**; probe 3, 0.90 /
+  1, 1.23 / 2, 1.21 m. `off`: 2 (11), 2 (0), 11 (53), 3 (60), 10 (45): **28**; probe 1, 0.96 / 1, 1.25 / 1, 1.24.
+- R7 s84 d1 on v5 (25.1): 30 / 22; on v3 30 / 23; on v6 12 / 19.
+- Wall: 45 / 54 (83 %) `measured`, 45 / 55 (82 %) `off`. Fresh 8-seed pass 0.88 / 0.85.
+- Kicks: 0.03–0.3 at 0.24 m/s 12, 0.06–0.6 27 of 32.
+
+**R10 verdict: gate met on v5 by 3 of 3 (b1r, beats v5, lean, 707, drift), but its best student is no better than
+R7's on v5 (36 / 28 against 30 / 22 on 64 seeds), the onset falls stay (4 / 6), and the rock sensitivity is the
+worst of the graded students (330 of 384 at ±4°). Training on v5 does not beat swapping v5 under R7's students,
+and both are beaten by R7's students on v6.**
+
+### 25.9 Recommendation
+
+- **Deploy `robot_v9_walk_r7_labc_s128r24d1` on analytic controller v6** (25.6, with its scorecard there). Of every
+  student graded in this record (R6, R7 on v3 / v5 / v6, R10, R11, R12) it has the fewest falls under `measured` on
+  64 seeds (12 of 320) and none on the 8-seed grade, and v6 removes the rock and onset failures for it.
+- **The recommended recipe stays R7's**; what moved the numbers is the controller, not training on it. R12 (trained on
+  v6) is the fallback if a v6-trained policy is wanted (`robot_v9_walk_r12_labc_s1_s128r24d2`); R11's rock DR and R10's
+  v5 training are not worth repeating as they are.
+- **Before the robot uses v6, measure it** (25.6, list 1–3): the six sagittal servo errors standing still, ten stands;
+  re-zero the servos if |L − R| tilt reads several degrees; fall back to v5 if the estimate does not repeat between
+  stands; every walk starts from a stand of at least 1.2 s.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -4854,6 +5867,12 @@ tests.
   pitch-chain zero offsets tilt the torso opposite ways by > 3° (rock, 1–2 of 64) fall in the first steps whatever
   the reference does. No onset term in v5 removes it without costing the training chain. v5 (committed: v4 with
   the 0.08 s ramp-in) takes R7's students to b1r 9 of 9 under `measured` in the counterfactual, at exactly the
-  limit. R10 (job files) tests training on it. Open: a rock-oversampling DR term (§23.8), and the robot's own
-  per-leg sagittal zeros. 0.08 s gives back v4's zero-action wander gain on the test seeds (15 / 17 against
-  13 / 13).
+  limit. R10 (job files) tests training on it. 0.08 s gives back v4's zero-action wander gain on the test seeds
+  (15 / 17 against 13 / 13).
+  - **§24 built the rock-oversampling DR term** (`--zero-offset-rock-deg/-prob`) and the rock probe. R11 (job
+    files) tests training with it.
+  - **It also found an analytic fix:** a stand calibration from the leg servos' own errors (controller v6). It
+    takes the zero action's rock-probe onset falls from 285 of 384 at ±4° to 0. R7's nine students graded on it
+    without retraining pass b1r 9 of 9 on both chains, and seed 707 walks. R12 (job files) trains on it.
+  - Open: whether the real servos' errors at rest measure the rock (deadband, friction, feet not flat), and the
+    robot's own per-leg sagittal zeros.

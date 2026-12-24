@@ -595,6 +595,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_V4
     if spec == "analytic5":
         return WALK_REF_V5
+    if spec == "analytic6":
+        return WALK_REF_V6
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -669,6 +671,8 @@ def residual_react_scale(base, delta, g):
 def wref_n(K):
     """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
     WREF_N + WREF_V3_EXTRA for v3"""
+    if K.get("v6"):
+        return WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA + WREF_V6_EXTRA
     if K.get("v5"):
         return WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA
     if K.get("v3"):
@@ -680,15 +684,16 @@ def wref_init(shape=(), xp=np, n=None):
     return xp.zeros(tuple(shape) + (WREF_N if n is None else n,))
 
 
-def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None):
+def wref_step(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None, legerr=None):
     """one control tick of the reference for an env: s (..., WREF_N) its state, cmd3 the
     command the policy sees (vx, vy, wz), phase / freq the env's gait clock (before this tick's
     advance), up / gyro the IMU (feedback only). Returns (new s, the 12 leg targets in
     LEG_JOINTS order). A version-2 K (K['v2']) runs wref_step2, a version-3 K (K['v3']) wref_step3
     (their state is wref_n(K) long); arm (..., 4): the arm servos' encoder angles (L shoulder, R
-    shoulder, L elbow, R elbow; rad, as read), v3 only (v1 and v2 ignore it)"""
+    shoulder, L elbow, R elbow; rad, as read), v3 only (v1 and v2 ignore it); legerr (..., 6): the
+    pitch-chain servos' goal - reading (CAL_LEG_JOINTS order, rad), v6 only (the rest ignore it)"""
     if K.get("v3"):
-        return wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp, arm)
+        return wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp, arm, legerr)
     if K.get("v2"):
         return wref_step2(K, s, cmd3, phase, freq, up, gyro, dt, feedback, xp)
     eng, cmdf = s[..., 0:2], s[..., 2:5]
@@ -953,6 +958,47 @@ WREF_V5_EXTRA = 4       # time since the move began, time since the first step, 
 WALK_REF_V5 = os.path.join(HERE, "walk_ref_v6ar_v5.npz")
 
 
+# --------------------------------------------------------------------------- version 6
+# The analytic controller v6 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 24): v5 plus a per-leg
+# calibration estimate at the stand, from the leg servos' own position error. With both soles flat the two legs'
+# antisymmetric sagittal calibration error (the "rock": half the difference of the torso tilt each leg alone would
+# give) cannot show as a torso tilt -- the legs fight, and each leg's servo error e = goal - encoder reading (both in
+# the firmware's frame) carries it: tilt(e) = -(e_ankle - e_knee + e_hip_pitch) is that leg's goal tilt less the
+# body's actual tilt, so rock = (tilt(e_L) - tilt(e_R)) / 2 whatever the lean. While the robot stands still (no
+# command, sway and step engagement 0) for at least cal_t0 s, an integrator (time constant cal_tau) drives the
+# estimate rock_hat to the measured residual; the leg targets carry -rock_hat x CAL_W always (the left leg's tilt
+# -rock_hat, the right's +rock_hat, in thirds over hip pitch, knee and ankle pitch: a re-zero of the per-leg tilt,
+# the sim's zero_offset_rock pattern reversed). Walking it holds. The envs pass the six pitch-chain errors
+# (CAL_LEG_JOINTS order) as `legerr`; without them (None) the estimate holds at its value.
+V6_PARAMS = dict(
+    v6=1.0,
+    cal_tau=0.2,         # s: the stand integrator's time constant
+    cal_t0=0.3,          # s: standing still this long before it integrates (the body settled)
+    cal_max=0.105,       # rad: |rock_hat| clip (6 deg)
+)
+WREF_V6_EXTRA = 2       # rock_hat (rad), the time standing still (s)
+WALK_REF_V6 = os.path.join(HERE, "walk_ref_v6ar_v6.npz")
+CAL_LEG_JOINTS = ("L_hip_pitch", "L_knee", "L_ankle", "R_hip_pitch", "R_knee", "R_ankle")
+# per LEG_JOINTS: the target change per rad of per-leg tilt (left +, right -): walker_env.rock_layout's pattern
+CAL_W = np.array([{"hip_pitch": -1.0, "knee": 1.0, "ankle": -1.0}.get(n[2:], 0.0) / 3.0 * (1.0 if n[0] == "L" else -1.0)
+                  for n in LEG_JOINTS])
+
+
+def cal_step6(K, rk, ts, eng, mv, legerr, dt, xp=np):
+    """v6's stand calibration tick: (rock_hat, time standing still) -> their new values. legerr (..., 6): the
+    pitch-chain servo errors goal - reading (CAL_LEG_JOINTS order, rad) or None (hold)"""
+    standing = (eng[..., 0] <= 0.0) & (eng[..., 1] <= 0.0) & ~mv
+    ts = xp.where(standing, ts + dt, 0.0 * ts)
+    if legerr is None:
+        return rk, ts
+    tl = -(legerr[..., 2] - legerr[..., 1] + legerr[..., 0])
+    tr = -(legerr[..., 5] - legerr[..., 4] + legerr[..., 3])
+    meas = 0.5 * (tl - tr)
+    gate = standing & (ts >= K["cal_t0"] - 0.5 * dt)
+    rk = xp.clip(rk + xp.where(gate, dt / max(K["cal_tau"], dt) * meas, 0.0 * meas), -K["cal_max"], K["cal_max"])
+    return rk, ts
+
+
 def onset_step5(K, eng_old, eng, mv, t_mv, t_st, cap_p, dt, xp=np):
     """v5's onset timers and the state-based step start: (engagement, time since the move began, time since
     the first step). cap_p: the capture pitch of the previous tick (rad, the feedback state)"""
@@ -1021,11 +1067,12 @@ def react_step(K, h, tmr, side, b, t_on, seeded, arm, cmd3, eng, dt, xp=np):
     return h, tmr, side, b, t_on, xp.ones_like(seeded)
 
 
-def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None):
+def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None, legerr=None):
     """v3's tick (wref_step's signature + arm, the arm servos' angles as read (..., 4): L shoulder,
     R shoulder, L elbow, R elbow). State: v1's
     (WREF_N) then the reaction's (WREF_V3_EXTRA). Without the feedback or the arm reading v3 is v2's
-    open loop (the reaction needs both: it runs in the feedback controller)"""
+    open loop (the reaction needs both: it runs in the feedback controller). legerr: v6's stand
+    calibration input (cal_step6; v3-v5 ignore it)"""
     eng, cmdf = s[..., 0:2], s[..., 2:5]
     mv = is_moving(K, cmd3, xp)
     cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
@@ -1089,6 +1136,12 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
     q = ref_q(K, phase, freq, cmdw * g, eng, xp, fb=fb)
     if v5:
         x5n = xp.concatenate([t_mv[..., None], t_st[..., None], tr], axis=-1)
+        if K.get("v6"):
+            # v6: the stand's per-leg calibration estimate and its re-zero of the leg targets (section 24)
+            n5 = WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA
+            rk, ts = cal_step6(K, s[..., n5], s[..., n5 + 1], eng, mv, legerr, dt, xp)
+            q = q - rk[..., None] * CAL_W
+            return xp.concatenate([eng, cmdf, rest, ext, x5n, rk[..., None], ts[..., None]], axis=-1), q
         return xp.concatenate([eng, cmdf, rest, ext, x5n], axis=-1), q
     return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
 
@@ -1104,14 +1157,16 @@ class WalkRef:
     def reset(self):
         self.s = wref_init(n=wref_n(self.K))
 
-    def step(self, cmd3, phase, freq, up=None, gyro=None, arm=None):
-        """up / gyro: the IMU (feedback mode only); arm: the shoulders' angles as read (v3). The
-        envs' wref_step, so a rollout here is the env's --walk-ref with a zero action"""
+    def step(self, cmd3, phase, freq, up=None, gyro=None, arm=None, legerr=None):
+        """up / gyro: the IMU (feedback mode only); arm: the shoulders' angles as read (v3); legerr: the
+        pitch-chain servo errors (v6). The envs' wref_step, so a rollout here is the env's --walk-ref with a
+        zero action"""
         z = np.zeros(3)
         self.s, q = wref_step(self.K, self.s, np.asarray(cmd3, float)[:3], phase, freq,
                               z if up is None else np.asarray(up, float),
                               z if gyro is None else np.asarray(gyro, float), self.dt, self.feedback,
-                              arm=None if arm is None else np.asarray(arm, float))
+                              arm=None if arm is None else np.asarray(arm, float),
+                              legerr=None if legerr is None else np.asarray(legerr, float))
         return q
 
 
@@ -1140,7 +1195,9 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v5"):
+    if K.get("v6"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS}}
+    elif K.get("v5"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS}}
     elif K.get("v4"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS}}
@@ -1153,7 +1210,8 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v5 2026-12-24" if K.get("v5") else
+             version=np.array("walk_ref_analytic v6 2026-12-24" if K.get("v6") else
+                              "walk_ref_analytic v5 2026-12-24" if K.get("v5") else
                               "walk_ref_analytic v4 2026-12-23" if K.get("v4") else
                               "walk_ref_analytic v3 2026-12-23" if K.get("v3") else
                               "walk_ref_analytic v2 2026-12-23" if K.get("v2") else "walk_ref_analytic 2026-12-22"))
@@ -1278,7 +1336,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic5" if K.get("v5") else "analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
+    extra = (dict(walk_ref="analytic6" if K.get("v6") else "analytic5" if K.get("v5") else
+                  "analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
                   "analytic2" if K.get("v2") else "analytic",
                   walk_ref_residual=0.15,
                   walk_ref_feedback=bool(feedback))
@@ -1308,12 +1367,13 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
             act = (np.zeros(len(env._act_names), np.float32) if act_fn is None
                    else np.asarray(act_fn(obs), np.float32))
         else:
+            le = env._wref_legerr() if K.get("v6") else None     # v6: the stand calibration's input
             if feedback:
                 up, gyro = imu_signals(env)
                 q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, up, gyro,
-                            arm_signals(env) if K.get("v3") else None)
+                            arm_signals(env) if K.get("v3") else None, legerr=le)
             else:
-                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq)
+                q = wr.step(env._cmd[:3], env._gait_phase, env._gait_freq, legerr=le)
             act = inv_full(env, q)
         if film:
             frames.append(env.data.qpos.copy())
@@ -1634,17 +1694,19 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False, v4=False, v5=False):
-    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
+def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False):
+    P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS} if v6 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
          else dict(V2_PARAMS) if v2 else {})
+    v5 = v5 or v6
     v4 = v4 or v5
     v3 = v3 or v4
     v2 = v2 or v3
     for it in items or []:
         k, _, v = it.partition("=")
         if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
-                and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS):
+                and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS) and not (v6 and k in V6_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1668,6 +1730,9 @@ def main(argv=None):
         p.add_argument("--v5", action="store_true",
                        help="the analytic controller v5 (v4 + V5_PARAMS: the 0.08 s ramp-in, the walk-onset "
                             "terms and the stance trim; section 23)")
+        p.add_argument("--v6", action="store_true",
+                       help="the analytic controller v6 (v5 + V6_PARAMS: the stand's per-leg calibration "
+                            "estimate from the leg servos' error and its re-zero of the leg targets; section 24)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1690,7 +1755,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3, a.v4, a.v5)
+    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1730,7 +1795,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+        print(record(a.out or (WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
                                else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))

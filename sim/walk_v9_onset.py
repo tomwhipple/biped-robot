@@ -21,6 +21,11 @@ usage (worktree root; CUDA_VISIBLE_DEVICES= JAX_PLATFORMS=cpu MUJOCO_GL=egl):
                     [--chain measured,off] [--i0 64 --n 64] [--sets "rock=4;rock=-4"] [--k on_t=3,on_ka=0.5]
                     (job lists for batch: cf = section 23.2's one-at-a-time arms on one seed, sample = seeds
                     100 i + 7; the subjects are SUBJECTS below; summaries: sim/walk_v9_onset_report.py)
+  .venv/bin/python sim/walk_v9_onset.py rock OUT.jsonl [--subjects z5,r7d1,r7s1d2,r6d1,run:RUN,...]
+                    [--rocks plain,0,2,-2,3,-3,4,-4] [--speeds 0.12,0.18,0.24] [--n 64] [--workers 8]
+                    (#417 section 24, the rock probe: start -> walk on the test draws 100 i + 7 with the rock forced
+                    to each value, the lean kept; falls in the first 4 s of walking and overall)
+  .venv/bin/python sim/walk_v9_onset.py rock-report OUT.jsonl[,OUT2.jsonl]
 """
 import argparse
 import json
@@ -281,6 +286,7 @@ B1 = "robot_v9_walk_b1_labc"
 # name -> (run, ref, zero)
 SUBJECTS = {
     "z3": (B1, "analytic3", True), "z4": (B1, "analytic4", True), "z5": (B1, "analytic5", True),
+    "z6": (B1, "analytic6", True),                 # #417 section 24
     "r7d1": ("robot_v9_walk_r7_labc_s128r24d1", None, False),
     "r7s1d2": ("robot_v9_walk_r7_labc_s1_s128r24d2", None, False),
     "r7s2d0": ("robot_v9_walk_r7_labc_s2_s128r24", None, False),
@@ -288,6 +294,100 @@ SUBJECTS = {
 for _n in ("r7d1", "r7s1d2", "r7s2d0"):         # the R7 students graded with v4 / v5 (trained on v3)
     SUBJECTS[_n + "v4"] = (SUBJECTS[_n][0], "analytic4", False)
     SUBJECTS[_n + "v5"] = (SUBJECTS[_n][0], "analytic5", False)
+    SUBJECTS[_n + "v6"] = (SUBJECTS[_n][0], "analytic6", False)      # #417 section 24
+SUBJECTS["r6d1"] = ("robot_v9_walk_r6_labc_s128r24d1", None, False)       # #417 R11: R6 (pitch authority 0.15)
+
+
+def subject(who):
+    """SUBJECTS[who], or 'run:RUN' (RUN's policy on its own walk_ref) / 'zero:RUN[:REF]' (the zero action on RUN's
+    config, REF or RUN's walk_ref): any run dir in sim/runs, e.g. a new arm's students"""
+    if who in SUBJECTS:
+        return SUBJECTS[who]
+    kind, _, rest = who.partition(":")
+    if kind == "run" and rest:
+        return (rest, None, False)
+    if kind == "zero" and rest:
+        run, _, ref = rest.partition(":")
+        return (run, ref or None, True)
+    raise SystemExit(f"unknown subject {who!r}: one of {sorted(SUBJECTS)}, run:RUN or zero:RUN[:REF]")
+
+
+# #417 R11 (section 24): the rock probe -- start -> walk (1 s stand, then vx V straight for 10 s, open floor) on the
+# test draws 100 i + 7 with the rock forced to a value (the pitch-chain offsets moved, the lean kept: --set rock=X)
+# or as drawn ('plain'); falls in the first 4 s of walking (before ONSET_T) and overall
+ROCK_SPEEDS = "0.12,0.18,0.24"
+ROCK_VALUES = "plain,0,2,-2,3,-3,4,-4"
+
+
+def rock_jobs(subjects, rocks=ROCK_VALUES, speeds=ROCK_SPEEDS, i0=0, n=64, chain="measured", kset=""):
+    jobs = []
+    for who in subjects.split(","):
+        run, ref, zero = subject(who)
+        for v in speeds.split(","):
+            for rk in rocks.split(","):
+                sets = [] if rk == "plain" else [f"rock={float(rk):g}"]
+                for i in range(i0, i0 + n):
+                    s = 100 * i + 7
+                    jobs.append(dict(run=run, scen=f"probe:{v}", seed=s, chain=chain, ref=ref, zero=zero, sets=sets,
+                                     kset=[x for x in kset.split(",") if x],
+                                     tag=f"rock|{who}|{v}|{rk}|{s}|{chain}|{kset}"))
+    return jobs
+
+
+def rock_table(rows, out=sys.stdout):
+    """the rock probe's table from batch rows (tags rock|who|v|rock|seed|chain|k): per subject, chain and rock, the
+    falls before ONSET_T / all falls per speed and summed"""
+    cell = {}
+    for r in rows:
+        tag = r.get("tag") or ""
+        if not tag.startswith("rock|") or "error" in r:
+            continue
+        _, who, v, rk, s, ch, k = tag.split("|")
+        c = cell.setdefault((who, ch, k), {}).setdefault(rk, {}).setdefault(v, [0, 0, 0])
+        c[0] += 1
+        if r.get("fell"):
+            c[2] += 1
+            if r.get("t_end", 99.0) < ONSET_T:
+                c[1] += 1
+    for (who, ch, k), byrock in sorted(cell.items()):
+        speeds = sorted({v for d in byrock.values() for v in d}, key=float)
+        print(f"\n{who}  chain {ch}{'  k ' + k if k else ''}: falls in the first 4 s / all falls, of n per speed",
+              file=out)
+        print("| rock | " + " | ".join(speeds) + " | all |", file=out)
+        print("|---" * (len(speeds) + 2) + "|", file=out)
+        order = sorted(byrock, key=lambda x: (x != "plain", abs(float(x)) if x != "plain" else 0,
+                                              -float(x) if x != "plain" else 0))
+        for rk in order:
+            d = byrock[rk]
+            tot = [sum(d[v][i] for v in d) for i in range(3)]
+            print(f"| {rk} | " + " | ".join(f"{d[v][1]} / {d[v][2]} ({d[v][0]})" if v in d else "-" for v in speeds)
+                  + f" | **{tot[1]} / {tot[2]}** ({tot[0]}) |", file=out)
+
+
+def cmd_rock(a):
+    jobs = rock_jobs(a.subjects, a.rocks, a.speeds, a.i0, a.n, a.chain, a.k)
+    if a.jobs_only:
+        json.dump(jobs, open(a.out + ".jobs.json", "w"), indent=0)
+        print(len(jobs), "jobs ->", a.out + ".jobs.json")
+        return
+    jf = a.out + ".jobs.json"
+    json.dump(jobs, open(jf, "w"), indent=0)
+    cmd_batch(argparse.Namespace(jobs=jf, out=a.out, workers=a.workers))
+    cmd_rock_report(argparse.Namespace(out=a.out))
+
+
+def cmd_rock_report(a):
+    rows = []
+    for p in a.out.split(","):
+        for line in open(p):
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    err = [r for r in rows if "error" in r]
+    if err:
+        print(f"{len(err)} rows with errors, e.g. {err[0].get('tag')}: {err[0]['error']}")
+    rock_table(rows)
 CF_SETS = [
     ("base", []), ("zero0", ["zero=0"]), ("pitchchain0", ["zero_j=hip_pitch+knee+ankle"]),
     ("hip_pitch0", ["zero_j=hip_pitch"]), ("knee0", ["zero_j=knee"]), ("ankle0", ["ankle0"]),
@@ -320,7 +420,7 @@ def cmd_mkjobs(a):
         arms = [(n, s, None, []) for n, s in CF_SETS] + [(n, [], c, []) for n, c in CF_CMDS] + \
                [(n, [], None, k) for n, k in CF_K]
         for who in subs:
-            run, ref, zero = SUBJECTS[who]
+            run, ref, zero = subject(who)
             for name, sets, cmdo, kset in arms:
                 for ns in range(a.repeats + 1):
                     jobs.append(dict(run=run, scen=a.scen, seed=a.seed, chain=a.chain, ref=ref, zero=zero, sets=sets,
@@ -328,7 +428,7 @@ def cmd_mkjobs(a):
                                      tag=f"{who}|{a.scen}|{a.seed}|{a.chain}|{name}|n{ns}"))
     elif a.kind == "sample":
         for who in subs:
-            run, ref, zero = SUBJECTS[who]
+            run, ref, zero = subject(who)
             for scen in a.scen.split(","):
                 for ch in a.chain.split(","):
                     for sets in (a.sets.split(";") if a.sets else [""]):
@@ -411,11 +511,26 @@ def main():
     j.add_argument("--n", type=int, default=64)
     j.add_argument("--k", default="", help="reference constants for every job, comma list key=val")
     j.add_argument("--sets", default="", help="sample: draw changes, ';' between variants, ',' within one")
+    r = sp.add_parser("rock", help="the rock probe (section 24): subjects x speeds x rock values x seeds 100 i + 7")
+    r.add_argument("out", help="OUT.jsonl (resumable: tags already in it are skipped); the jobs go to OUT.jobs.json")
+    r.add_argument("--subjects", default="z5,r7d1,r7s1d2,r6d1",
+                   help="SUBJECTS names, run:RUN (a run dir's policy) or zero:RUN[:REF]")
+    r.add_argument("--rocks", default=ROCK_VALUES, help="deg, comma list; 'plain' = as drawn")
+    r.add_argument("--speeds", default=ROCK_SPEEDS)
+    r.add_argument("--chain", default="measured")
+    r.add_argument("--i0", type=int, default=0)
+    r.add_argument("--n", type=int, default=64)
+    r.add_argument("--k", default="", help="reference constants for every job, comma list key=val")
+    r.add_argument("--workers", type=int, default=8)
+    r.add_argument("--jobs-only", action="store_true")
+    rr = sp.add_parser("rock-report", help="the rock probe's table from one or more OUT.jsonl")
+    rr.add_argument("out")
     a = p.parse_args()
     for k in ("jobs", "out"):
         if getattr(a, k, None):
             setattr(a, k, ",".join(os.path.abspath(x) for x in getattr(a, k).split(",")))
-    {"ep": cmd_ep, "batch": cmd_batch, "cmds": cmd_cmds, "mkjobs": cmd_mkjobs}[a.cmd](a)
+    {"ep": cmd_ep, "batch": cmd_batch, "cmds": cmd_cmds, "mkjobs": cmd_mkjobs, "rock": cmd_rock,
+     "rock-report": cmd_rock_report}[a.cmd](a)
 
 
 if __name__ == "__main__":
