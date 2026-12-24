@@ -5559,6 +5559,108 @@ and drift.)
 **R12 gate, seed 86:** b1r 3 / 3, beats v6 3 / 3 (both chains), lean 3 / 3 (1.5–1.6°), 707 open floor 0 on every card,
 drift 3 / 3 (7.6–10.9°/m), rock ±4 3 of 384: **all five met by 3 of 3 students.**
 
+### 25.6 R12 arm verdict (nine students, three seeds)
+
+**Per term** (students meeting it, of 9):
+
+| term | R12 `off` | R12 `measured` | R7 on v6 (25.2) `off` / `measured` | R7 on v3 (§20.6) `off` / `measured` |
+|---|---|---|---|---|
+| b1r gate | **9** | **9** | 9 / 9 | 8 / 6 |
+| beats the zero-action reference (v6; R7 on v3: v3) | **9** | **9** | 7 / 9 | 6 / 9 |
+| lean ≤ 3° | 9 (1.6–2.2°) | 9 (1.5–2.3°) | 9 / 9 (1.0–2.1°) | 9 / 9 (1.0–2.2°) |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | every card 0 | every card 0 |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | **7** (7.3–17.5; mean 10.9) | – / 9 (7.1–12.5; mean 10.1) | – / 6 |
+| rock probe ±4° ≤ 140 of 384 (best student of each seed) | – | 3 of 3 (7 / 0 / 3) | – / 3 of 3 (1 / 5 / 0) | – |
+| arm bar: b1r ≥ 8 of 9 under `measured` | – | **met (9)** | met (9) | not met (6) |
+| **all five** | – | **7** (seed 84 d1, d2 miss drift) | – / **9** | – / 5 |
+
+**Falls on 8 seeds** (`off` → `measured`, of 576):
+
+| arm | walking falls | wander | route | cables | open floor | room passes of 216 |
+|---|---|---|---|---|---|---|
+| **R12** | **20 → 21** | 4 / 5 | 0 / 2 | 16 / 14 | 0 / 0 | 191 / 192 |
+| R7 on v6 (25.2) | 8 → 14 | 5 / 5 | 0 / 0 | 3 / 9 | 0 / 0 | 206 / 197 |
+| R7 on v5 (25.1) | 20 → 31 | 13 / 16 | 0 / 0 | 7 / 15 | 0 / 0 | 192 / 181 |
+| R7 (§20.6) | 22 → 34 | 16 / 19 | 0 / 0 | 6 / 15 | 0 / 0 | 189 / 178 |
+| R6 (§18.4) | 21 → 42 | – | – | – | – | – |
+
+**The 64-seed margin** (best student of each seed; card falls of 320 on line, push, wander, route, cables):
+
+| subject | `measured` | `off` | fresh 8-seed pass `measured` / `off` | wall survived, `measured` (`off`) | 64-seed probe falls, `measured` |
+|---|---|---|---|---|---|
+| **R12 s84 d1** | 27 (0 / 0 / 9 / 6 / 12) | 29 (0 / 0 / 10 / 5 / 14) | 0.88 / 0.87 | 46 / 55, 84 % (81 %) | 1 / 1 / 0 |
+| **R12 s85 d2** | 25 (0 / 0 / 5 / 4 / 16) | 25 (2 / 3 / 8 / 4 / 8) | **0.97 / 0.92** | 51 / 56, 91 % (86 %) | 0 / 0 / 0 |
+| **R12 s86 d1** | 21 (0 / 0 / 7 / 3 / 11) | 25 (1 / 1 / 13 / 2 / 8) | 0.95 / 0.79 | 49 / 56, 88 % (77 %) | 1 / 0 / 0 |
+| R7 s84 d1 on v6 | **12** (0 / 0 / 4 / 1 / 7) | 19 (0 / 0 / 11 / 2 / 6) | **0.99** / 0.85 | 51 / 55, 93 % (80 %) | 0 / 0 / 0 |
+| R7 s85 d2 on v6 | 20 (0 / 0 / 5 / 1 / 14) | 18 (1 / 1 / 8 / 2 / 6) | 0.98 / **0.93** | 52 / 57, 91 % (88 %) | 3 / 0 / 0 |
+| R7 s86 d1 on v6 | 17 (1 / 0 / 8 / 1 / 7) | **16** (0 / 0 / 11 / 1 / 4) | 0.93 / 0.86 | 50 / 58, 86 % (81 %) | 0 / 0 / 0 |
+| R7 on v3 (§20.6) | 30 / 38 / 34 | 23 / 30 / 25 | 0.83–0.85 / 0.74–0.87 | 81–84 % | – |
+| R6 (§18.4) | 38 / 49 / 59 | 38 / 41 / 47 | 0.67–0.89 / 0.68–0.90 | – | – |
+| zero-action v6 | 44 | 31 | 0.80 / 0.87 | 45 / 57, 79 % | 2 / 1 / 1 |
+| zero-action v3 | 64 | 58 | – | – | – |
+
+- **Against R7 on v3, R12 is better under `measured` and level under `off`:** 21–27 against 30–38, and 25–29 against
+  23–30. The gain is line and push (0 under `measured` in all three, against 1–4) and the wall (wander 5–9 against
+  10–11). Every best student's estimated fresh-pass chance is 0.88–0.97 under `measured`; under `off` s86 d1 drops to
+  0.79 (13 wander falls). The weak card is the cables (11–16 of 64 under `measured`, R7 on v3 8–17).
+- **The onset test** (§23.3; the rock probe's plain row, 64 seeds × 0.12 / 0.18 / 0.24, start → walk on the open
+  floor): R12's best students fall 0 / 2, 0 / 0 and 0 / 1 of 192, **no onset fall in 576 starts** (R7 d1 on v3 1 / 2 / 2,
+  all onset; on v6 0 / 0). The late falls are 1307 / 6207 for s84 d1 and 1307 for s86 d1.
+- **The rock probe** (`measured`, ±2 / ±3 / ±4, onset / all of 384): s84 d1 0 / 6, 0 / 5, 0 / 7; s85 d2 0 / 0, 0 / 1,
+  0 / 0; s86 d1 1 / 2, 1 / 2, 0 / 3. Against §24.3's baselines at ±4° (R7 d1 on v5 146 / 229, R7 s1 d2 on v5 234 / 333,
+  the zero-action v5 285 / 368, the zero-action v6 0 / 6) every R12 cell is at the zero-action v6's level: v6 removes
+  the rock failure for any policy run on it, and R12's training on v6 adds nothing measurable there.
+- **Kicks** (0.03–0.3 at 0.12 m/s, nine students): 58 of 288 (R7 on v3 77, R7 on v6 42); best students at 0.24 m/s 8 /
+  4 / 7 (R7 on v6 3 / 4 / 4), 0.06–0.6 27 / 26 / 29 (28 / 28 / 28).
+
+**Does R12 replace R7, i.e. is training on v6 better than swapping v6 under R7's students? No.** On every count where
+the two differ, R7's existing students on v6 are as good or better:
+- all five gate terms 9 of 9 against 7 (R12 seed 84's d1 and d2 spin on 707, 1307 and 807 and miss the drift);
+- 8-seed walking falls 8 → 14 against 20 → 21, mostly the cables (3 / 9 against 16 / 14);
+- 64-seed falls of the three best students 49 `measured` / 53 `off` against 73 / 79 (a difference of about three
+  standard deviations of the Poisson counts), the cables again (28 against 39 under `measured`) and the `off` wander;
+- wall survival 86–93 % against 84–91 %, kicks 42 against 58 of 288, lean 1.0–2.1° against 1.5–2.3°.
+R12 is better than R7 on v3 on the gate and under `measured`, and gives up nothing on the open floor, the onset or
+the rock. It adds no
+robustness that the controller change alone does not already give. One reason (§24.9): an R12 training episode
+runs v6 with rock_hat 0, as v5, until its first stand command, so much of R12's training sees v5. The seed-to-seed
+spread is large (seed 84's drift and pitch-chain |a| 0.18 against seeds 85 / 86's 0.13 / 0.15; R7 0.11–0.13).
+
+**The single best candidate: `robot_v9_walk_r7_labc_s128r24d1` run on analytic controller v6** (R7 seed 84 d1, the
+student trained on v3; config `walk_ref` → `analytic6`, as the `cf6_r7_labc_s128r24d1` dirs). Lowest `measured` 64-seed
+count of any subject graded (12 of 320), 0 falls on 8 seeds `measured`, all five gate terms. The runner-up, if a
+policy trained on v6 is wanted, is `robot_v9_walk_r12_labc_s1_s128r24d2` (R12 s85 d2: 25 / 25, 0.97 / 0.92, rock 0).
+
+**Its full scorecard:**
+
+| chain | line | steps L / R | turn | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats v6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `off` | 0 | 0 / 0 | 0 | 0 | 1 (7) | 0 (8) | 0 (8) | 1 | 23 | 1.04 / 1.29 / 1.29 (0/0/0) | 3.9 / 2.5 / 5.4° | **PASS** | **yes** |
+| `measured` | 0 | 0 / 0 | 0 | 0 | 0 (8) | 0 (8) | 0 (7) | **0** | 23 | 1.00 / 1.25 / 1.25 (0/0/0) | 3.9 / 2.5 / 5.3° | **PASS** | **yes** |
+
+| chain | 64 seeds: line / push / wander / route / cables (passes) | of 320 | probe 0.12 / 0.18 / 0.24 (falls, m) | wall: touched / survived; falls ≤ 3 s after a fire | fresh 8-seed pass |
+|---|---|---|---|---|---|
+| `off` | 0 (19) / 0 (0) / 11 (53) / 2 (62) / 6 (55) | 19 | 0, 0.99 / 0, 1.24 / 0, 1.25 | 56 / 45 (80 %); 7 | 0.85 |
+| `measured` | 0 (13) / 0 (0) / 4 (60) / 1 (61) / 7 (52) | **12** | 0, 0.92 / 0, 1.24 / 0, 1.23 | 55 / 51 (93 %); 3 | 0.99 |
+
+- Lean (`line_1m` median) 1.6° `off`, 1.7° `measured`; 707 open floor 0 on every card.
+- Drift 9.3°/m mean (median 8.3), signed −9.6°, 5 of 16 left, no fall; 707 2.7°/m.
+- Kicks (`measured`, of 32): 0.03–0.3 at 0.12 m/s 5, at 0.24 m/s 3, 0.06–0.6 28.
+- Rock probe (`measured`, onset / all of 192): plain 0 / 0, 0 0 / 1, ±2 0 / 1, ±3 0 / 0, ±4 0 / 1.
+- Its weak term: the wall under `off` (11 of 64 wander falls, fresh pass 0.85). Under `measured`, the chain the robot
+  has, it is the best subject in this record.
+
+**Before the robot uses v6** (§24.9's doubt; the sim cannot settle it):
+1. **Log the six sagittal servo errors (hip, knee, ankle pitch, L and R) with the robot standing still** on the lab
+   floor, feet flat: about ten 3 s stands, re-placing the robot between them, at the firmware's stand pose. From
+   them compute each leg's pitch-chain tilt (§24's `rock_layout`) and the rock = (L − R) / 2.
+2. **Decide from the numbers:** if |L − R| is at noise level and repeats between stands, v6 does nothing harmful and
+   the candidate can run. If it reads several degrees and repeats, re-zero the servos first (§23.8), then repeat 1.
+   If it changes from stand to stand by more than about 1° (deadband, static friction, feet not flat), v6's
+   estimate is noise on the robot: run the same student on v5 (`analytic5`, 25.1's numbers) instead.
+3. **Every walk must start from a stand** of at least 1.2 s (`cal_t0` 0.3 s, `cal_tau` 0.2 s; the estimate reaches
+   97 % of a 4° rock in 1.2 s, 24.9). The firmware's start sequence has to hold the stand that long.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
