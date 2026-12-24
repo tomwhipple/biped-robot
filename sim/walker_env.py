@@ -1187,7 +1187,7 @@ class BimoWalkerEnv(gym.Env):
         walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
         walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step: stance ankles and torso pitch from the tilt and the gyro, as a firmware could)
         walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of env_mjx
-        walk_ref_residual_pitch_react: float | None = None,  # rad, needs walk_ref_residual_pitch, walk_ref analytic3/analytic4 and walk_ref_feedback (#417 R8): the sagittal chain's residual scale while v3's wall reaction is engaged, blended by its level h: walk_ref_residual_pitch + (this - walk_ref_residual_pitch) h; None = walk_ref_residual_pitch always (bit-exact). Mirror of env_mjx
+        walk_ref_residual_pitch_react: float | None = None,  # rad, needs walk_ref_residual_pitch, walk_ref analytic3/analytic4/analytic5 and walk_ref_feedback (#417 R8): the sagittal chain's residual scale while v3's wall reaction is engaged, blended by its level h: walk_ref_residual_pitch + (this - walk_ref_residual_pitch) h; None = walk_ref_residual_pitch always (bit-exact). Mirror of env_mjx
         # from the joint axes (mirror of env_mjx)
         servo_range: float = 0.15,     # DR: stall/no-load speed scale +/- this
         servo_joint_damping: float = 0.1,  # sts3215: joint damping override --
@@ -2362,8 +2362,8 @@ class BimoWalkerEnv(gym.Env):
         if self.walk_ref_residual_pitch_react is not None:
             import walk_ref_analytic as _wra
             if not (self._wr_K is not None and self._wr_K.get("v3") and self.walk_ref_feedback):
-                raise ValueError("walk_ref_residual_pitch_react needs walk_ref analytic3/analytic4 "
-                                 "(v3 or v4) with walk_ref_feedback: the wall reaction runs in their "
+                raise ValueError("walk_ref_residual_pitch_react needs walk_ref analytic3/analytic4/analytic5 "
+                                 "(v3, v4 or v5) with walk_ref_feedback: the wall reaction runs in their "
                                  "feedback controller")
             self._wr_react_d = _wra.residual_react_delta(self._act_names, self.walk_ref_residual,
                                                          self.walk_ref_residual_pitch,

@@ -653,7 +653,9 @@ def make_parser():
                         "'analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = version 2 "
                         "sim/walk_ref_v6ar_v2.npz, 'analytic3' = version 3 (the arm servos "
                         "as the wall signal) sim/walk_ref_v6ar_v3.npz, 'analytic4' = version 4 (v3 + "
-                        "a forward lean at the wall) sim/walk_ref_v6ar_v4.npz, or an npz path (absolute or under "
+                        "a forward lean at the wall) sim/walk_ref_v6ar_v4.npz, 'analytic5' = version 5 "
+                        "(v4 + a 0.08 s wall ramp-in and walk-onset terms) sim/walk_ref_v6ar_v5.npz, or an "
+                        "npz path (absolute or under "
                         "sim/). Evaluated every tick at the command and the gait clock; the "
                         "imitation reference (--w-mimic) tracks it instead of the joint "
                         "sinusoid. Loco family, needs the gait clock (--gait-freq)")
@@ -670,7 +672,7 @@ def make_parser():
                         "(bit-identical); config.json records walk_ref_residual_pitch, the referee "
                         "and the distil inherit it")
     p.add_argument("--walk-ref-residual-pitch-react", type=float, default=None,
-                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3/analytic4 and "
+                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3/analytic4/analytic5 and "
                         "--walk-ref-feedback (#417 R8): the sagittal chain's residual scale while "
                         "v3's wall reaction is engaged, blended with --walk-ref-residual-pitch by the "
                         "reaction's own level h (0.2 s ramp in at a shoulder trigger, held through "
@@ -1562,7 +1564,7 @@ def build_env_kw(args):
             raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-residual-pitch")
         if not getattr(args, "walk_ref_feedback", False):
             raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-feedback (the wall "
-                             "reaction runs in the analytic3/analytic4 feedback controller)")
+                             "reaction runs in the analytic3/4/5 feedback controller)")
         if args.walk_ref_residual_pitch_react < 0.0:
             raise SystemExit("--walk-ref-residual-pitch-react must be >= 0")
         env_kw["walk_ref_residual_pitch_react"] = args.walk_ref_residual_pitch_react

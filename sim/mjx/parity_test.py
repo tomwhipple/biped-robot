@@ -77,6 +77,7 @@ Gates (float64, so precision is not the limiter):
       (R30v2: the same on the analytic controller v2, walk_ref "analytic2"; section 15)
       (R30v3: the same on v3, walk_ref "analytic3", with the arm servos' readings; section 16)
       (R30v4: the same on v4, walk_ref "analytic4": v3 + the posture response at the wall; section 22)
+      (R30v5: the same on v5, walk_ref "analytic5": v4 + the 0.08 s ramp-in and the walk-onset terms; section 23)
   R31 the training's servo chain in the CPU env (act_delay_type_ticks / act_lag_stages /
       goal_speed_slew vs env_mjx act_delay_types / act_lag_order / fw_goal_speed; the referee's
       --servo-chain, #417): airborne arithmetic behind the shaper with the draws and chain state
@@ -113,6 +114,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --walk-ref2      # R30v2 only
       python parity_test.py --walk-ref3      # R30v3 only
       python parity_test.py --walk-ref4      # R30v4 only
+      python parity_test.py --walk-ref5      # R30v5 only
       python parity_test.py --servo-chain    # R31 only
       python parity_test.py --residual-cost  # R32 only
       python parity_test.py --residual-pitch # R33 only
@@ -1619,10 +1621,13 @@ def servo_thermal_block():
 #        detector's threshold), and in c the arm readings the two envs give it (_wref_arm) compared.
 #     name "analytic4" (`--walk-ref4`, R30v4): the same on v4 (v3's state; the reaction's timer drawn over
 #        its whole length, so the pause, the back-off ramp and the lean's window are all exercised; section 22).
+#     name "analytic5" (`--walk-ref5`, R30v5): the same on v5 (state 27: v3's 23 + the onset timers and the
+#        stance trims, drawn over the onset window and the trims' clip; section 23).
 def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
-    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4"}[name]
+    tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
+           "analytic5": "R30v5"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -1650,6 +1655,11 @@ def walk_ref_block(name="analytic"):
         s0[:, N + 1] = np.maximum(s0[:, N + 1], 0.0)
         cmd[:, 0] = rng.uniform(-0.05, 0.25, n)                                   # mostly forward
         arm = s0[:, N + 3:N + 7] + rng.normal(0.0, 1.5 * K["ad_thr"], (n, 4))     # half past the threshold
+    if K.get("v5"):
+        N5 = wra.WREF_N + wra.WREF_V3_EXTRA
+        s0[:, N5] = rng.uniform(0.0, 3.0, n)                                      # time since the move began
+        s0[:, N5 + 1] = np.maximum(rng.uniform(-0.5, 3.0, n), 0.0)                # time since the first step
+        s0[:, N5 + 2:N5 + 4] = rng.normal(0.0, 0.04, (n, 2))                      # stance trims
     worst_k = 0.0
     for fb in (False, True):
         s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm)
@@ -2027,6 +2037,10 @@ def main():
         ok = walk_ref_block("analytic4")
         print("\nPARITY (R30v4):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref5" in sys.argv:
+        ok = walk_ref_block("analytic5")
+        print("\nPARITY (R30v5):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref3" in sys.argv:
         ok = walk_ref_block("analytic3")
         print("\nPARITY (R30v3):", "PASS" if ok else "FAIL")
@@ -2106,7 +2120,8 @@ def main():
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
-               walk_ref_block("analytic3"), walk_ref_block("analytic4"), servo_chain_block(),
+               walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
+               servo_chain_block(),
                residual_cost_block(), residual_pitch_block(), residual_pitch_react_block()]
     manifold_stats()
     ok = all(results)
