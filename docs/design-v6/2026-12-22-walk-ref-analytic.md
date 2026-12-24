@@ -5789,6 +5789,298 @@ and both are beaten by R7's students on v6.**
   re-zero the servos if |L − R| tilt reads several degrees; fall back to v5 if the estimate does not repeat between
   stands; every walk starts from a stand of at least 1.2 s.
 
+## 26. Remaining falls: census, cables, range sensor, kicks (R13)
+
+**Question.** What still makes the deploy candidate (`robot_v9_walk_r7_labc_s128r24d1` on v6) fall, and which
+controller change or training arm removes the largest share?
+
+**Answers in one place.**
+- **Route:** every student fall is a turn in place at 0.6 rad/s. Capping the turn rate at 0.5 rad/s (controller
+  **v7**, `analytic7`) takes them 8 → 1, and the zero action's 11 → 4. The open floor is bit-identical.
+- **Cables:** the trip is the foot landing on top of the 7 mm rigid capsule late in swing, not a toe stub. The swing
+  apex (16 mm toe, 21 mm heel) already clears 7 mm. No analytic lever tried (lift height, lift profile, toe-tip
+  compensation, speed, step frequency, feedback gain) lowers the falls beyond the noise.
+- **Walls:** a forward range sensor feeding the existing wall reaction takes the three students' wander falls
+  47 → 20 (both chains) and the zero action's 22 → 4, on 64 test seeds. It is a hardware suggestion.
+- **Kicks:** a capture-point step makes one 0.2–0.3 m/s kick worse (zero action 7 → 37–61 of 64), so it stays out of v7.
+  The candidate survives one such kick on 63 of 64 seeds. The brief's "28 of 32" is the band of repeated kicks up to
+  0.6 m/s.
+- **R13** (job files): R7's line with catchable kicks only (`--kick-range 0.06,0.3`). It trains on v3 and is graded
+  on v7 and v6.
+
+Method. The tools are in `/tmp/r13g` (not committed):
+- a census hook on the CPU referee (`eval_precision.main`) records, every lab tick: the body pose, the gait phase and
+  swing progress, the reaction state, toe and heel heights, the leg servo errors and every robot–world contact (body,
+  primitive, position, normal);
+- `cana.py` classifies each fall by the first non-cable contact in the 3 s before it tips (> 0.25 rad);
+- the 64 test seeds are 100 i + 7; the tuning seeds are 6407–12707;
+- every count of the unmodified subjects reproduces section 25's 64-seed numbers exactly.
+
+**Noise floor.** Any parameter change reshuffles the episodes. Per 64 seeds, 8–24 outcomes flip either way
+(saved + lost). A difference below about 5 falls on one 64-seed card is not a result. Only changes that hold across
+students and chains are claimed here.
+
+### 26.1 Census (v6, 64 seeds, both chains)
+
+| subject | chain | wander | route | cables | wander falls by first contact |
+|---|---|---|---|---|---|
+| **R7 d1 (candidate)** | measured | **4** | **1** | **7** | arm, trigger fired: wall 2, furniture 1; foot on clutter 1 |
+| R7 d1 | off | 11 | 2 | 6 | arm, fired: wall 6, furniture 1; arm + thigh, no fire 1; thigh on clutter 2; foot at the wall 1 |
+| R7 s1 d2 | measured | 5 | 1 | 14 | arm: 1 fired, 1 not; clutter: foot 2, thigh 1 |
+| R7 s1 d2 | off | 8 | 2 | 6 | arm: 3 fired, 2 not; leg 2; no contact 1 |
+| R7 s2 d1 | measured | 8 | 1 | 7 | arm: 1 fired, 2 not; leg (clutter 4, wall foot 1) 5 |
+| R7 s2 d1 | off | 11 | 1 | 4 | arm: 4 fired, 3 not; leg 4 |
+| zero-action v6 | measured | 12 | 6 | 23 | arm: 9 fired, 1 not; foot at the wall 2 |
+| zero-action v6 | off | 10 | 5 | 16 | arm: 5 fired; leg 5 |
+
+- **Wander, three students, both chains (47 falls):**
+  - 19 are arm-first contacts where the arm-servo trigger fired (0.04–0.1 s after the touch). The robot still went
+    over backward 1.1–1.5 s later, after a head-on approach (0–12°).
+  - 9 are arm-first contacts with no trigger. These include the two contacts before the detector arms at 4 s:
+    seeds 2807 and 4007 touch at 2.3–3.4 s, in every subject.
+  - 18 are leg-first contacts (foot or thigh on the low clutter c1 / c2, low furniture, the wall's base). The arms
+    never feel these.
+  - 1 has no contact.
+  - No fall starts with the head or the knee.
+- **Why `off` loses more in wander (11 against 4 for the candidate).** Under `off` the touches come faster:
+  - arm-first touches that end in a fall: 7 of 96 (7 %) under `off`, 2 of 122 (2 %) under `measured`;
+  - speed at the touch for those that fall: 0.087 m/s `off`, 0.046 `measured`. Survivors arrive at 0.036 on both;
+  - the bounce at the faster approach topples the robot even with a prompt trigger.
+
+  `off` is the instantaneous servo; `measured` is the modelled robot. So the `measured` count is the one that applies
+  to the deploy question.
+- **Route: every student fall is open floor, a turn in place.** The command is 0.6 rad/s with vx 0 for 2.8–17 s. The
+  torso tips forward (+14–15°), with no contact.
+  - Candidate: seed 3807 (`measured`); 3807 and 5307 (`off`).
+  - Students s1 / s2: 5307, 3707, 3807.
+  - The zero action adds roll falls while walking (1907, 2407, 6107: −14° roll) and one wall foot-first fall (5107).
+- **Cables:**
+  - 63–64 of 64 episodes touch a cable.
+  - The first contact is the foot **landing on top** of the capsule (swing progress u ≥ 0.85, or at touchdown) in 52–59
+    episodes. An early-swing toe stub is first in only 1–5.
+  - Falls follow 10–20 % of the landings, 1–5 s later, after the foot rolls on the rigid 7 mm capsule. The dwell on the
+    cable is the same for survivors and fallers (about 1.5 s).
+  - Fallers against survivors, in the 2 s after the landing (candidate / zero action, `measured`):
+
+    | | fallers | survivors |
+    |---|---|---|
+    | forward speed | −0.03…+0.04 m/s (stall) | +0.11 m/s |
+    | torso pitch minimum | −15…−22° | −4…−6° |
+    | roll range | 13–21° | 6–8° |
+    | turn command peak | 0.50–0.57 rad/s | 0.35–0.40 rad/s |
+
+  - **Which foot and where:**
+    - fallers land with the left foot in 4 of 7 (candidate), 13 of 23 (zero action) and 9 of 14 (s1 d2);
+    - along the foot, the contact sits at the toe end for the candidate's fallers (median 0.99 of the heel-to-toe
+      length) and mid-foot for s1 d2's (0.46);
+    - the candidate's fallers more often catch the capsule's side (top contact 3 of 7) than its survivors do (49 of
+      57 on top).
+  - The swing apex at the trip is 8–17 mm: the foot is high enough, it comes down in the wrong place.
+  - The student matters: zero action 23, students 7 / 14 / 7.
+
+### 26.2 Cables: clearance and what limits it
+
+- **Cable height.** The cables are capsules of radius 3.5 mm, so 7 mm high. The world file marks the height
+  "assumed": it is not measured. A real cable is softer and flatter, so a rigid round capsule that rolls the foot is
+  probably the worst case.
+- **The swing (zero action, 0.15 m/s, `measured`):** the toe is at 1 mm at u = 0.25 and 4 mm at u = 0.5. It peaks at
+  16 mm at u ≈ 0.79; the heel peaks at 21 mm. The foot is tipped 7° toe-down at the heel's apex.
+  - The cause is the swing ankle, held at its −38° cap for u = 0.09–0.44 (the inverse kinematics asks up to −43.6°),
+    plus about 0.1 s of servo lag.
+  - The *target* toe is under 7 mm for 35 % of the swing's ground travel.
+  - A higher lift adds tip: at 30 mm, 28 % of the travel is under 7 mm, and the knee needs 218 deg/s (the budget is
+    180).
+- **What would clear the cables:** about 10 mm of toe height over the whole swing, which needs the ankle cap lifted
+  or a shorter stride. The fallers do not stub, though. They land on top of the cable. More clearance does not change
+  where the foot comes down; placement would need perception of the cable.
+- **Analytic variants, lab_cables, 64 seeds, `measured`** (zero action / candidate; v6 is 23 / 7):
+
+  | variant | zero | candidate |
+  |---|---|---|
+  | lift 0.03 | 26 | 16 |
+  | lift 0.025 | 26 | 8 |
+  | lift profile on u^0.7 (earlier apex) | 37 | 18 |
+  | u^0.6 + lift 0.025 | 46 | 27 |
+  | vx_max 0.12 | 15 | 9 |
+  | vx_max 0.12 + lift 0.025 | 20 | 11 |
+  | step frequency 0.65 Hz | 19 | 12 |
+  | swing_match −0.5 (48 seeds) | 27 | 10 |
+  | toe-tip compensation (lift the foot by the toe drop past the ankle cap) | 27 | 9 |
+  | feedback gain fb_ka 0.4 | 23 | 3 |
+  | fb_ka 0.35 / 0.5 | – | 5 / 9 |
+  | turn cap wz_max 0.5 (v7, 26.3) | 15 | 9 |
+
+  Higher, earlier or toe-compensated lifts are worse. fb_ka 0.4 looked best on the candidate, but across the three
+  students on both chains it is 44 → 35 with 30 saved against 21 lost (sign test p ≈ 0.3), and at zero action 39 → 40.
+  It is noise. A slower step (0.65 Hz, vx 0.12) helps only the zero action.
+- **A reactive step** (a toe stub detected from the ankle-pitch servo error or a foot stall, then a higher next swing)
+  was not built. Stubs are the first contact in 1–5 of 64 episodes, so it could address at most a tenth of the cable
+  falls.
+- **Verdict: no cable term in v7.** The cable falls follow from landing on a rigid 7 mm round object. The student
+  already cuts them from 23 to 7, and the next step is either training (R13, 26.6) or measuring the real cables'
+  height and stiffness.
+
+### 26.3 Turning: controller v7 (`analytic7`)
+
+**v7 = v6 with `wz_max` 0.70 → 0.50 rad/s.** No new term and no new state (29 floats).
+- The command saturation scales the whole planar command by |vx|/vx_max + |vy|/vy_max + |wz|/wz_max ≤ 1. So a route
+  turn of 0.6 rad/s becomes 0.5, and a fast turn while walking slows both axes.
+- **Side effects of the same fraction:**
+  - the swing lift's blend (`lift_slow` 0.03 at a slow command down to `lift` 0.02 at the full one) counts |wz|/wz_max
+    too, so a turn lifts a little lower on v7;
+  - the wall reaction's turn (`rx_wz` 0.5, blended with the back-off) shares the cap.
+- Changes: `V7_PARAMS` = {v7}, `V7_PARAMS_SET` = {wz_max 0.5}, `record --v7` → `sim/walk_ref_v6ar_v7.npz`,
+  `resolve_walk_ref("analytic7")`, plus the trainer / preflight / referee help, the onset probe's subjects (z7,
+  r7*v7) and parity R30v7.
+- v1–v6 are unchanged: their npz files re-record bit for bit.
+
+**Turn cap, 64 test seeds** (falls; route passes in brackets):
+
+| subject | chain | route v6 → v7 | cables v6 → v7 | wander v6 → v7 |
+|---|---|---|---|---|
+| R7 d1 | measured | 1 → **0** (61 → 62) | 7 → 9 | 4 → 8 |
+| R7 d1 | off | 2 → **0** (62 → 62) | 6 → 6 | 11 → 6 |
+| R7 s1 d2 | measured | 1 → 0 (61 → 63) | 14 → 13 | 5 → 6 |
+| R7 s1 d2 | off | 2 → 1 (61 → 59) | 6 → 4 | – |
+| R7 s2 d1 | measured | 1 → 0 (63 → 63) | – | 8 → 8 |
+| R7 s2 d1 | off | 1 → 0 (62 → 62) | – | – |
+| zero action | measured | 6 → 3 | 23 → 15 | 12 → 9 |
+| zero action | off | 5 → 1 | 16 → 13 | 10 → 13 |
+
+- **Route:** students 8 → 1 (saved 8, lost 1), zero action 11 → 4. The one new student fall (s1 d2 `off`, 6007) is
+  forward while walking at 0.16 m/s.
+- **Cables:** students 33 → 32, zero action 39 → 28.
+- **Wander:** students 28 → 28, zero action 22 → 22. These are within the noise.
+- **The candidate under `measured`** reads wander 4 → 8 and cables 7 → 9 on the test seeds. Each is within the noise
+  (wander: 2 saved, 6 lost). On the tuning seeds 6407–12707 it reads **wander 11 → 5** (7 saved, 1 lost) and cables
+  11 → 10. Over the 128 seeds that is wander 15 → 13 and cables 18 → 19: no cost.
+- **Open floor:**
+  - `line_1m` (32 seeds, both chains) gives the same card as v6: 0 falls, passes 5 / 9.
+  - The in-range probe (64 seeds, policy) is bit-identical to v6 on both chains: `measured` 0 falls, 0.92 / 1.24 / 1.23 m
+    at 0.12 / 0.18 / 0.24; `off` 0.99 / 1.24 / 1.25. Every travel is ≥ 0.85 m.
+  - Zero-action v7 at 0.12 `measured`: 2 falls, 0.93 m, the same as v6.
+  - These commands have wz ≈ 0, so the cap does not engage.
+
+**Also tried and rejected: arming the wall detector at 2 s instead of 4 s.** It seemed to halve wander falls (candidate
+4 → 2 and 11 → 3; zero action 12 → 5 and 10 → 5). The cause is false triggers:
+- the arms are still settling at 2 s, and 44–46 of 64 episodes fire then with no contact;
+- the frozen arm baseline keeps the reaction latched: the robot spends 68 % of the episode backing off and turning
+  (17 % on v6).
+
+The 4 s arming stays. Seeds 2807 and 4007 (contacts at 2.3–3.4 s) remain.
+
+### 26.4 Walls: a forward range sensor (analysis only)
+
+**Model** (the census hook; not in the envs):
+- one ray (`mj_ray`, robot geoms excluded) from the torso front (0.10, 0, 0.07 m in the torso frame) along the torso's
+  forward axis, tilted down by a set angle;
+- range up to 2 m, 50 Hz, 5 mm Gaussian noise;
+- when the range is below X while stepping forward (the reaction timer idle, the command vx > `rx_vmin`, engaged), it
+  feeds v6's wall reaction a shoulder deflection of 3 × `ad_thr`. That gives the same back-off and turn, toward the
+  command's turn side;
+- the 4 s arming still applies.
+
+**Tuning seeds 6407–12707, wander, `measured`** (falls; v6 without the sensor: zero action 6, candidate 11):
+
+| X / tilt | 0° | 15° down |
+|---|---|---|
+| 0.25 m | 4 / 11 | **2 / 9** |
+| 0.35 m | 6 / 9 | **5 / 7** |
+| 0.50 m | 5 / 9 | 3 / 8 |
+
+The tilted ray sees low furniture that the level ray passes over. The three tilted settings tie (11–12 summed). The
+choice is 0.35 m at 15°, the middle setting.
+
+**Test seeds (64), X 0.35 m, 15° down:**
+
+| subject | wander `measured` | wander `off` | route (both chains) |
+|---|---|---|---|
+| R7 d1 (candidate) | 4 → **3** | 11 → **4** | 1 / 2 → 1 / 2 (no trigger) |
+| R7 s1 d2 | 5 → 4 | 8 → 3 | 1 / 2 → 1 / 2 |
+| R7 s2 d1 | 8 → 4 | 11 → 2 | 1 / 1 → 1 / 1 |
+| zero-action v6 | 12 → **1** | 10 → 3 | 6 / 5 → 6 / 5 |
+
+- **Wander:** students 47 → 20 (`measured` 17 → 11, `off` 30 → 9); zero action 22 → 4. Lost episodes: 0–1 per card.
+- **Cost:** the candidate's path length is unchanged (3.17 m per episode on both); the time in a reaction rises from
+  17 % to 25 %.
+- **Route:** the ray never triggers. The nearest reading on the route is 0.354 m, just outside X, so a tighter route
+  or a larger X would trigger it.
+- **What is left:** low clutter below the ray, leg-first contacts, and oblique wall approaches.
+- **Hardware suggestion for the owner:** a VL53-class time-of-flight sensor in the torso front, tilted about 15° down,
+  read at 50 Hz, as a second trigger for the existing wall reaction. In simulation it buys 1 of the candidate's 4
+  `measured` wander falls (7 of 11 under `off`), and 11 of the zero action's 12.
+  - Implementing it in both envs (an MJX ray per tick, the parity) is the larger job. It is not done here, so
+    training cannot use it yet.
+
+### 26.5 Kicks at 0.2–0.3 m/s: a capture-point step
+
+One kick at t = 4 s while walking at 0.12 m/s, random direction, 64 seeds, `measured`; falls of 64. `cs_kx` is v2's
+catch step: foot placement offset ∝ the measured CoM velocity error from the IMU.
+
+| kick band (m/s) | zero action | + cs_kx 0.5 | + cs_kx 1.0 | + cs_kx 1.5, dead band 0.02 |
+|---|---|---|---|---|
+| 0.1–0.2 | 2 | 28 | 59 | 54 |
+| 0.2–0.3 | 7 | 37 | 61 | 59 |
+| 0.3–0.4 | 16 | 46 | 61 | 59 |
+
+- The candidate policy at 0.2–0.3: 1 fall without the step, 37 with cs_kx 1.0.
+- A single 0.2–0.3 kick is mostly survived as it is. The section-25 figure (28 of 32) is the band of repeated kicks up
+  to 0.6 m/s, where the kicks above about 0.33 m/s are not catchable (§10).
+- The step adds a placement error the servo chain cannot follow within the dead time (§15.3). **Not in v7.**
+
+### 26.6 R13 job files (`build/jobs/12241300{01..12}`, BRANCH `sim/walk-v9-r13`; not committed: build/ is ignored)
+
+- **Teachers:** `robot_v9_walk_r13_labc`, `_s1`, `_s2`, seeds 84 / 85 / 86, three stock distils each (`_s128r24`, `d1
+  --seed 1`, `d2 --seed 2`).
+- **The flag line is R7's byte for byte** (`--walk-ref analytic3`, feedback, residual 0.15, pitch 0.05) **except
+  `--kick-range 0.06,0.3`** (R7: 0.06,0.6). The same seeds pair each R13 student with R7's.
+- **Why kicks.** Repeated kicks up to 0.6 m/s topple the zero-action reference in 54–60 of 64 training episodes
+  (§15.3, Still open), and half the draws are above the catchable 0.33 m/s. Much of R7's training ends in falls
+  nothing could prevent. R13 asks whether spending those episodes walking the room lowers the room falls. Of the
+  candidate's 12 `measured` falls, cables are 7 and wander 4.
+  - The student is what cut cable falls from 23 to 7–14 (26.1). Training is the lever left for the cables, and the
+    world's cables are already in R7's training world.
+- **Why v3 and not v7 for training:**
+  - section 25 found training on v6 no better than swapping v6 in under R7's students;
+  - v7 differs from v6 only in the turn cap, which a v3-trained student takes at grading as it takes v6 (26.3);
+  - keeping `analytic3` keeps R13 a single-variable test against R7 on the same seeds.
+
+  **Grade on v7 and v6.**
+- **Gate** (in the job files):
+  - section 19's R7 gate on v7 under `measured`;
+  - the best student's 64-seed five cards ≤ 12 falls `measured` (the candidate on v6: 12) with cables ≤ 7;
+  - the nine students' mean 64-seed cables below R7's three (7 / 14 / 7);
+  - kicks read but not gated: one kick at 0.2–0.3 and 0.3–0.4, plus section 25's bands.
+- **Pre-flight and smoke:** 26.7.
+
+### 26.7 Pre-flight and trainer smoke
+
+- **Pre-flight** (`NIGHT_DIR` = a temp queue with the 12 files, `PREFLIGHT_CODE` = this worktree, `NO_NOTIFY=1`,
+  `PREFLIGHT_LOG` in /tmp):
+  - the three teachers PASS (nq 24);
+  - the nine distils fail only on "infra/night_distill.sh is not on origin/sim/walk-v9-r13", because the branch is not
+    pushed, together with the usual note that the teacher trains earlier the same night;
+  - re-run the pre-flight after the push.
+- **Trainer smoke** (`offhash.py smoke`, the seed-84 and seed-86 lines, jax impl on CPU, world on):
+  - make_parser, build_env_kw, BimoMJXEnv, then `train_mjx.main()` at `--steps 0`, then 2 DR keys × 60 jitted steps;
+  - observation 165, action 12, residual 0.15, pitch chain 0.05, `walk_ref` analytic3;
+  - config.json `kick_range` "0.06,0.3", seed 84 / 86;
+  - initial params finite, every step finite, mean reward 3.454.
+
+### 26.8 Tests and checks
+
+- **`tests/test_walk_ref_v7.py`** (13 tests):
+  - the name and npz, and the committed npz is current;
+  - v7 equals v6 run with `wz_max` 0.5 bit for bit, and equals v6 itself on a straight command with no reaction;
+  - the saturation (0.6 → 0.5 in place, the shared cap while walking), numpy == jax;
+  - v1–v6 re-record bit for bit;
+  - the MJX env, the trainer, the pre-flight, the referee's `--walk-ref-replay`, and walk_v9_onset's subjects;
+  - parity R30v7 (`parity_test.py --walk-ref7`: a–e as R30v6) in a subprocess.
+- **The env-importing files that touch the reference, the pre-flight or the onset probe**: night_runner,
+  policy_init, residual_pitch(_react), torso_com_dr, walk_ref_analytic, walk_ref_env, walk_ref_v4–v7,
+  zero_offset_rock. Run with `-n 4 -p no:cacheprovider`: **170 passed** (17 min).
+- `record --v6` re-records `sim/walk_ref_v6ar_v6.npz` byte for byte.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -5876,3 +6168,14 @@ and both are beaten by R7's students on v6.**
     without retraining pass b1r 9 of 9 on both chains, and seed 707 walks. R12 (job files) trains on it.
   - Open: whether the real servos' errors at rest measure the rock (deadband, friction, feet not flat), and the
     robot's own per-leg sagittal zeros.
+- **The remaining falls (§26).**
+  - **v7 (v6 + the 0.5 rad/s turn cap)** removes the route's turn-in-place falls without touching the open floor. It
+    has not been through section 19's 8-seed grade (b1r, lean, drift, 707); run that before it replaces v6 for the
+    candidate.
+  - **The cable falls** are landings on a rigid, round 7 mm capsule whose height is assumed. Measure the lab's cables
+    (height, stiffness) before tuning against them. No analytic lever moved them beyond the noise; R13 (kicks capped at
+    0.3 m/s in training) is the training test.
+  - **A forward range sensor** (VL53-class, 15° down, 0.35 m) would take most wander falls (students 47 → 20, zero
+    action 22 → 4). It is modelled only in the census hook, not in either env.
+  - **Noise:** 8–24 of 64 outcomes flip under any parameter change. Claims need several students, both chains, or the
+    tuning seeds.
