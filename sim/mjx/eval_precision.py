@@ -94,7 +94,7 @@ from brax.training.acme import running_statistics
 from video_annot import caption
 from brax.training.agents.ppo import networks as ppo_networks
 
-from walker_env import BimoWalkerEnv, deploy_gait_hz
+from walker_env import BimoWalkerEnv, cmd_obs_slice, deploy_gait_hz
 
 G = 9.81
 MOV_FPS = 20          # referee reel playback rate (see reel_index.json)
@@ -760,8 +760,8 @@ class Driver:
         obs = self.obs.copy()
         nc = getattr(env, "_ncmd", 0)
         if nc:
-            fw = env.obs_frame
-            obs[fw - nc:fw] = env._cmd
+            # the command channels, before the range term of an obs_range run (#417 section 30)
+            obs[cmd_obs_slice(env)] = env._cmd
         self.obs_fed = obs             # exposed for the SIL parity tests
         a = self.act(obs)
         self.obs, _, term, _, info = env.step(a)

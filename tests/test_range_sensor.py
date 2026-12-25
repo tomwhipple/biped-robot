@@ -276,6 +276,42 @@ def test_mjx_sensor_with_v7_walks_as_off_and_obs_range():
     assert np.array_equal(p1[:g1.obs_frame], perm[:g1.obs_frame])        # the rest of the frame unchanged
 
 
+def test_referee_driver_patches_the_command_before_the_range_term():
+    """#417 section 30: the referee's Driver patches this tick's command into the head frame in place. With
+    obs_range the frame ends with the range term, so the command channels are one slot earlier; the patch must
+    leave the range term alone (it overwrote it with the crouch channel and shifted the command by one before)."""
+    import robot_plant
+    import eval_precision as EP
+    from walker_env import BimoWalkerEnv, cmd_obs_slice
+    kw = robot_plant.robot_env_kwargs(XML)
+    base = dict(actuator_model="sts3215", command_mode=True, domain_rand=False, ext_cmd=True, world=LAB,
+                gait_clock=True, walk_ref="analytic8", walk_ref_residual=0.15, walk_ref_feedback=True,
+                range_sensor=True, **kw)
+    for obs_range in (False, True):
+        env = BimoWalkerEnv(obs_range=obs_range, **base)
+        fed = []
+
+        def act(o):
+            fed.append(o.copy())
+            return np.zeros(env.action_space.shape, np.float32)
+        drv = EP.Driver(env, act, seed=3, record=False)
+        fw, nc = env.obs_frame, env._ncmd
+        for cmd in ((0.15, 0.0, 0.2), (0.1, 0.0, -0.1)):
+            before = np.asarray(drv.obs).copy()
+            drv.step(cmd)
+            o = fed[-1]
+            want = np.array([cmd[0], cmd[1], cmd[2], 1.0, 0.0, 0.0, 0.0])
+            assert np.allclose(o[cmd_obs_slice(env)], want)
+            assert np.array_equal(o[fw:], before[fw:])                     # the older frames untouched
+            if obs_range:
+                assert cmd_obs_slice(env) == slice(fw - 1 - nc, fw - 1)
+                assert o[fw - 1] == before[fw - 1]                          # the range term kept
+                assert np.array_equal(o[:fw - 1 - nc], before[:fw - 1 - nc])
+            else:
+                assert cmd_obs_slice(env) == slice(fw - nc, fw)
+                assert np.array_equal(o[:fw - nc], before[:fw - nc])
+
+
 def test_flags_need_the_sensor_and_config_roundtrip(tmp_path):
     import train_mjx
     for bad in (["--obs-range"], ["--range-sensor-set", "fan_deg=10"],
