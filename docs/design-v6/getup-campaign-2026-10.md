@@ -6874,3 +6874,95 @@ plus the incumbent:
 | 1–3 | SS `robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss` (+ `_s1`, `_s2`; seeds 129–131), `main` | IL | `--slip-at-sole` | #434's counted arm |
 | 4–6 | SS `_s3`, `_s4`, `_s5` (seeds 132–134) | IL | `--slip-at-sole` | extras, paired with stored controls |
 | 7–10 | IL `_c138`, `_c139`, `_c140`, `_c135` (`train/legs-pin-1222`) | IL | none | candidate pool |
+
+### Night of 2026-12-24 (evaluated 2026-12-25)
+
+**Reading the slip at the sole (`--slip-at-sole`, SS) does no harm and does not help. Over the nine counted students the drag on plant C is 0.36, against 0.37 for the control and a bar of 0.27.
+By #434's pre-registered table the question is closed and the recipe stays as it is. Twelve-second walks, which no check had covered, reverse yesterday's candidate choice: IL c136 d2 spins in 33 of 64 of them on one-yield C. A stored student, IZ 106 d0, spins in 0 of 64 there and 0 of 64 on D, and is the new lead.
+Training never holds a command longer than 4.5 s. Tonight's one arm lets it hold up to 9 s (`--cmd-resample-s 2.5,9.0`), nine seeds.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** The #417 session finished its v9 jobs by day, so the legs jobs had the whole night, 22:01–05:50: SS seeds 129–134 and IL c138, c139, c140, each with three stock distils. All 36 jobs exited 0 and
+origin was verified before every job. IL c140 was capped at 283M of 300M. IL c135 did not fit (106M) and carries over. No fixer ran on a night job.
+
+**Merged / branched.** Main gained #441 (a test fix) and the leg-odometry link frame (#88, firmware, off by default). Neither touches training or grading. #440, #442–#444 and #446 are the #417 session's v9 stack: not mine to merge, and nothing in them bears on the legs line.
+I added two grade.py wrappers, `experiments/policy/long-walk/` and `experiments/policy/cmd-slew/` (below).
+
+**Grading** on main `bd7e067d`, outputs in `/tmp/plan1225*/`: D, C and one-yield C (primary), compass, gain 1.25 / 1.5, and `foot_drag.py` with 3 seeds. The controls IL 129–134 were re-graded on C and one-yield C at the same code (0.62 / 0.42; 0.62 / 0.40 on 12-23).
+
+| arm (seeds) | drag R / L, C (mean) | clear R / L mm, C | drag R / L, one-yield C | foot slip cm/s | rate share one-yield C / C | passes 11-29 rule |
+|---|---|---|---|---|---|---|
+| **SS 129–131 (counted)** | 0.36 / 0.35 (**0.356**) | 2.6 / 1.4 | 0.31 / 0.30 | 2.03 | 0.53 / 0.74 | 6 / 9 (compass ×3) |
+| *IL 129–131 (control)* | *0.38 / 0.37 (0.37)* | *3.1 / 1.8* | | *1.89* | *0.46 / 0.67* | |
+| SS 132–134 (extra) | 0.37 / 0.34 (0.354) | 2.4 / 1.7 | 0.35 / 0.31 | 1.54 | 0.31 / 0.60 | 2 / 9 (dirs ×5, compass ×4, G 1.25 ×1) |
+| *IL 132–134 (control)* | *(0.36)* | | | *1.79* | *0.38 / 0.57* | |
+| IL c138 | 0.37 / 0.46 | 2.8 / 0.4 | 0.33 / 0.39 | 2.2 | 0.85 / 0.98 | 1 / 3 |
+| IL c139 | 0.42 / 0.31 | 2.1 / 1.5 | 0.37 / 0.27 | 1.8 | 0.62 / 0.54 | 2 / 3 |
+| IL c140 (283M) | 0.51 / 0.44 | 0.4 / 0.6 | 0.49 / 0.42 | 1.8 | 0.42 / 0.17 | 2 / 3 |
+
+- x1.5: 0 misses on D, C and one-yield C. D `steps5` rate trips: 0 for every student. Median swing peak on the family card 0.9–1.2 cm for SS, 0.8–1.0 for IL: the 3 cm rule is still missed by far.
+
+**Verdict on SS (pre-committed 12-23).**
+- **(N) holds:** foot slip 2.03 cm/s (≤ 2.2), 6 of 9 pass (≥ 4), no x1.5 miss, no WALK miss, straight share 0.94 (≥ 0.90), D `steps5` trips 0.
+- **(A) misses:** drag 0.356 (bar 0.27; control 0.37). By teacher 0.370 / 0.305 / 0.393 against 0.40 / 0.36 / 0.37, so lower on 2 of 3, by 0.03–0.06. The extras agree (0.354 against 0.36).
+- The doc's table: *holds / misses* → the reading does not matter at this weight, the recipe stays, #434 is closed. A heavier sole penalty (about 0.8) was never tested; I do not add it, because the spin and drag line is parked.
+
+**The seed spread is larger than our spin bars can see.** On one-yield C the 11 IL teachers read 0.23, 0.31, 0.83, 0.33, 0.00, 0.79, 0.23, 0.06, 0.85, 0.62, 0.42: mean 0.43, SD 0.31.
+- Training at the same seed does not pair the arms: over seeds 129–134 SS and IL correlate at −0.32. The "same-seed control" adds no precision for this measure.
+- So a three-seed arm has a standard error of about 0.20 against the 11 stored controls (0.25 against three). The 12-23 bar (0.15 better than the same-seed control) could not separate a real gain from luck. **I withdraw it.** A spin claim now needs
+  a difference of at least 0.40 against the pooled controls on three seeds, or more seeds.
+- What this does to earlier verdicts: L3 (0.75 / 0.81 / 0.92, mean 0.83) is 0.40 worse than the pool, so its closure stands at the edge of that bar. SL (0.40, 0.00) shows nothing either way on spin; it closed on clearance, travel and compass, which stand.
+
+**Two corrections to how I have reported "trips".**
+- **A "trip" in these tables is not a firmware stop.** grade.py counts a body rate over 1.5 rad/s. Since 2026-11-05 the firmware's limit while walking is 3.0 (`flailguard.h`, `rate_walk_rad_s`), as this ledger noted on 11-06 and I then dropped. The posts on #137 said the guard
+  "would stop the walk"; at the simulated rates it would not (320 long walks on one-yield C: peak 2.48). The count stays as a spin indicator: the robot's rates have run about twice the sim's (3.07 against 1.52, 11-06), and the body does turn away (below).
+- **The candidate checks only used short walks** (one stride to 4 s). `experiments/policy/long-walk/grade_long.py` now walks 12 s inside the firmware's clamp: 0.24 and 0.18 m/s straight, and 0.24 with ±0.3 rad/s.
+
+**Long walks: every stored IL and IZ student, one-yield C (102 students of 34 teachers, 8 seeds, four walks each).** Rate over 1.5 on **58 %** of the walks (teacher mean 0.578, SD 0.227, range 0.18–0.92; IL 0.59, IZ 0.52). One fall in 3264 walks.
+On D it is 4 % (90 students graded). Mean heading error after 12 s straight: 75 deg on one-yield C (SD 37), about 46 on D. The turns are lopsided: asked for ±206 deg on D, IL turns +31 left and −138 right.
+Across 33 students the long measure correlates at 0.75 with the short one, so the short check is related but not a substitute.
+
+**Candidates on fresh seeds (8–23; 64 long walks and 64 short ones per cell; all pass the 11-29 rule; no falls).** Rate over 1.5 on straight 0.24 / straight 0.18 / turn left / turn right, of 16 each:
+
+| student | long, one-yield C | total | long, D total | short, one-yield C |
+|---|---|---|---|---|
+| **IZ 106 d0** (`robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24`) | 0 / 0 / 0 / 0 | **0** | **0** | **0** |
+| IL s2 d1 | 0 / 0 / 0 / 2 | 2 | 0 | 2 |
+| IL c111 d0 | 0 / 1 / 6 / 0 | 7 | 2 | 0 |
+| IL c126 d2 | 0 / 3 / 0 / 5 | 8 | 0 | 0 |
+| IL c133 d0 | 1 / 1 / 7 / 0 | 9 | 18 | 0 |
+| IL c133 d1 | 0 / 0 / 10 / 0 | 10 | 15 | 1 |
+| IL s3 d2 | 0 / 0 / 12 / 0 | 12 | 15 | 0 |
+| IZ 106 d2 (lead 12-20 to 12-23) | 0 / 0 / 2 / 11 | 13 | 5 | 0 |
+| *seeds 0–15:* IL c136 d2 (lead 12-24) | 16 / 3 / 1 / 13 | 33 | 0 | 1 |
+| *seeds 0–15:* IL c140 d0 | 2 / 0 / 16 / 16 | 34 | 0 | 0 |
+
+- **IL c140 d0 shows why the check had to change.** It was the best new student on the short check (old C 1 of 64, one-yield C 0, D 0) and would have been promoted this morning. It also falls on the family card's forward scenarios at speeds above the clamp (`line_1m` 5 of 8; its peers 0–2).
+- **IZ 106 d0, the rule at today's code:** all six directions, compass 15 of 16, x1.5 0 / 0, G 1.25 0, G 1.5 9 of 56, travel 1.3 m in 12 s on one-yield C and 1.5 m on D. Family card: no falls on the forward scenarios except `speed_ladder` and `pursuit`, which command far above the clamp.
+  Its weaknesses: 9 of 64 `pose` counts at stops, swings of about 1 cm like the rest, and on one-yield C a left turn that does not turn (+5 deg of +206; +71 on D).
+- It was selected as the best of 102 on 8 seeds; the 16 fresh seeds were not used to pick it.
+
+**The likely cause: training never holds a command that long.** The recipe redraws the command every 2.5–4.5 s (`--cmd-resample-s`, the default since July), in episodes of 10 s, and the heading reference is reset at each redraw. On D, where a spin is rare, **101 of 118 spins (86 %) first appear after 4.5 s of held command**. On one-yield C it is 713 of 1885 (38 %). So a long walk is outside what the policy has practised, though the early spins on one-yield C
+say this is at most part of it there.
+
+**The command slew (#266) does not need training.** I drafted a slew arm for tonight and tested its premise on CPU first: 15 stock IL students under the firmware's ramp (`experiments/policy/cmd-slew/grade_slew.py`, 0.5 / 0.4 / 1.5). On D: no falls, rate trips unchanged, compass 13.7 of 16 against 13.9, same travel.
+The one cost is the `pose` count at a stop (one stride: 1 of 120 → 72 of 120), because the ramp moves the stop to another point of the gait and the closing step outlasts the guard's 0.3 s hold. Where the stop was not aligned to begin with, it barely moves (33 → 41 of 120). That is a guard and deploy question, not a training one. The arm was withdrawn before it was queued; #266 is updated.
+
+**Decision (rule 0, mine).**
+- **SS closed, #434 closed.** Recipe unchanged.
+- **Lead candidate: IZ 106 d0.** It is a sibling of the 12-20 lead, and the only student with no spin on any of the three checks. Runner-up: IL s2 d1. From now on a candidate needs the short check and the long walks. Nothing is flashed.
+- **Tonight: one arm, HO = IL + `--cmd-resample-s 2.5,9.0`, nine seeds.** One variable, an existing flag, no new code. Short holds stay in the draw, so command changes are still practised.
+  - *Is this a fourth idea for the parked spin line?* It uses the same measure, so I state it plainly: yes, it reopens that measure for one night. The reason is new evidence (a regime never graded, and a gap in training that is not the foot drag). If HO misses, the line goes back to parked and this cause is closed.
+  - *Why nine seeds and not three arms of three?* Because of the spread above. Nine teachers against the stored pool resolve about 0.15 at two standard errors; three do not.
+- IL c135 stays queued last (candidate pool). `fallback.job` stays IL (seed 122). Get-up stays parked. The #417 session has said the GPU is mine from 22:00.
+
+**Pre-committed for HO** (students only, all teachers that finish at ≥ 270M; at least six are needed for a verdict; long walks at 8 seeds on one-yield C and D):
+- **(H) holds** if the long-walk rate share on one-yield C is at least 0.15 below the pool's teacher mean (at most 0.43; pool 0.578), **and** the mean heading error of the straight walks there is no larger than the pool's 75 deg. The second condition only guards against a slow turn-away that stays under the rate line; its seed spread (SD 37) is too wide for a tighter bar.
+- **(N) no harm** if: students pass the 11-29 rule at the pool's rate or better (58 of 112 stored students, 52 %; bar 45 %), x1.5 misses ≤ 2, WALK misses ≤ 2, straight compass share ≥ 0.90, D `steps5` trips ≤ 0.15.
+- Holds + no harm: the flag joins the recipe and gets a second night at new seeds. Holds with harm: one night at a smaller dose (2.5,6.5). Misses: closed, and the spin measure is parked again until the robot walks.
+
+**Tonight (2026-12-25; 40 jobs, 10 teacher blocks of about 52 min; preflight PASSED 0 bad of 40; all on `train/legs-pin-1222`, the tree IL c136–c140 trained on).**
+
+| order | run | parent | variable | why |
+|---|---|---|---|---|
+| 1–9 | HO `robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9` (+ `_s1` … `_s8`; seeds 141–149) | IL | `--cmd-resample-s` 2.5,4.5 → 2.5,9.0 | all nine count |
+| 10 | IL `_c135` | IL | none | candidate pool; may be left over |
