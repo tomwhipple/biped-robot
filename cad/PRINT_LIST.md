@@ -16,7 +16,7 @@ for the collar's flange screws.
 
 | can print now | wait |
 |---|---|
-| `foot_L`, `foot_R`, `ankle_link` ×2, `leg_link_v6` ×4, `hip_yoke_glued_roll` ×2, `hip_yoke_glued_pitch` ×2, `pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `power_bracket_v8`, `balance_park_v8`, `yaw_bearing_housing`, `yaw_carrier_v6` ×2, `head_shell`, `head_face`, `neck_floor`, `shoulder_girdle_v6`, `shoulder_cheek_v6` ×2, `arm_upper_v6_L/_R`, `arm_head_insert_v6_L/_R`, `arm_fore_v6_L/_R` | nothing: the bearings are measured ([docs/bom.md §5](../docs/bom.md)), and their D2 of 62.0 keeps the housing's Ø62.6 shoulder on the outer ring's steel face. |
+| `foot_L`, `foot_R`, `ankle_link` ×2, `leg_link_v6` ×4, `hip_yoke_glued_roll` ×2, `hip_yoke_glued_pitch` ×2, `pelvis_v9`, `tray_v9`, `frame_v9`, `roof_v9`, `switch_panel_v9`, `rear_door_v9`, `front_cover_v9`, `bms_carrier_v9`, `bms_holder_v9`, `sd_door_v9`, `usb_door_v9`, `yaw_bearing_housing`, `yaw_carrier_v6` ×2, `head_shell`, `head_face`, `neck_floor`, `shoulder_girdle_v6`, `shoulder_cheek_v6` ×2, `arm_upper_v6_L/_R`, `arm_head_insert_v6_L/_R`, `arm_fore_v6_L/_R` | nothing: the bearings are measured ([docs/bom.md §5](../docs/bom.md)), and their D2 of 62.0 keeps the housing's Ø62.6 shoulder on the outer ring's steel face. |
 
 **Fit check first (#79).** Before printing the full set, print one
 `leg_link_v6` and one set of hip yoke pieces (`hip_yoke_glued_roll` +
@@ -39,15 +39,18 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 | part | qty | g each | bbox | orientation on the bed | supports | notes |
 |---|---|---|---|---|---|---|
-| `pelvis_v8` | 1 | 56.4 | 114.5 × 56 × 36 | ceiling down, the cell walls rising | no | holds the legs: both yaw cells under one 2.6 mm ceiling (a hole for each servo's free-hub post, a window for its back-cover platform, a slit over its connector trench), the windows for the torso's snap fingers, and the bearing housing's five pilot bosses; glued into `torso_v8` ([assembly §7a](../docs/assembly.md)) |
-| `torso_v8` | 1 | 125.4 | 128.4 × 122.5 × 71.5 | deck top down | **in its wide windows only**: 26 enforcer boxes in `print_settings.json` (manual supports, snug) | the deck with the girdle's ten pilots, the skins, the battery layer, the bay for the Pi + General Driver stack forward, the power bay aft and the battery door's opening in the +y skin; the windows are flat-topped |
-| `front_cover_v8` | 1 | 18.2 | 114.5 × 66.3 × 10.6 | outer face down | no | closes the board-stack bay: a flat plate with vent slots and four corner blocks; 4 × M2.5 × 8 flat-heads in through the skins |
-| `power_cover_v8` | 1 | 29.2 | 122.5 × 71.5 × 15.3 | outer face down | no | the power bay's cap, 4.7 mm proud of the torso and 2.0 mm over the relay K1, every edge square: the skins and deck carried aft to a plate with two vent slots, the switch pod's four screw holes and a notch in its bottom edge for the switches' wires, a lip inside the torso (under the deck and inside both skins), three corner blocks (pilots teardropped) and a tab in the fourth (+y bottom) corner; 3 × M2.5 × 8 flat-heads in through the skins ([assembly §9c](../docs/assembly.md)) |
-| `power_bracket_v8` | 1 | 4.1 | 66.0 × 44.3 × 6.0 | the face that sits on the standoffs down | no | the BMS's tray: a 2.5 mm plate on two M2.5 × 15 standoffs in power lite's +y holes, an M2.5 × 6 button head (top) and an M2.5 × 6 flat head (bottom); a ledge under the BMS and four hooks over its PCB, 0.8 mm: fixed at the top, snaps at the bottom (two) and the −y edge ([assembly §9c](../docs/assembly.md)) |
-| `balance_park_v8` | 1 | 0.6 | 15.9 × 9.2 × 6.6 | floor down | no | a cup for the balance extension lead's male end, pins up; foam-taped to the aft inner wall's aft face, its top at the battery door's sill ([assembly §9c](../docs/assembly.md)) |
-| `switch_pod_v8` | 1 | 48.7 | 74.5 × 74.1 × 26.0 | aft face down | no | the block on the cap's outer face at its top, its top flush with the deck's, that holds the main switch and the E-stop side by side, levers up in one pocket walled all round: the E-stop on a platform at the −y end; each hole with a tab in its bushing's keyway (the main one's size assumed: `SW_KEY_*`); 4 × M2.5 × 8 flat-heads in from the cap's inner face into its side walls ([assembly §9c](../docs/assembly.md)) |
-| `battery_door_v8` | 1 | 11.4 | 79.8 × 29.6 × 12.4 | outer face down | no | the +y skin over the pack and power lite's J1: a bevelled tab aft, one M2.5 × 8 flat-head forward, two ribs that stop the pack ([assembly §10](../docs/assembly.md)) |
-| `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 flat-heads up into `pelvis_v8`'s bosses. **A housing printed for `pelvis_v7` does not fit them: reprint it** |
+| `pelvis_v9` | 1 | 61.9 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; heat-set inserts for the frame's feet, the tray's screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
+| `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; inserts for four of the bearing housing's screws |
+| `frame_v9` | 1 | 64.8 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, and the inserts for the Pi, the carrier, the roof, the switch panel and the front cover |
+| `roof_v9` | 1 | 23.3 | 122.5 × 79.5 × 5.4 | deck top down, the rails rising | no | the deck: the girdle's ten pilots on two rails, the neck floor's aperture, the camera ribbon's slot; 4 screws down into the frame |
+| `switch_panel_v9` | 1 | 7.3 | 122.5 × 19.6 × 13.4 | top down, the boss rising | no | the main switch, the activation button and the E-stop in one row; the rear door's M3 insert in a boss under its aft edge; 2 screws down into the frame |
+| `rear_door_v9` | 1 | 59.5 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a hook 79 mm wide behind the tray's curb, one M3 thumbscrew at the top |
+| `front_cover_v9` | 1 | 27.9 | 122.5 × 83.6 × 5.6 | front face down | no | the front bay's wall; 2 M2.5 screws, one in the middle of each side edge |
+| `bms_carrier_v9` | 1 | 18.8 | 97.4 × 64.9 × 5.6 | forward face down, power lite's spacers rising | no | engraved on its forward face: the holder's outline and UP / FRONT; power lite's size and hole pattern: power lite on its aft face (3 mm spacers), the protection board on its forward face |
+| `bms_holder_v9` | 1 | 3.4 | 67.0 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
+| `sd_door_v9` | 1 | 0.8 | 27.7 × 12.4 × 4.5 | outer face down | no | the microSD window's door (robot's right): a lip at the top, one M2.5 × 8 self-tapper at the bottom |
+| `usb_door_v9` | 1 | 4.7 | 65.7 × 28.9 × 4.5 | outer face down | no | the Pi's USB and Ethernet window's door (robot's left): a lip at the top, one M2.5 × 8 self-tapper at the bottom, two ribs inside |
+| `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 flat-heads up into heat-set inserts: one in `pelvis_v9`, four in `tray_v9` |
 | `yaw_carrier_v6` | 2 | 27.3 | 52 × 52 × 49 | horn-plate face down, bay walls rising | **the servo-plug window only**, from its sill (an enforcer box in `print_settings.json`) | carries the hip-roll servo in its bay, 5 mm below the horn plate; its round hub (Ø50.08 as printed, +0.08 mm on the measured 50.0 bore; modelled Ø50.48, see below) takes the bearing's inner race, which stops on the lip under the hub (Ø52.3) |
 | `hip_yoke_glued_roll` | 2 | 16.1 | 48.4 × 33.4 × 35.0 | on edge, model −Y on the bed (the face tangent to the pads and the idler boss) | **no**, no brim | the hip-roll clevis, a U-channel; **100 % infill**; snaps onto and is glued to `hip_yoke_glued_pitch`; see its notes below |
 | `hip_yoke_glued_pitch` | 2 | 12.8 | 35.6 × 43.8 × 44.0 | on its back, model −X on the bed (the rear face, tangent to the idler hub) | **no**, no brim | the hip-pitch clevis, a U-channel; **100 % infill**; see its notes below |
@@ -65,33 +68,26 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 **Part notes:**
 
-- **`pelvis_v8`, `torso_v8`, `front_cover_v8`, `power_cover_v8`, `switch_pod_v8`, `power_bracket_v8`, `balance_park_v8`, `battery_door_v8`**
-  - The torso is eight prints (the pelvis, the torso, two covers, the switch
-    pod, the BMS bracket, the balance park and the battery door): two plates
-    and the front cover on its own (`print_settings.json` `plates`,
-    `make slice`): `torso_frame` (the torso, the pelvis and the door:
-    6 h 16 m, 191 g), `power_bay` (the power bay's cap, the BMS bracket, the
-    balance park and the switch pod: 2 h 3 m, 73 g) and `front_cover_v8`
-    (37 m, 18 g). The covers do not fit beside the torso. The pelvis, the covers, the
-    bracket, the park, the pod and the door print without supports: the
-    pelvis's ceiling is on the bed, the covers' vent slots are cut through
-    flat plates, everything on the cap and the bracket rises from its plate,
-    every wall of the pod rises from its aft face, the park is a cup printed
-    floor down, and the door's tab is bevelled 40° off vertical.
-  - The torso's windows have flat tops. Printed deck down, a window's bottom
-    edge is the top of its opening, so each one wider than an 8 mm bridge (26
-    of them, the door's opening among them) gets support inside it and
-    nowhere else: an enforcer box per window in `print_settings.json`
-    (`torso_v8.support_enforcers()`, pinned by `tests/test_slice.py`), the
-    yaw carrier's method. Each column stands on the window's other edge. Clear
-    them out of every window after the print.
-  - `torso_v8.py` audits the torso with those windows filled, as the support
-    fills them while they print; `cad/v6/audit_torso.py` reports them as
-    `[support]`.
-  - The pelvis is snapped into the torso and glued with CA or epoxy
-    ([assembly §7a](../docs/assembly.md)). The joint is permanent.
-  - The deck does not seat the neck servo: its battery aperture runs under the
-    whole servo. The seat is `neck_floor`.
+- **The torso: `pelvis_v9`, `tray_v9`, `frame_v9`, `roof_v9`, `switch_panel_v9`, `rear_door_v9`, `front_cover_v9`, `bms_carrier_v9`, `bms_holder_v9`, `sd_door_v9`, `usb_door_v9`**
+  - Eleven prints, no glue, no supports but under the tops of the windows
+    through the frame's, the tray's and the pelvis's walls (none in a servo cell): the pelvis, tray and frame
+    screw together ([DESIGN.md §5.3](../DESIGN.md)). Five prints in
+    `print_settings.json` (`make slice`): `frame_v9` alone, with a 5 mm outer
+    brim (it stands 84 mm tall on 899 mm² of wall ends, its aft arms 46 mm past
+    the bulkhead), 2 h 28 min, 73 g; `torso_body` (the pelvis and the tray),
+    2 h 59 min, 109 g; `torso_rear` (the rear door, the switch panel and the two
+    side doors), 2 h 1 min, 66 g; `torso_front` (the roof and the front cover),
+    1 h 23 min, 47 g; `torso_power` (the carrier and the holder), 43 min, 21 g.
+  - Orientations: the pelvis ceiling down, the tray floor down, the frame on its
+    feet, the roof and the switch panel top down, the rear door aft face down,
+    the front cover front face down, the carrier and the holder forward face
+    down, the plugs outer face down.
+  - The torso's parts take M2.5 heat-set inserts (hole 3.2 mm, 5.5 deep) and
+    one M3 insert in the switch panel's boss (pilot 4.1 mm).
+  - The deck does not seat the neck servo: its aperture runs under the whole
+    servo. The seat is `neck_floor`.
+  - The earlier torso (`pelvis_v8`, `torso_v8` and its covers) is kept as
+    reference parts, qty 0, for the legs-only plants; it is not printed.
 - **Yaw carrier**
   - The carrier is not covered by the robot's printability audits.
   - Supports go in the servo-plug (connector) window and nowhere else. The

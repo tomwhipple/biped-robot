@@ -97,6 +97,16 @@ def asdrawn(p: DesignParams | None = None, rest: tuple = V.ARM_REST) -> DesignPa
         arm_hold=rest[0], arm_elbow_hold=rest[1])
 
 
+def design_torso(p: DesignParams) -> bool:
+    """True for the robot as designed (torso_v9: anything with a head or arms); False for the
+    legs-only body as built, which stands on the torso_v8 that was printed."""
+    return bool(p.head or p.arms)
+
+
+V9_TORSO = ("pelvis_v9", "tray_v9", "frame_v9", "switch_panel_v9", "rear_door_v9", "front_cover_v9",
+            "bms_carrier_v9", "bms_holder_v9", "sd_door_v9", "usb_door_v9")   # and the roof (roof_v9, or roof_v9_armless)
+
+
 def asbuilt_legs(p: DesignParams | None = None) -> DesignParams:
     """p as the robot stood on the bench on 2026-10-24: the v6 legs only. The
     torso carries the General Driver control board on its frame and nothing else
@@ -173,10 +183,13 @@ def _mock_stl(key):
     from common import mocks as CA
     import shoulder_girdle_v6 as SG
     import arm_v6
-    zdeck = V.DECK_TOP_Z - V.HIP_YAW_Z
+    zdeck = V.GIRDLE_Z - V.HIP_YAW_Z            # the deck the neck and the shoulders stand on (torso_v9)
     solids = {
+        # the yaw servos as built (torso_v8: case aft) and as designed (torso_v9: turned half round, case forward)
         "yaw_L": lambda: Pos(0, V.HIP_SEP / 2, V.D.SV_HORN_FACE) * CA.servo_mock_z(idler_disc=False),
         "yaw_R": lambda: Pos(0, -V.HIP_SEP / 2, V.D.SV_HORN_FACE) * CA.servo_mock_z(idler_disc=False),
+        "yaw9_L": lambda: Pos(0, V.HIP_SEP / 2, V.D.SV_HORN_FACE) * Rot(0, 0, 180) * CA.servo_mock_z(idler_disc=False),
+        "yaw9_R": lambda: Pos(0, -V.HIP_SEP / 2, V.D.SV_HORN_FACE) * Rot(0, 0, 180) * CA.servo_mock_z(idler_disc=False),
         "neck": lambda: Pos(V.NECK_X, 0, zdeck + V.NECK_AXIS_Z) * Rot(180, 0, 0) * CA.servo_mock_z(),
         "shoulder_L": lambda: Pos(0, 0, zdeck) * SG.shoulder_servo_mock("L"),
         "shoulder_R": lambda: Pos(0, 0, zdeck) * SG.shoulder_servo_mock("R"),
@@ -265,36 +278,16 @@ def servo_grams(joint, plan="hips", m3250_g=None):
     return V.SERVO_MASS_3250 if joint in SERVO_PLANS[plan] else V.SERVO_MASS_3215
 
 
-def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips", split: bool = False,
-           print_scale: float | None = None):
-    """dict body -> list of (mass kg, com m, I) in the BODY frame.
-    plan: the servo set (SERVO_PLANS); m3250_g overrides it with that mass at
-    all six roll and knee places. split: the best-estimate mass split (SPLIT_*,
-    the legs-only body): the fasteners and leads smeared over each body, the
-    torso's wiring as built, the pack in its bay, and every PETG print x
-    print_scale (default: split_print_scale(p), which makes the whole SPLIT_TOTAL_G)."""
-    if split and (p.arms or p.head or p.m_battery > 0 or p.m_pi4 > 0 or p.m_power > 0):
-        raise ValueError("the mass split is of the legs-only body (asbuilt_legs)")
-    if split and print_scale is None:
-        print_scale = split_print_scale(p, m3250_g, plan)
-    rho = RHO * (print_scale if split else 1.0)
-
-    def pr(name, offset, mirror_y=False):      # a PETG print
-        return mesh_props(stl(name), offset, rho=rho, mirror_y=mirror_y)
-    g15 = V.SERVO_MASS_3215
-    g_roll, g_knee, g_aroll = (servo_grams(j, plan, m3250_g) for j in ("hip_roll", "knee", "ankle_roll"))
-    zdeck = V.DECK_TOP_Z - V.HIP_YAW_Z          # pelvis-local z = 0 is the deck top
-    torso, carrier = "torso_v8" + ("" if p.arms else "_armless"), "yaw_carrier_v6"
-    brg_kg = V.YAW_BRG_MASS_G * 1e-3
-    ri, ro = V.YAW_BRG_ID / 2, V.YAW_BRG_OD / 2
-    bz0, bz1 = V.YAW_BRG_BAND_Z
+def _torso_v8(p, pr, g15, zdeck, split):
+    """The torso's mass items as built: torso_v8, the legs-only body's."""
+    torso = "torso_v8" + ("" if p.arms else "_armless")
+    carrier = "yaw_carrier_v6"
     for n in ("pelvis_v8", torso, "front_cover_v8", "power_cover_v8", "power_bracket_v8", "balance_park_v8",
               "switch_pod_v8", "battery_door_v8", carrier,
               "yaw_bearing_housing"):
         if not have(n):
             raise FileNotFoundError(f"{stl(n)} missing -- export it: "
                                     f"{'' if p.arms else 'ARMS=0 '}python cad/v6/parts_v6.py --only {n}")
-    out = {}
     # ---- torso
     t = [pr("pelvis_v8", [0, 0, zdeck]), pr(torso, [0, 0, zdeck]),
          pr("front_cover_v8", [0, 0, zdeck])]
@@ -327,6 +320,75 @@ def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips", sp
               servo("shoulder_L", g15), servo("shoulder_R", g15)]
     elif p.head:
         t.append(pr("neck_collar", [0, 0, zdeck]))
+    return t
+
+
+def _torso_v9(p, pr, g15, zdeck):
+    """The torso's mass items as designed (torso_v9): its prints, the turned yaw servos, the pack
+    behind them, power lite and the protection board over it, the Pi and the General Driver
+    forward, and the girdle, the neck and the shoulders on the deck V.TORSO_TOP_Z higher."""
+    import torso_v9 as T
+    zg = zdeck + V.TORSO_TOP_Z
+    roof = "roof_v9" + ("" if p.arms else "_armless")
+    for n in V9_TORSO + (roof, "yaw_bearing_housing"):
+        if not have(n):
+            raise FileNotFoundError(f"{stl(n)} missing -- export it: "
+                                    f"{'' if p.arms else 'ARMS=0 '}python cad/v6/parts_v6.py --only {n}")
+    mid = lambda a: (a[0] + a[1]) / 2                                   # noqa: E731
+    t = [pr(n, [0, 0, zdeck]) for n in V9_TORSO + (roof, "yaw_bearing_housing")]
+    t += [servo("yaw9_L", g15), servo("yaw9_R", g15)]
+    if p.head:
+        t += [servo("neck", g15), pr("neck_floor", [0, 0, zg])]
+    if p.m_battery > 0:
+        t.append(box_props(V.BATT_MASS * 1e-3, [mid(T.PACK_X), 0, zdeck + (T.PF + T.PTOP) / 2], [V.BATT[2], V.BATT[0], V.BATT[1]]))
+    if p.m_pi4 > 0:
+        t.append(box_props(V.PI4_MASS * 1e-3, [T.PI_X0 + (V.PI_COMP_TOP + V.PI_PCB_T) / 2, T.PI_Y0 + V.PI_OUTLINE[0] / 2,
+                                               zdeck + (T.PI_Z0 + T.PI_Z1) / 2], [V.PI_COMP_TOP + V.PI_PCB_T, V.PI_OUTLINE[0], V.PI_OUTLINE[1]]))
+    t.append(box_props(V.GD_MASS * 1e-3, [T.GD_X0 + (V.D.BOARD_GD_COMP + V.D.BR_PCB_T) / 2, mid(T.GD_Y), zdeck + mid(T.GD_Z)],
+                       [V.D.BOARD_GD_COMP + V.D.BR_PCB_T, V.D.BOARD_GD_OUTLINE[0], V.D.BOARD_GD_OUTLINE[1]]))
+    if p.m_power > 0:   # power lite, parts aft, and the protection board on its carrier's forward face
+        t.append(box_props(V.PWR_MASS * 1e-3, [T.XP + V.PWRB_T - V.PWR_BOARD[2] / 2, T.PL_Y0 + V.PWRB_OUTLINE[0] / 2,
+                                               zdeck + T.PLB + V.PWRB_OUTLINE[1] / 2], [V.PWR_BOARD[2], V.PWRB_OUTLINE[0], V.PWRB_OUTLINE[1]]))
+        t.append(box_props(V.PCM_MASS * 1e-3, [T.CAR[1] + V.PCM_H / 2, mid(T.BMS_Y), zdeck + mid(T.BMS_Z)], [V.PCM_H, V.PCM_L, V.PCM_W]))
+    t.append(box_props(V.WIRING_MASS * 1e-3, [-10, 0, zdeck - 20], [60, 80, 20]))
+    if p.arms:
+        t += [pr("shoulder_girdle_v6", [0, 0, zg]),
+              pr("shoulder_cheek_v6", [0, 0, zg]),          # one cheek part: the right pod's is
+              pr("shoulder_cheek_v6", [0, 0, zg], mirror_y=True),   # its mirror (shoulder_girdle_v6)
+              servo("shoulder_L", g15), servo("shoulder_R", g15)]
+    elif p.head:
+        t.append(pr("neck_collar", [0, 0, zg]))
+    return t
+
+
+def bodies(p: DesignParams, m3250_g: float | None = None, plan: str = "hips", split: bool = False,
+           print_scale: float | None = None):
+    """dict body -> list of (mass kg, com m, I) in the BODY frame.
+    plan: the servo set (SERVO_PLANS); m3250_g overrides it with that mass at
+    all six roll and knee places. split: the best-estimate mass split (SPLIT_*,
+    the legs-only body): the fasteners and leads smeared over each body, the
+    torso's wiring as built, the pack in its bay, and every PETG print x
+    print_scale (default: split_print_scale(p), which makes the whole SPLIT_TOTAL_G)."""
+    if split and (p.arms or p.head or p.m_battery > 0 or p.m_pi4 > 0 or p.m_power > 0):
+        raise ValueError("the mass split is of the legs-only body (asbuilt_legs)")
+    if split and print_scale is None:
+        print_scale = split_print_scale(p, m3250_g, plan)
+    rho = RHO * (print_scale if split else 1.0)
+
+    def pr(name, offset, mirror_y=False):      # a PETG print
+        return mesh_props(stl(name), offset, rho=rho, mirror_y=mirror_y)
+    g15 = V.SERVO_MASS_3215
+    g_roll, g_knee, g_aroll = (servo_grams(j, plan, m3250_g) for j in ("hip_roll", "knee", "ankle_roll"))
+    zdeck = V.DECK_TOP_Z - V.HIP_YAW_Z          # pelvis-local z = 0 is the deck top
+    carrier = "yaw_carrier_v6"
+    brg_kg = V.YAW_BRG_MASS_G * 1e-3
+    ri, ro = V.YAW_BRG_ID / 2, V.YAW_BRG_OD / 2
+    bz0, bz1 = V.YAW_BRG_BAND_Z
+    out = {}
+    if design_torso(p):
+        t = _torso_v9(p, pr, g15, zdeck)
+    else:
+        t = _torso_v8(p, pr, g15, zdeck, split)
     for sgn in (1, -1):   # the bearing's outer half rides the housing, on the torso
         t.append(ring_props(brg_kg / 2, (ri + ro) / 2, ro, bz0, bz1, 0, sgn * V.HIP_SEP / 2))
     out["torso"] = t
@@ -402,6 +464,8 @@ def plant_xml(p: DesignParams, m3250_g: float | None = None, verbose: bool = Fal
             print(f"{name:14s} {1e3*M:7.1f}  ({1e3*com[0]:+6.1f}, {1e3*com[1]:+6.1f}, {1e3*com[2]:+6.1f})")
     if verbose:
         print(f"{'TOTAL':14s} {1e3*total:7.1f}")
+    if design_torso(p):   # the generator's torso, as tall as torso_v9: its deck, its head and its collision box
+        p = dataclasses.replace(p, batt_layer_h=p.batt_layer_h + V.TORSO_TOP_Z / 1e3)
     src = build_xml(p)
     for name, xml in blocks.items():
         # insert the inertial right after the body's first joint/freejoint line

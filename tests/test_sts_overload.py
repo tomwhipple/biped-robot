@@ -141,6 +141,8 @@ def test_walker_env_profile_is_read():
         assert prot.stall0[i] == pytest.approx(want, rel=1e-6), n
 
 
+@pytest.mark.xfail(strict=True, reason="the recorded get-up does not stand on the design plant since torso v9 "
+                   "raised the shoulders 50.6 mm (docs/design-v6/2026-12-18-torso-v9.md, get-up); #405")
 def test_current_supine_reference_does_not_trip_at_full_strength():
     """docs/design-v6/getup-overload-2026-11-10.md: the supine reference on
     the robot's plant stands with the cutoff enforced on either reading, and

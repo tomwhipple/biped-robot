@@ -56,22 +56,24 @@ BENCH = {
     "yaw_carrier_L": (0, 0, -1),         # up through the bearing onto the yaw horn, pelvis upright on a stand
     "servo_hip_roll_L": (0, 0, -1),      # up into the downward-open bay (cad/check_assembly SERVO_INSERT yaw_carrier)
     "neck_floor": (0, 0, -1),            # up into the tube from below, on the bench (neck_floor.INSERT)
-    "pelvis_v8": (0, 0, -1),             # up into the torso from below, snapped and glued (torso_v8)
-    "power_board_mock": (-1, 0, 0),      # onto its standoff bosses from aft, the cap off
-    "power_standoffs_mock": (-1, 0, 0),  # the BMS bracket's standoffs in its +y holes
-    "power_bracket_v8": (-1, 0, 0),      # then the BMS bracket onto them, the BMS into its hooks (torso_v8)
+    "frame_v9": (0, 0, 1),               # down onto the pelvis's ceiling (torso_v9)
+    "tray_v9": (-1, 0, 0),               # onto the pelvis's aft wall and the bulkhead, from aft
+    "bms_carrier_v9": (-1, 0, 0),        # power lite's carrier, the protection board on its forward face, in from the rear
+    "bms_holder_v9": (-1, 0, 0),
     "bms_mock": (-1, 0, 0),
-    "balance_park_v8": (-1, 0, 0),       # the balance park onto the aft wall, its lead from J2, before the bracket
-    "balance_male_mock": (-1, 0, 0),
-    "balance_lead_mock": (-1, 0, 0),
-    "power_cover_v8": (-1, 0, 0),
-    "switch_pod_v8": (-1, 0, 0),         # on the cap (screwed on at the bench), its toggles in it
-    "switches_mock": (-1, 0, 0),
+    "power_board_mock": (-1, 0, 0),
+    "switch_panel_v9": (0, 0, 1),        # down onto the frame's gussets, its switches in it
+    "switches_mock": (0, 0, 1),
+    "roof_v9": (0, 0, 1),
+    "sd_door_v9": (0, -1, 0),            # the two side doors go on from the sides, one screw each
+    "usb_door_v9": (0, 1, 0),
     "pi4_mock": (1, 0, 0),               # the stack goes in from the front, the front cover off
+    "stack_standoffs_mock": (1, 0, 0),
     "gd_mock": (1, 0, 0),
-    "front_cover_v8": (1, 0, 0),
-    "pack_mock": (0, 1, 0),              # in sideways through the battery door's opening
-    "battery_door_v8": (0, 1, 0),        # then the door: its tab behind the power bay's skin, one screw
+    "front_cover_v9": (1, 0, 0),
+    "pack_mock": (-1, 0, 0),             # in from the rear, then the door: its lip in, one thumbscrew
+    "rear_door_v9": (-1, 0, 0),
+    "door_screw_mock": (-1, 0, 0),
 }
 
 LEG = ["hip_yoke_L", "servo_hip_pitch_L", "thigh_L", "servo_knee_L", "shin_L",
@@ -83,13 +85,14 @@ YAW = ["servo_hip_yaw_L", "servo_hip_yaw_R"]
 HIP = ["servo_hip_yaw_L", "yaw_carrier_L", "servo_hip_roll_L"] + BEARING
 HIP_R = [n[:-1] + "R" for n in HIP]
 HOUSING = ["yaw_bearing_housing"]
-TORSO = ["pelvis_v8", "torso_v8"]
+FRAME = ["pelvis_v9", "frame_v9"]
+TORSO = FRAME + ["tray_v9"]
 TORSO_DONE = TORSO + HOUSING                                            # once the hips are built
-STACK = ["pi4_mock", "gd_mock", "front_cover_v8", "power_board_mock", "power_standoffs_mock",
-         "balance_park_v8", "balance_male_mock", "balance_lead_mock"]
-POWER_BAY = ["power_bracket_v8", "bms_mock", "power_cover_v8", "switch_pod_v8", "switches_mock"]
-BOARDS = STACK + POWER_BAY
-PACK = ["pack_mock", "battery_door_v8"]
+STACK = ["pi4_mock", "stack_standoffs_mock", "gd_mock", "front_cover_v9"]
+POWER = ["bms_carrier_v9", "bms_holder_v9", "bms_mock", "power_board_mock"]
+TOP = ["switch_panel_v9", "switches_mock", "roof_v9", "sd_door_v9", "usb_door_v9"]
+BOARDS = STACK + POWER + TOP
+PACK = ["pack_mock", "rear_door_v9", "door_screw_mock"]
 NECK = ["shoulder_girdle_v6", "neck_floor", "servo_neck"]
 ARM = ["servo_shoulder_L", "arm_upper_L", "arm_head_insert_L", "servo_elbow_L", "arm_fore_L"]   # the insert is glued in on the bench (#199)
 ARM_R = [n[:-1] + "R" for n in ARM]
@@ -110,37 +113,38 @@ STEPS = [
      ["thigh_L", "servo_hip_pitch_L"], 50, (135, -10), ["thigh_L", "servo_hip_pitch_L", "shin_L"]),
     ("06_hip_yoke", "6. Hip yoke's pitch clevis lowered onto the hip-pitch servo",
      LEG[1:], ["hip_yoke_L"], 40, (135, -10), ["hip_yoke_L", "servo_hip_pitch_L", "thigh_L"]),
-    ("07_yaw_servo", "7a (bench). Yaw servo up into its cell, horn down, four screws down through the ceiling",
-     ["pelvis_v8"], ["servo_hip_yaw_L"], 45, (150, 20), ["servo_hip_yaw_L", "pelvis_v8"]),
-    ("07b_pelvis_into_torso", "7a. The pelvis, both yaw servos in, up into the torso: snapped and glued",
-     ["torso_v8"], ["pelvis_v8", "servo_hip_yaw_L", "servo_hip_yaw_R"], 45, (150, -20), ["pelvis_v8", "torso_v8"]),
-    ("08_bearings_into_housing", "7b (bench). Both bearings pressed into the housing, against the shoulders",
+    ("07b_frame_on_pelvis", "7a (bench). The frame down onto the pelvis: two screws down through its feet, two up from inside the cells",
+     ["pelvis_v9"], ["frame_v9"], 45, (150, -20), FRAME),
+    ("07_yaw_servo", "7b (bench). Yaw servo up into its cell, case forward, horn down, four screws down through the ceiling",
+     FRAME, ["servo_hip_yaw_L"], 45, (150, 20), ["servo_hip_yaw_L", "pelvis_v9"]),
+    ("07c_tray", "7c (bench). The battery tray onto the pelvis's aft wall, its strap threaded first: six screws from inside it",
+     FRAME + YAW, ["tray_v9"], 45, (-40, -15), TORSO),
+    ("08_bearings_into_housing", "7d (bench). Both bearings pressed into the housing, against the shoulders",
      HOUSING, BEARING + BEARING_R, 30, (150, 25), None),
-    ("09_housing", "7c. Housing and bearings up under both yaw cells, five screws from below",
+    ("09_housing", "7e. Housing and bearings up under both yaw cells, five screws from below",
      TORSO + YAW, HOUSING + BEARING + BEARING_R, 45, (150, -15), HOUSING + YAW),
-    ("09a_yaw_carrier", "7d. Yaw carrier up through the bearing onto the yaw horn, its lip on the inner race",
+    ("09a_yaw_carrier", "7f. Yaw carrier up through the bearing onto the yaw horn, its lip on the inner race",
      TORSO + YAW + HOUSING + BEARING + BEARING_R, ["yaw_carrier_L"], 40, (150, -10),
      ["servo_hip_yaw_L", "yaw_carrier_L"]),
-    ("09b_hip_roll_servo", "7e. Hip-roll servo up into the carrier's bay, all 8 screws",
+    ("09b_hip_roll_servo", "7g. Hip-roll servo up into the carrier's bay, all 8 screws",
      TORSO + YAW + HOUSING + BEARING + BEARING_R + ["yaw_carrier_L"], ["servo_hip_roll_L"], 50, (150, 10),
      ["yaw_carrier_L", "servo_hip_roll_L"]),
     ("10_leg_to_hip", "8. The leg offered up: the yoke's roll clevis onto the roll servo",
      TORSO_DONE + HIP + HIP_R + LEG_R, LEG, 45, (145, -8), ["servo_hip_roll_L", "yaw_carrier_L", "hip_yoke_L"]),
-    ("11_boards", "9. The Pi with the General Driver on it in from the front; the power board and the balance park from aft",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R, STACK, 45, (150, -20), ["torso_v8"]),
-    ("11b_power_bay", "9c. The BMS bracket onto its standoffs, then the BMS into its hooks",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER_BAY[:2], 35, (-25, -15),
-     ["power_board_mock", "power_bracket_v8", "bms_mock"]),
-    ("11c_power_cap", "9c. The cap, its switch pod on it, over them: three screws in through the skins",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK + POWER_BAY[:2], POWER_BAY[2:], 40, (-40, -20), ["torso_v8"]),
-    ("12_pack", "10. The pack in sideways through the battery door's opening, then the door: one screw",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS, PACK, 45, (-60, -20), ["torso_v8"]),
+    ("11_boards", "9a. The Pi and the General Driver onto the bulkhead from the front, then the front cover: two screws",
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R, STACK, 45, (150, -20), TORSO),
+    ("11b_power_bay", "9b. Power lite on its carrier, the protection board on the carrier's forward face, in from the rear: four screws",
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK, POWER, 40, (-35, -15), TORSO),
+    ("11c_deck", "9c. The switch panel and the deck down onto the frame; the two side doors on from the sides, one screw each",
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + STACK + POWER, TOP, 40, (-40, -25), TORSO),
+    ("12_pack", "10. The pack in from the rear and strapped, then the rear door: its lip in at the bottom, one thumbscrew",
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS, PACK, 45, (-60, -20), TORSO),
     ("13_neck_floor", "11 (bench). Neck floor up into the girdle's tube, four screws into the bosses",
      ["shoulder_girdle_v6"], ["neck_floor"], 30, (150, 25), ["neck_floor"]),
     ("14_neck_servo", "11 (bench). Neck servo down into the tube onto the floor's pads",
      ["shoulder_girdle_v6", "neck_floor"], ["servo_neck"], 45, (150, -25), ["shoulder_girdle_v6"]),
     ("15_girdle", "11a. The girdle, neck built in, lowered onto the deck",
-     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS + PACK, NECK, 45, (150, -25), ["torso_v8", "shoulder_girdle_v6"]),
+     TORSO_DONE + HIP + HIP_R + LEG + LEG_R + BOARDS + PACK, NECK, 45, (150, -25), ["roof_v9", "shoulder_girdle_v6"]),
     ("16_shoulder_servos", "11c. Shoulder servos in along their axis from outboard, onto the inboard wall",
      TORSO_DONE + BOARDS + PACK + NECK, ["servo_shoulder_L", "servo_shoulder_R"], 45, (150, -30),
      ["shoulder_girdle_v6"]),
@@ -167,7 +171,7 @@ STEPS = [
 # per-step camera distance, in units of "the framed box's diagonal just fits"
 ZOOM = {"07_yaw_servo": 1.3, "08_bearings_into_housing": 1.3, "09_housing": 1.3, "09a_yaw_carrier": 2.0,
         "09b_hip_roll_servo": 2.0, "10_leg_to_hip": 1.6,
-        "11b_power_bay": 1.5, "11c_power_cap": 1.45, "13_neck_floor": 2.4, "14_neck_servo": 1.4, "16b_shoulder_cheeks": 1.2, "17_upper_arm": 1.5}
+        "11b_power_bay": 1.5, "11c_deck": 1.45, "13_neck_floor": 2.4, "14_neck_servo": 1.4, "16b_shoulder_cheeks": 1.2, "17_upper_arm": 1.5}
 
 
 def comes_from(label):

@@ -43,22 +43,35 @@
       ],
       "note": "both feet on one plate, sole down"
     },
-    "torso_frame": {
+    "torso_body": {
       "parts": [
-        "torso_v8",
-        "pelvis_v8",
-        "battery_door_v8"
+        "pelvis_v9",
+        "tray_v9"
       ],
-      "note": "the torso's first print: the torso (support in its windows only), the pelvis and the battery door; the covers do not fit beside the torso, so the front cover prints alone and the cap is on power_bay"
+      "note": "the pelvis and the battery tray, supports in their strap windows only; the frame prints alone (frame_v9), with a brim"
     },
-    "power_bay": {
+    "torso_rear": {
       "parts": [
-        "power_cover_v8",
-        "power_bracket_v8",
-        "balance_park_v8",
-        "switch_pod_v8"
+        "rear_door_v9",
+        "switch_panel_v9",
+        "sd_door_v9",
+        "usb_door_v9"
       ],
-      "note": "the power bay: the cap, the BMS bracket, the balance park and the switch pod, no supports"
+      "note": "the rear door, the switch panel and the two side doors, no supports"
+    },
+    "torso_front": {
+      "parts": [
+        "roof_v9",
+        "front_cover_v9"
+      ],
+      "note": "the deck and the front cover, no supports"
+    },
+    "torso_power": {
+      "parts": [
+        "bms_carrier_v9",
+        "bms_holder_v9"
+      ],
+      "note": "power lite's carrier and the protection board's holder, no supports"
     },
     "arms": {
       "parts": [
@@ -231,10 +244,193 @@
       "supports": false,
       "note": "sole down"
     },
-    "front_cover_v8": {
+    "pelvis_v9": {
+      "orient": "RX180",
+      "supports": true,
+      "note": "ceiling down, the cells open upward: their walls rise from the bed. Manual supports, snug, in the strap's window in the aft wall only (the enforcer box, torso_v9.support_enforcers); none in the cells",
+      "settings": {
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            -13.21,
+            -8.51,
+            -12.5,
+            12.5,
+            -65.5,
+            -62.5
+          ]
+        }
+      ]
+    },
+    "tray_v9": {
+      "orient": "IDENT",
+      "supports": true,
+      "note": "floor down, walls rising. Manual supports, snug, in the strap's two slots only (the enforcer boxes, torso_v9.support_enforcers)",
+      "settings": {
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            -15.81,
+            -12.81,
+            -11.5,
+            11.5,
+            -60.0,
+            -57.0
+          ]
+        },
+        {
+          "box": [
+            -15.81,
+            -12.81,
+            -11.5,
+            11.5,
+            -48.0,
+            -45.0
+          ]
+        }
+      ]
+    },
+    "frame_v9": {
+      "orient": "IDENT",
+      "supports": true,
+      "note": "as it stands, alone on its plate, 5 mm outer brim. Manual supports, snug, under the top of every window through a wall (the enforcer boxes, torso_v9.support_enforcers): the two side windows and the bulkhead's wire openings",
+      "settings": {
+        "brim_type": "outer_only",
+        "brim_width": "5",
+        "support_type": "normal(manual)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "0"
+      },
+      "support_enforcers": [
+        {
+          "box": [
+            0.59,
+            30.11,
+            58.46,
+            61.46,
+            24.0,
+            35.0
+          ]
+        },
+        {
+          "box": [
+            -7.41,
+            5.59,
+            -61.46,
+            -58.46,
+            13.0,
+            16.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -57,
+            -45,
+            22.0,
+            25.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            48,
+            57,
+            22.0,
+            25.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -31.0,
+            -10.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            -6.0,
+            15.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            19.0,
+            40.0,
+            36.0,
+            43.0
+          ]
+        },
+        {
+          "box": [
+            -13.21,
+            -10.21,
+            49.6,
+            56.8,
+            -27.5,
+            -24.5
+          ]
+        }
+      ]
+    },
+    "roof_v9": {
+      "orient": "RX180",
+      "supports": false,
+      "note": "deck top down, rails rising; no supports"
+    },
+    "switch_panel_v9": {
+      "orient": "RX180",
+      "supports": false,
+      "note": "top down, the rear door's insert boss rising; no supports"
+    },
+    "rear_door_v9": {
+      "orient": "RY_XUP",
+      "supports": false,
+      "note": "aft face down, sides and lip rising; no supports"
+    },
+    "front_cover_v9": {
       "orient": "RY_XDOWN",
       "supports": false,
-      "note": "outer face down, corner blocks rising; no supports"
+      "note": "front face down; no supports"
+    },
+    "bms_carrier_v9": {
+      "orient": "RY_XDOWN",
+      "supports": false,
+      "note": "forward face down, power lite's spacers rising; no supports"
+    },
+    "bms_holder_v9": {
+      "orient": "RY_XDOWN",
+      "supports": false,
+      "note": "forward face (the lips) down; no supports"
+    },
+    "sd_door_v9": {
+      "orient": "RY_ROLL_WALL",
+      "supports": false,
+      "note": "outer face down; no supports"
+    },
+    "usb_door_v9": {
+      "orient": "RY_YDOWN",
+      "supports": false,
+      "note": "outer face down; no supports"
     },
     "head_face": {
       "orient": "RY_XDOWN",
@@ -288,46 +484,6 @@
       },
       "spin": 90
     },
-    "pelvis_v8": {
-      "orient": "RX180",
-      "supports": true,
-      "note": "ceiling down, cell walls rising. It prints on the torso_frame plate, whose manual supports go only inside enforcer boxes: it has none, so it prints unsupported.",
-      "settings": {
-        "support_type": "normal(manual)",
-        "support_style": "snug",
-        "support_on_build_plate_only": "0"
-      }
-    },
-    "power_cover_v8": {
-      "orient": "RY_XUP",
-      "supports": false,
-      "note": "outer face down, the rim, the lip, the three corner blocks and the fourth corner's tab rising; no supports"
-    },
-    "switch_pod_v8": {
-      "orient": "RY_XUP",
-      "supports": false,
-      "note": "aft face down, every wall rising, the toggles' bores teardropped; no supports"
-    },
-    "power_bracket_v8": {
-      "orient": "RY_XDOWN",
-      "supports": false,
-      "note": "the face that sits on the standoffs down, the ledge and the BMS's hooks and snaps rising; no supports"
-    },
-    "balance_park_v8": {
-      "orient": "IDENT",
-      "supports": false,
-      "note": "floor down, the cup's walls rising; no supports"
-    },
-    "battery_door_v8": {
-      "orient": "RY_YDOWN",
-      "supports": true,
-      "note": "outer face down, the ribs and the tongue rising. It prints on the torso_frame plate, whose manual supports go only inside enforcer boxes: it has none, so it prints unsupported.",
-      "settings": {
-        "support_type": "normal(manual)",
-        "support_style": "snug",
-        "support_on_build_plate_only": "0"
-      }
-    },
     "shoulder_girdle_v6": {
       "orient": "IDENT",
       "supports": true,
@@ -359,278 +515,6 @@
             21.3
           ],
           "note": "the elbow lead's square opening through the aft tie's thin wall, -y side: its flat top spans 11 mm, wider than a bridge, and stands on the opening's sill (the tie beam's top, z 10). The box keeps 0.25 inside the thin wall's faces and the opening's sides and reaches 0.3 into its ceiling"
-        }
-      ]
-    },
-    "torso_v8": {
-      "orient": "RX180",
-      "supports": true,
-      "note": "deck top down. Supports in its wide windows and the battery door's opening only: manual supports, snug, from the part, inside the enforcer boxes (torso_v8.support_enforcers(): every window whose flat top spans more than an 8 mm bridge, each box 0.25 inside the window's faces and 0.3 into its top). Everything else prints unsupported.",
-      "settings": {
-        "support_type": "normal(manual)",
-        "support_style": "snug",
-        "support_on_build_plate_only": "0"
-      },
-      "support_enforcers": [
-        {
-          "box": [
-            13.46,
-            15.56,
-            38.25,
-            50.25,
-            -30.7,
-            -6.5
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            38.25,
-            53.81,
-            -30.7,
-            -6.5
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            26.75,
-            35.75,
-            -30.3,
-            -12.5
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            -53.81,
-            -38.25,
-            -30.7,
-            -6.5
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            -53.81,
-            -38.25,
-            -30.7,
-            -6.5
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            -35.75,
-            -26.75,
-            -30.3,
-            -12.5
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            -7.75,
-            7.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            20.25,
-            31.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            -31.75,
-            -20.25,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            38.75,
-            50.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            13.46,
-            15.56,
-            -50.75,
-            -38.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            -7.75,
-            7.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            20.25,
-            31.75,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            -40.56,
-            -38.46,
-            -31.75,
-            -20.25,
-            -52.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            21.06,
-            37.56,
-            57.71,
-            59.86,
-            -68.8,
-            -16.5
-          ]
-        },
-        {
-          "box": [
-            39.19,
-            48.69,
-            57.71,
-            59.96,
-            -63.3,
-            -22.0
-          ]
-        },
-        {
-          "box": [
-            -34.96,
-            -15.25,
-            57.71,
-            59.91,
-            -66.3,
-            -42.0
-          ]
-        },
-        {
-          "box": [
-            -9.75,
-            9.96,
-            57.71,
-            59.91,
-            -66.3,
-            -42.0
-          ]
-        },
-        {
-          "box": [
-            -63.16,
-            -42.06,
-            57.71,
-            60.09,
-            -56.3,
-            -42.0
-          ]
-        },
-        {
-          "box": [
-            -34.96,
-            -15.25,
-            -59.91,
-            -57.71,
-            -66.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            -9.75,
-            9.96,
-            -59.91,
-            -57.71,
-            -66.3,
-            -38.0
-          ]
-        },
-        {
-          "box": [
-            -63.16,
-            -42.06,
-            -60.09,
-            -57.71,
-            -56.3,
-            -16.0
-          ]
-        },
-        {
-          "box": [
-            -34.96,
-            -15.25,
-            -60.55,
-            -57.71,
-            -30.7,
-            -19.0
-          ]
-        },
-        {
-          "box": [
-            -9.75,
-            9.96,
-            -60.55,
-            -57.71,
-            -30.7,
-            -19.0
-          ]
-        },
-        {
-          "box": [
-            18.06,
-            41.49,
-            -59.98,
-            -57.71,
-            -62.3,
-            -18.0
-          ]
-        },
-        {
-          "box": [
-            -58.75,
-            16.75,
-            57.71,
-            60.41,
-            -38.3,
-            -8.0
-          ]
         }
       ]
     },
