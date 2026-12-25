@@ -336,8 +336,8 @@ void testSilAbi() {
             walkref::tick(s, inputOf(row, e.freq, g.dt), o);
             walkref_sil_residual(q, &e.act[size_t(t) * 12], tgt);
             walkref::residual(o.q, &e.act[size_t(t) * 12], tgt2);
-            same = same && memcmp(q, o.q, sizeof q) == 0 && memcmp(tgt, tgt2, sizeof tgt) == 0 &&
-                   fl == flagsOf(o) && diag[0] == o.h && diag[2] == o.rock_hat;
+            for (int j = 0; j < 12; ++j) same = same && q[j] == o.q[j] && tgt[j] == tgt2[j];
+            same = same && fl == flagsOf(o) && diag[0] == o.h && diag[2] == o.rock_hat;
         }
         CHECK(same);
         break;
