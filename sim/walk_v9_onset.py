@@ -58,6 +58,7 @@ def build(run, scen, chain="measured", ref=None, zero=False):
         EP.apply_walk_ref_replay(cfg, ref or cfg["walk_ref"], True)
     elif ref:
         cfg["walk_ref"] = ref
+        EP.with_range_sensor(cfg)           # v8 needs its sensor (#417 section 28)
     if scen.startswith("probe:"):
         secs, factory, extra = WSP.SECS, WSP.factory(float(scen[6:])), None
     else:
@@ -297,6 +298,8 @@ for _n in ("r7d1", "r7s1d2", "r7s2d0"):         # the R7 students graded with v4
     SUBJECTS[_n + "v5"] = (SUBJECTS[_n][0], "analytic5", False)
     SUBJECTS[_n + "v6"] = (SUBJECTS[_n][0], "analytic6", False)      # #417 section 24
     SUBJECTS[_n + "v7"] = (SUBJECTS[_n][0], "analytic7", False)      # #417 section 26
+    SUBJECTS[_n + "v8"] = (SUBJECTS[_n][0], "analytic8", False)      # #417 section 28 (+ the range sensor)
+SUBJECTS["z8"] = (B1, "analytic8", True)                             # #417 section 28
 SUBJECTS["r6d1"] = ("robot_v9_walk_r6_labc_s128r24d1", None, False)       # #417 R11: R6 (pitch authority 0.15)
 
 
