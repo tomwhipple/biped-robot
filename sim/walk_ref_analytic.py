@@ -601,6 +601,8 @@ def resolve_walk_ref(spec):
         return WALK_REF_V7
     if spec == "analytic8":
         return WALK_REF_V8
+    if spec == "analytic9":
+        return WALK_REF_V9
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -675,6 +677,8 @@ def residual_react_scale(base, delta, g):
 def wref_n(K):
     """the state size of the reference K describes: WREF_N for v1, WREF_N + WREF_V2_EXTRA for v2,
     WREF_N + WREF_V3_EXTRA for v3"""
+    if K.get("v9"):
+        return WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA + WREF_V6_EXTRA + WREF_V9_EXTRA
     if K.get("v6"):
         return WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA + WREF_V6_EXTRA
     if K.get("v5"):
@@ -1025,6 +1029,42 @@ V8_PARAMS = dict(
 )
 V8_PARAMS_SET = dict()
 WALK_REF_V8 = os.path.join(HERE, "walk_ref_v6ar_v8.npz")
+
+# --------------------------------------------------------------------------- version 9
+# The analytic controller v9 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 29): v8 with its own reaction for
+# a RANGE trigger. v8 answers a reading under rg_x with the arm touch's reaction (back off rx_ret for rx_back s, turn
+# rx_turn s); section 28 found it costs cable falls. Section 29's census: the trigger fires while the robot straddles
+# a cable 0.4-0.6 m in front of a wall, and any manoeuvre there (back-off, turn, stop) steps on the cable. The lever
+# is WHERE it fires, so v9 fires later (rg_x 0.25 m via V9_PARAMS_SET, v8 0.35 m: the torso is then a median 0.26 m
+# past the cable, v8 0.10 m) with a short back-off (rg_back 0.3 s, v8's reaction 1 s). One new state float: the running
+# reaction's source (0 an arm touch or none, 1 the range). A v9 K carries every v3-v8 key (the envs feed it the arm,
+# the leg errors and the readings as v8's); v1-v8 are untouched (their K has no 'v9' key).
+#   range reaction   back off rg_ret for rg_back s (0: none), then turn in place at rx_wz for rg_turn s (the same
+#                    timer, blend and turn side as v8; the arm touch keeps rx_back / rx_turn / rx_ret)
+#   clear            (rg_clear > 0) the range reaction's turn ends once the reading is above rg_clear (hysteresis
+#                    over rg_x), after at least rg_tmin s of turning; rg_turn is then the cap
+#   brace            the swing-lift cut in a range back-off is rg_lift (the arm's rx_lift); rg_tlift raises the lift
+#                    in a range reaction's turn (1 + rg_tlift x h)
+#   slow / steer     (rg_slow > rg_x) outside the reaction the forward command is scaled by (reading - rg_x) /
+#                    (rg_slow - rg_x) clipped to [0, 1], and rg_steer x (1 - that) rad/s of turn is added the
+#                    command's way (left when straight): steer before the trigger
+V9_PARAMS = dict(
+    v9=1.0,
+    rg_back=0.3,         # s: a range reaction's back-off (v8: rx_back 1.0); 0: none, it turns in place at once
+    rg_ret=0.05,         # m/s: its back-off speed (v8: rx_ret)
+    rg_turn=1.5,         # s: its turn in place (v8: rx_turn); with rg_clear the longest turn
+    rg_clear=0.0,        # m: > 0: the range turn ends once the reading is above this (0: the full rg_turn)
+    rg_tmin=0.3,         # s: ... but not before it has turned this long
+    rg_lift=0.5,         # 0..1: the swing lift's cut in a range back-off (v8: rx_lift)
+    rg_tlift=0.0,        # the swing lift x (1 + rg_tlift h) in a range reaction's turn (0: as walking)
+    rg_slow=0.0,         # m: > rg_x: the forward command scaled down from this reading to rg_x (0: off)
+    rg_steer=0.0,        # rad/s: the turn added while slowing, x (1 - the scale)
+)
+V9_PARAMS_SET = dict(
+    rg_x=0.25,           # m: the range trigger (v8 0.35): fire once the robot is past a cable laid before a wall
+)
+WREF_V9_EXTRA = 1       # the running reaction's source: 0 arm (or none), 1 range
+WALK_REF_V9 = os.path.join(HERE, "walk_ref_v6ar_v9.npz")
 CAL_LEG_JOINTS = ("L_hip_pitch", "L_knee", "L_ankle", "R_hip_pitch", "R_knee", "R_ankle")
 # per LEG_JOINTS: the target change per rad of per-leg tilt (left +, right -): walker_env.rock_layout's pattern
 CAL_W = np.array([{"hip_pitch": -1.0, "knee": 1.0, "ankle": -1.0}.get(n[2:], 0.0) / 3.0 * (1.0 if n[0] == "L" else -1.0)
@@ -1140,6 +1180,59 @@ def react_step(K, h, tmr, side, b, t_on, seeded, arm, cmd3, eng, dt, xp=np, rng=
     return h, tmr, side, b, t_on, xp.ones_like(seeded)
 
 
+def react_step9(K, h, tmr, side, b, t_on, seeded, kind, arm, cmd3, eng, dt, xp=np, rng=None):
+    """v9's wall reaction tick (section 29): react_step's with the running reaction's source `kind` (0 arm or none,
+    1 range) in and out. An arm trigger starts v3's reaction (rx_back + rx_turn) and wins the side, as in v8; a range
+    trigger alone starts the range reaction: the timer at rg_back + rg_turn (back-off while above rg_turn), and with
+    rg_clear > 0 its turn ends once the reading is above rg_clear after rg_tmin s of turning. rng None: no range"""
+    b = xp.where((seeded > 0.5)[..., None], b, arm)
+    d = arm - b
+    sh = xp.abs(d[..., 0:2]) if K["ad_abs"] > 0 else d[..., 0:2]
+    dl, dr = sh[..., 0], sh[..., 1]
+    if K["ad_el"] > 0:
+        dl = xp.maximum(dl, xp.abs(d[..., 2]))
+        dr = xp.maximum(dr, xp.abs(d[..., 3]))
+    x = xp.maximum(dl, dr)
+    t_on = xp.minimum(t_on + dt, K["ad_arm"])
+    walking = eng[..., 1] > 0.5
+    fwd = cmd3[..., 0] > K["rx_vmin"]
+    trig = (x >= K["ad_thr"]) & walking & fwd & (t_on >= K["ad_arm"] - 0.5 * dt)
+    if rng is not None:
+        trig_r, side_r = range_trigger8(K, rng, tmr, side, walking, fwd, t_on, cmd3, dt, xp)
+        trig_r = trig_r & ~trig
+    else:
+        trig_r, side_r = trig & False, side
+    side = xp.where(trig, xp.where(dr >= dl, 1.0, -1.0), xp.where(trig_r, side_r, side))
+    kind = xp.where(trig, 0.0 * kind, xp.where(trig_r, 0.0 * kind + 1.0, kind))
+    tmr = xp.where(trig, react_len(K), xp.where(trig_r, K["rg_back"] + K["rg_turn"],
+                                                 xp.where(fwd, xp.maximum(tmr - dt, 0.0), 0.0)))
+    if K["rg_clear"] > 0.0 and rng is not None:
+        near = xp.min(rng, axis=-1)
+        clear = ((kind > 0.5) & ~trig & ~trig_r & (tmr <= K["rg_turn"] - K["rg_tmin"] + 0.5 * dt)
+                 & (near > K["rg_clear"]))
+        tmr = xp.where(clear, 0.0 * tmr, tmr)
+    h = xp.where(tmr > 0.0, xp.minimum(h + dt / K["rx_rise"], 1.0), xp.maximum(h - dt / K["rx_fall"], 0.0))
+    kb = dt / max(K["ad_tau"], dt)
+    b = xp.where((tmr > 0.0)[..., None], b, b + kb * (arm - b))
+    return h, tmr, side, b, t_on, xp.ones_like(seeded), kind
+
+
+def slow9(K, cmdf, rng, xp=np):
+    """v9's slow-and-steer (rg_slow > rg_x): the filtered command with its forward speed scaled by the reading's
+    margin (reading - rg_x) / (rg_slow - rg_x) in [0, 1] and rg_steer x (1 - that) rad/s of turn added the command's
+    way (left when straight)"""
+    if not K["rg_slow"] > K["rg_x"] or rng is None:
+        return cmdf
+    near = xp.min(rng, axis=-1)
+    sc = xp.clip((near - K["rg_x"]) / (K["rg_slow"] - K["rg_x"]), 0.0, 1.0)
+    vx = cmdf[..., 0]
+    fw = vx > K["rx_vmin"]
+    cs = xp.where(cmdf[..., 2] >= 0.0, 1.0, -1.0)
+    wz = cmdf[..., 2] + xp.where(fw, cs * K["rg_steer"] * (1.0 - sc), 0.0)
+    vx = xp.where(vx > 0.0, vx * sc, vx)
+    return xp.stack([vx, cmdf[..., 1], wz], axis=-1)
+
+
 def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm=None, legerr=None, rng=None):
     """v3's tick (wref_step's signature + arm, the arm servos' angles as read (..., 4): L shoulder,
     R shoulder, L elbow, R elbow). State: v1's
@@ -1151,6 +1244,9 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
     cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
     eng = eng_step(K, eng, mv, dt, xp)
     v5 = bool(K.get("v5"))
+    v9 = bool(K.get("v9"))
+    if v9:                                              # v9: the running reaction's source (section 29)
+        kind = s[..., WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA + WREF_V6_EXTRA]
     if v5:                                              # v5: the onset timers and the step start's gate
         n3 = WREF_N + WREF_V3_EXTRA
         x5 = s[..., n3:n3 + WREF_V5_EXTRA]
@@ -1167,7 +1263,28 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
         fbs, fb, cap, dev = fb_step2(K, fbs, up, gyro, phase, freq, eng, dt, xp, hprev=ext[..., 0])
         rest = xp.concatenate([fbs["base"], xp.reshape(fbs["foot"], lead + (4,)), fbs["cap"],
                                fbs["seeded"][..., None]], axis=-1)
-        if arm is not None:
+        if arm is not None and v9:
+            # v9 (section 29): the range trigger's own reaction, the running reaction's source in the state
+            h, tmr, side, b, t_on, sd, kind = react_step9(K, ext[..., 0], ext[..., 1], ext[..., 2], ext[..., 3:7],
+                                                          ext[..., 7], ext[..., 8], kind, arm, cmd3, eng, dt, xp,
+                                                          rng=rng)
+            ext = xp.concatenate([h[..., None], tmr[..., None], side[..., None], b, t_on[..., None],
+                                  sd[..., None]], axis=-1)
+            rsrc = kind > 0.5
+            wb = xp.clip((tmr - xp.where(rsrc, K["rg_turn"], K["rx_turn"])) / max(K["rx_blend"], dt), 0.0, 1.0)
+            sb, lean = posture4(K, h, tmr, dt, xp)
+            sb = xp.where(rsrc, 1.0, sb)
+            ret = xp.where(rsrc, K["rg_ret"], K["rx_ret"])
+            rx = xp.stack([-ret * wb * sb, 0.0 * wb, side * K["rx_wz"] * (1.0 - wb)], axis=-1)
+            dxf = K["pz_x"] * lean
+            fb = dict(fb, pitch=fb["pitch"] + K["pz_pitch"] * lean,
+                      foot=fb["foot"] - xp.stack([dxf, 0.0 * dxf], axis=-1)[..., None, :])
+            cmdw = (1.0 - h)[..., None] * slow9(K, cmdf, rng, xp) + h[..., None] * rx
+            lift = 1.0 - xp.where(rsrc, K["rg_lift"], K["rx_lift"]) * h * wb
+            if K["rg_tlift"] != 0.0:
+                lift = lift + xp.where(rsrc, K["rg_tlift"], 0.0) * h * (1.0 - wb)
+            fb = dict(fb, lift=lift)
+        elif arm is not None:
             if rng is not None and K.get("v8"):
                 h, tmr, side, b, t_on, sd = react_step(K, ext[..., 0], ext[..., 1], ext[..., 2], ext[..., 3:7],
                                                        ext[..., 7], ext[..., 8], arm, cmd3, eng, dt, xp, rng=rng)
@@ -1218,6 +1335,9 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
             n5 = WREF_N + WREF_V3_EXTRA + WREF_V5_EXTRA
             rk, ts = cal_step6(K, s[..., n5], s[..., n5 + 1], eng, mv, legerr, dt, xp)
             q = q - rk[..., None] * CAL_W
+            if v9:
+                return xp.concatenate([eng, cmdf, rest, ext, x5n, rk[..., None], ts[..., None], kind[..., None]],
+                                      axis=-1), q
             return xp.concatenate([eng, cmdf, rest, ext, x5n, rk[..., None], ts[..., None]], axis=-1), q
         return xp.concatenate([eng, cmdf, rest, ext, x5n], axis=-1), q
     return xp.concatenate([eng, cmdf, rest, ext], axis=-1), q
@@ -1273,7 +1393,10 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v8"):
+    if K.get("v9"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
+                                    **V7_PARAMS, **V8_PARAMS, **V9_PARAMS}}
+    elif K.get("v8"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
                                     **V7_PARAMS, **V8_PARAMS}}
     elif K.get("v7"):
@@ -1294,7 +1417,8 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v8 2026-12-25" if K.get("v8") else
+             version=np.array("walk_ref_analytic v9 2026-12-25" if K.get("v9") else
+                              "walk_ref_analytic v8 2026-12-25" if K.get("v8") else
                               "walk_ref_analytic v7 2026-12-24" if K.get("v7") else
                               "walk_ref_analytic v6 2026-12-24" if K.get("v6") else
                               "walk_ref_analytic v5 2026-12-24" if K.get("v5") else
@@ -1422,7 +1546,8 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic8" if K.get("v8") else "analytic7" if K.get("v7") else
+    extra = (dict(walk_ref="analytic9" if K.get("v9") else "analytic8" if K.get("v8") else
+                  "analytic7" if K.get("v7") else
                   "analytic6" if K.get("v6") else
                   "analytic5" if K.get("v5") else
                   "analytic4" if K.get("v4") else "analytic3" if K.get("v3") else
@@ -1782,14 +1907,17 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v8=False):
+def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v8=False, v9=False):
     P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
+          **V8_PARAMS, **V8_PARAMS_SET, **V9_PARAMS, **V9_PARAMS_SET} if v9 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
           **V8_PARAMS, **V8_PARAMS_SET} if v8 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET} if v7 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS} if v6 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
          else dict(V2_PARAMS) if v2 else {})
+    v8 = v8 or v9
     v7 = v7 or v8
     v6 = v6 or v7
     v5 = v5 or v6
@@ -1800,7 +1928,7 @@ def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v
         k, _, v = it.partition("=")
         if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
                 and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS) and not (v6 and k in V6_PARAMS) \
-                and not (v7 and k in V7_PARAMS) and not (v8 and k in V8_PARAMS):
+                and not (v7 and k in V7_PARAMS) and not (v8 and k in V8_PARAMS) and not (v9 and k in V9_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1833,6 +1961,9 @@ def main(argv=None):
         p.add_argument("--v8", action="store_true",
                        help="the analytic controller v8 (v7 + V8_PARAMS: the forward range sensor as a second "
                             "wall trigger; section 28)")
+        p.add_argument("--v9", action="store_true",
+                       help="the analytic controller v9 (v8 + V9_PARAMS: the range trigger's own reaction, a turn "
+                            "without v8's back-off; section 29)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1855,7 +1986,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6, a.v7, a.v8)
+    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6, a.v7, a.v8, a.v9)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -1895,7 +2026,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V8 if a.v8 else WALK_REF_V7 if a.v7 else WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+        print(record(a.out or (WALK_REF_V9 if a.v9 else WALK_REF_V8 if a.v8 else WALK_REF_V7 if a.v7 else WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
                                else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))
