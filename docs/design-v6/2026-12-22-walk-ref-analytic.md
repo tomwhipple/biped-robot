@@ -6410,6 +6410,60 @@ with d0 and so on):
 
 R7's kick range (0.06–0.6) stays.
 
+### 27.6 What to deploy
+
+**Deploy `robot_v9_walk_r7_labc_s128r24d1` (R7 seed 84, distil d1) on controller v7** (`walk_ref` `analytic7`: v6 with
+the turn rate capped at 0.5 rad/s). The policy is section 25's candidate; the controller is the one change of this
+section that holds on 128 seeds (27.1). Six R7 seeds and three R13 seeds produced no student that beats it on 128
+seeds (27.4, 27.5). Of the six finalists it is the only one with no open-floor fall in 128 seeds and no onset fall in the rock probe.
+
+**Its scorecard on v7** (both chains; v6's where marked):
+
+| measure | `measured` | `off` |
+|---|---|---|
+| 8-seed referee grade: line / steps L / R / turn / push | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| wander (up) / route (pass) / cables (pass) | 1 (7) / 0 (8) / 1 (7) | 1 (7) / 0 (8) / 1 (6) |
+| walking falls of 64, room passes of 24 | 2, 22 | 2, 21 |
+| b1r gate / beats the zero-action reference | PASS / yes | PASS / yes |
+| in-range probe 0.12 / 0.18 / 0.24 m/s (8 seeds) | 1.00 / 1.25 / 1.25 m, 0 falls | 1.04 / 1.29 / 1.29 m, 0 falls |
+| lean, `line_1m` median (1.4–1.6 s) | 1.7° | 1.6° |
+| lean 507 / 607 / 707 (onset) | 3.9 / 2.5 / 5.3° | 3.9 / 2.5 / 5.4° |
+| seed 707 open-floor falls | 0 | 0 |
+| drift, 16 straight walks (= v6) | 9.3°/m mean (median 8.3), 5 of 16 left, 0 falls | – |
+| 64 seeds: line / push / wander / route / cables | 0 / 0 / 8 / 0 / 9 = **17 of 320** | 0 / 0 / 6 / 0 / 6 = **12** |
+| 64-seed probe 0.12 / 0.18 / 0.24 (falls, m) | 0, 0.92 / 0, 1.24 / 0, 1.23 | 0, 0.99 / 0, 1.24 / 0, 1.25 |
+| 128 seeds: line / push / wander / route / cables | 0 / 0 / 13 / 0 / 19 = **32 of 640** | 0 / 0 / 15 / 0 / 15 = **30** |
+| wall, 128 seeds: touching episodes survived | 95 / 108 (88 %) | 96 / 111 (86 %) |
+| fresh 8-seed pass (128-seed rates) | 0.96 | 0.94 |
+| rock probe (onset / all falls of 192; = v6) | plain 0 / 0; ±2 0 / 1; ±3 0 / 0; ±4 **0 / 1** of 384 | – |
+| kicks 0.03–0.3 at 0.12 / at 0.24 m/s (of 32) | 5 / 3 | – |
+| kicks 0.06–0.6 at 0.12 (of 32) | 28 | – |
+| one kick 0.2–0.3 / 0.3–0.4 m/s at 0.12 (of 64) | 1 / 2 | – |
+
+The rock probe's three falls in 1536 starts are all late, at 0.12 m/s, none in the first 4 s. **The runner-up** is
+R7 seed 87 d2 on v7 (27.4): level on falls, faster (1.01 / 1.32 / 1.33 m in range) and straighter (6.1°/m), with
+3 / 3 rock falls at ±4° and 7 of 32 kicks at 0.24 m/s.
+
+**What simulation cannot improve further without hardware measurements:**
+- **The cables are the largest fall source left** (19 of the candidate's 32 falls in 640 `measured` episodes; no
+  recipe, seed or controller here moves them beyond the noise: 27.1, 27.3, 27.5). Their height, diameter, stiffness
+  and friction in the lab model are guesses. The lab's real cable runs need measuring (height above the floor and
+  how they move when stepped on) before training on them can mean anything.
+- **Servo calibration error.** The rock probe and the stand calibration (`cal_*`) assume zero-offset errors up to
+  ±4° per pitch joint. The real robot's offsets after its calibration routine, and how they drift with temperature,
+  set whether that range is right; the onset falls of other students (27.2, 27.5) all come from that corner.
+- **Encoder noise and the servo chain.** `measured` is fitted from step responses and probably double-counts the
+  joint's own rise; the fast servo's dead time depends on step size (Still open). Encoder quantization, noise and
+  the joint's response at stride amplitude need a bench log from the real servos.
+- **The range sensor.** Wall survival (86–88 %) and the wander falls (13–15 of 128) depend on the simulated sensor's
+  range, beam width, noise and latency, and on when the reaction fires. The real sensor's characteristics on the
+  lab's walls and furniture need measuring.
+- **Kicks above 0.3 m/s** are beyond what the robot can catch at 0.15 m/s top speed (28 of 32 for every student,
+  both arms): a limit of the plant, not of training.
+- **The noise floor.** At 64 seeds a difference of fewer than about 5 falls per card is not a result, and at 128
+  seeds the finalists are level. Ranking them further in simulation would cost compute without changing the choice.
+  Real-robot runs are the next measurement.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
