@@ -6313,6 +6313,103 @@ Seed 87 d2's advantages are speed (in-range 1.01 / 1.32 / 1.33 m against 0.92 / 
 128 against 27) and heading (6.1 against 9.3°/m; lean 1.5 against 1.7°). It is **the runner-up**: the better choice
 if the robot's walks turn out to be too slow or to wander in heading, not on falls.
 
+### 27.5 R13: the R7 line with training kicks 0.06–0.3 (seeds 84 / 85 / 86; graded on v6 and v7)
+
+`robot_v9_walk_r13_labc`, `_s1`, `_s2`: R7's flag line with `--kick-range 0.06,0.3` (R7 0.06–0.6), trained on v3,
+300M, three stock distils each; graded on v6 and v7 by copy dirs as R7. **Hypothesis:** with the uncatchable kicks
+gone the policy spends less of its capacity bracing, so fewer room falls (cables first), without more falls under the
+kick probe. (R6K, §18.5, narrowed R6's kicks to 0.03–0.3 and lost on room falls.)
+
+**Controller check:** every family's zero action on v6 and v7 equals seed 84's card for card on both chains, and the
+v6 one equals `za_analytic6_8`; the students' envs are v6 (`wz_max` 0.7) and v7 (0.5) as in 27.1.
+
+**The teachers** train to a much higher return than R7's: eval episode 458 (410–464), 458 (432–474), 452 (401–469) at
+303M, reward per step 5.86 / 5.74 / 5.77 (R7's six seeds 328–360, 5.39–5.42). The kicks R7 cannot catch cost it
+reward that R13 does not pay; the higher return does not buy fewer falls (below).
+
+**Section 19's gate per family** (students meeting the term, of 3; `off` / `measured`; v7 = v6 where one number is
+given; R7 on the same seed from 25.2 and 27.1 in the last columns):
+
+| term | s84 v6 | s84 v7 | s85 v6 | s85 v7 | s86 v6 | s86 v7 | R7 s84–86 v6 / v7 |
+|---|---|---|---|---|---|---|---|
+| b1r gate | 3 / 3 | 3 / 3 | 3 / 3 | 3 / **2** (d0: wander 3 falls) | **2** (d0: wander 3 falls) / 3 | 3 / 3 | 9 / 9, 9 / 9 |
+| beats the zero-action reference | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 7 / 9, 7 / 9 |
+| lean ≤ 3° (`line_1m` median) | 3 (1.5–1.6°) / 3 (1.5–1.7°) | = | 3 (2.1–2.3°) / 3 (2.3–2.5°) | = | 3 (1.1–1.3°) / 3 (1.1°) | = | 9 / 9 (1.0–2.1°) |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | = | `measured` steps L 1 (d1) | = | every card 0 | = | every card 0 |
+| drift ≤ 15°/m (16 seeds) | 3 (9.2–14.9) | = | 3 (6.0–11.7; 12–14 of 16 turn left) | = | 3 (8.4–9.6; 12–14 of 16 turn left; d1 falls in 1 of 16) | = | 9 (7.1–12.5) |
+| all five (`measured`) | 3 | 3 | 3 | 2 | 3 | 3 | 9, 9 |
+| walking falls of 192, `off` → `measured` | 4 → 8 | 3 → 3 | 6 → 9 | 3 → 9 | 7 → 8 | 2 → 4 | per seed 1 → 3, 5 → 5, 2 → 6 (v6); 2 → 7, 3 → 5, 2 → 5 (v7) |
+| in-range travel `measured`, m | 1.08 / 1.35 / 1.33 | = | 1.06 / 1.33 / 1.35 | = | 1.00 / 1.28 / 1.29 | = | 0.92–1.01 / 1.24–1.29 / 1.23–1.28 |
+| kicks 0.03–0.3 at 0.12 m/s, of 96 | **23** | 23 | **21** | 21 | **24** | 24 | 16 / 14 / 12 |
+
+**Cables on 64 seeds, all students** (`measured`, falls of 192 per family; paired with R7's same-seed students, d0
+with d0 and so on):
+
+| family | R13 v6 | R7 v6 | saved / lost | R13 v7 | R7 v7 | saved / lost |
+|---|---|---|---|---|---|---|
+| seed 84 | 51 (17 / 16 / 18) | 25 (6 / 7 / 12) | 16 / 42 | 35 (10 / 14 / 11) | 38 (12 / 9 / 17) | 31 / 23 |
+| seed 85 | 36 (11 / 14 / 11) | 38 (12 / 12 / 14) | 29 / 27 | 36 (11 / 14 / 11) | 40 (15 / 12 / 13) | 24 / 20 |
+| seed 86 | 52 (18 / 15 / 19) | 29 (11 / 7 / 11) | 13 / 36 | 43 (12 / 13 / 18) | 22 (5 / 10 / 7) | 12 / 33 |
+| **three seeds** | **139** | **92** | **58 / 105** | **114** | **100** | **67 / 76** |
+
+**Best students** (by the 8-seed `measured` grade, ties by the 32-seed sample: seed 84 d2, seed 85 d2 (tied with d0 on v6, d2 by the 32-seed line fall of d0), seed 86 d1 (v7: tied with d2, d1 by 32 seeds, 7 against 10)),
+64 seeds, falls of 64 (passes in brackets):
+
+| subject | ctrl | chain | line / push / wander / route / cables | of 320 | wall survived | probe 0.12 / 0.18 / 0.24 (falls, m) | fresh 8-seed pass |
+|---|---|---|---|---|---|---|---|
+| R13 s84 d2 | v6 | measured | 0 / 0 / 10 / 4 / 18 | 32 | 46 / 56 (82 %) | 3, 0.99 / 1, 1.30 / 0, 1.31 | 0.87 |
+| R13 s84 d2 | v6 | off | 0 / 0 / 6 / 4 / 8 | 18 | 51 / 57 (89 %) | 1, 1.01 / 0, 1.32 / 0, 1.32 | 0.96 |
+| R13 s84 d2 | v7 | measured | 0 / 0 / 5 / 0 / 11 | 16 | 49 / 54 (91 %) | (= v6) | 0.98 |
+| R13 s84 d2 | v7 | off | 0 / 0 / 11 / 0 / 4 | 15 | 43 / 54 (80 %) | (= v6) | 0.86 |
+| R13 s85 d2 | v6 | measured | 0 (40) / 0 / 10 / 2 / 11 | 23 | 52 / 62 (84 %) | 0, 1.00 / 0, 1.32 / 0, 1.32 | 0.88 |
+| R13 s85 d2 | v6 | off | 0 (45) / 0 / 11 / 4 / 17 | 32 | 51 / 62 (82 %) | 0, 1.07 / 0, 1.33 / 0, 1.34 | 0.85 |
+| R13 s85 d2 | v7 | measured | 0 / 0 / 8 / 0 / 11 | 19 | 52 / 60 (87 %) | (= v6) | 0.93 |
+| R13 s85 d2 | v7 | off | 0 / 0 / 5 / 0 / 9 | 14 | 53 / 58 (91 %) | (= v6) | 0.98 |
+| R13 s86 d1 | v6 | measured | 1 / 1 / 14 / 3 / 15 | 34 | 42 / 56 (75 %) | 4, 0.93 / 0, 1.24 / 2, 1.25 | 0.75 |
+| R13 s86 d1 | v6 | off | 1 / 1 / 16 / 4 / 15 | 37 | 43 / 59 (73 %) | 2, 0.98 / 1, 1.22 / 1, 1.23 | 0.67 |
+| R13 s86 d1 | v7 | measured | 1 / 1 / 8 / 0 / 13 | 23 | 46 / 54 (85 %) | (= v6) | 0.93 |
+| R13 s86 d1 | v7 | off | 1 / 1 / 8 / 0 / 10 | 20 | 50 / 58 (86 %) | (= v6) | 0.93 |
+| **R13, three best** | v6 / v7 | measured | | **89 / 58** of 960 | | | |
+| **R13, three best** | v6 / v7 | off | | **87 / 49** | | | |
+| R7, three best (25.2, 27.1) | v6 / v7 | measured | | 49 / 55 | | | |
+| R7, three best | v6 / v7 | off | | 53 / 44 | | | |
+| R7 (candidate) s84 d1 | v7 | measured / off | 0 / 0 / 8 / 0 / 9; 0 / 0 / 6 / 0 / 6 | 17 / 12 | 88 % / 86 % (128 seeds) | 0, 0.92 / 0, 1.24 / 0, 1.23 | 0.93 / 0.97 |
+
+- **Rock probe** (`measured`, onset / all falls of 192 per row; v6 = v7): s84 d2 plain 0 / 4, every rock 1 / 1–1 / 3,
+  ±4 2 / 3 of 384 (an onset fall at 0.12 m/s at each rock); s85 d2 plain 0 / 0, ±4 0 / 1; s86 d1 plain 1 / 6, every rock 0–1 / 5–6, ±4 1 / 11 of 384 (side falls, 1307 at onset) (R7's three
+  best: ±4 0 / 1, 1 / 5, 0 / 0).
+- **Kicks, best students** (`measured`, of 32 / single kicks of 64): 0.03–0.3 at 0.24 m/s 7 / 7 / 7 (R7's three
+  best 3 / 4 / 4); 0.06–0.6 at 0.12 29 / 28 / 29 (R7 28); one kick of 0.2–0.3 m/s at 0.12 m/s 3 / 3 / 8,
+  of 0.3–0.4 6 / 8 / 9 (R7's three best on v7 1 / 4 / 2 and 2 / 8 / 5).
+- **On 128 seeds against the candidate** (v7, five cards, falls of 640): s84 d2 42 `measured` / 29 `off` (candidate
+  32 / 30; s84 d2 also falls twice on line, once on push, once on the route under `measured`); s85 d2 36 / 33 (wander
+  15 / 16, cables 21 / 16; line 1 under `off`). Neither is better.
+
+**The arm against R7 on the same seeds** (nine students each; 8 seeds unless stated):
+
+| measure | R13 v6 | R7 v6 | R13 v7 | R7 v7 |
+|---|---|---|---|---|
+| b1r gate `off` / `measured` | 8 / 9 | 9 / 9 | 9 / 8 | 9 / 9 |
+| all five (`measured`) | 9 | 9 | 8 | 9 |
+| walking falls of 576, `off` → `measured` | 17 → 25 | 8 → 14 | 8 → 16 | 7 → 17 |
+| cables, 64 seeds, all nine (`measured`, of 576) | **139** (58 saved / 105 lost) | 92 | 114 (67 / 76) | 100 |
+| kicks 0.03–0.3 at 0.12 m/s (of 288) | **68** | 42 | 68 | 42 |
+| best three, five cards on 64 seeds (`measured` / `off`, of 960) | 89 / 87 | 49 / 53 | 58 / 49 | 55 / 44 |
+| in-range travel `measured` (m) | 1.00–1.08 / 1.28–1.35 / 1.29–1.35 | 0.92–1.01 / 1.24–1.29 / 1.23–1.28 | = | = |
+
+**Verdict: R13's hypothesis is not supported, on either half.**
+- **No fewer room falls:** the cables get worse on v6 (139 against 92 of 576 on 64 seeds; 58 saved, 105 lost) and
+  are level-to-worse on v7 (114 against 100). The 8-seed walking falls, all but one in the room, agree on v6 (17 → 25 against 8 → 14).
+- **More falls under the kick probe:** 68 against 42 of 288 at 0.12 m/s, 7 / 7 / 7 against 3 / 4 / 4 of 32 at
+  0.24 m/s for the best students, and one 0.2–0.3 m/s kick fells 3 / 3 / 8 of 64 against 1 / 4 / 2. Training without
+  the 0.3–0.6 m/s kicks leaves the policy less able to take the catchable ones too.
+- **What it gains is speed** (in-range travel 0.05–0.1 m more; `line_1m` passes 23–40 of 64 against 13–25) and a
+  higher training return. As with R6K (§18.5), narrowing the training kicks buys travel and costs falls.
+- On v7 the gap shrinks (best three 58 / 49 against 55 / 44), but no R13 student beats the candidate on 128 seeds,
+  and seed 86's best has open-floor, probe and rock falls the candidate does not.
+
+R7's kick range (0.06–0.6) stays.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
