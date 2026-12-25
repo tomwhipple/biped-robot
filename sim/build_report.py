@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-25 card: night 65 -- slip read at the sole closed; 12 s walks reverse the candidate choice; tonight longer command holds.
+fig_1225 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24', ['line_1m'],
+                 'robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24_line_1m',
+                 'the new lead candidate (IZ seed 106, student d0): no spin in 64 long walks on either plant'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2_line_1m',
+                 'yesterday\'s lead (seed 136, d2): fine on short walks, turns away on long ones on the harder plant'),
+    video_figure('robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss_s1_s128r24_line_1m',
+                 'slip read at the sole, seed 130: walks like the usual recipe; the feet drag as much'),
+] if f)
 # 2026-12-24 card: night 64 -- L3 / SL closed; new lead candidate on the one-yield plant; tonight the slip-at-sole arm.
 fig_1224 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2', ['line_1m'],
@@ -1589,6 +1601,17 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·25 · night 65: long walks tell a different story</span></p>
+    <p><b>Walking 12 seconds instead of 4 changes which policy is best.</b> Yesterday's lead student spins in 33 of 64 long walks on the harder plant. A student we already had (seed 106 of the sister recipe) spins in none of 64, on both plants, and is the new lead candidate. Nothing falls, and nothing is flashed.</p>
+    <p><b>A likely reason:</b> training never holds one command for more than 4.5 seconds. Tonight trains the usual recipe with holds of up to 9 seconds, on nine seeds.</p>
+    <p><b>Reading the foot's slip at the sole does no harm and does not help.</b> The feet drag as much as before (0.36 against 0.37; we wanted 0.27), so the recipe stays as it is.</p>
+    <p><b>A correction:</b> the &ldquo;spin guard trips&rdquo; on these cards count body rates over 1.5 rad/s. The robot's guard has allowed 3.0 while walking since November 5, so they mark a spin, not a stop.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1225}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·24 · night 64: a higher step spins more, and a new lead student</span></p>
     <p><b>The higher target step is closed, and so is the slower rhythm.</b> On three seeds the higher step lifts the feet more on the training plant, yet it trips the
