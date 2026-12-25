@@ -6172,6 +6172,147 @@ all five terms), lean, drift, the probe, the open-floor cards, the kicks, the wa
 and cables. Under `off` it is better on 128 seeds (108 → 99); under `measured` level (110 → 111). The rock and onset
 behaviour is unchanged by construction (straight commands; the candidate's rock probe on v7 is in 27.6).
 
+### 27.2 Three more seeds of the R7 recipe (seeds 87 / 88 / 89; graded on v6 and v7)
+
+`robot_v9_walk_r7_labc_s3`, `_s4`, `_s5`: R7's flag line byte for byte (`--walk-ref analytic3`, residual 0.15, pitch
+0.05, kicks 0.06–0.6, lab world, 300M) with `--seed` 87 / 88 / 89, three stock distils each. Graded as 25.2 (8 seeds,
+both chains, drift, kicks, the 32-seed sample for all three, then the best student's 64-seed samples, wall, rock and
+kick probes), on v6 and on v7.
+
+**Controller check, every family:** the referee builds v6 (`wz_max` 0.7) and v7 (0.5) from the copy dirs; the zero
+action on each teacher's config equals seed 84's card for card and seed for seed on both chains and both
+controllers, and the v6 one equals `za_analytic6_8`.
+
+**Section 19's gate per family** (students meeting the term, of 3; `off` / `measured`; v7 = v6 wherever one number
+is given):
+
+| term | seed 87 v6 | seed 87 v7 | seed 88 v6 | seed 88 v7 | seed 89 v6 | seed 89 v7 |
+|---|---|---|---|---|---|---|
+| b1r gate | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 |
+| beats the zero-action reference | 3 / 3 | 3 / 3 | 1 / 3 (d0, d2: 1.25–1.27 m against 1.28) | 1 / 3 | **0** / 3 (travel 1.16–1.28 m at 0.18; probe falls) | **0** / 3 |
+| lean ≤ 3° (`line_1m` median) | 3 (1.3–1.5°) / 3 (1.4–1.5°) | = | 3 (1.1°) / 3 (1.0°) | = | 3 (1.2–1.3°) / 3 (1.0°) | = |
+| seed 707 open-floor falls ≤ 1 of 3 per card | every card 0 | every card 0 | every card 0 | every card 0 | **`off`: line, steps L, push 3 of 3**; `measured` line 1 | = |
+| drift ≤ 15°/m (16 seeds, `measured`) | 3 (6.1–8.7) | = | 3 (5.9–7.5) | = | 3 (4.5–5.0) | = |
+| all five (`measured`) | **3** | **3** | **3** | **3** | 3 (the 707 term fails under `off`) | 3 (idem) |
+| walking falls of 192, `off` → `measured` | 4 → 6 | 4 → 3 | 6 → 6 | 4 → 4 | 13 → 9 | 17 → 4 |
+| of which wander / cables (`measured`) | 0 / 6 | 0 / 3 | 3 / 3 | 2 / 2 | 0 / 7 | 1 / 2 |
+| kicks 0.03–0.3 at 0.12, of 96 | 12 | 12 | 12 | 12 | 22 | 22 |
+
+- **Seed 87** is the cleanest family of the six on 8 seeds: no wander fall under `measured`, every fall a cable,
+  22 of 22 touching episodes survived (v6). 32 seeds `measured`: d0 / d1 / d2 11 / 7 / 6 of 160 on v6, 6 / 5 / 7 on v7.
+  Its students walk faster than R7's (in-range 1.07 / 1.35 / 1.35 m against R7's 1.00–1.07 / 1.25–1.31) and straighter
+  (6.1–8.7°/m, 3–5 of 16 left). Teacher: eval episode 328 (313–356) at 303M, reward per step 5.40; walking falls 0 / 1.
+- **Seed 88** passes everything but beats-v6 under `off` (as R7 seed 84 does: 0.18 / 0.24 m/s travel 0.01–0.03 m short).
+  Lean 1.0–1.1°, with seeds 86 and 89 the lowest. 32 seeds `measured`: 14 / 8 / 9 (v6), 8 / 5 / 5 (v7). Teacher 360 (317–368),
+  5.42; walking falls 1 / 2.
+- **Seed 89 is the weak one.** Under `off` all three students fall on seed 707 on the open floor (line, steps L, push;
+  side and forward at 5.5–12 s), and the probe falls once at 0.18 and 0.24 m/s on both chains; its students travel
+  less at 0.18 m/s (1.16–1.28 m) and most of the falls are sideways. The pitch-chain |a| is R7's (0.125), but the
+  roll / yaw channels are a quarter smaller (0.11 against 0.14–0.15). 32 seeds `measured`: 11 / 12 / 16 (v6), 7 / 7 / 13
+  (v7). Teacher 343 (295–360), 5.39; walking falls 6 / 8 (the weakest teacher of the six).
+- **The kick probe** is the same on both controllers in every student (4 / 4 / 4, 4 / 4 / 4, 6 / 8 / 8).
+
+**Best students and their margin** (best by the 8-seed `measured` grade, ties by the 32-seed sample: seed 87 d2 (0
+falls on both controllers), seed 88 d1 (v6 0; v7 1, tied with d2 on 8 and 32 seeds), seed 89 d0 (v6 2, v7 0, each
+tied with d1, d0 by 32 seeds and room passes)). 64 seeds, falls of 64 (passes):
+
+| subject | ctrl | chain | line / push / wander / route / cables | of 320 | wall survived | probe 0.12 / 0.18 / 0.24 (falls, m) | fresh 8-seed pass |
+|---|---|---|---|---|---|---|---|
+| s87 d2 | v6 | measured | 0 / 0 / 7 / 1 / 13 | 21 | 51 / 58 (88 %) | 0, 1.01 / 1, 1.32 / 0, 1.33 | 0.95 |
+| s87 d2 | v6 | off | 0 / 0 / 7 / 1 / 10 | 18 | 53 / 60 (88 %) | 0, 1.01 / 0, 1.32 / 0, 1.32 | 0.95 |
+| s87 d2 | v7 | measured | 0 / 0 / 8 / 0 / 12 | 20 | 50 / 58 (86 %) | (= v6) | 0.93 |
+| s87 d2 | v7 | off | 0 / 0 / 6 / 0 / 6 | **12** | 53 / 59 (90 %) | (= v6) | 0.97 |
+| s88 d1 | v6 | measured | 1 / 1 / 7 / 1 / 16 | 26 | 47 / 54 (87 %) | 0, 0.97 / 1, 1.25 / 1, 1.25 | 0.95 |
+| s88 d1 | v6 | off | 0 / 0 / 9 / 2 / 10 | 21 | 46 / 55 (84 %) | 0, 0.99 / 0, 1.27 / 0, 1.26 | 0.91 |
+| s88 d1 | v7 | measured | 1 / 1 / 6 / 0 / 11 | 19 | 47 / 53 (89 %) | (= v6) | 0.97 |
+| s88 d1 | v7 | off | 0 / 0 / 7 / 0 / 6 | 13 | 48 / 55 (87 %) | (= v6) | 0.95 |
+| s89 d0 | v6 | measured | 0 / 0 / 7 / 4 / 19 | 30 | 52 / 58 (90 %) | 3, 0.93 / 1, 1.25 / 0, 1.27 | 0.94 |
+| s89 d0 | v6 | off | 2 / 1 / 9 / 6 / 16 | 34 | 48 / 56 (86 %) | 5, 0.90 / 2, 1.23 / 1, 1.23 | 0.88 |
+| s89 d0 | v7 | measured | 0 / 0 / 6 / 1 / 13 | 20 | 52 / 58 (90 %) | 3, 0.93 / 1, 1.25 / 0, 1.27 | 0.97 |
+| s89 d0 | v7 | off | 2 / 1 / 8 / 2 / 11 | 24 | 49 / 56 (88 %) | 5, 0.90 / 2, 1.23 / 1, 1.23 | 0.93 |
+
+- **Rock probe** (`measured`, onset / all falls of 192 per row; v6 = v7 row for row): s87 d2 plain 1 / 1 (2307 at
+  0.18 m/s, a side fall at 4.2 s), ±2 2 / 2, ±3 2 / 2, **±4 3 / 3 of 384**, every fall inside the first 4 s of walking;
+  s88 d1 plain 0 / 2, ±4 0 / 1; s89 d0 plain 1 / 4, ±4 1 / 8 (side falls at 0.12 m/s, mostly 1307, 3707 and 5307 at every rock).
+  The candidate: plain 0 / 0, ±4 0 / 1.
+- **Kicks** (`measured`, of 32): 0.03–0.3 at 0.24 m/s s87 d2 7, s88 d1 3, s89 d0 7 (candidate 3); 0.06–0.6 at 0.12
+  28 / 29 / 27 (candidate 28).
+
+### 27.3 The R7 recipe over six seeds (18 students)
+
+**Per term** (students meeting it, of 18; seeds 84–86 from 25.2 and 27.1, seeds 87–89 from 27.2):
+
+| term | v6 `off` | v6 `measured` | v7 `off` | v7 `measured` |
+|---|---|---|---|---|
+| b1r gate | **18** | **18** | **18** | **18** |
+| beats the zero-action reference | 11 (seed 84 d0, d2; seed 88 d0, d2; seed 89 all: travel) | **18** | 11 | **18** |
+| lean ≤ 3° | 18 (1.1–2.1°) | 18 (1.0–2.1°) | 18 | 18 |
+| seed 707 open-floor falls ≤ 1 of 3 per card | 15 (seed 89 fails line / steps L / push) | 18 | 15 | 18 |
+| drift ≤ 15°/m (16 seeds, `measured`) | – | **18** (4.5–12.5°/m, mean 8.1) | – | 18 |
+| **all five under `measured`** | – | **18** | – | **18** |
+
+**Falls on 8 seeds, per 9 students** (`off` → `measured`, of 576; R7's three seeds and the three new ones):
+
+| set | v6 | v7 | of which, v7: wander / route / cables / open floor (`measured`) |
+|---|---|---|---|
+| seeds 84–86 (R7, 9 students) | 8 → 14 | 7 → 17 | 4 / 0 / 13 / 0 |
+| seeds 87–89 (9 students) | 23 → 21 | 25 → 11 | 3 / 0 / 7 / 1 |
+| **six seeds, per 9** | **15.5 → 17.5** | **16 → 14** | 3.5 / 0 / 10 / 0.5 |
+| R12 (25.6, trained on v6) | 20 → 21 | – | |
+| R7 on v3 (§20.6) | 22 → 34 | – | |
+
+Seed 89 carries 13 of the new seeds' 23 `off` falls on v6 (9 of them seed 707 on the open floor); without it the new
+seeds read 10 → 12 (v6) and 8 → 7 (v7) per six students.
+
+**The 64-seed margin of each seed's best student** (five cards, falls of 320, `measured` / `off`):
+
+| seed (best) | v6 | v7 | fresh 8-seed pass v7 `measured` / `off` |
+|---|---|---|---|
+| 84 (d1, the candidate) | 12 / 19 | 17 / 12 | 0.93 / 0.97 |
+| 85 (d2) | 20 / 18 | 19 / 18 | 0.97 / 0.85 |
+| 86 (d1) | 17 / 16 | 19 / 14 | 0.93 / 0.95 |
+| 87 (d2) | 21 / 18 | 20 / 12 | 0.93 / 0.97 |
+| 88 (d1) | 26 / 21 | 19 / 13 | 0.97 / 0.95 |
+| 89 (d0) | 30 / 34 | 20 / 24 | 0.97 / 0.93 |
+| **six seeds** | 126 / 126 of 1920 (12–30 / 16–34 each) | **114 / 93 of 1920** (17–20 / 12–24 each) | |
+
+- **The recipe replicates.** Every one of the 18 students passes the b1r gate on both chains and both controllers,
+  and all five gate terms under `measured`. On v7 the six best students fall 17–20 of 320 under `measured`, a spread
+  no larger than the 64-seed noise (§26: ± about 5 per card). The seed-to-seed difference is in `off` and in seed
+  89's open floor, not in the room.
+- **v7 narrows the spread:** 126 / 126 → 114 / 93 over the six best students. Most of it is the route (v6 1–6 route
+  falls per subject and chain, v7 0–2; seed 89 d0 4 → 1 and 6 → 2) and seed 88 / 89's cables, which are noise per
+  subject (27.1).
+- **Seed 89 is the recipe's tail:** the first R7-recipe family to fall on the open floor (707 under `off`, probe
+  falls, side falls in the rock probe at every rock). One seed in six.
+
+### 27.4 Is a new student a better deploy candidate?
+
+The three closest on v7's 64-seed sample (the candidate 17 / 12, seed 87 d2 20 / 12, seed 88 d1 19 / 13) on 128 seeds
+of all five cards (v7; falls of 128, passes in brackets):
+
+| subject | chain | line | push | wander | route | cables | of 640 | saved / lost against the candidate |
+|---|---|---|---|---|---|---|---|---|
+| **candidate (R7 s84 d1)** | measured | 0 (27) | 0 | 13 | 0 | 19 | **32** | – |
+| s87 d2 | measured | 0 (74) | 1 | 12 | 0 | 21 | 34 | 20 / 22 |
+| s88 d1 | measured | 1 | 1 | 10 | 0 | 19 | 31 | 21 / 20 |
+| **candidate** | off | 0 (42) | 0 | 15 | 0 | 15 | **30** | – |
+| s87 d2 | off | 0 (68) | 0 | 11 | 0 | 13 | 24 | 19 / 13 |
+| s88 d1 | off | 0 | 0 | 10 | 0 | 16 | 26 | 19 / 15 |
+
+**No new student is a better deploy candidate.** On 128 seeds the three are level under `measured` (32 / 34 / 31 of 640;
+saved and lost balance), and the `off` lead of seed 87 d2 (24 against 30) is 19 saved against 13 lost, inside the
+noise. Where they differ outside the card counts, the candidate is the safer:
+- **Open floor:** 0 falls in 448 line, push and probe episodes per chain (128 + 128 + 3 × 64); s88 d1 falls once on line and push (the same
+  draw) and once at 0.18 and 0.24 m/s in the probe; s87 d2 once on push and once in the probe.
+- **Rock / onset:** 0 / 1 of 384 at ±4°, no onset fall in 192 plain starts; s87 d2 has 3 / 3 at ±4° and an onset fall
+  on the plain floor, all in the first 4 s of walking.
+- **Kicks at 0.24 m/s:** 3 of 32 against s87 d2's 7.
+
+Seed 87 d2's advantages are speed (in-range 1.01 / 1.32 / 1.33 m against 0.92 / 1.24 / 1.23; `line_1m` passes 74 of
+128 against 27) and heading (6.1 against 9.3°/m; lean 1.5 against 1.7°). It is **the runner-up**: the better choice
+if the robot's walks turn out to be too slow or to wander in heading, not on falls.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
