@@ -657,7 +657,8 @@ def make_parser():
                         "(v4 + a 0.08 s wall ramp-in and walk-onset terms) sim/walk_ref_v6ar_v5.npz, 'analytic6' = "
                         "version 6 (v5 + the stand's per-leg calibration estimate from the leg servos' error, "
                         "#417 section 24) sim/walk_ref_v6ar_v6.npz, 'analytic7' = version 7 (v6 + section 26's "
-                        "changes) sim/walk_ref_v6ar_v7.npz, or an "
+                        "changes) sim/walk_ref_v6ar_v7.npz, 'analytic8' = version 8 (v7 + the forward range "
+                        "sensor as a second wall trigger; needs --range-sensor; section 28) sim/walk_ref_v6ar_v8.npz, or an "
                         "npz path (absolute or under "
                         "sim/). Evaluated every tick at the command and the gait clock; the "
                         "imitation reference (--w-mimic) tracks it instead of the joint "
@@ -683,6 +684,22 @@ def make_parser():
                         "policy still has 12 actions and the same 165 observations. Default off "
                         "(bit-identical); config.json records walk_ref_residual_pitch_react, the "
                         "referee and the distil inherit it")
+    p.add_argument("--range-sensor", action="store_true",
+                   help="#417 section 28: a simulated forward range sensor on the torso front (sim/range_sensor.py: "
+                        "a VL53-class time-of-flight ray, by default from (0.10, 0, 0.07) m in the torso frame "
+                        "tilted 15 deg down, 2 m max, 50 Hz, one tick late, noise 5 mm + 1 %%, 1 mm steps; mount "
+                        "tilt +-2 deg and bias +-10 mm per episode under DR) -- it sees the floor and the lab "
+                        "world's static geoms, never the robot. --walk-ref analytic8 triggers its wall reaction "
+                        "from it; --obs-range puts it in the observation. Default off (bit-identical); config.json "
+                        "records range_sensor (the resolved parameters), the referee and the distil inherit it")
+    p.add_argument("--range-sensor-set", default=None, metavar="K=V[,K=V]",
+                   help="needs --range-sensor: override its parameters (range_sensor.DEFAULTS: mount_x/y/z, "
+                        "tilt_deg, fan_deg, max_range, noise_mm, noise_frac, quant_mm, dropout, tilt_dr_deg, "
+                        "bias_dr_mm, tilt_off_deg, bias_mm)")
+    p.add_argument("--obs-range", action="store_true",
+                   help="needs --range-sensor (#417 section 28): the observation frame gains the nearest delivered "
+                        "range reading (m) after the command (165 -> 168 with the 3-frame history; the mirror "
+                        "loss keeps it). Default off; config.json records obs_range, the distil inherits it")
     p.add_argument("--walk-ref-feedback", action="store_true",
                    help="needs --walk-ref: the reference runs its IMU feedback (stance ankles and "
                         "torso pitch from the tilt and the gyro; walk_ref_analytic.fb_step)")
@@ -1599,6 +1616,23 @@ def build_env_kw(args):
         if not getattr(args, "walk_ref", None):
             raise SystemExit("--walk-ref-feedback needs --walk-ref")
         env_kw["walk_ref_feedback"] = True
+    if getattr(args, "range_sensor_set", None) and not getattr(args, "range_sensor", False):
+        raise SystemExit("--range-sensor-set needs --range-sensor")
+    if getattr(args, "obs_range", False) and not getattr(args, "range_sensor", False):
+        raise SystemExit("--obs-range needs --range-sensor")
+    if getattr(args, "walk_ref", None) == "analytic8" and not getattr(args, "range_sensor", False):
+        raise SystemExit("--walk-ref analytic8 needs --range-sensor (its wall reaction's second trigger)")
+    if getattr(args, "range_sensor", False):
+        _sim = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import range_sensor as _rs
+        try:
+            env_kw["range_sensor"] = _rs.parse(args.range_sensor_set or True)
+        except ValueError as e:
+            raise SystemExit(f"--range-sensor-set: {e}")
+    if getattr(args, "obs_range", False):
+        env_kw["obs_range"] = True
     if args.ctrl_physical:
         env_kw["ctrl_physical"] = True
     if args.ctrl_within_stops:
@@ -1800,7 +1834,8 @@ def main():
         # over the POLICY joints (held ones are neither observed nor acted)
         operm, osign = mirror_mod.obs_perm_signs(
             env.mj_model, ncmd=(7 if env.ext_cmd else 2),
-            hist_len=env.obs_hist_len, joints=env._act_names)
+            hist_len=env.obs_hist_len, joints=env._act_names,
+            extra=(1 if getattr(env, "obs_range", False) else 0))
         aperm, asign = mirror_mod.action_perm_signs(env.mj_model,
                                                     joints=env._act_names)
         operm_j = jp.asarray(operm); osign_j = jp.asarray(osign)

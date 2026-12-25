@@ -34,6 +34,8 @@ velocity is a pseudovector); height keeps; the gait clock convention is
 "left swings on sin>0", so the mirror is a half-cycle shift: sin,cos both
 negate; cmd (vx,vy,wz,crouch,lift,fx,fz) -> vy,wz,lift negate. History
 frames (obs_hist_len > 1) repeat the frame map block-diagonally.
+With obs_range (#417 section 28) the frame ends in one more term, the forward
+range reading from the torso's centre line: it keeps under reflection (extra=1).
 """
 import numpy as np
 
@@ -120,9 +122,10 @@ def action_perm_signs(model, joints=None):
     return perm, sign
 
 
-def frame_perm_signs(model, ncmd, joints=None):
+def frame_perm_signs(model, ncmd, joints=None, extra=0):
     """(perm, sign) over ONE obs frame (layout in module docstring).
-    joints: the policy joints (see joint_perm_signs)."""
+    joints: the policy joints (see joint_perm_signs). extra: trailing terms
+    after the command that keep under reflection (obs_range: 1)."""
     jp_, js = joint_perm_signs(model, joints)
     nj = len(jp_)
     perm, sign = [], []
@@ -147,12 +150,14 @@ def frame_perm_signs(model, ncmd, joints=None):
         block([0, 1], [1, -1], off); off += 2
     else:
         raise ValueError(f"unknown cmd width {ncmd}")
+    if extra:
+        block(list(range(int(extra))), [1] * int(extra), off); off += int(extra)   # range reading: keeps
     return np.asarray(perm, dtype=np.int32), np.asarray(sign)
 
 
-def obs_perm_signs(model, ncmd, hist_len=1, joints=None):
+def obs_perm_signs(model, ncmd, hist_len=1, joints=None, extra=0):
     """Full stacked-obs mirror: the frame map repeated per history slot."""
-    fp, fs = frame_perm_signs(model, ncmd, joints)
+    fp, fs = frame_perm_signs(model, ncmd, joints, extra)
     d = len(fp)
     perm = np.concatenate([fp + h * d for h in range(hist_len)])
     sign = np.concatenate([fs] * hist_len)
