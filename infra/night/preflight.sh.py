@@ -15,7 +15,8 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
      --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
      'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz,
      'analytic5' = sim/walk_ref_v6ar_v5.npz, 'analytic6' = sim/walk_ref_v6ar_v6.npz,
-     'analytic7' = sim/walk_ref_v6ar_v7.npz; #417)
+     'analytic7' = sim/walk_ref_v6ar_v7.npz, 'analytic8' = sim/walk_ref_v6ar_v8.npz; #417;
+     --range-sensor / --range-sensor-set / --obs-range: section 28, analytic8 needs --range-sensor)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -116,7 +117,8 @@ import paths
 kw_robot["xml_path"] = paths.resolve_plant(kw["xml"])
 from env_mjx import BimoMJXEnv
 env = BimoMJXEnv(**kw_robot)
-print("OK nq=%d rise_secs=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None)))
+print("OK nq=%d rise_secs=%s obs=%d range_sensor=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None), env.obs_size,
+                                                    getattr(env, "range_sensor", None) is not None))
 """
 
 
@@ -251,7 +253,7 @@ def check_job(jf, seen_outs, queued=None):
         named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
                  "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
                  "analytic5": "walk_ref_v6ar_v5.npz", "analytic6": "walk_ref_v6ar_v6.npz",
-                 "analytic7": "walk_ref_v6ar_v7.npz"}
+                 "analytic7": "walk_ref_v6ar_v7.npz", "analytic8": "walk_ref_v6ar_v8.npz"}
         p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
              wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
         if not os.path.exists(p):
@@ -265,6 +267,8 @@ def check_job(jf, seen_outs, queued=None):
                         ("--walk-ref-residual-pitch-react", "--walk-ref-residual-pitch"),
                         ("--walk-ref-residual-pitch-react", "--walk-ref-feedback"),
                         ("--zero-offset-rock-deg", "--zero-offset-deg"),
+                        ("--range-sensor-set", "--range-sensor"),
+                        ("--obs-range", "--range-sensor"),
                         ("--zero-offset-rock-deg", "--zero-offset-rock-prob"),
                         ("--zero-offset-rock-prob", "--zero-offset-rock-deg"),
                         ("--walk-ref-feedback", "--walk-ref")):
@@ -298,7 +302,8 @@ def check_job(jf, seen_outs, queued=None):
     except OSError:
         tm_src = ""
     for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
-                 "--walk-ref-residual-pitch-react", "--zero-offset-rock-deg", "--zero-offset-rock-prob"):
+                 "--walk-ref-residual-pitch-react", "--zero-offset-rock-deg", "--zero-offset-rock-prob",
+                 "--range-sensor", "--range-sensor-set", "--obs-range"):
         if flag in args and f'"{flag}"' not in tm_src:
             e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
     # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
@@ -324,9 +329,12 @@ def check_job(jf, seen_outs, queued=None):
             e["errors"].append("--zero-offset-rock-deg R --zero-offset-rock-prob P: expected R > 0, P in (0, 1] "
                                "and --zero-offset-deg in (0, 3]")
     if "--walk-ref-residual-pitch-react" in args and wref and wref not in (
-            "analytic3", "analytic4", "analytic5", "analytic6", "analytic7"):
+            "analytic3", "analytic4", "analytic5", "analytic6", "analytic7", "analytic8"):
         e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
-                           "--walk-ref analytic3, analytic4, analytic5, analytic6 or analytic7")
+                           "--walk-ref analytic3, analytic4, analytic5, analytic6, analytic7 or analytic8")
+    if wref == "analytic8" and "--range-sensor" not in args:
+        e["errors"].append("--walk-ref analytic8 requires --range-sensor (its wall reaction's second trigger; "
+                           "section 28)")
     if "--w-residual" in args:
         try:
             ok_ = float(getopt("--w-residual", args)) >= 0.0
@@ -403,6 +411,11 @@ def check_job(jf, seen_outs, queued=None):
     w_res = fget("--w-residual", float)
     if w_res:
         env_kw["w_residual"] = w_res      # #417: the env takes it (an old checkout's TypeError shows here)
+    if "--range-sensor" in args:
+        # #417 section 28: the env parses the parameters (range_sensor.parse), so a bad key fails here
+        env_kw["range_sensor"] = fget("--range-sensor-set", str) or True
+    if "--obs-range" in args:
+        env_kw["obs_range"] = True
     f = fget("--joint-frictionloss", float)
     if f:
         env_kw["joint_frictionloss"] = f
