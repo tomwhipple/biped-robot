@@ -132,6 +132,7 @@ void tick(State& s, const Input& in, Output& out) {
         const float tau = stepping ? kFbTauWalk : kFbTau;
         const float k = tau > 0.0f ? dtf / fmaxf(tau, dtf) : 0.0f;
         const float rate[2] = {in.gyro[1], in.gyro[0]};
+        // cppcheck-suppress knownConditionTrueFalse -- a generated constant (fb_lp 0 today); the port keeps the term
         const float kl = kFbLp > 0.0f ? dtf / fmaxf(kFbLp, dtf) : 1.0f;
         float dev[2];
         for (int i = 0; i < 2; ++i) {
@@ -190,6 +191,7 @@ void tick(State& s, const Input& in, Output& out) {
     }
 
     // ---- the tracking gains (v2): the generator walks k x the command
+    // cppcheck-suppress duplicateExpressionTernary -- a generated constant (k_back 1 today); the port keeps the term
     const float cmd3[3] = {cmdw[0] * (cmdw[0] < 0.0f ? kKBack : 1.0f), cmdw[1] * kKVy, cmdw[2] * kKWz};
 
     // ---- ref_feet
