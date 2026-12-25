@@ -2440,7 +2440,7 @@ class BimoWalkerEnv(gym.Env):
         if self.obs_range and self._rs is None:
             raise ValueError("obs_range needs range_sensor")
         if self._wr_K is not None and self._wr_K.get("v8") and self._rs is None:
-            raise ValueError("walk_ref analytic8 needs range_sensor (its wall reaction's second trigger)")
+            raise ValueError("walk_ref analytic8 / analytic9 needs range_sensor (its wall reaction's second trigger)")
         if self._rs is not None:
             self._rs_tab = _rs.world_table(self.model)
             self._rs_rng = np.random.default_rng(_rs.SALT)

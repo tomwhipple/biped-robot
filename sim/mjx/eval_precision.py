@@ -394,8 +394,8 @@ def apply_walk_ref_replay(cfg, ref="analytic", feedback=False):
 
 
 def with_range_sensor(cfg):
-    """#417 section 28: v8 (walk_ref 'analytic8' or a v8 npz) needs the forward range sensor: a config without one
-    gets the sensor's defaults (range_sensor.DEFAULTS). In place; returns cfg"""
+    """#417 sections 28-29: v8 / v9 (walk_ref 'analytic8', 'analytic9' or their npz) need the forward range sensor:
+    a config without one gets the sensor's defaults (range_sensor.DEFAULTS). In place; returns cfg"""
     ref = cfg.get("walk_ref")
     if ref and not cfg.get("range_sensor"):
         import walk_ref_analytic as WRA
@@ -3058,7 +3058,8 @@ def main():
                         "'analytic2' = the controller v2, sim/walk_ref_v6ar_v2.npz; 'analytic3' = "
                         "v3, sim/walk_ref_v6ar_v3.npz; 'analytic4' = v4, sim/walk_ref_v6ar_v4.npz; 'analytic5' = v5, "
                         "sim/walk_ref_v6ar_v5.npz; 'analytic6' = v6, sim/walk_ref_v6ar_v6.npz; 'analytic7' = v7, "
-                        "sim/walk_ref_v6ar_v7.npz; 'analytic8' = v8, sim/walk_ref_v6ar_v8.npz, with the range sensor at "
+                        "sim/walk_ref_v6ar_v7.npz; 'analytic8' = v8, sim/walk_ref_v6ar_v8.npz, and 'analytic9' = v9, "
+                        "sim/walk_ref_v6ar_v9.npz, with the range sensor at "
                         "its defaults when the run has none; or an "
                         "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
                         "action 0 -- the analytic gait open loop through the deploy chain. The "
