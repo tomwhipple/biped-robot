@@ -195,6 +195,14 @@ GAIT_FREQ_RANGE = (1.25, 1.75)
 GAIT_FREQ_MIN = 0.4       # Hz, the slowest clock a run may train at (both envs, train_mjx --gait-freq)
 
 
+def cmd_obs_slice(env):
+    """Where the command channels sit in the head (newest) observation frame, for the drivers that patch this
+    tick's command in place (eval_precision.Driver, sil_twin, eval_stand_arm). The frame ends with the command,
+    or, with obs_range (#417 section 28), with the command followed by the one range term."""
+    hi = env.obs_frame - (1 if getattr(env, "obs_range", False) else 0)
+    return slice(hi - env._ncmd, hi)
+
+
 def deploy_gait_hz(cfg=None):
     """The fixed clock a policy runs at outside training (the firmware's
     obs::kGaitFreqHz, the SIL, the grader), from its run's config.json: the
