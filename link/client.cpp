@@ -1,5 +1,6 @@
 #include "client.h"
 
+#include "linkproto/leg_pose.h"
 #include "obs/bus_map.h"
 
 #include <arpa/inet.h>
@@ -245,7 +246,7 @@ bool Link::relink(const char* host, int cmd_port, int tlm_port, bool observe) {
     last_len = 0;
     have_tlm = false;
     tlm_at_ms = -1.0;
-    tlm_count = tlm_bad = watched = 0;
+    tlm_count = tlm_bad = leg_pose_count = watched = 0;
     rate_window = 0;
     rate_hz = 0.0;
     rate_at_ms = 0.0;
@@ -334,15 +335,19 @@ void Link::poll(double now_ms) {
         const ssize_t n = recv(rx, buf, sizeof buf, MSG_DONTWAIT);
         if (n < 0) break;
         Telemetry t = {};
-        if (decodeTelemetry(buf, static_cast<size_t>(n), t) != Err::kOk) {
+        linkproto::LegPose pose;
+        if (decodeTelemetry(buf, static_cast<size_t>(n), t) == Err::kOk) {
+            tlm = t;
+            have_tlm = true;
+            tlm_at_ms = now_ms;
+            ++tlm_count;
+            ++rate_window;
+        } else if (linkproto::decodeLegPose(buf, static_cast<size_t>(n), pose) == Err::kOk) {
+            ++leg_pose_count;
+        } else {
             ++tlm_bad;
             continue;
         }
-        tlm = t;
-        have_tlm = true;
-        tlm_at_ms = now_ms;
-        ++tlm_count;
-        ++rate_window;
         // Forward to the watcher, VERBATIM and only once decoded. Verbatim so
         // the observer runs the same decodeTelemetry against the same bytes
         // the robot signed -- a relay that re-encoded would put a frame on the

@@ -154,6 +154,36 @@ def test_u64_range_is_enforced():
             encode_telemetry(Telemetry(t_us=bad, **base))
 
 
+def test_leg_pose_round_trip():
+    """The leg odometry's frame (#88): fields, resolution and what it says when there is no pose."""
+    p = P.LegPose(valid=True, epoch=0xFFFFFFFF, x=0.123456, y=-1.5, yaw=-7.0, t_us=T_REAL, age_ms=12)
+    wire = P.encode_leg_pose(p)
+    assert len(wire) == P.LEG_POSE_LEN == 32 and wire[:3] == b"BO\x02"
+    assert P.decode_leg_pose(wire) == p == P.decode_from_robot(wire)
+    # the origin is a pose; no pose is not the origin
+    zero = P.LegPose(True, 3, 0.0, 0.0, 0.0, age_ms=0)
+    none = P.LegPose(valid=False, epoch=3)
+    assert P.decode_leg_pose(P.encode_leg_pose(zero)) == zero
+    got = P.decode_leg_pose(P.encode_leg_pose(none))
+    assert got == none and (got.x, got.y, got.yaw) == (None, None, None)
+    assert "no pose" in got.text and "x=+0.000" in zero.text
+
+
+def test_leg_pose_is_refused_by_everything_older():
+    """Both directions of compatibility: a client that knows only beacons drops the frame and reads every
+    beacon as before; a board that sends none leaves decode_from_robot with beacons alone."""
+    wire = P.encode_leg_pose(P.LegPose(True, 1, 1.0, 2.0, 3.0, T_REAL, 0))
+    assert P.LEG_POSE_LEN not in P.TLM_LENS and P.LEG_POSE_LEN < P.TLM_RECV_BYTES
+    with pytest.raises(ProtocolError):
+        decode_telemetry(wire)
+    t = Telemetry(seq_echo=9, state=LinkState.LIVE, vbat_v=11.4, up_z=1.0, vx_est=0.0, wz_est=0.0,
+                  servo_err=0, loop_late_pct=0)
+    assert P.decode_from_robot(encode_telemetry(t)) == decode_telemetry(encode_telemetry(t)) == t
+    for bad in (wire[:-1], wire + b"\0", b"BO", b"", wire[:20] + b"\xff" + wire[21:], wire[:2] + b"\x01" + wire[3:]):
+        with pytest.raises(ProtocolError):
+            P.decode_from_robot(bad)
+
+
 def test_version_one_frames_are_refused():
     """Protocol version 2 (issue #81) changed the telemetry BASE block (a u32
     servo_err, 17 joints), which no length can express. So the version byte

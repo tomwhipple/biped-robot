@@ -4,6 +4,7 @@
 #include <cstring>
 #include <utility>
 
+#include "linkproto/leg_pose.h"
 #include "linkproto/protocol.h"
 
 namespace bipedd {
@@ -15,14 +16,22 @@ constexpr size_t kLengths[] = {
     linkproto::kTlmLenAttPwr, linkproto::kTlmLenExt,    linkproto::kTlmLenExtAtt,
     linkproto::kTlmLenExtPwr, linkproto::kTlmLenExtAttPwr,
 };
-constexpr uint8_t kHead[3] = {linkproto::kMagicTlm[0], linkproto::kMagicTlm[1], linkproto::kVersion};
+constexpr size_t kHeadLen = 3;   // magic, version
+constexpr uint8_t kHeads[][kHeadLen] = {
+    {linkproto::kMagicTlm[0], linkproto::kMagicTlm[1], linkproto::kVersion},
+    {linkproto::kMagicLegPose[0], linkproto::kMagicLegPose[1], linkproto::kVersion},
+};
 
-// How many of the first bytes of `p` (n of them) match the frame head: 3 = a head; less = a
+// How many of the first bytes of `p` (n of them) match a frame head: 3 = a head; less = a
 // prefix of one that the stream ended inside.
 size_t headMatch(const uint8_t* p, size_t n) {
-    size_t k = 0;
-    while (k < n && k < sizeof kHead && p[k] == kHead[k]) ++k;
-    return k;
+    size_t best = 0;
+    for (const auto& head : kHeads) {
+        size_t k = 0;
+        while (k < n && k < kHeadLen && p[k] == head[k]) ++k;
+        best = std::max(best, k);
+    }
+    return best;
 }
 
 }  // namespace
@@ -56,13 +65,13 @@ size_t BeaconStream::next(uint8_t* out, int64_t now_ms) {
         size_t i = 0;
         while (i < buf_.size()) {
             const size_t m = headMatch(buf_.data() + i, buf_.size() - i);
-            if (m == sizeof kHead || m == buf_.size() - i) break;
+            if (m == kHeadLen || m == buf_.size() - i) break;
             text(buf_[i]);
             ++i;
         }
         buf_.erase(buf_.begin(), buf_.begin() + static_cast<std::ptrdiff_t>(i));
         const bool settled = now_ms - last_rx_ms_ >= kSettleMs;
-        if (buf_.size() < sizeof kHead) {
+        if (buf_.size() < kHeadLen) {
             // Nothing, or a head's prefix: wait for more, unless the stream has gone quiet (a
             // frame's head never stops half-way), when it is text.
             if (settled) {
@@ -79,7 +88,14 @@ size_t BeaconStream::next(uint8_t* out, int64_t now_ms) {
                 best = len;
             }
         }
-        const bool whole = buf_.size() >= linkproto::kTlmLenMax;
+        // The leg odometry's frame has one length.
+        const bool leg_pose = buf_[1] == linkproto::kMagicLegPose[1];
+        linkproto::LegPose pose;
+        if (leg_pose && linkproto::decodeLegPose(buf_.data(), std::min(buf_.size(), linkproto::kLegPoseLen), pose) ==
+                            linkproto::Err::kOk) {
+            best = linkproto::kLegPoseLen;
+        }
+        const bool whole = buf_.size() >= (leg_pose ? linkproto::kLegPoseLen : linkproto::kTlmLenMax);
         if (!whole && !settled) return 0;   // a longer frame may still be arriving
         if (best == 0) {
             // Not a frame: its first byte is text, and the search goes on from the next.

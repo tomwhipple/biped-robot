@@ -36,6 +36,7 @@ set(_wcli "${_biped_root}/firmware/components/wcli")
 set(_flightrec "${_biped_root}/firmware/components/flightrec")
 add_library(bipedd_link STATIC
   "${_linkproto}/protocol.cpp" "${_linkproto}/watchdog.cpp" "${_linkproto}/framing.cpp"
+  "${_linkproto}/leg_pose.cpp"
   src/link_rules.cpp src/conf.cpp src/instance_lock.cpp src/transport.cpp src/beacon_stream.cpp
   src/cli_rules.cpp src/wcli_client.cpp src/flight.cpp
   "${_wcli}/wcli.cpp" "${_wcli}/sha256.cpp" "${_wcli}/policy.cpp")

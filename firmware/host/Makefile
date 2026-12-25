@@ -102,7 +102,8 @@ SRC_SCS   = $(COMPONENTS)/scsbus/packet.cpp $(COMPONENTS)/scsbus/bus.cpp \
             $(COMPONENTS)/scsbus/gains.cpp
 SRC_LINK  = $(COMPONENTS)/linkproto/protocol.cpp \
             $(COMPONENTS)/linkproto/watchdog.cpp \
-            $(COMPONENTS)/linkproto/framing.cpp
+            $(COMPONENTS)/linkproto/framing.cpp \
+            $(COMPONENTS)/linkproto/leg_pose.cpp
 SRC_OBS   = $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/imu/imu.cpp
 SRC_POL   = $(COMPONENTS)/policy/mlp.cpp $(COMPONENTS)/policy/q8.cpp
@@ -136,7 +137,8 @@ SRC_SIL   = sil_lib.cpp sil_net.cpp sil_gait.cpp sil_odom.cpp
 SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/policy/mlp.cpp $(COMPONENTS)/policy/q8.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
-            $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp
+            $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp \
+            $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp
 
 .PHONY: all test test-profiles clean sil tui gui deps check check-gui
 all: $(BINS) $(SIL_LIB) $(WCLI_TWIN)
@@ -343,6 +345,7 @@ $(BUILD)/test_cmdslew: test_cmdslew.cpp $(SRC_SLEW) test_util.h $(COMP_HDRS) | $
 # The leg odometry (header only), pinned to link/leg_odom.golden() (#88); and what
 # the firmware's loops feed it (main/leg_odom_feed.h, IDF-free on purpose).
 $(BUILD)/test_legodom: test_legodom.cpp $(COMPONENTS)/obs/actuation.cpp $(SRC_FUSION) \
+                       $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp \
                        $(ODOM_HDRS) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 

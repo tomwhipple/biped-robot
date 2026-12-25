@@ -17,6 +17,7 @@
 #include "board.h"
 #include "cli.h"
 #include "flight_rec.h"
+#include "leg_odom.h"
 #include "pack_sense.h"
 #include "wcli/wcli.h"
 #include "wifi_cli.h"
@@ -26,6 +27,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "linkproto/framing.h"
+#include "linkproto/leg_pose.h"
 #include "linkproto/protocol.h"
 #include "power_rail.h"
 #include "shared.h"
@@ -128,6 +130,14 @@ void tetherBeacon(const linkproto::TetherCommander& cmdr, Beacon& beacon,
                          len) == static_cast<int>(len)) {
         g_tether_tx.fetch_add(1);
         if (joints) g_tether_tx_ext.fetch_add(1);
+    }
+    // The leg odometry's pose behind the beacon, a frame of its own (leg_odom.h, a build option).
+    if constexpr (odom::kFitted) {
+        if (odom::tether()) {
+            uint8_t pose[linkproto::kLegPoseLen];
+            uart_write_bytes(board::kHostUart, reinterpret_cast<const char*>(pose),
+                             odom::linkFrame(pose, now_us));
+        }
     }
 }
 

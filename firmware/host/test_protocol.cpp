@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "linkproto/framing.h"
+#include "linkproto/leg_pose.h"
 #include "linkproto/protocol.h"
 #include "linkproto/watchdog.h"
 #include "test_util.h"
@@ -1177,7 +1178,77 @@ void testPwrFlagIsItsOwnBit() {
     CHECK_EQ(kFlagPwr, 0x80);
 }
 
+// The leg odometry's frame (#88), against Python's bytes.
+void testLegPoseVectors() {
+    for (size_t i = 0; i < V::kNumLegPose; ++i) {
+        const V::LegPoseCase& k = V::kLegPose[i];
+        LegPose p;
+        p.valid = k.valid;
+        p.epoch = k.epoch;
+        p.t_us = k.t_us;
+        p.age_ms = k.age_ms;
+        p.x = k.x;
+        p.y = k.y;
+        p.yaw = k.yaw;
+        uint8_t wire[kLegPoseLen] = {0};
+        CHECK_EQ(encodeLegPose(wire, p), kLegPoseLen);
+        CHECK(memcmp(wire, k.wire, kLegPoseLen) == 0);
+        LegPose back;
+        CHECK(decodeLegPose(k.wire, kLegPoseLen, back) == Err::kOk);
+        CHECK(back.valid == k.valid && back.epoch == k.epoch && back.t_us == k.t_us && back.age_ms == k.age_ms);
+        if (!k.valid) {
+            CHECK(isnan(back.x) && isnan(back.y) && isnan(back.yaw));
+        } else if (fabsf(k.x) < 2000.0f) {
+            CHECK_NEAR(back.x, k.x, 1e-6);
+            CHECK_NEAR(back.y, k.y, 1e-6);
+            CHECK_NEAR(back.yaw, k.yaw, 1e-6);
+        }
+    }
+}
+
+// Neither decoder takes the other's frame, which is what keeps an old console and a new board together;
+// a damaged frame is refused; a pose that is no number goes out as no pose.
+void testLegPoseIsItsOwnFrame() {
+    LegPose p;
+    p.valid = true;
+    p.epoch = 5;
+    p.x = 0.5f;
+    p.y = -0.25f;
+    p.yaw = 1.0f;
+    uint8_t wire[kLegPoseLen + 1] = {0};
+    encodeLegPose(wire, p);
+    Telemetry t;
+    CHECK(decodeTelemetry(wire, kLegPoseLen, t) == Err::kBadLength);
+    LegPose back;
+    for (size_t bit = 0; bit < 8 * kLegPoseLen; ++bit) {
+        wire[bit / 8] = static_cast<uint8_t>(wire[bit / 8] ^ (1u << (bit % 8)));
+        CHECK(decodeLegPose(wire, kLegPoseLen, back) != Err::kOk);
+        wire[bit / 8] = static_cast<uint8_t>(wire[bit / 8] ^ (1u << (bit % 8)));
+    }
+    CHECK(decodeLegPose(wire, kLegPoseLen - 1, back) == Err::kBadLength);
+    CHECK(decodeLegPose(wire, kLegPoseLen + 1, back) == Err::kBadLength);
+    CHECK(!back.valid);                         // a refused frame leaves the caller's value alone
+    uint8_t tlm[kTlmLenMax];
+    const size_t n = encodeTelemetry(tlm, t);
+    CHECK(decodeLegPose(tlm, n, back) != Err::kOk);
+
+    // a flag bit from a newer board is ignored
+    wire[3] = static_cast<uint8_t>(wire[3] | 0x80u);
+    const uint16_t crc = crc16Ccitt(wire, kLegPoseLen - 2);
+    wire[kLegPoseLen - 2] = static_cast<uint8_t>(crc & 0xFFu);
+    wire[kLegPoseLen - 1] = static_cast<uint8_t>(crc >> 8);
+    CHECK(decodeLegPose(wire, kLegPoseLen, back) == Err::kOk);
+    CHECK(back.valid && back.x == 0.5f && back.y == -0.25f && back.yaw == 1.0f);
+
+    p.y = NAN;
+    encodeLegPose(wire, p);
+    CHECK(decodeLegPose(wire, kLegPoseLen, back) == Err::kOk);
+    CHECK(!back.valid && back.epoch == 5 && isnan(back.x));
+}
+
 int main() {
+    testLegPoseVectors();
+    testLegPoseIsItsOwnFrame();
     testPowerBlockVectors();
     testPowerIsAdditive();
     testPowerFrameMatchesPython();

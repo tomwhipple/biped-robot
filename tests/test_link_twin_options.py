@@ -1,5 +1,5 @@
 """link/link_twin.py's options for a commander under test (pi/bipedd's suite): --bind, --ready-file,
---record, --power and --control. Without them the twin is what it was (tests/test_tui_e2e.py and
+--record, --power, --leg-odom and --control. Without them the twin is what it was (tests/test_tui_e2e.py and
 the other console tests hold that)."""
 import json
 import os
@@ -120,6 +120,88 @@ def test_record_power_and_control(tmp_path):
         # never armed: one line, benched with torque off
         logged = [json.loads(ln) for ln in states.read_text().splitlines()]
         assert [(s["state"], s["torque"]) for s in logged] == [("BENCH", False)]
+    finally:
+        twin.terminate()
+        twin.wait(5)
+        peer.rx.close()
+
+
+def _receive(rx, seconds):
+    out, end = [], time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            out.append(rx.recv(256))
+        except socket.timeout:
+            pass
+    return out
+
+
+def _twin(tmp_path, *args):
+    base = free_udp_ports(2)
+    ready = tmp_path / "ready"
+    twin = subprocess.Popen(
+        [sys.executable, os.path.join(ROOT, "link", "link_twin.py"), "--port", str(base), "--tlm-port", str(base + 1),
+         "--bind", "127.0.0.1", "--ready-file", str(ready), "--control", "--quiet", *args],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    end = time.monotonic() + 10
+    while not ready.exists():
+        assert time.monotonic() < end and twin.poll() is None
+        time.sleep(0.02)
+    return twin, Peer(base, base + 1)
+
+
+def test_leg_odom_on_the_radio(tmp_path):
+    """--leg-odom, a LEG_ODOM=1 board: a pose frame behind each beacon, unasked. No pose until the servos were
+    read; then one that follows the command; it ages once benched; a restart is a new epoch."""
+    twin, peer = _twin(tmp_path, "--leg-odom")
+    try:
+        peer.send(0)
+        got = _receive(peer.rx, 0.6)
+        poses = [P.decode_leg_pose(d) for d in got if d[:2] == P.MAGIC_LEG_POSE]
+        beacons = [P.decode_telemetry(d) for d in got if d[:2] == P.MAGIC_TLM]
+        assert len(beacons) >= 3 and abs(len(poses) - len(beacons)) <= 1 and len(poses) + len(beacons) == len(got)
+        assert all(not p.valid and p.x is None for p in poses)
+        epoch = poses[0].epoch
+        # what a client that predates the frame does with this traffic: it drops it, and has every beacon
+        seen = 0
+        for d in got:
+            try:
+                P.decode_telemetry(d)
+                seen += 1
+            except P.ProtocolError:
+                assert d[:2] == P.MAGIC_LEG_POSE
+        assert seen == len(beacons)
+
+        for _ in range(20):                                     # 1 s of walking
+            peer.send(P.FLAG_ARM | P.FLAG_ENABLE)
+            peer.rx.sendto(P.encode_command(peer.seq, 0.3, 0.0, P.FLAG_ARM | P.FLAG_ENABLE), ("127.0.0.1", peer.port))
+            peer.seq += 1
+            time.sleep(0.05)
+        p = [P.decode_leg_pose(d) for d in _receive(peer.rx, 0.15) if d[:2] == P.MAGIC_LEG_POSE][-1]
+        assert p.valid and p.epoch == epoch and p.age_ms < 100 and p.t_us > 0 and 0.02 < p.x < 0.6
+        peer.send(0)                                            # benched: nothing reads the servos
+        p = [P.decode_leg_pose(d) for d in _receive(peer.rx, 0.8) if d[:2] == P.MAGIC_LEG_POSE][-1]
+        assert p.valid and p.age_ms > 300
+        twin.stdin.write(b"restart\n")
+        twin.stdin.flush()
+        time.sleep(0.2)
+        _receive(peer.rx, 0.1)
+        peer.send(0)
+        p = [P.decode_leg_pose(d) for d in _receive(peer.rx, 0.4) if d[:2] == P.MAGIC_LEG_POSE][-1]
+        assert not p.valid and p.epoch != epoch
+    finally:
+        twin.terminate()
+        twin.wait(5)
+        peer.rx.close()
+
+
+def test_no_leg_odom_no_pose(tmp_path):
+    """The default board: beacons and nothing else, which a new client reads as "no odometry"."""
+    twin, peer = _twin(tmp_path)
+    try:
+        peer.send(REQ)
+        got = [P.decode_from_robot(d) for d in _receive(peer.rx, 0.5)]
+        assert got and all(isinstance(m, P.Telemetry) for m in got)
     finally:
         twin.terminate()
         twin.wait(5)

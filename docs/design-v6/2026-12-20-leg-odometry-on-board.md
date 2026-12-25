@@ -45,11 +45,22 @@ left, from the quaternion body -> world (w, x, y, z). How that was checked:
 `imu bias`, `imu mount` and `imu reinit` restart the attitude and the odometry would read that as a turn: reset the pose
 after them.
 
-## Not in the telemetry
+## On the link (2026-12-25)
 
-The link sends optional blocks only to a commander that asks for them with a flag bit (pose, attitude, power). All eight
-bits of the command's flag byte are taken, so a pose block needs a **protocol decision** first: a second flag byte (a
-longer command frame), or a new version. Until then the pose is in `stat` and the flight record only.
+The pose goes to the commander in a frame of its own behind each beacon; the layout and its rules are in
+[control-channel.md](../control-channel.md#the-leg-odometry-pose). No command changed: on the radio it goes out unasked,
+since a client that does not know the frame drops the datagram. On UART0 it waits for `stat odom tether on`, since a
+reader there would take the bytes for text.
+
+Checked on the host, not on a board: C++ against Python's bytes; the recorded robot walk through the firmware's path and
+the frame, read by Python (within 1 um of the estimator); an older `commander.py` against a twin that sends the frame, and
+today's against an older twin; `bipedd` over UDP and a pseudo-terminal. The default image still has main's code (every
+loaded section byte for byte, against 8af1e595). `make firmware-legodom` builds the option in the pre-push gate, about
+20 s, and fails if the default image contains it.
+
+**`bipedd` does not publish it.** robo-control's schema already has a message, `PoseEstimate` (`robot/<id>/pose`), with
+an `odom_pose`. Two things need a decision there first: how it says "no map" (its `state` is about `map_pose`), and where
+the epoch goes (nothing in it marks a restart of the odometry frame). `Pose2D.yaw_rad` is also wrapped, this yaw is not.
 
 ## Checked without the robot
 
@@ -124,4 +135,13 @@ walked with the default image; only `onboard.py` and `stat odom` need this one.
 **4. Armed** (the policy on the stand, as [first-policy-stand.md](../first-policy-stand.md)): `stat` before and after a
 minute. `late` must stay at 0 %, and `worst` may grow by no more than the odometry's own max.
 
-**5. Then** decide the link's pose block, and make the option the default or drop it.
+**5. The pose on the link.** Over the radio, with the image of step 2 and the robot benched:
+
+```sh
+.venv/bin/python link/verify_udp.py --host ROBOT      # "N leg poses", about as many as beacons
+```
+
+Through the Pi: type `stat odom tether on` in the console's CLI; `bipedd`'s journal then says `leg odometry: the board
+sends its pose`.
+
+**6. Then** make the option the default or drop it.

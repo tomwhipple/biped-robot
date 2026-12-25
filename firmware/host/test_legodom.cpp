@@ -284,9 +284,44 @@ void testFeedYawSign() {
     }
 }
 
+// What the link's frame says of it (linkproto/leg_pose.h): nothing before the first reading, the origin after it,
+// the reading's age while readings are unusable, another epoch after a reset or a restart.
+void testLinkPose() {
+    using robot::odom::linkPose;
+    Wire w(legodom::kNumJoints);
+    robot::odom::Feed f;
+    robot::odom::SampleSlot slot;
+    robot::odom::Sample s;
+    CHECK(slot.read(s) && !s.valid);
+    CHECK(!linkPose(s, 40, 5000, 9).valid && linkPose(s, 40, 5000, 9).epoch == 40);
+    w.r.imu_valid = false;                              // a tick that used nothing is still no pose
+    f.tick(w.r, 20000);
+    CHECK(!f.sample().valid);
+    w.r.imu_valid = true;
+    w.set(goldenInput(0));
+    f.tick(w.r, 40000);
+    linkproto::LegPose p = linkPose(f.sample(), 40, 43900, 9);
+    CHECK(p.valid && p.x == 0.0f && p.y == 0.0f && p.yaw == 0.0f && p.age_ms == 3 && p.t_us == 9 && p.epoch == 40);
+    w.set(goldenInput(20));
+    f.tick(w.r, 60000);
+    w.ok[3] = false;
+    f.tick(w.r, 80000);
+    slot.publish(f.sample());
+    CHECK(slot.read(s));
+    p = linkPose(s, 40, 80000, 0);
+    CHECK(p.valid && p.age_ms == 20 && p.x == f.odom().pose().x && p.y == f.odom().pose().y && p.x != 0.0f);
+    CHECK_EQ(linkPose(s, 40, 59000, 0).age_ms, 0);      // the link's task read its clock before that tick
+    CHECK_EQ(linkPose(s, 40, 60000 + 65534999, 0).age_ms, 65534);
+    CHECK_EQ(linkPose(s, 40, 60000 + int64_t{3600} * 1000000, 0).age_ms, linkproto::kLegPoseAgeMax);
+    f.reset();
+    CHECK(!f.sample().valid && linkPose(f.sample(), 40, 90000, 0).epoch == 41);
+    CHECK_EQ(linkPose(f.sample(), 0xFFFFFFFFu, 90000, 0).epoch, 0);
+}
+
 }  // namespace
 
 int main() {
+    testLinkPose();
     testFeedGolden();
     testFeedHolds();
     testFeedYawSign();

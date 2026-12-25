@@ -3256,7 +3256,7 @@ void cmdRail(Sink out, int argc, char** argv) {
 #endif
 
 #if BIMO_LEG_ODOM
-// The leg odometry's lines in `stat`, and `stat odom [reset|time]` (leg_odom.h). Forms of `stat` and not
+// The leg odometry's lines in `stat`, and `stat odom [reset|time|tether]` (leg_odom.h). Forms of `stat` and not
 // a word of their own: `stat` is already allowed over Wi-Fi, benched and armed, and these touch RAM only.
 void odomStatus(Sink out) {
     robot::odom::Status s;
@@ -3275,6 +3275,8 @@ void odomStatus(Sink out) {
     if (robot::g_mode_request.load() == robot::Mode::kBench && !robot::flight::enabled()) {
         out("  benched with `rec` off: nothing reads the servos, so the pose stands still\r\n");
     }
+    say(out, "  link: behind each beacon on the radio; on the tether %s (`stat odom tether on|off`)\r\n",
+        robot::odom::tether() ? "too" : "off");
 }
 
 void cmdStatOdom(Sink out, int argc, char** argv) {
@@ -3285,6 +3287,12 @@ void cmdStatOdom(Sink out, int argc, char** argv) {
     if (argc == 3 && !strcmp(argv[2], "reset")) {
         robot::odom::requestReset();
         out("leg odom: pose, counters and costs to zero at the next tick\r\n");
+        return;
+    }
+    if (argc == 4 && !strcmp(argv[2], "tether") && (!strcmp(argv[3], "on") || !strcmp(argv[3], "off"))) {
+        robot::odom::setTether(!strcmp(argv[3], "on"));
+        say(out, "leg odom: the pose goes %s the tether's commander (until a restart)\r\n",
+            robot::odom::tether() ? "to" : "no longer to");
         return;
     }
     if (argc == 3 && !strcmp(argv[2], "time")) {
@@ -3305,7 +3313,7 @@ void cmdStatOdom(Sink out, int argc, char** argv) {
             static_cast<unsigned long>(c.n), static_cast<int>(xPortGetCoreID()));
         return;
     }
-    out("usage: stat odom [reset|time]\r\n");
+    out("usage: stat odom [reset|time|tether on|tether off]\r\n");
 }
 #endif
 
@@ -5452,7 +5460,8 @@ void banner(Sink out) {
     out("  rec [status|<ip>[:port]|on|off|idle <hz>]   flight recorder -> UDP collector\r\n");
     out("  stat                 tick timing and fault counters\r\n");
 #if BIMO_LEG_ODOM
-    out("  stat odom [reset|time]   the leg odometry: pose, held ticks, cost; zero it; time one tick\r\n");
+    out("  stat odom [reset|time|tether on|off]   the leg odometry: pose, held ticks, cost; zero it; time one\r\n"
+        "                      tick; its pose to the UART commander too\r\n");
 #endif
     out("  nettime [n]          time the policy forward pass every way this image\r\n"
         "                       can run it (benched; n passes, default 20)\r\n");

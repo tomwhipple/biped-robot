@@ -133,6 +133,11 @@ on this page holds as it does over UDP:
   length once 75 bytes are in or the line has been quiet for 20 ms. Every other
   line is logged as `board: <text>`, at most 20 lines per 10 s. A boot banner
   there means the board restarted.
+- **The leg odometry.** A `LEG_ODOM=1` board also sends its pose
+  ([control-channel.md](../../docs/control-channel.md#the-leg-odometry-pose)),
+  on this line only after `stat odom tether on`. bipedd counts the frames
+  (`leg poses` in the statistics line) and logs each new epoch; it does not
+  publish them, and they do not count as beacons.
 - **The board's side.** UART0 beacons only while the loop runs (the 31 B
   frame) until a command frame arrives on it. From bipedd's first frame on,
   the board beacons bipedd at 10 Hz in every mode, benched too, with the
