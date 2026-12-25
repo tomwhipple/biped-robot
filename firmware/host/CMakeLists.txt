@@ -61,6 +61,7 @@ include_directories(
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
     ${COMPONENTS}/legodom/include
+    ${COMPONENTS}/walkref/include
     ${COMPONENTS}/balance/include
     ${COMPONENTS}/gaitplay/include
     ${COMPONENTS}/flightrec/include
@@ -134,6 +135,12 @@ bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
 
 bimo_test(test_legodom test_legodom.cpp)
 
+# The analytic walking reference (analytic7), replayed against the Python's golden traces
+# (vectors/walkref_golden.bin, tools/gen_walkref_golden.py)
+bimo_test(test_walkref test_walkref.cpp walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp)
+target_compile_definitions(test_walkref PRIVATE
+    WALKREF_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/vectors/walkref_golden.bin")
+
 # The flight recorder's wire format, against vectors from tools/flightrec.py.
 bimo_test(test_flightrec test_flightrec.cpp ${COMPONENTS}/flightrec/record.cpp)
 
@@ -189,6 +196,13 @@ set_target_properties(ctrl_sil PROPERTIES
                       POSITION_INDEPENDENT_CODE ON
                       OUTPUT_NAME ctrl_sil)
 add_custom_target(sil DEPENDS ctrl_sil)
+
+# The walking reference alone behind a C ABI (walkref_sil.cpp; tools/walkref_sil_compare.py runs the CPU
+# referee's walk_ref through it). No sanitizers, for the reason above.
+add_library(walkref_sil SHARED ${CMAKE_CURRENT_SOURCE_DIR}/walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp)
+set_target_properties(walkref_sil PROPERTIES
+                      POSITION_INDEPENDENT_CODE ON
+                      OUTPUT_NAME walkref_sil)
 
 # The operator's console (link/tui.cpp) -- the firmware's own linkproto plus
 # ncurses; a tool, so no sanitizers. Optional: skipped where curses is absent.

@@ -78,6 +78,7 @@ CXXFLAGS  = -std=c++17 -O1 -g -ffp-contract=off \
             -I$(COMPONENTS)/railguard/include \
             -I$(COMPONENTS)/cmdslew/include \
             -I$(COMPONENTS)/legodom/include \
+            -I$(COMPONENTS)/walkref/include \
             -I$(COMPONENTS)/flightrec/include \
             -I$(COMPONENTS)/wcli/include
 
@@ -115,13 +116,14 @@ SRC_FALL  = $(COMPONENTS)/fallguard/fallguard.cpp
 SRC_FLAIL = $(COMPONENTS)/flailguard/flailguard.cpp
 SRC_RAIL  = $(COMPONENTS)/railguard/railguard.cpp
 SRC_SLEW  = $(COMPONENTS)/cmdslew/cmdslew.cpp
+SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp
 SRC_FREC  = $(COMPONENTS)/flightrec/record.cpp
 SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
             $(COMPONENTS)/wcli/policy.cpp
 
 SRC_FUSION= $(COMPONENTS)/imu/imu.cpp $(COMPONENTS)/imu/fusion.cpp
 
-TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew test_legodom \
+TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew test_legodom test_walkref \
         test_fusion test_obsdump test_sil test_sil_golden test_client test_flightrec \
         test_wcli
 BINS  = $(addprefix $(BUILD)/,$(TESTS))
@@ -138,7 +140,7 @@ SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
             $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp
 
-.PHONY: all test test-profiles clean sil tui gui deps check check-gui
+.PHONY: all test test-profiles clean sil walkref-sil tui gui deps check check-gui
 all: $(BINS) $(SIL_LIB) $(WCLI_TWIN)
 
 # The two operator clients share one core (link/client.cpp): the sockets, the
@@ -343,6 +345,15 @@ $(BUILD)/test_cmdslew: test_cmdslew.cpp $(SRC_SLEW) test_util.h $(COMP_HDRS) | $
 $(BUILD)/test_legodom: test_legodom.cpp test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
+# The analytic walking reference analytic7 (not wired into the firmware yet), replayed against the
+# Python controller's golden traces (vectors/walkref_golden.bin, tools/gen_walkref_golden.py; its
+# constants: walkref/params.h, tools/gen_walkref_params.py). The file is read at run time, so it is a
+# prerequisite only to rerun the build when it changes.
+WALKREF_GOLDEN = $(abspath vectors/walkref_golden.bin)
+$(BUILD)/test_walkref: test_walkref.cpp walkref_sil.cpp $(SRC_WREF) vectors/walkref_golden.bin test_util.h \
+                       $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) -DWALKREF_GOLDEN='"$(WALKREF_GOLDEN)"' $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
 # The flail guard, replayed against the 2026-11-01 policy-stand failure
 # (vectors/flail_vectors.h, tools/gen_flail_vectors.py).
 $(BUILD)/test_flailguard: test_flailguard.cpp $(SRC_FLAIL) vectors/flail_vectors.h \
@@ -423,6 +434,13 @@ sil: $(SIL_LIB)
 
 $(SIL_LIB): $(SRC_SIL) $(SRC_SILDEP) $(SIL_HDRS) $(SPEC_H) $(WEIGHTS_H) \
             $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(SILFLAGS) $(SIL_SHARED) $(filter %.cpp,$^) -o $@
+
+# The walking reference alone behind a C ABI (walkref_sil.cpp): tools/walkref_sil_compare.py runs the
+# CPU referee's walk_ref through it. Not part of `test`; no sanitizers, for the reason above.
+WALKREF_SIL = $(BUILD)/libwalkref_sil.$(SIL_EXT)
+walkref-sil: $(WALKREF_SIL)
+$(WALKREF_SIL): walkref_sil.cpp $(SRC_WREF) $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(SILFLAGS) $(SIL_SHARED) $(filter %.cpp,$^) -o $@
 
 $(BUILD):
