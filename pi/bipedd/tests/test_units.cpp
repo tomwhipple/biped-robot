@@ -22,6 +22,7 @@
 #include "instance_lock.hpp"
 #include "link_rules.hpp"
 #include "linkproto/framing.h"
+#include "linkproto/leg_pose.h"
 #include "wcli_client.hpp"
 
 using namespace bipedd;
@@ -323,6 +324,57 @@ void testBeaconStream() {
     CHECK(lines.size() == 3 && lines[0] == "..x" && lines[1].size() == BeaconStream::kMaxLine &&
           lines[2] == "aaaaa");
     CHECK(s.textBytes() > 0);
+}
+
+// The leg odometry's frame on the stream (LEG_ODOM=1 images): whole, told apart from the beacons, never text.
+void testLegPoseStream() {
+    uint8_t out[linkproto::kTlmLenMax];
+    linkproto::LegPose p;
+    p.valid = true;
+    p.epoch = 77;
+    p.x = 0.25f;
+    p.y = p.yaw = 0.0f;
+    std::vector<uint8_t> pose(linkproto::kLegPoseLen);
+    linkproto::encodeLegPose(pose.data(), p);
+    const auto b41 = beaconBytes(linkproto::LinkState::kBench, true, true, false, 0x23);
+    const auto b75 = beaconBytes(linkproto::LinkState::kLive, true, true, true, 9);
+    linkproto::LegPose got;
+
+    // as the board sends them: a beacon and the pose right behind it, inside the CLI's text
+    for (const auto& b : {b41, b75}) {
+        BeaconStream s;
+        pushText(s, "rec: ", 0);
+        s.push(b.data(), b.size(), 0);
+        s.push(pose.data(), pose.size(), 0);
+        pushText(s, "on\r\n", 0);
+        CHECK(s.next(out, BeaconStream::kSettleMs) == b.size());
+        CHECK(std::memcmp(out, b.data(), b.size()) == 0);
+        CHECK(s.next(out, BeaconStream::kSettleMs) == linkproto::kLegPoseLen);
+        CHECK(linkproto::decodeLegPose(out, linkproto::kLegPoseLen, got) == linkproto::Err::kOk);
+        CHECK(got.valid && got.epoch == 77 && got.x == 0.25f);
+        CHECK(s.next(out, BeaconStream::kSettleMs) == 0);
+        const auto lines = s.takeLines();
+        CHECK(lines.size() == 1 && lines[0] == "rec: on");
+    }
+
+    // in pieces: it waits for the rest, and is out as soon as the last byte is in
+    BeaconStream s;
+    s.push(pose.data(), 1, 100);
+    CHECK(s.next(out, 100) == 0);
+    s.push(pose.data() + 1, 20, 105);
+    CHECK(s.next(out, 110) == 0);
+    s.push(pose.data() + 21, pose.size() - 21, 111);
+    CHECK(s.next(out, 111) == linkproto::kLegPoseLen);
+
+    // damaged: text, and the beacon behind it still comes out
+    pose[20] ^= 0x01;
+    s.push(pose.data(), pose.size(), 200);
+    s.push(b75.data(), b75.size(), 200);
+    CHECK(s.next(out, 200) == b75.size());
+    pushText(s, "\n", 201);
+    CHECK(s.next(out, 201) == 0);
+    const auto lines = s.takeLines();
+    CHECK(!lines.empty() && lines[0].compare(0, 2, "BO") == 0);
 }
 
 // -- the beacon -------------------------------------------------------------------------------------
@@ -1120,6 +1172,7 @@ int main() {
     testFrameLengthsAndBytes();
     testEncodeFrameNext();
     testBeaconStream();
+    testLegPoseStream();
     testAdopt();
     testArmLost();
     testRegistration();

@@ -38,6 +38,16 @@ import protocol as P  # noqa: E402
 
 OUT = os.path.join(ROOT, "build", "host", "vectors", "protocol_vectors.h")
 
+# -- the leg odometry's frames ----------------------------------------------
+LEG_POSE_CASES = [
+    # (valid, epoch, x, y, yaw, t_us, age_ms)
+    (True, 1, 0.0, 0.0, 0.0, 0, 0),                              # a real pose at the origin, clock not synced
+    (True, 0xFFFFFFFF, 0.123456, -1.5, 3.2, 1_790_000_000_123_456, 7),
+    (True, 7, -2.5e-6, 0.4375, -7.0, 2 ** 64 - 1, 65535),        # the yaw is not wrapped
+    (True, 8, 3000.0, -3000.0, 0.5, 1, 100),                     # saturates past +-2147.48 m
+    (False, 0x12345678, 0.0, 0.0, 0.0, 0, 65535),                # running, no pose yet
+]
+
 # -- the command frames we freeze -------------------------------------------
 CMD_CASES = [
     # (seq, vx, wz, flags)
@@ -445,6 +455,22 @@ def main():
                                                   P.TLM_LEN_EXT_ATT)}, lens
     w("};")
     w("inline constexpr size_t kNumTlmPwr = sizeof kTlmPwr / sizeof kTlmPwr[0];")
+    w("")
+
+    # -- the leg odometry's pose (#88) -------------------------------------
+    w("struct LegPoseCase {")
+    w("    bool valid; uint32_t epoch; float x; float y; float yaw;")
+    w("    uint64_t t_us; uint16_t age_ms; uint8_t wire[%d];" % P.LEG_POSE_LEN)
+    w("};")
+    w("inline const LegPoseCase kLegPose[] = {")
+    for valid, epoch, x, y, yaw, t_us, age_ms in LEG_POSE_CASES:
+        x, y, yaw = f32(x), f32(y), f32(yaw)
+        wire = P.encode_leg_pose(P.LegPose(valid, epoch, x, y, yaw, t_us, age_ms) if valid
+                                 else P.LegPose(False, epoch))
+        w("    {%s, %du, %s, %s, %s, %dull, %d, %s},"
+          % ("true" if valid else "false", epoch, fl(x), fl(y), fl(yaw), t_us, age_ms, carr(wire)))
+    w("};")
+    w("inline constexpr size_t kNumLegPose = sizeof kLegPose / sizeof kLegPose[0];")
     w("")
 
     # -- bench diagnostics -------------------------------------------------

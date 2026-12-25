@@ -7,5 +7,5 @@ else()
     set(_set "deployed")
 endif()
 set(_incs "${CMAKE_CURRENT_LIST_DIR}/../../../build/policy/${_set}" "include")
-idf_component_register(SRCS "protocol.cpp" "watchdog.cpp" "framing.cpp"
+idf_component_register(SRCS "protocol.cpp" "watchdog.cpp" "framing.cpp" "leg_pose.cpp"
                        INCLUDE_DIRS ${_incs})

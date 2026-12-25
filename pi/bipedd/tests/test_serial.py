@@ -101,6 +101,31 @@ def test_serial_armed_board_classic_beacon_adopted(make_rig):
     assert f["flags"] & ARM and f["flags"] & REQUEST == REQUEST
 
 
+def test_leg_odometry_frames(make_rig):
+    """A LEG_ODOM=1 board (#88): its pose frames are counted, not bad datagrams, and are no text on the bus; the
+    beacons go on. On UART0 they come once somebody types `stat odom tether on`; on UDP they come unasked."""
+    rig = make_rig("--leg-odom", pty=True)
+    wait_beacons(rig)
+    t = rig.bus.take_and_wait("alice")
+    time.sleep(0.5)
+    assert "leg odometry" not in rig.d.log_text()
+    rig.bus.cli("alice", "stat odom tether on", 1)
+    wait_for(lambda: "leg odometry: the board sends its pose, epoch " in rig.d.log_text(), 5, "the pose's first frame")
+    time.sleep(1.0)
+    assert not rig.bus.events("NO_LINK", since=t)
+    assert not [ln for ln in rig.d.log_text().splitlines() if "board: " in ln and "BO" in ln.split("board: ", 1)[1]]
+    udp = make_rig("--leg-odom")
+    wait_beacons(udp)
+    wait_for(lambda: "leg odometry: the board sends its pose, epoch " in udp.d.log_text(), 5, "the pose over UDP")
+    time.sleep(0.5)
+    for r in (rig, udp):
+        assert stop_bipedd(r.d) == 0
+        r.d.checked = False
+        s = r.d.stats()
+        assert s["poses"] >= 4 and s["beacons"] >= s["poses"], s
+        assert all(s[k] == 0 for k in ("length", "magic", "version", "crc", "state", "sender")), s
+
+
 def test_serial_hang_up_and_back(make_rig, tmp_path):
     """The board's device hangs up (the pty's master closes, as a USB adapter unplugged): bipedd says
     so, keeps running, opens the device again once it is back and hears the new board."""

@@ -14,6 +14,7 @@
 #include "keymap.h"
 #include "mjpeg.h"
 #include "recorder.h"
+#include "linkproto/leg_pose.h"
 #include "test_util.h"
 
 #include <arpa/inet.h>
@@ -870,6 +871,30 @@ void test_poll_reads_the_longest_beacon_whole() {
     link.close();
 }
 
+// A LEG_ODOM=1 board sends the leg odometry's frame behind each beacon: not a bad one, and not a beacon.
+void test_poll_takes_the_leg_pose_for_what_it_is() {
+    Link link;
+    CHECK(link.listen(0, nullptr, 0));
+    linkproto::Telemetry t = {};
+    t.state = LinkState::kLive;
+    t.vbat_v = 11.4f;
+    uint8_t wire[linkproto::kTlmLenMax];
+    deliver(link, wire, encodeTelemetry(wire, t));
+    link.poll(1000.0);
+    linkproto::LegPose p;
+    p.valid = true;
+    p.x = 1.0f;
+    p.y = p.yaw = 0.0f;
+    deliver(link, wire, linkproto::encodeLegPose(wire, p));
+    link.poll(1050.0);
+    CHECK_EQ(link.leg_pose_count, 1);
+    CHECK_EQ(link.tlm_count, 1);
+    CHECK_EQ(link.tlm_bad, 0);
+    CHECK_NEAR(link.tlm.vbat_v, 11.4, 1e-3);
+    CHECK_NEAR(link.tlmAgeMs(1050.0), 50.0, 1e-9);      // the pose does not keep a lost link alive
+    link.close();
+}
+
 }  // namespace
 
 // The fault field is a u32 over the 17-servo bus (bit b = bus joint b); the
@@ -1206,6 +1231,7 @@ int main() {
     test_control_needs_a_destination();
     test_taking_control_adopts_the_robots_arm_level();
     test_poll_reads_the_longest_beacon_whole();
+    test_poll_takes_the_leg_pose_for_what_it_is();
     test_keymap_names_round_trip();
     test_keymap_bind_is_exclusive();
     test_keymap_file_round_trip();

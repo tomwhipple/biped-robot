@@ -123,6 +123,9 @@ struct Link {
     bool have_tlm = false;
     double tlm_at_ms = -1.0;
     uint32_t tlm_count = 0, tlm_bad = 0;
+    // The leg odometry's frames (linkproto/leg_pose.h; LEG_ODOM=1 images): relayed to the watcher
+    // like a beacon and not counted as bad ones. The consoles do not draw the pose.
+    uint32_t leg_pose_count = 0;
     // Beacon rate: frames in the last second, updated once a second.
     uint32_t rate_window = 0;
     double rate_at_ms = 0.0;

@@ -24,11 +24,12 @@ import os
 import re
 import struct
 from enum import Enum
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 # -- framing ---------------------------------------------------------------
 MAGIC_CMD = b"BM"          # laptop -> robot ("BiMo")
 MAGIC_TLM = b"BT"          # robot -> laptop
+MAGIC_LEG_POSE = b"BO"     # robot -> laptop: the leg odometry's pose, a frame of its own
 # Protocol version 2 (issue #81): the telemetry frame carries the robot's
 # 17-servo bus -- servo_err widens from one byte to a u32 (bit b = bus joint
 # b, obs/bus_map.h order) and the joint block is 17 angles in bus order. The BASE block
@@ -784,6 +785,78 @@ def decode_telemetry(buf: bytes) -> Telemetry:
                      vx_est=vx / 1000.0, wz_est=wz / 1000.0,
                      servo_err=err, loop_late_pct=late, joints=joints,
                      t_us=t_us, up_xy=up_xy, pwr=pwr)
+
+
+# -- the leg odometry's pose (#88) -----------------------------------------
+# A frame of its own behind the beacon, not a telemetry block: a block must be
+# asked for, and the command's flag byte is full. A client that does not know
+# the frame drops it (decode_telemetry refuses it) and reads every beacon as
+# before. Only a LEG_ODOM=1 image sends it: docs/control-channel.md "The
+# leg-odometry pose". Firmware reference: linkproto/leg_pose.h.
+_LEG_POSE_BODY = "<2sBBIQHiii"   # magic, version, flags, epoch, t_us, age_ms, x, y, yaw
+LEG_POSE_LEN = struct.calcsize(_LEG_POSE_BODY) + 2      # 32
+LEG_POSE_VALID = 1 << 0          # the other flag bits are sent 0 and ignored
+LEG_POSE_AGE_MAX = 0xFFFF        # that many ms, or more
+
+
+class LegPose(NamedTuple):
+    """The torso's pose on the floor, from the leg odometry.
+
+    The frame is the floor frame of the epoch's first reading: x forward and
+    y left as the robot stood at that reading, yaw + to the left, not wrapped.
+    valid False: the board runs the odometry but has used no reading in this
+    epoch, so there is no pose, and x, y and yaw are None (never a zero pose).
+    """
+    valid: bool
+    epoch: int                       # another value = restarted from (0, 0, 0): a reset, or the board
+    x: Optional[float] = None        # m
+    y: Optional[float] = None        # m
+    yaw: Optional[float] = None      # rad
+    t_us: int = 0                    # when the servos were read, as Telemetry.t_us; 0 = not synced
+    age_ms: int = LEG_POSE_AGE_MAX   # that reading's age when the frame was built: it grows while the
+                                     # board reads no servos or cannot use what it reads
+
+    @property
+    def text(self) -> str:
+        """For a status line."""
+        if not self.valid:
+            return f"odom #{self.epoch:08x} no pose yet"
+        return (f"odom #{self.epoch:08x} x={self.x:+.3f} y={self.y:+.3f} m "
+                f"yaw={math.degrees(self.yaw):+.1f} deg, {self.age_ms} ms old")
+
+
+def _micro(x: float) -> int:
+    return max(-2 ** 31, min(2 ** 31 - 1, int(round(x * 1e6))))
+
+
+def encode_leg_pose(p: LegPose) -> bytes:
+    if p.valid:
+        body = struct.pack(_LEG_POSE_BODY, MAGIC_LEG_POSE, VERSION, LEG_POSE_VALID, p.epoch & 0xFFFFFFFF,
+                           p.t_us, max(0, min(LEG_POSE_AGE_MAX, p.age_ms)), _micro(p.x), _micro(p.y), _micro(p.yaw))
+    else:
+        body = struct.pack(_LEG_POSE_BODY, MAGIC_LEG_POSE, VERSION, 0, p.epoch & 0xFFFFFFFF,
+                           0, LEG_POSE_AGE_MAX, 0, 0, 0)
+    return body + struct.pack("<H", crc16_ccitt(body))
+
+
+def decode_leg_pose(buf: bytes) -> LegPose:
+    if len(buf) != LEG_POSE_LEN:
+        raise ProtocolError(f"leg pose frame is {len(buf)} B, want {LEG_POSE_LEN}")
+    magic, ver, flags, epoch, t_us, age_ms, x, y, yaw = struct.unpack(_LEG_POSE_BODY, buf[:-2])
+    if magic != MAGIC_LEG_POSE:
+        raise ProtocolError(f"bad magic {magic!r}")
+    if ver != VERSION:
+        raise ProtocolError(f"protocol version {ver}, want {VERSION}")
+    if struct.unpack("<H", buf[-2:])[0] != crc16_ccitt(buf[:-2]):
+        raise ProtocolError("CRC mismatch")
+    if not flags & LEG_POSE_VALID:
+        return LegPose(valid=False, epoch=epoch)
+    return LegPose(valid=True, epoch=epoch, x=x / 1e6, y=y / 1e6, yaw=yaw / 1e6, t_us=t_us, age_ms=age_ms)
+
+
+def decode_from_robot(buf: bytes):
+    """A datagram on TLM_PORT: a Telemetry or a LegPose. ProtocolError otherwise."""
+    return decode_leg_pose(buf) if buf[:2] == MAGIC_LEG_POSE else decode_telemetry(buf)
 
 
 # -- robot-side supervisor -------------------------------------------------
