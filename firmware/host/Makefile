@@ -345,14 +345,17 @@ $(BUILD)/test_cmdslew: test_cmdslew.cpp $(SRC_SLEW) test_util.h $(COMP_HDRS) | $
 $(BUILD)/test_legodom: test_legodom.cpp test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
-# The analytic walking reference analytic7 (not wired into the firmware yet), replayed against the
-# Python controller's golden traces (vectors/walkref_golden.bin, tools/gen_walkref_golden.py; its
-# constants: walkref/params.h, tools/gen_walkref_params.py). The file is read at run time, so it is a
-# prerequisite only to rerun the build when it changes.
+# The analytic walking reference analytic9 (analytic7 without the range; not wired into the firmware yet),
+# replayed against the Python controller's golden traces (vectors/walkref_golden.bin: v7,
+# vectors/walkref_golden_v9.bin: v9 with the range sensor; tools/gen_walkref_golden.py; its constants:
+# walkref/params.h, tools/gen_walkref_params.py). The files are read at run time, so they are
+# prerequisites only to rerun the build when they change.
 WALKREF_GOLDEN = $(abspath vectors/walkref_golden.bin)
-$(BUILD)/test_walkref: test_walkref.cpp walkref_sil.cpp $(SRC_WREF) vectors/walkref_golden.bin test_util.h \
-                       $(COMP_HDRS) | $(BUILD)
-	$(CXX) $(TESTFLAGS) -DWALKREF_GOLDEN='"$(WALKREF_GOLDEN)"' $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+WALKREF_GOLDEN_V9 = $(abspath vectors/walkref_golden_v9.bin)
+$(BUILD)/test_walkref: test_walkref.cpp walkref_sil.cpp $(SRC_WREF) vectors/walkref_golden.bin \
+                       vectors/walkref_golden_v9.bin test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) -DWALKREF_GOLDEN='"$(WALKREF_GOLDEN)"' -DWALKREF_GOLDEN_V9='"$(WALKREF_GOLDEN_V9)"' \
+	    $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 # The flail guard, replayed against the 2026-11-01 policy-stand failure
 # (vectors/flail_vectors.h, tools/gen_flail_vectors.py).

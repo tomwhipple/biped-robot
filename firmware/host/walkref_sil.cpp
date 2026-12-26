@@ -14,7 +14,8 @@
 
 extern "C" {
 
-int walkref_sil_abi(void) { return 1; }
+// 2: v9's range input (walkref_sil_tick_range), flags bits 9..11
+int walkref_sil_abi(void) { return 2; }
 
 int walkref_sil_state_size(void) { return static_cast<int>(sizeof(walkref::State)); }
 
@@ -24,12 +25,14 @@ void walkref_sil_reset(void* st) {
 }
 
 // in18: cmd vx vy wz, phase, up xyz, gyro xyz, shoulder L R, legerr (L hip_pitch, knee, ankle, R hip_pitch,
-// knee, ankle; goal - reading). Writes q[12] (LEG_JOINTS order), diag[3] (h, timer, rock_hat) and the
-// flags (walkref.h kFlag*, bit 8 the right foot in swing).
-void walkref_sil_tick(void* st, const float* in18, float freq, double dt, float* q, float* diag,
-                      uint16_t* flags) {
+// knee, ankle; goal - reading); range: v9's forward range reading, m (walkref::kRangeMax: no return / no
+// sensor). Writes q[12] (LEG_JOINTS order), diag[3] (h, timer, rock_hat) and the flags (walkref.h kFlag*:
+// bit 8 the right foot in swing, bits 9..11 the range trigger, the range reaction, the back-off).
+void walkref_sil_tick_range(void* st, const float* in18, float range, float freq, double dt, float* q,
+                            float* diag, uint16_t* flags) {
     auto* s = static_cast<walkref::State*>(st);
     walkref::Input in;
+    in.range = range;
     for (int i = 0; i < 3; ++i) in.cmd[i] = in18[i];
     in.phase = in18[3];
     in.freq = freq;
@@ -47,6 +50,12 @@ void walkref_sil_tick(void* st, const float* in18, float freq, double dt, float*
     diag[1] = static_cast<float>(s->tmr);
     diag[2] = o.rock_hat;
     *flags = static_cast<uint16_t>(o.flags | (o.swing_r ? 0x100u : 0u));
+}
+
+// ABI 1's tick: no sensor (the range at kRangeMax), i.e. analytic7
+void walkref_sil_tick(void* st, const float* in18, float freq, double dt, float* q, float* diag,
+                      uint16_t* flags) {
+    walkref_sil_tick_range(st, in18, walkref::kRangeMax, freq, dt, q, diag, flags);
 }
 
 void walkref_sil_residual(const float* q, const float* action, float* target) {
