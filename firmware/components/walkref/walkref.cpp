@@ -1,6 +1,6 @@
-// The analytic walking reference analytic7 -- see walkref.h. Each block names the Python function it
-// ports (sim/walk_ref_analytic.py); the expressions keep the Python's order of operations where a branch
-// depends on the result.
+// The analytic walking reference analytic9 (analytic7 at range = kRangeMax) -- see walkref.h. Each block
+// names the Python function it ports (sim/walk_ref_analytic.py); the expressions keep the Python's order of
+// operations where a branch depends on the result.
 #include "walkref/walkref.h"
 
 #include <math.h>
@@ -19,6 +19,8 @@ constexpr float kDeg = 0.01745329251994329577f;
 // the reaction's full length from a trigger (react_len, v4+): rx_pause + rx_back + rx_turn
 constexpr double kReactLen = static_cast<double>(kRxPause) + static_cast<double>(kRxBack) +
                              static_cast<double>(kRxTurn);
+// v9: a range reaction's length (react_step9: rg_back + rg_turn, summed in float64 like the Python's)
+constexpr double kRangeReactLen = kRgBackD + kRgTurnD;
 
 inline float clipf(float x, float lo, float hi) { return fminf(fmaxf(x, lo), hi); }
 
@@ -94,7 +96,7 @@ void tick(State& s, const Input& in, Output& out) {
     const double dt = in.dt;
     const float dtf = static_cast<float>(dt);
     const float* cmd = in.cmd;
-    uint8_t flags = 0;
+    uint16_t flags = 0;
 
     // ---- is_moving, cmd_step
     const bool mv = (fabsf(cmd[0]) > kStandBand) || (fabsf(cmd[1]) > kStandBand) || (fabsf(cmd[2]) > kStandBand);
@@ -147,7 +149,9 @@ void tick(State& s, const Input& in, Output& out) {
         fb_pitch = clipf(-kFbKh * dev[0], -kFbAMax, kFbAMax) * gl;
     }
 
-    // ---- react_step + the reaction's command (v3, v4's pause, v5's ramp-in)
+    // ---- react_step9 + the reaction's command (v3, v4's pause, v5's ramp-in, v8's range trigger, v9's range
+    //      reaction). At range >= kRgX the range trigger never fires, rg_kind stays false and this is v7's
+    //      react_step tick for tick.
     float cmdw[3] = {s.cmdf[0], s.cmdf[1], s.cmdf[2]};
     float lift_scale = 1.0f;
     bool have_lift = false;
@@ -167,13 +171,28 @@ void tick(State& s, const Input& in, Output& out) {
         const bool fwd = cmd[0] > kRxVmin;
         const bool trig = (x >= kAdThr) && walking && fwd &&
                           (s.t_on >= static_cast<double>(kAdArm) - 0.5 * dt);
+        // range_trigger8 (rg_side 0: the command's turn sign, left when 0), on the timer BEFORE this tick;
+        // the reading compared in double with the float64 threshold, as the Python compares it. An arm
+        // trigger on the same tick wins (react_step9: trig_r & ~trig).
+        // cppcheck-suppress knownConditionTrueFalse -- a generated constant (rg_idle 1 today); the port keeps both
+        const bool idle_ok = kRgIdle > 0.0f ? s.tmr <= 0.0 : true;
+        const bool trig_r = !trig && (static_cast<double>(in.range) < kRgXD) && walking && fwd &&
+                            (s.t_on >= kRgArmD - 0.5 * dt) && idle_ok;
         if (trig) {
             s.side = dr >= dl ? 1.0f : -1.0f;
+            s.rg_kind = false;
             flags |= kFlagTrigger;
+        } else if (trig_r) {
+            s.side = cmd[2] >= 0.0f ? 1.0f : -1.0f;
+            s.rg_kind = true;
+            flags |= kFlagTrigger | kFlagRangeTrigger;
         }
-        s.tmr = trig ? kReactLen : (fwd ? fmax(s.tmr - dt, 0.0) : 0.0);
+        s.tmr = trig ? kReactLen : (trig_r ? kRangeReactLen : (fwd ? fmax(s.tmr - dt, 0.0) : 0.0));
         const bool running = s.tmr > 0.0;
         if (running) flags |= kFlagReacting;
+        const bool rsrc = s.rg_kind;
+        if (rsrc) flags |= kFlagRangeReact;
+        if (s.tmr > (rsrc ? kRgTurnD : static_cast<double>(kRxTurn))) flags |= kFlagBackOff;
         s.h = running ? fminf(s.h + dtf / kRxRise, 1.0f) : fmaxf(s.h - dtf / kRxFall, 0.0f);
         const float kb = dtf / fmaxf(kAdTau, dtf);
         if (!running) {
@@ -181,12 +200,23 @@ void tick(State& s, const Input& in, Output& out) {
         }
         s.rx_seeded = true;
         const float tmrf = static_cast<float>(s.tmr);
-        const float wb = clipf((tmrf - kRxTurn) / fmaxf(kRxBlend, dtf), 0.0f, 1.0f);
-        // posture4 at rx_ramp 0: the back-off from rx_pause after the trigger (the lean terms are 0)
-        const float sb = (kReactLen - s.tmr >= static_cast<double>(kRxPause) - 0.5 * dt) ? 1.0f : 0.0f;
-        const float rx[3] = {-kRxRet * wb * sb, 0.0f * wb, s.side * kRxWz * (1.0f - wb)};
+        // the range reaction's own turn length, back-off speed and brace (v9 commits rg_turn, rg_ret, rg_lift at
+        // the arm's values: only its back-off time differs; the port keeps the three terms)
+        // cppcheck-suppress duplicateExpressionTernary -- generated constants (rg_turn = rx_turn 1.5 today)
+        const float turn = rsrc ? kRgTurn : kRxTurn;
+        // cppcheck-suppress duplicateExpressionTernary -- generated constants (rg_ret = rx_ret 0.05 today)
+        const float ret = rsrc ? kRgRet : kRxRet;
+        // cppcheck-suppress duplicateExpressionTernary -- generated constants (rg_lift = rx_lift 0.5 today)
+        const float brace = rsrc ? kRgLift : kRxLift;
+        const float wb = clipf((tmrf - turn) / fmaxf(kRxBlend, dtf), 0.0f, 1.0f);
+        // posture4 at rx_ramp 0: the back-off from rx_pause after the trigger (the lean terms are 0); a range
+        // reaction backs off at once
+        const float sb =
+            (rsrc || (kReactLen - s.tmr >= static_cast<double>(kRxPause) - 0.5 * dt)) ? 1.0f : 0.0f;
+        const float rx[3] = {-ret * wb * sb, 0.0f * wb, s.side * kRxWz * (1.0f - wb)};
+        // (slow9 at rg_slow 0 returns the filtered command unchanged)
         for (int i = 0; i < 3; ++i) cmdw[i] = (1.0f - s.h) * s.cmdf[i] + s.h * rx[i];
-        lift_scale = 1.0f - kRxLift * s.h * wb;
+        lift_scale = 1.0f - brace * s.h * wb;
         have_lift = true;
     }
 
@@ -304,7 +334,10 @@ void tick(State& s, const Input& in, Output& out) {
         q[5] = q[5] + stance * fb_ankle_roll;
         q[4] = clipf(q[4], -kAnkleMax, kAnkleMax);
         if (swing && leg == 0) flags |= kFlagSwingL;
-        if (swing && leg == 1) swing_r = true;
+        if (swing && leg == 1) {
+            swing_r = true;
+            flags |= kFlagSwingR;
+        }
     }
 
     // ---- cal_step6 and the re-zero (v6)

@@ -5,10 +5,14 @@ Run:  .venv/bin/python tools/gen_walkref_params.py            # writes the commi
       .venv/bin/python tools/gen_walkref_params.py --check    # exit 1 if the committed header differs
 
 What it writes: firmware/components/walkref/include/walkref/params.h, the constants of
-firmware/components/walkref (the C++ port of sim/walk_ref_analytic.py controller `analytic7`):
+firmware/components/walkref (the C++ port of sim/walk_ref_analytic.py controller `analytic9`; with the
+range input at its "no return" value kRangeMax it is `analytic7` bit for bit -- the v9 npz carries every
+v7 constant at v7's value, and the generator checks that against sim/walk_ref_v6ar_v7.npz):
 
   - the reference's scalars and its five 7-term harmonic tables, from the npz
     (walk_ref_analytic.load_consts: exactly what both training envs read), rounded to float32;
+  - v8/v9's range-reaction times and threshold also as float64 (the timer and the trigger compare in
+    double, as the Python does), and the range sensor's "no return" reading (range_sensor.DEFAULTS);
   - CAL_W (v6's per-leg tilt layout, walk_ref_analytic.CAL_W);
   - the residual map of the deploy candidate: per policy joint the residual scale
     (walk_ref_analytic.residual_scale: --residual on hip yaw / roll and ankle roll, --residual-pitch
@@ -38,12 +42,13 @@ sys.path.insert(0, ROOT)
 
 import numpy as np  # noqa: E402
 
-DEFAULT_NPZ = os.path.join(ROOT, "sim", "walk_ref_v6ar_v7.npz")
+DEFAULT_NPZ = os.path.join(ROOT, "sim", "walk_ref_v6ar_v9.npz")
+V7_NPZ = os.path.join(ROOT, "sim", "walk_ref_v6ar_v7.npz")
 DEFAULT_CFG = os.path.join(ROOT, "sim", "walk_ref_referee_b1_config.json")
 OUT = os.path.join(ROOT, "firmware", "components", "walkref", "include", "walkref", "params.h")
 
-# version flags the npz must carry (a v7 K carries every earlier version's keys)
-VERSION_FLAGS = ("v2", "v3", "v4", "v5", "v6", "v7")
+# version flags the npz must carry (a v9 K carries every earlier version's keys)
+VERSION_FLAGS = ("v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9")
 
 # terms the firmware does not implement: (key, value it must have, why the term is then inert)
 OFF_TERMS = (
@@ -59,6 +64,10 @@ OFF_TERMS = (
     ("on_t", 0.0, "v5 onset window (ankle gains, trunk shift): off"),
     ("on_a", 0.0, "v5 onset acceleration limit: off"),
     ("st_k", 0.0, "v5 per-leg stance trim: off"),
+    ("rg_side", 0.0, "v8 range turn side: the command's turn sign only (0; 1 last, 2 alternate, 3 fan: not ported)"),
+    ("rg_clear", 0.0, "v9 turn until the reading clears: off, so a range reaction runs its full timer"),
+    ("rg_tlift", 0.0, "v9 higher swing in a range turn: off"),
+    ("rg_slow", 0.0, "v9 slow-and-steer before the trigger: off (rg_steer, rg_tmin are then unused)"),
 )
 
 # the scalars the firmware reads, in the header's order: (K key, C name, comment)
@@ -135,7 +144,17 @@ SCALARS = (
     ("cal_tau", "kCalTau", "s, the stand integrator's time constant"),
     ("cal_t0", "kCalT0", "s, standing still this long before it integrates"),
     ("cal_max", "kCalMax", "rad, |rock_hat| clip"),
+    # v8 range trigger, v9 range reaction (sections 28-29 of the walk-ref record)
+    ("rg_x", "kRgX", "m, a range reading below this is a wall ahead (v8 0.35, v9 0.25)"),
+    ("rg_arm", "kRgArm", "s from the start before the range trigger may fire"),
+    ("rg_idle", "kRgIdle", "1: the range trigger fires only while no reaction runs"),
+    ("rg_back", "kRgBack", "s, a range reaction's back-off (the arm's: rx_back)"),
+    ("rg_ret", "kRgRet", "m/s, its back-off speed"),
+    ("rg_turn", "kRgTurn", "s, its turn in place"),
+    ("rg_lift", "kRgLift", "share of the swing lift taken out in a range back-off"),
 )
+# ... also as float64 (the C++ compares the double timer and the reading with them as the Python does)
+DOUBLES = (("rg_x", "kRgXD"), ("rg_arm", "kRgArmD"), ("rg_back", "kRgBackD"), ("rg_turn", "kRgTurnD"))
 ARRAYS = (("ky_h", "kKyH", "lateral sway harmonics (odd: 1, 3, ..., 13)"),
           ("by_h", "kByH", "unit trapezoid's sine coefficients"),
           ("kx_h", "kKxH", "sagittal harmonics of theta = 2 phase (1..7)"),
@@ -158,6 +177,16 @@ def f32(v):
     return s + "f"
 
 
+def f64(v):
+    """the C literal of the float64 v (Python's shortest round trip; C parses it to the same double)"""
+    x = float(v)
+    if not np.isfinite(x):
+        raise ValueError(f"non-finite constant {v!r}")
+    s = repr(x)
+    assert float(s) == x
+    return s
+
+
 def env_residual(cfg_path, residual, residual_pitch, walk_ref):
     """(policy joint names, lo, hi, per-joint residual scale, stand band) from the env built on cfg_path"""
     import walker_env as WE
@@ -171,6 +200,8 @@ def env_residual(cfg_path, residual, residual_pitch, walk_ref):
               walk_ref_residual_pitch=residual_pitch, walk_ref_feedback=True, domain_rand=False,
               command_mode=True, ext_cmd=True, actuator_model="sts3215", imu_obs=True, getup=False,
               cmd_fixed=None, recover_mix=0.0, render_mode=None)       # as eval_precision.make_env
+    if WRA.load_consts(WRA.resolve_walk_ref(walk_ref)).get("v8"):
+        kw["range_sensor"] = True       # analytic8 / 9 refuse to build without it (eval_precision.with_range_sensor)
     env = WE.BimoWalkerEnv(**kw)
     names = list(env._act_names)
     scale = np.broadcast_to(np.asarray(env._wr_scale, float), (len(names),)).copy()
@@ -181,10 +212,22 @@ def env_residual(cfg_path, residual, residual_pitch, walk_ref):
 
 def generate(npz, cfg_path, residual, residual_pitch):
     import walk_ref_analytic as WRA
+    import range_sensor
     K = WRA.load_consts(npz)
     for fl in VERSION_FLAGS:
         if not K.get(fl):
-            raise SystemExit(f"{npz}: not a v7 reference (no {fl!r} flag); the firmware ports analytic7")
+            raise SystemExit(f"{npz}: not a v9 reference (no {fl!r} flag); the firmware ports analytic9")
+    # the firmware's v7 is this header with the range at kRangeMax: every v7 constant must be v7's
+    K7 = WRA.load_consts(V7_NPZ)
+    for k, v in K7.items():
+        if not np.array_equal(np.asarray(v), np.asarray(K[k])):
+            raise SystemExit(f"{npz}: {k} = {K[k]} differs from analytic7's {v} ({os.path.relpath(V7_NPZ, ROOT)}): "
+                             "the firmware's sensor-less mode would no longer be analytic7")
+    if K["rg_idle"] not in (0.0, 1.0):
+        raise SystemExit(f"{npz}: rg_idle = {K['rg_idle']}: the firmware takes 0 or 1")
+    rmax = float(range_sensor.DEFAULTS["max_range"])
+    if not rmax >= K["rg_x"]:
+        raise SystemExit("the sensor's no-return reading must not trigger")
     for k, v, why in OFF_TERMS:
         if float(K[k]) != v:
             raise SystemExit(f"{npz}: {k} = {K[k]} but the firmware implements {why.split(':')[0]} only at "
@@ -195,7 +238,7 @@ def generate(npz, cfg_path, residual, residual_pitch):
     kx = np.asarray(K["kx_h"])
     if not (np.array_equal(ky, np.arange(1, 14, 2)) and np.array_equal(kx, np.arange(1, 8))):
         raise SystemExit("the firmware's harmonic recurrences assume ky_h = 1, 3, ..., 13 and kx_h = 1..7")
-    names, lo, hi, scale, band, _env = env_residual(cfg_path, residual, residual_pitch, "analytic7"
+    names, lo, hi, scale, band, _env = env_residual(cfg_path, residual, residual_pitch, "analytic9"
                                                     if os.path.abspath(npz) == os.path.abspath(DEFAULT_NPZ)
                                                     else npz)
     if names != list(WRA.LEG_JOINTS):
@@ -217,7 +260,9 @@ def generate(npz, cfg_path, residual, residual_pitch):
     w(f"//           sha256 {sha}")
     w(f"// residual: {os.path.relpath(cfg_path, ROOT)} + walk_ref_residual {residual:g}, "
       f"walk_ref_residual_pitch {residual_pitch:g}")
-    w("// Every value is the npz's float64 constant rounded to float32.")
+    w("// Every value is the npz's float64 constant rounded to float32 (the k*D doubles: the float64 itself).")
+    w(f"// Every analytic7 constant equals {os.path.relpath(V7_NPZ, ROOT)}'s (checked), so with the range input at")
+    w("// kRangeMax the component is analytic7.")
     w("//")
     w("// Terms the firmware does not implement, refused by the generator unless at these values:")
     for k, v, why in OFF_TERMS:
@@ -232,6 +277,15 @@ def generate(npz, cfg_path, residual, residual_pitch):
     w("")
     for k, c, com in SCALARS:
         w(f"inline constexpr float {c} = {f32(K[k])};  // {k}: {com}")
+    w("")
+    w("// v8 / v9's threshold and times in float64: the reaction's timer is a double (walkref.h State) and the")
+    w("// Python sums and compares these in float64")
+    for k, c in DOUBLES:
+        w(f"inline constexpr double {c} = {f64(K[k])};  // {k}")
+    w("")
+    w("// the range sensor's reading with no return within its range (sim/range_sensor.py DEFAULTS max_range):")
+    w("// what the controller is given on a timeout, an invalid status or with no sensor (>= kRgX: never a trigger)")
+    w(f"inline constexpr float kRangeMax = {f32(rmax)};")
     w("")
     w("inline constexpr int kNHarm = 7;")
     for k, c, com in ARRAYS:
