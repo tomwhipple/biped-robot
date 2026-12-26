@@ -6966,3 +6966,90 @@ The one cost is the `pose` count at a stop (one stride: 1 of 120 → 72 of 120),
 |---|---|---|---|---|
 | 1–9 | HO `robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9` (+ `_s1` … `_s8`; seeds 141–149) | IL | `--cmd-resample-s` 2.5,4.5 → 2.5,9.0 | all nine count |
 | 10 | IL `_c135` | IL | none | candidate pool; may be left over |
+
+### Night of 2026-12-25 (evaluated 2026-12-26)
+
+**Holding commands for up to 9 s in training (HO, `--cmd-resample-s 2.5,9.0`) does not reduce the spins: 0.60 of the long walks on one-yield C over seven seeds, against 0.58 for the pool (bar 0.43). Closed, and the spin measure is parked again.
+Two gaps in our own grading came out of it. (1) The robot steers its heading (`HeadingHold`, on by default since 11-09) and no grade ever ran that loop. (2) The step height on the family card pools speeds far above the trained band; inside the band
+the slow clock with a 3 cm reference (SL3, closed 12-23) steps 2.4–2.8 cm, not 1.3. Tonight goes after the 3 cm rule from there, with a 4 cm reference and with the per-step penalty.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** The #417 session ran its last v9 job first (22:20). HO then ran from 23:19 to 05:40: seeds 141–147, three stock distils each, all exit 0 at 300M, origin verified before every job. HO `_s7`, `_s8` and IL c135 did not fit. The fixer sessions at 06:02–06:09 were for v9 referees (below), none for a legs job.
+
+**Merged / branched.** Nothing merged from others: main has not moved since yesterday's plan. #440, #442–#444 and #446–#448 are the #417 session's stack; nothing in them bears on the legs line. #447 still lacks the `line_rough` range-sensor fix that a fixer left
+in a local commit (`b5fa9b74`); I said so on the PR. Mine, on main: `experiments/policy/heading-hold/grade_hold.py`, `experiments/policy/long-walk/step_lift.py`, `tests/test_grade_hold.py`.
+
+**Grading** on main `af37159a`, outputs in `/tmp/plan1226/`; 21 students of 7 teachers, all at 300M.
+
+| | bar | HO | pool (34 teachers) |
+|---|---|---|---|
+| long-walk rate share, one-yield C (teacher mean, SD) | ≤ 0.43 | **0.597** (0.31; 0.17, 0.20, 0.57, 0.69, 0.70, 0.88, 0.98) | 0.578 (0.23) |
+| heading error after 12 s straight, one-yield C | ≤ 75 deg | 74 | 75 |
+| the same two on D | – | 0.09, 35 deg | 0.04, 46 deg |
+| students that pass the 11-29 rule | ≥ 45 % | 9 of 21 (43 %) | 52 % |
+| x1.5 misses / WALK misses / straight share / D `steps5` | ≤ 2 / ≤ 2 / ≥ 0.90 / ≤ 0.15 | 0 / 0 / 0.99 / 0.10 | |
+
+**Verdict on HO (pre-committed 12-25): (H) misses**, by 0.17 on the rate share. (N) misses by one student. Seeds 148 and 149 could not change it (the two would have to average below zero), so they are held (`WHY-1226-ho-s7-s8.txt`). By the pre-commit this cause is closed and the spin measure is parked until the robot walks.
+
+**The heading hold was missing from every grade.** `flailguard::HeadingHold` (PR #247) captures the heading when a walk starts, advances it with the commanded turn and adds up to ±0.5 rad/s of turn command against the error. `grade.py` and the SIL twin do not run it.
+`grade_hold.py` puts it around any student (with the gain at 0 it reproduces a stored grade exactly). Twelve-second walks, 8 seeds:
+
+| one-yield C | rate share | heading error, straight | falls | turn L / R (asked ±206 deg) |
+|---|---|---|---|---|
+| pool, 76 students of 26 teachers, bare | 0.575 | 76 deg | 1 of 2432 | −56 / −90 |
+| the same with the hold | **0.671** | **50 deg** | **15** | −52 / −112 |
+| HO, bare / with the hold | 0.597 / 0.619 | 74 / 49 deg | 5 / 16 of 672 | |
+
+**D:** HO with the hold keeps its rate share (0.09 → 0.13), its straight drift falls from 35 to 21 deg, and its turns go from +34 / −110 to **+126 / −187**. No falls.
+
+- On one-yield C the loop cuts the drift by about a third, and costs spins, mostly in the turns (left 0.93, right 0.35 → 0.59). There the body turns right whatever is asked, so asking harder does not steer it.
+- On D it does what it was built for (candidates below): turns that reached 58–71 deg left now reach 142–192 of 206.
+- So the bare long-walk numbers of 12-25 were not of the deployed loop. From now on the long walks are graded **with** the hold (`grade_hold.py`), and the bare number stays beside it for the comparison with stored runs.
+- Not modelled: the drift of the fused yaw, and the walk recovery switching the hold off.
+
+**Candidates with the hold** (seeds 8–23, 64 long walks per cell, no falls). Rate over 1.5, bare → with the hold; turns are the mean heading change with the hold:
+
+| student | one-yield C | of which straight | D | turn L / R on D | turn L / R on one-yield C |
+|---|---|---|---|---|---|
+| **IZ 106 d0 (lead)** | 0 → 18 | 0 → 0 of 32 | 0 → 0 | +142 / −219 | +58 / −98 |
+| IL c126 d2 | 8 → 11 | 3 → 1 | 0 → 0 | +192 / −197 | +44 / −143 |
+| IL s2 d1 | 2 → 17 | 0 → 0 | 0 → 0 | +157 / −215 | −61 / −198 |
+| IL c111 d0 | 7 → 13 | 1 → 2 | 2 → 24 | +89 / −86 | 0 / −171 |
+
+- The lead stays IZ 106 d0: with the hold it is still clean going straight on both plants, and clean everywhere on D. Its 18 spins are all in turns on one-yield C. **IL c126 d2 is the new runner-up** (it turns best on D); 18 against 11 of 64 does not separate them.
+
+**The 3 cm rule was graded outside the band.** The family card's "median peak" pools scenarios that command up to 0.7 m/s; these recipes train at 0.05–0.24. `step_lift.py` takes every step of 10 s walks at 0.10, 0.18 and 0.24 m/s on D
+(peak of the sole's centre, the referee's measure; one seed per speed; every stored student of SL, L3 and SL3, d0 of the rest):
+
+| arm (students) | median peak per foot, cm | lowest step, cm | steps ≥ 2 cm | steps ≥ 3 cm | ticks with a joint > 180 deg/s | best-paid peak (computed 12-22) |
+|---|---|---|---|---|---|---|
+| IL and IZ 106 d0 (8) | 1.3–2.1 | 1.2–1.4 | 0–0.36 | 0 | 0.01–0.15 | 13 mm |
+| HO (7) | 1.5–2.3 | 1.2–1.7 | 0–0.47 | 0 | 0.06–0.18 | 13 mm |
+| L3, 3 cm (9) | 1.6–2.8 | 1.5–2.1 | 0.47–1.00 | 0–0.03 | 0.16–0.35 | 17 mm |
+| SL, slow clock (6) | 1.8–2.6 | 1.7–2.1 | 0.04–1.00 | 0–0.04 | 0.03–0.12 | 18 mm |
+| **SL3, both (6)** | **2.4–2.8** | **1.9–2.4** | **0.96–1.00** | **0** | 0.09–0.29 | 26 mm |
+
+- **Correction to 12-23.** I wrote that the reward arithmetic did not predict training. In the band it does: it ranks the arms correctly and SL3 lands on its 26 mm. What misled me was the card's number, and the lowest-corner clearance, which is a different quantity (SL3's right corner still clears only 0.5–1.3 cm).
+- No student meets the rule. The same arithmetic, run again this morning at 0.5–0.6 Hz: a 4 cm reference pays best at **33 mm** (217 deg/s peak), the 3 cm reference with `--w-low-swing 10` at 29 mm (203 deg/s), both together at 33 mm with a steeper cost for low steps.
+  At 0.75 Hz a 3 cm swing would need about 280 deg/s, above the 222 deg/s servo ceiling, so the slow clock is needed for the rule.
+
+**Decision (rule 0, mine).**
+- HO closed. Recipe unchanged. Lead candidate unchanged. `fallback.job` stays IL (seed 122). Get-up stays parked.
+- **New line: the 3 cm rule, inside the trained band, on the slow clock.** It is Tom's settled rule (11-10), and no candidate meets it. First night of this line. It is not a remedy for the spin, and I expect it to be worse there: SL3 and L3 spin in 0.93 of the long walks on one-yield C with the hold.
+  Whether plant C is right about that only the robot can say, so the spin is reported and does not decide the arm. If the rule is met, a spin on one-yield C still keeps such a student from being a hardware candidate until it is dealt with.
+
+**Tonight (2026-12-26; 44 jobs, 11 blocks of about 52 min; preflight PASSED 0 bad of 44; all on `train/legs-pin-1222`, the tree SL3 trained on).** With stored SL3 the three arms make a 2×2: reference 3 / 4 cm, low-step penalty 0 / 10.
+
+| blocks | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1, 4, 7 | SL4 | `robot_legs_prec131_walk_sagdr_vol_i86s2_lg145_l4_f055` (+ `_s1`, `_s2`; seeds 150–152) | SL3 (`prec128_…_l3_f055`) | reference lift 3 → 4 cm (`--mimic-lift 0.04 --swing-height 0.045`) | median step 27 → about 33 mm; most steps reach 3 cm |
+| 2, 5, 8 | SL3L | `robot_legs_prec132_…_l3_f055_ls10` (same seeds) | SL3 | `--w-low-swing` 0 → 10 | the lowest steps come up, the median little |
+| 3, 6, 9 | SL4L | `robot_legs_prec133_…_l4_f055_ls10` (same seeds) | SL4 | `--w-low-swing` 0 → 10 | every step reaches 3 cm |
+| 10 | SL3 | `prec128_…_l3_f055_s2` (seed 138, held since 12-23) | SL | none | extra: third control seed; counts toward no bar |
+| 11 | IL | `_c135` | IL | none | extra: candidate pool; may be left over |
+
+**Pre-committed**, per arm, over its students (9 if all seeds finish; `step_lift.py` on D, 2 seeds; a teacher counts if it finishes at ≥ 270M, and a verdict needs two):
+- **(R) the rule is met** if on at least 2 of 3 teachers ≥ 95 % of the steps, pooled over its three students, peak at ≥ 3.0 cm. **(P) progress** if the median peak is ≥ 3.0 cm on both feet on at least 2 of 3 teachers.
+- **(S) still slow:** ticks with a joint above 180 deg/s ≤ 0.30, arm mean (SL3 0.09–0.29, IL 0.01–0.15). Tom's 11-06 verdict asks for slow joints, so an arm that only lifts by running at the ceiling does not hold.
+- **(N) no harm:** no falls on the six directions at gain 1 for ≥ 7 of 9 students, at most one x1.5 miss (D and C), straight compass share ≥ 0.90. The `walk` travel bar (0.30 m) is not counted, because the slow clock is known to miss it; it is reported, with the speed reached at 0.24.
+- (R) + (S) + (N): the arm is replicated at three new seeds and becomes the walking recipe if it repeats. (P) without (R): the next step is the low steps of that arm, one variable. Neither (P) on any arm: the reference is not the lever at this clock, and the line gets a second night only for a slower clock.
+- Reported, not counted: long walks with the hold on one-yield C and D, start and stop steps (`walk_steps_L/R`), lowest-corner clearance.

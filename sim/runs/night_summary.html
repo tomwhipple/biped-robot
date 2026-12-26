@@ -104,6 +104,34 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·26 · night 66: practising long walks does not stop the spin; the 3 cm step is closer than we thought</span></p>
+    <p><b>Holding commands for up to 9 seconds in training changes nothing.</b> Seven seeds spin in 60 % of the long walks on the harder plant; the usual recipe does in 58 %. Closed.</p>
+    <p><b>The step height was measured in the wrong place.</b> The cards pool walks at up to 0.7 m/s, but these policies train at 0.05&ndash;0.24. Inside that range the usual recipe
+    steps 1.3&ndash;2.1 cm high, and the slow rhythm with a 3 cm target steps 2.4&ndash;2.8 cm, every step above 1.9. No policy reaches 3 cm on every step yet. Tonight aims for it with a 4 cm target and with a penalty on each low step.</p>
+    <p><b>The robot's own heading correction was missing from our grades.</b> With it, straight walks end about a third less far off course on the harder plant, but turns spin more often.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24_line_1m.jpg" src="_clips/robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24</b> · trained with commands held up to 9 s (seed 147): it spins less than most, but the arm as a whole does not<br>line_1m 1/8
+        · seed 1/8 takes, verdict burned in · 8s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24_line_1m.jpg" src="_clips/robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24</b> · slow rhythm + 3 cm target (night of 12-22): steps of about 2.7 cm in the trained speed range; this clip asks for more speed than that<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 11s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24_line_1m.jpg" src="_clips/robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24</b> · the usual recipe (seed 136), for comparison: steps of about 1.5 cm<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·25 · night 65: long walks tell a different story</span></p>
     <p><b>Walking 12 seconds instead of 4 changes which policy is best.</b> Yesterday's lead student spins in 33 of 64 long walks on the harder plant. A student we already had (seed 106 of the sister recipe) spins in none of 64, on both plants, and is the new lead candidate. Nothing falls, and nothing is flashed.</p>
     <p><b>A likely reason:</b> training never holds one command for more than 4.5 seconds. Tonight trains the usual recipe with holds of up to 9 seconds, on nine seeds.</p>
