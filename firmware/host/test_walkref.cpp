@@ -1,17 +1,22 @@
-// walkref: the firmware's analytic walking reference (analytic7) against the Python controller.
+// walkref: the firmware's analytic walking reference (analytic9; analytic7 with the range at kRangeMax)
+// against the Python controller.
 //
-// The golden file (vectors/walkref_golden.bin, tools/gen_walkref_golden.py) holds closed-loop referee
-// episodes: per tick the inputs the env handed walk_ref_analytic.wref_step (rounded to float32), the
-// candidate policy's action where there is one, and the Python's outputs on those same inputs. Each
-// episode is replayed here from walkref::reset through walkref::tick and walkref::residual:
+// Two golden files (tools/gen_walkref_golden.py) hold closed-loop referee episodes: per tick the inputs the
+// env handed walk_ref_analytic.wref_step (rounded to float32), the candidate policy's action where there is
+// one, and the Python's outputs on those same inputs.
+//   vectors/walkref_golden.bin     analytic7 (no range input): replayed with the range at kRangeMax
+//   vectors/walkref_golden_v9.bin  analytic9 with the simulated range sensor (the reading is column 18)
+// Each episode is replayed here from walkref::reset through walkref::tick and walkref::residual:
 //   - every discrete branch (walkref.h kFlag*: moving, stepping, walking, the wall trigger, the reaction's
-//     timer, standing, the stand calibration's gate, the swing of each foot) must equal the Python's on
-//     every tick;
+//     timer, standing, the stand calibration's gate, the swing of each foot; v9 also the range trigger, the
+//     reaction's source and its back-off) must equal the Python's on every tick. The v7 file records bits
+//     0..8; there the v9 bits must show no range trigger and no range reaction;
 //   - the 12 targets, the reaction level h, its timer and rock_hat must stay within kTol of the Python's.
 // The per-episode maximum errors are printed (the record quotes them).
 //
-// Plus the unit checks the golden file cannot make: the residual map's scales and clips, the stand
-// re-zero's sign, the reaction held without the shoulders, and reset.
+// Plus the unit checks the golden files cannot make: the residual map's scales and clips, the stand
+// re-zero's sign, the reaction held without the shoulders, reset, the range trigger's rules, and that any
+// reading >= the trigger distance leaves the v7 episodes bit for bit as at kRangeMax.
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +30,9 @@
 
 #ifndef WALKREF_GOLDEN
 #define WALKREF_GOLDEN "vectors/walkref_golden.bin"
+#endif
+#ifndef WALKREF_GOLDEN_V9
+#define WALKREF_GOLDEN_V9 "vectors/walkref_golden_v9.bin"
 #endif
 
 namespace {
@@ -44,8 +52,12 @@ struct Episode {
 struct Golden {
     double dt = 0.0;
     float react_len = 0.0f;
+    uint32_t n_in = 18;        // 18: analytic7 (WREFGLD1); 19: analytic9, + the range reading (WREFGLD2)
     std::vector<Episode> eps;
 };
+
+// the bits the v7 file records (kFlag* 0..7, the right foot's swing)
+constexpr uint16_t kV7Bits = 0x1FF;
 
 bool readAll(const char* path, std::vector<uint8_t>& buf) {
     FILE* f = fopen(path, "rb");
@@ -93,7 +105,8 @@ bool load(const char* path, Golden& g) {
     Reader r{&b};
     char magic[8];
     for (char& c : magic) c = static_cast<char>(r.get<uint8_t>());
-    if (memcmp(magic, "WREFGLD1", 8) != 0) {
+    const bool v7 = memcmp(magic, "WREFGLD1", 8) == 0, v9 = memcmp(magic, "WREFGLD2", 8) == 0;
+    if (!v7 && !v9) {
         fprintf(stderr, "walkref: %s is not a golden file\n", path);
         return false;
     }
@@ -101,7 +114,8 @@ bool load(const char* path, Golden& g) {
     const uint32_t n_in = r.get<uint32_t>();
     g.dt = r.get<double>();
     g.react_len = r.get<float>();
-    if (n_in != 18 || n_ep > 64) return false;
+    if (n_in != (v7 ? 18u : 19u) || n_ep > 64) return false;
+    g.n_in = n_in;
     for (uint32_t k = 0; k < n_ep && r.ok; ++k) {
         Episode e;
         for (int i = 0; i < 32; ++i) e.name[i] = static_cast<char>(r.get<uint8_t>());
@@ -110,7 +124,7 @@ bool load(const char* path, Golden& g) {
         e.freq = r.get<float>();
         e.seed = r.get<uint32_t>();
         if (e.n > 100000) return false;
-        r.arr(e.in, size_t(e.n) * 18);
+        r.arr(e.in, size_t(e.n) * n_in);
         if (e.has_action) r.arr(e.act, size_t(e.n) * 12);
         r.arr(e.q, size_t(e.n) * 12);
         if (e.has_action) r.arr(e.tgt, size_t(e.n) * 12);
@@ -128,8 +142,9 @@ bool load(const char* path, Golden& g) {
 
 // the golden row -> the tick's input (legerr: the goal carries it, the reading is 0, so goal - reading is
 // the Python's legerr exactly)
-walkref::Input inputOf(const float* row, float freq, double dt) {
+walkref::Input inputOf(const float* row, float freq, double dt, uint32_t n_in = 18) {
     walkref::Input in;
+    in.range = n_in > 18 ? row[18] : walkref::kRangeMax;
     for (int i = 0; i < 3; ++i) in.cmd[i] = row[i];
     in.phase = row[3];
     in.freq = freq;
@@ -147,26 +162,60 @@ uint16_t flagsOf(const walkref::Output& o) {
     return static_cast<uint16_t>(o.flags | (o.swing_r ? 0x100u : 0u));
 }
 
-void testGolden() {
+// a range reading that cannot trigger (>= kRgX), drawn per tick: the v7 episodes must not change by a bit
+float inertRange(uint32_t& lcg) {
+    lcg = lcg * 1664525u + 1013904223u;
+    const float u = float(lcg >> 8) * (1.0f / 16777216.0f);
+    return walkref::gen::kRgX + u * (walkref::kRangeMax - walkref::gen::kRgX);
+}
+
+void testGolden(const char* path, uint32_t want_n_in) {
     Golden g;
-    const bool ok = load(WALKREF_GOLDEN, g);
+    const bool ok = load(path, g);
     CHECK(ok);
     if (!ok) return;
     CHECK(g.dt == 0.02);
     CHECK(!g.eps.empty());
-    printf("walkref golden: %zu episodes, dt %.3f s, tolerance %.0e\n", g.eps.size(), g.dt, kTol);
+    CHECK(g.n_in == want_n_in);
+    const bool v9 = g.n_in == 19;
+    printf("walkref golden %s: %zu episodes, dt %.3f s, tolerance %.0e\n", v9 ? "v9" : "v7", g.eps.size(), g.dt,
+           kTol);
     printf("  %-24s %6s %10s %10s %10s %10s  %s\n", "episode", "ticks", "max|dq|", "max|dtgt|", "max|dh|",
            "max|drock|", "branches (mismatched ticks, first)");
+    uint32_t lcg = 12345u;
+    double file_eq = 0.0, file_et = 0.0;
+    uint32_t file_ticks = 0;
     for (const Episode& e : g.eps) {
-        walkref::State s;
+        walkref::State s, s_in;
         walkref::reset(s);
+        walkref::reset(s_in);
         double eq = 0.0, et = 0.0, eh = 0.0, er = 0.0, etm = 0.0;
-        uint32_t worst_tick = 0, bad = 0, first_bad = 0;
+        uint32_t worst_tick = 0, bad = 0, first_bad = 0, inert_bad = 0;
         uint16_t first_got = 0, first_want = 0;
+        uint32_t n_rtrig = 0, n_atrig = 0, n_back = 0, n_rreact = 0, n_noret = 0, n_freeze = 0, n_cal = 0;
         for (uint32_t t = 0; t < e.n; ++t) {
-            const walkref::Input in = inputOf(&e.in[size_t(t) * 18], e.freq, g.dt);
+            const float* row = &e.in[size_t(t) * g.n_in];
+            const walkref::Input in = inputOf(row, e.freq, g.dt, g.n_in);
             walkref::Output o;
             walkref::tick(s, in, o);
+            if (!v9) {
+                // the same tick with an inert reading: bit for bit the kRangeMax result
+                walkref::Input in2 = in;
+                in2.range = inertRange(lcg);
+                walkref::Output o2;
+                walkref::tick(s_in, in2, o2);
+                bool same = o.flags == o2.flags && o.h == o2.h && o.rock_hat == o2.rock_hat;
+                for (int j = 0; j < 12; ++j) same = same && o.q[j] == o2.q[j];
+                inert_bad += same ? 0u : 1u;
+            } else if (row[18] >= walkref::kRangeMax) {
+                ++n_noret;
+            }
+            n_rtrig += (o.flags & walkref::kFlagRangeTrigger) != 0;
+            n_atrig += (o.flags & walkref::kFlagTrigger) && !(o.flags & walkref::kFlagRangeTrigger);
+            n_back += (o.flags & walkref::kFlagBackOff) != 0;
+            n_rreact += (o.flags & walkref::kFlagRangeReact) && (o.flags & walkref::kFlagReacting);
+            n_freeze += (o.flags & walkref::kFlagStepping) != 0;
+            n_cal += (o.flags & walkref::kFlagCalActive) != 0;
             for (int j = 0; j < 12; ++j) {
                 const double d = fabs(double(o.q[j]) - double(e.q[size_t(t) * 12 + size_t(j)]));
                 if (d > eq) {
@@ -183,8 +232,11 @@ void testGolden() {
             eh = fmax(eh, fabs(double(o.h) - double(e.diag[size_t(t) * 3 + 0])));
             etm = fmax(etm, fabs(s.tmr - double(e.diag[size_t(t) * 3 + 1])));
             er = fmax(er, fabs(double(o.rock_hat) - double(e.diag[size_t(t) * 3 + 2])));
-            const uint16_t got = flagsOf(o), want = e.flags[t];
-            if (got != want) {
+            const uint16_t all = flagsOf(o), want = e.flags[t];
+            // v7 file: bits 0..8 compared; the v9 bits must say "no range trigger, no range reaction"
+            const uint16_t got = v9 ? all : uint16_t(all & kV7Bits);
+            const bool range_bits = !v9 && (all & (walkref::kFlagRangeTrigger | walkref::kFlagRangeReact));
+            if (got != want || range_bits) {
                 if (!bad) {
                     first_bad = t;
                     first_got = got;
@@ -206,13 +258,105 @@ void testGolden() {
             snprintf(tg, sizeof tg, "%10s", "-");
         printf("  %-24s %6u %10.2e %s %10.2e %10.2e  %s  (worst q at tick %u)\n", e.name, e.n, eq, tg, eh, er,
                br, worst_tick);
+        printf("  %-24s triggers range %u arm %u, back-off ticks %u, range-reaction ticks %u, baseline frozen "
+               "%u, cal %u", "", n_rtrig, n_atrig, n_back, n_rreact, n_freeze, n_cal);
+        if (v9)
+            printf(", no-return ticks %u\n", n_noret);
+        else
+            printf(", inert-range ticks differing %u\n", inert_bad);
+        CHECK(inert_bad == 0);
         CHECK(bad == 0);
         CHECK(eq <= kTol);
         CHECK(et <= kTol);
         CHECK(eh <= kTol);
         CHECK(etm <= kTol);
         CHECK(er <= kTol);
+        file_eq = fmax(file_eq, eq);
+        file_et = fmax(file_et, et);
+        file_ticks += e.n;
     }
+    printf("  all %u ticks: max|dq| %.2e, max|dtgt| %.2e\n", file_ticks, file_eq, file_et);
+}
+
+// v9's range trigger, against the Python's rules (walk_ref_analytic.range_trigger8 / react_step9)
+void walkForward(walkref::State& s, walkref::Input& in, walkref::Output& o, int ticks) {
+    for (int t = 0; t < ticks; ++t) {
+        in.phase = fmodf(in.phase + 2.0f * 3.14159265f * 0.02f * 0.75f + 3.14159265f, 6.2831853f) - 3.14159265f;
+        walkref::tick(s, in, o);
+    }
+}
+
+void testRangeTrigger() {
+    using namespace walkref;
+    State s;
+    reset(s);
+    Input in;
+    Output o;
+    // armed from the start (rg_arm 0) but only while walking: a near reading at the stand does nothing
+    // (2.4 s of it, so that the arms' 4 s arming has passed by the arm-override check below)
+    in.range = 0.1f;
+    walkForward(s, in, o, 120);
+    CHECK(!(o.flags & kFlagTrigger) && s.tmr == 0.0 && !s.rg_kind);
+    // walking forward: the engagement passes 0.5 (stepping) -> the first tick it may fire, it fires
+    in.cmd[0] = 0.12f;
+    in.cmd[2] = -0.2f;                    // turning right: the range turn goes the command's way
+    int fired_at = -1;
+    for (int t = 0; t < 200 && fired_at < 0; ++t) {
+        walkForward(s, in, o, 1);
+        if (o.flags & kFlagTrigger) fired_at = t;
+    }
+    CHECK(fired_at > 0);
+    CHECK(o.flags & kFlagRangeTrigger);
+    CHECK(o.flags & kFlagWalking);
+    CHECK(o.flags & kFlagRangeReact);
+    CHECK(o.flags & kFlagBackOff);
+    CHECK(s.rg_kind && s.side == -1.0f);
+    CHECK(s.tmr == gen::kRgBackD + gen::kRgTurnD);     // 0.3 + 1.5 in float64
+    // still near during the reaction: no re-trigger (rg_idle 1); the back-off lasts rg_back (15 ticks)
+    int back = 1, react = 1;
+    for (int t = 0; t < 200; ++t) {
+        walkForward(s, in, o, 1);
+        CHECK(!(o.flags & kFlagTrigger));
+        if (!(o.flags & kFlagReacting)) break;
+        back += (o.flags & kFlagBackOff) != 0;
+        ++react;
+    }
+    // (which side of the tie the float64 countdown ends on is the golden file's business: exact there)
+    CHECK(back == 15 || back == 16);      // 0.3 s
+    CHECK(react == 90 || react == 91);    // 1.8 s
+    printf("walkref range reaction: back-off %d ticks, reaction %d ticks\n", back, react);
+    // the timer is out: the next tick fires again (the reading is still under rg_x)
+    walkForward(s, in, o, 1);
+    CHECK(o.flags & kFlagRangeTrigger);
+    // an arm touch during a range reaction takes over: the arm's timer and side, the source back to the arm
+    walkForward(s, in, o, 5);
+    in.shoulder[1] = s.sh_base[1] + 0.01f;   // the right shoulder pushed: turn left
+    walkForward(s, in, o, 1);
+    CHECK((o.flags & kFlagTrigger) && !(o.flags & kFlagRangeTrigger) && !(o.flags & kFlagRangeReact));
+    CHECK(s.tmr == 2.5 && s.side == 1.0f && !s.rg_kind);
+    // the threshold is strict (reading < rg_x); a NaN never fires; nothing fires backing or standing
+    State s2;
+    reset(s2);
+    Input in2;
+    in2.cmd[0] = 0.12f;
+    in2.range = gen::kRgX;
+    walkForward(s2, in2, o, 150);
+    CHECK(s2.tmr == 0.0 && !(o.flags & kFlagReacting) && (o.flags & kFlagWalking));
+    in2.range = nanf("");
+    walkForward(s2, in2, o, 20);
+    CHECK(s2.tmr == 0.0);
+    in2.range = 0.1f;
+    in2.cmd[0] = gen::kRxVmin;            // not "forward" (vx > rx_vmin)
+    walkForward(s2, in2, o, 5);
+    CHECK(s2.tmr == 0.0);
+    // without the shoulders (Python arm=None) the range trigger does not run either
+    in2.cmd[0] = 0.12f;
+    in2.have_shoulders = false;
+    walkForward(s2, in2, o, 5);
+    CHECK(s2.tmr == 0.0 && !(o.flags & kFlagTrigger));
+    in2.have_shoulders = true;
+    walkForward(s2, in2, o, 1);
+    CHECK((o.flags & kFlagRangeTrigger) && s2.side == 1.0f);    // straight: left
 }
 
 void testResidual() {
@@ -310,16 +454,18 @@ int walkref_sil_abi(void);
 int walkref_sil_state_size(void);
 void walkref_sil_reset(void* st);
 void walkref_sil_tick(void* st, const float* in18, float freq, double dt, float* q, float* diag, uint16_t* flags);
+void walkref_sil_tick_range(void* st, const float* in18, float range, float freq, double dt, float* q, float* diag,
+                            uint16_t* flags);
 void walkref_sil_residual(const float* q, const float* action, float* target);
 }
 
 namespace {
 
-void testSilAbi() {
-    CHECK_EQ(walkref_sil_abi(), 1);
-    CHECK_EQ(walkref_sil_state_size(), int(sizeof(walkref::State)));
+// both ticks (ABI 1's without the range, ABI 2's with it) against the direct calls, on the first policy
+// episode of each file
+void testSilAbiOn(const char* path) {
     Golden g;
-    if (!load(WALKREF_GOLDEN, g)) return;
+    if (!load(path, g)) return;
     for (const Episode& e : g.eps) {
         if (!e.has_action) continue;
         alignas(walkref::State) unsigned char buf[sizeof(walkref::State)];
@@ -328,12 +474,15 @@ void testSilAbi() {
         walkref::reset(s);
         bool same = true;
         for (uint32_t t = 0; t < e.n; ++t) {
-            const float* row = &e.in[size_t(t) * 18];
+            const float* row = &e.in[size_t(t) * g.n_in];
             float q[12], diag[3], tgt[12], tgt2[12];
             uint16_t fl = 0;
-            walkref_sil_tick(buf, row, e.freq, g.dt, q, diag, &fl);
+            if (g.n_in > 18)
+                walkref_sil_tick_range(buf, row, row[18], e.freq, g.dt, q, diag, &fl);
+            else
+                walkref_sil_tick(buf, row, e.freq, g.dt, q, diag, &fl);
             walkref::Output o;
-            walkref::tick(s, inputOf(row, e.freq, g.dt), o);
+            walkref::tick(s, inputOf(row, e.freq, g.dt, g.n_in), o);
             walkref_sil_residual(q, &e.act[size_t(t) * 12], tgt);
             walkref::residual(o.q, &e.act[size_t(t) * 12], tgt2);
             for (int j = 0; j < 12; ++j) same = same && q[j] == o.q[j] && tgt[j] == tgt2[j];
@@ -344,12 +493,23 @@ void testSilAbi() {
     }
 }
 
+void testSilAbi() {
+    CHECK_EQ(walkref_sil_abi(), 2);
+    CHECK_EQ(walkref_sil_state_size(), int(sizeof(walkref::State)));
+    testSilAbiOn(WALKREF_GOLDEN);
+    testSilAbiOn(WALKREF_GOLDEN_V9);
+}
+
 }  // namespace
 
 int main() {
     testResidual();
     testStandAndHolds();
-    testGolden();
+    testRangeTrigger();
+    testGolden(WALKREF_GOLDEN, 18);
+    testGolden(WALKREF_GOLDEN_V9, 19);
     testSilAbi();
+    printf("walkref sizeof State %zu, Input %zu, Output %zu\n", sizeof(walkref::State), sizeof(walkref::Input),
+           sizeof(walkref::Output));
     return testutil::report("walkref");
 }
