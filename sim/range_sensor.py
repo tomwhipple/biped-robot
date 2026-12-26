@@ -12,6 +12,7 @@ the robot: the default is section 26.4's analysis geometry.
     for the nearest return in them.
   * WHAT IT SEES: the floor plane and the lab world's static geoms (walls, furniture, clutter, cables, door: every
     geom world_geoms.inject put in, boxes and capsules), never the robot's own bodies (they are not in the table).
+    A terrain heightfield floor (line_rough's mosaic) is seen as a level plane at its mean height (an approximation).
     Analytic ray-vs-box (slab), ray-vs-capsule and ray-vs-plane in closed form, one function under numpy and
     jax.numpy, so the two envs read the same geometry the same way (the world is static: its geoms are gathered
     once from the compiled model by world_table). section 28 checks it against mujoco.mj_ray.
@@ -110,9 +111,21 @@ def world_table(model):
         R = R.reshape(3, 3)
         size = np.array(model.geom_size[g], dtype=np.float64)
         if name == "floor":
-            if t != int(T.mjGEOM_PLANE) or abs(R[2, 2] - 1.0) > 1e-9:
-                raise ValueError("range_sensor: the floor must be a level plane (no terrain heightfield)")
-            floor_z = float(pos[2])
+            if abs(R[2, 2] - 1.0) > 1e-9:
+                raise ValueError("range_sensor: the floor must be level")
+            if t == int(T.mjGEOM_PLANE):
+                floor_z = float(pos[2])
+            elif t == int(T.mjGEOM_HFIELD):
+                # a terrain heightfield (the referee's line_rough: the 0-20 mm tiled mosaic) is seen as a level
+                # plane at the field's MEAN surface height (MuJoCo: surface z = geom z + data x size[2]). An
+                # APPROXIMATION: with the default mount (15 deg down) a 20 mm step moves the floor hit by <= 8 cm
+                # at ~1 m. Elevations read now, at build: walker_env loads the mosaic before it builds the table.
+                h = int(model.geom_dataid[g])
+                adr, nr, nc = int(model.hfield_adr[h]), int(model.hfield_nrow[h]), int(model.hfield_ncol[h])
+                elev = np.asarray(model.hfield_data[adr:adr + nr * nc], dtype=np.float64)
+                floor_z = float(pos[2] + (elev.mean() if elev.size else 0.0) * float(model.hfield_size[h][2]))
+            else:
+                raise ValueError(f"range_sensor: the floor has geom type {t} (a plane or a heightfield only)")
         elif name.startswith("world_"):
             if t == int(T.mjGEOM_BOX):
                 bc.append(pos)

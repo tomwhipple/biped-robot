@@ -367,3 +367,32 @@ def test_cpu_mjx_parity_range_sensor():
     p = subprocess.run([sys.executable, "parity_test.py", "--range-sensor"], cwd=os.path.join(SIM, "mjx"),
                        env=env, capture_output=True, text=True, timeout=2400)
     assert p.returncode == 0 and "PARITY (R36): PASS" in p.stdout, p.stdout[-3000:] + p.stderr[-2000:]
+
+
+def test_terrain_mosaic_floor_is_its_mean_plane():
+    """the referee's line_rough (terrain_mosaic, an hfield floor) with the sensor on: the env builds (it raised,
+    night of 12-25 robot_v9_walk_r14_labc*) and the sensor sees a level plane at the mosaic's mean surface height"""
+    import robot_plant
+    from walker_env import BimoWalkerEnv
+    kw = robot_plant.robot_env_kwargs(XML)
+    env = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=False, ext_cmd=True,
+                        terrain_mosaic=True, range_sensor=True, **kw)
+    field = np.asarray(env._mosaic["field"], dtype=np.float64)      # metres, amplitude baked in
+    assert 0.0 < field.mean() < 0.02
+    assert env._rs_tab["floor_z"] == pytest.approx(field.mean(), abs=1e-6)
+    env.reset(seed=7)
+    for _ in range(5):
+        env.step(np.zeros(env.action_space.shape, np.float32))
+    assert np.all(np.isfinite(env._rs_s)) and np.all(env._rs_s[:1] <= 2.0)
+
+
+def test_tilted_or_other_floor_still_refused():
+    import mujoco
+    tilted = mujoco.MjModel.from_xml_string(
+        '<mujoco><worldbody><geom name="floor" type="plane" size="1 1 0.1" euler="5 0 0"/></worldbody></mujoco>')
+    with pytest.raises(ValueError, match="level"):
+        RS.world_table(tilted)
+    box = mujoco.MjModel.from_xml_string(
+        '<mujoco><worldbody><geom name="floor" type="box" size="1 1 0.1"/></worldbody></mujoco>')
+    with pytest.raises(ValueError, match="plane or a heightfield"):
+        RS.world_table(box)
