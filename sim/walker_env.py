@@ -194,6 +194,14 @@ def joint_role(name):
 GAIT_FREQ_RANGE = (1.25, 1.75)
 
 
+def cmd_obs_slice(env):
+    """Where the command channels sit in the head (newest) observation frame, for the drivers that patch this
+    tick's command in place (eval_precision.Driver, sil_twin, eval_stand_arm). The frame ends with the command,
+    or, with obs_range (#417 section 28), with the command followed by the one range term."""
+    hi = env.obs_frame - (1 if getattr(env, "obs_range", False) else 0)
+    return slice(hi - env._ncmd, hi)
+
+
 def deploy_gait_hz(cfg=None):
     """The fixed clock a policy runs at outside training (the firmware's
     obs::kGaitFreqHz, the SIL, the grader), from its run's config.json: the
@@ -1240,6 +1248,8 @@ class BimoWalkerEnv(gym.Env):
         walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
         walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step: stance ankles and torso pitch from the tilt and the gyro, as a firmware could)
         walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of env_mjx
+        range_sensor=None,               # #417 section 28: a forward range sensor on the torso front (sim/range_sensor.py: True = its DEFAULTS, a dict / "k=v,..." overrides them): VL53-class, 50 Hz, one tick late; analytic8 triggers its wall reaction from it. None = off (bit-exact; the sensor never draws from the env's generator). Mirror of env_mjx
+        obs_range: bool = False,         # #417 section 28, needs range_sensor: the observation frame gains one term, the nearest delivered range reading (m), after the command. False = the frame unchanged. Mirror of env_mjx
         walk_ref_residual_pitch_react: float | None = None,  # rad, needs walk_ref_residual_pitch, walk_ref analytic3/analytic4/analytic5 and walk_ref_feedback (#417 R8): the sagittal chain's residual scale while v3's wall reaction is engaged, blended by its level h: walk_ref_residual_pitch + (this - walk_ref_residual_pitch) h; None = walk_ref_residual_pitch always (bit-exact). Mirror of env_mjx
         # from the joint axes (mirror of env_mjx)
         servo_range: float = 0.15,     # DR: stall/no-load speed scale +/- this
@@ -2428,6 +2438,20 @@ class BimoWalkerEnv(gym.Env):
             self._wr_react_d = _wra.residual_react_delta(self._act_names, self.walk_ref_residual,
                                                          self.walk_ref_residual_pitch,
                                                          self.walk_ref_residual_pitch_react)
+        # the forward range sensor (#417 section 28; sim/range_sensor.py; mirror of env_mjx): its own random stream
+        # (never the env's np_random), the world's static geoms gathered once
+        import range_sensor as _rs
+        self._rs = _rs.parse(range_sensor)
+        self.range_sensor = None if self._rs is None else dict(self._rs)
+        self.obs_range = bool(obs_range)
+        self._rs_tab = self._rs_s = self._rs_deliv = None
+        if self.obs_range and self._rs is None:
+            raise ValueError("obs_range needs range_sensor")
+        if self._wr_K is not None and self._wr_K.get("v8") and self._rs is None:
+            raise ValueError("walk_ref analytic8 / analytic9 needs range_sensor (its wall reaction's second trigger)")
+        if self._rs is not None:
+            self._rs_tab = _rs.world_table(self.model)
+            self._rs_rng = np.random.default_rng(_rs.SALT)
 
         self._up_id = self.model.sensor("torso_up").adr[0]
         self._nominal_h = float(self.model.body("torso").pos[2])  # 0.28 m
@@ -2487,6 +2511,8 @@ class BimoWalkerEnv(gym.Env):
         # count; the rest is fixed. 8-DOF: 36 + ncmd; 10-DOF hip-yaw: 42 + ncmd
         self.obs_frame = (3 * self._nq_act + 3 + 3 + 3 + 1 + 2
                           + (self._ncmd if command_mode else 0))
+        if self.obs_range:
+            self.obs_frame += 1                # the nearest range reading (#417 section 28)
         obs_dim = self.obs_frame * self.obs_hist_len
         self.observation_space = spaces.Box(
             -np.inf, np.inf, shape=(obs_dim,), dtype=np.float32
@@ -2846,6 +2872,10 @@ class BimoWalkerEnv(gym.Env):
         ]
         if self.command_mode:
             parts.append(self._cmd)            # 2 commanded (vx, yaw rate)
+        if self.obs_range:
+            # the nearest range reading available for the next tick (#417 section 28; mirror of env_mjx)
+            import range_sensor as _rs
+            parts.append([_rs.nearest(self._rs_s[:_rs.n_rays(self._rs)])])
         frame = np.concatenate(parts).astype(np.float32)
         if self.obs_hist_len > 1:
             # pure read: history is updated explicitly in reset()/step()
@@ -3497,6 +3527,15 @@ class BimoWalkerEnv(gym.Env):
             import walk_ref_analytic as _wra
             self._wref = _wra.wref_init(n=_wra.wref_n(self._wr_K))   # stand, the command filter at 0, feedback unseeded
             self._wr_q = None
+        if self._rs is not None:
+            # the range sensor's episode (#417 section 28): its own stream, reseeded from the reset's seed (a reset
+            # without one continues it); the tilt error and bias drawn under domain_rand; nothing delivered yet
+            import range_sensor as _rs
+            if seed is not None:
+                self._rs_rng = np.random.default_rng((int(seed), _rs.SALT))
+            u = self._rs_rng.random(2)
+            self._rs_s = _rs.init_state(self._rs, float(u[0]), float(u[1]), self.domain_rand)
+            self._rs_deliv = self._rs_s[:_rs.n_rays(self._rs)].copy()
         self._step_i = 0
         if self.command_mode:
             self._slew_begin()
@@ -3640,7 +3679,13 @@ class BimoWalkerEnv(gym.Env):
             up = self._imu_R @ up
             gyro = gyro + self._imu_gyro_bias
         arm = self._wref_arm(self._wref_arm_idx()) if self._wr_K.get("v3") else None
-        if self._wr_K.get("v6"):
+        if self._wr_K.get("v8"):
+            # v8: + the range readings delivered this tick (#417 section 28)
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm, legerr=self._wref_legerr(),
+                                           rng=np.asarray(self._rs_deliv, dtype=np.float64))
+        elif self._wr_K.get("v6"):
             self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
                                            self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
                                            self.walk_ref_feedback, arm=arm, legerr=self._wref_legerr())
@@ -3681,8 +3726,20 @@ class BimoWalkerEnv(gym.Env):
             q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
         return q
 
+    def _range_tick(self):
+        """the forward range sensor's tick (#417 section 28; mirror of env_mjx _range_tick): a reading measured at
+        the tick's start pose into the state, the previous one delivered (_rs_deliv)"""
+        import range_sensor as _rs
+        nr = _rs.n_rays(self._rs)
+        n01 = self._rs_rng.standard_normal(nr)
+        u01 = self._rs_rng.random(nr)
+        self._rs_s, self._rs_deliv = _rs.step(self._rs, self._rs_tab, self._rs_s,
+                                              np.asarray(self.data.qpos[:7], dtype=np.float64), n01, u01)
+
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)
+        if self._rs is not None:
+            self._range_tick()
         if self._wr_K is not None:
             self._walk_ref_tick()
         # policy targets onto the servo vector (held joints at their hold);

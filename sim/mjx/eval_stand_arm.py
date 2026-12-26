@@ -317,7 +317,8 @@ def episode(job):
             # small steps: stand 2 s, 0.15 m/s forward 4 s, stand again
             env.set_command(*((0.15,) + STAND[1:] if 2.0 <= i * env.control_dt < 6.0 else STAND))
         nc = env._ncmd
-        o_in[fw - nc:fw] = env._cmd          # this tick's command in the head frame (Driver)
+        hi = fw - (1 if getattr(env, "obs_range", False) else 0)   # before an obs_range run's range term (#417 section 30)
+        o_in[hi - nc:hi] = env._cmd          # this tick's command in the head frame (Driver)
         a = policy(o_in)
         if i in pushes:
             dx, dy = PUSH_DIR[pushes[i]]

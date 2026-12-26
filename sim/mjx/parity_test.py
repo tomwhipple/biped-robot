@@ -102,6 +102,12 @@ Gates (float64, so precision is not the limiter):
       against its own off draw: identical where the tilt is not added, the added part is r x the layout
       with r in [-R, R], the share and the |rock| tails agree between the envs within binomial noise);
       a rock-drawn offset carried by one airborne synced step per tick in both envs (targets, obs)
+  R36 the forward range sensor (range_sensor / obs_range, #417 section 28): the analytic cast vs mj_ray on the lab
+      world (a), the MJX float32 cast vs the CPU reading on recorded poses (b), the envs synced step for step:
+      readings, the obs term and v8's reaction (c), the draws: tilt / bias, noise, dropout (d)
+      (R30v8: walk_ref "analytic8", v7 + the range trigger; a-e as R30v6 with the trigger exercised in a)
+      (R30v9: walk_ref "analytic9", v8 with the range trigger's own reaction (section 29); a-e with the reaction's
+      source drawn and readings under and over rg_x in a)
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -132,6 +138,9 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --residual-pitch # R33 only
       python parity_test.py --residual-pitch-react # R34 only
       python parity_test.py --zero-offset-rock     # R35 only
+      python parity_test.py --range-sensor   # R36 only (--range-cast: block a alone)
+      python parity_test.py --walk-ref8      # R30v8 only
+      python parity_test.py --walk-ref9      # R30v9 only
 """
 import os
 import sys
@@ -218,6 +227,8 @@ def sync(state, cpu, gpu_env):
                 if getattr(cpu, "_th_t", None) is not None else state.th_off),
         wref=(jp.asarray(np.array(cpu._wref, dtype=np.float64))
               if getattr(cpu, "_wref", None) is not None else state.wref),
+        rs=(jp.asarray(np.array(cpu._rs_s, dtype=np.float64))
+            if getattr(cpu, "_rs_s", None) is not None else state.rs),
     )
 
 
@@ -1646,7 +1657,8 @@ def walk_ref_block(name="analytic"):
     import walk_ref_analytic as wra
     K = wra.load_consts(wra.resolve_walk_ref(name))
     tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
-           "analytic5": "R30v5", "analytic6": "R30v6", "analytic7": "R30v7"}[name]
+           "analytic5": "R30v5", "analytic6": "R30v6", "analytic7": "R30v7", "analytic8": "R30v8",
+           "analytic9": "R30v9"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -1688,12 +1700,23 @@ def walk_ref_block(name="analytic"):
         s0[st_, 0:2] = 0.0
         cmd[st_] = 0.0
         legerr = rng.normal(0.0, 0.03, (n, 6))
+    rd = None
+    if K.get("v8"):
+        # v8's range readings: one ray, half of them under rg_x; the timers idle in a third of the states
+        rd = rng.uniform(0.5, 1.5, (n, 1)) * K["rg_x"]
+        idle = rng.uniform(size=n) < 0.33
+        s0[idle, wra.WREF_N + 1] = 0.0
+    if K.get("v9"):
+        # v9's reaction source (half of them a range reaction) and readings from under rg_x to past rg_clear
+        s0[:, wra.WREF_N + wra.WREF_V3_EXTRA + wra.WREF_V5_EXTRA + wra.WREF_V6_EXTRA] = rng.uniform(size=n) < 0.5
+        rd = rng.uniform(0.5, 2.5, (n, 1)) * K["rg_x"]
     worst_k = 0.0
     for fb in (False, True):
-        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm, legerr=legerr)
-        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6], legerr=a[7]))(
+        s_np, q_np = wra.wref_step(K, s0, cmd, ph, fr, up, gy, 0.02, fb, arm=arm, legerr=legerr, rng=rd)
+        s_j, q_j = jax.jit(lambda *a: wra.wref_step(K, *a[:6], 0.02, fb, xp=jp, arm=a[6], legerr=a[7],
+                                                    rng=a[8]))(
             *(jp.asarray(x) for x in (s0, cmd, ph, fr, up, gy)), None if arm is None else jp.asarray(arm),
-            None if legerr is None else jp.asarray(legerr))
+            None if legerr is None else jp.asarray(legerr), None if rd is None else jp.asarray(rd))
         worst_k = max(worst_k, float(np.max(np.abs(s_np - np.asarray(s_j)))),
                       float(np.max(np.abs(q_np - np.asarray(q_j)))))
     ok_a = worst_k < 1e-9
@@ -1703,6 +1726,8 @@ def walk_ref_block(name="analytic"):
 
     kw = rob_kw(walk_ref=name, walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
                 cmd_fixed=(0.12, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+    if K.get("v8"):
+        kw["range_sensor"] = True           # v8 needs its sensor (hoisted: it reads max_range)
     c, g, s = envs_for(kw, solver_tol=ARITH_TOL)
     ok_b = run_block(f"{tag}-b. residual walk on the analytic reference, feedback on (cmd 0.12, "
                      "airborne)", 120, air_acts(c, 0.357), hoist, AIR_GATES, (c, g, s))
@@ -1735,7 +1760,8 @@ def walk_ref_block(name="analytic"):
     c.step(np.zeros(c._nq_act, np.float32))
     zero_is_ref = bool(np.array_equal(c._action_to_ctrl(np.zeros(c._nq_act, np.float32)),
                                       np.clip(c._wr_q, c._lo, c._hi)))
-    c0, g0, _ = envs_for(dict(kw, walk_ref=None, walk_ref_residual=0.0, walk_ref_feedback=False))
+    c0, g0, _ = envs_for(dict(kw, walk_ref=None, walk_ref_residual=0.0, walk_ref_feedback=False,
+                              range_sensor=None))
     st0 = g0.reset(jax.random.PRNGKey(0))
     c.reset(seed=3)
     c0.reset(seed=3)
@@ -2190,7 +2216,268 @@ def zero_offset_rock_block():
     return ok_a and ok_b and ok_c
 
 
+# -- R36: the forward range sensor (range_sensor / obs_range; #417 section 28) ----------------------------------------
+#     a. the analytic cast (numpy, float64) against mujoco.mj_ray on the lab world (every group): 400 random torso
+#        poses over the room, one ray and the 10 deg fan; the world's geoms only (mj_ray treats the floor plane as
+#        finite, its drawn 3 m half-size: floor hits compared inside it). Tolerance 1e-6 m.
+#     b. recorded poses: a CPU-env walk on v8 in the lab world (DR off, action 0, 700 ticks, cmd 0.15 then turning)
+#        recorded; the MJX env's own table and the jitted float32 cast on those poses against the CPU env's float64
+#        reading of the same poses. Tolerance 1e-3 m (the 1 mm quantum; float32 over a 2 m ray is ~1e-6 m except
+#        at a grazing edge).
+#     c. the envs synced step for step on those poses (noise 0): the delivered and the new reading, the obs term
+#        (obs_range on) and v8's reaction state (its trigger from the reading). Readings within one quantum, the
+#        reaction state within 1e-5 and the trigger never disagreeing.
+#     d. the draws: the per-episode tilt error / bias (MJX 4096 keys, CPU 512 seeds; DR on: uniform in
+#        +-tilt_dr_deg / +-bias_dr_mm, means within 4 se of 0, stds within 6 % of the uniform's) and the noise
+#        (one pose held, 1000 readings each: the std within 8 % of noise_mm + noise_frac x d, the means equal
+#        within 4 se); dropout 0.3 reads max_range in 30 % +- 4 se.
+def range_cast_block(world, rng):
+    """R36-a: the analytic cast against mujoco.mj_ray (see the block comment above range_sensor_block)"""
+    import mujoco as _m
+    import range_sensor as RS
+    c0 = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=False,
+                       **rob_kw(world=world, range_sensor=True))
+    tab = RS.world_table(c0.model)
+    tab_w = dict(tab, floor_z=-1.0e3)                   # the world's geoms alone (the floor out of reach)
+    m, d_ = c0.model, _m.MjData(c0.model)
+    d_.qpos[0:3] = [100.0, 100.0, -50.0]                # the robot parked out of every ray's reach
+    _m.mj_forward(m, d_)                                # the static geoms' poses (mj_ray reads geom_xpos)
+    fid = _m.mj_name2id(m, _m.mjtObj.mjOBJ_GEOM, "floor")
+    f_half = np.array(m.geom_size[fid][:2])             # mj_ray's floor is finite: its drawn half-size
+    f_pos = np.array(m.geom_pos[fid][:2])
+    # mj_ray skips transparent geoms: the table's world geoms are all drawn (alpha > 0)?
+    wg = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("world_")]
+    n_clear = sum(1 for g in wg if m.geom_rgba[g][3] == 0.0)
+
+    def inside(o):
+        """the origin inside a box or a capsule of the table (the analytic cast reads 0 there, mj_ray the exit)"""
+        if len(tab["box_c"]):
+            ol = np.einsum("nij,ni->nj", tab["box_R"], o - tab["box_c"])
+            if np.any(np.all(np.abs(ol) <= tab["box_h"], axis=1)):
+                return True
+        if len(tab["cap_a"]):
+            ab = tab["cap_b"] - tab["cap_a"]
+            s = np.clip(np.einsum("ni,ni->n", o - tab["cap_a"], ab) / np.einsum("ni,ni->n", ab, ab), 0.0, 1.0)
+            if np.any(np.linalg.norm(tab["cap_a"] + s[:, None] * ab - o, axis=1) <= tab["cap_r"]):
+                return True
+        return False
+
+    worst_a, worst_at = 0.0, None
+    nhit = nworld = nfloor = n_in = 0
+    for fan in (0.0, 10.0):
+        P = RS.parse(dict(fan_deg=fan))
+        mx = P["max_range"]
+        npose = 0
+        while npose < 400:
+            q = np.zeros(7)
+            q[0:2] = rng.uniform([-0.5, -0.5], [3.5, 3.0])
+            q[2] = rng.uniform(0.30, 0.42)
+            yaw, pit, rol = rng.uniform(-np.pi, np.pi), rng.normal(0, 0.12), rng.normal(0, 0.08)
+            _m.mju_euler2Quat(q[3:7], np.array([rol, pit, yaw]), "xyz")
+            R = RS.quat_mat(q[3:7])
+            o = q[0:3] + R @ np.array([P["mount_x"], P["mount_y"], P["mount_z"]])
+            if inside(o):
+                n_in += 1
+                continue
+            npose += 1
+            mine = RS.true_range(P, tab, q, 0.0)
+            tw = RS.true_range(P, tab_w, q, 0.0)
+            dw = RS.local_dirs(P, 0.0) @ R.T
+            gid = np.array([-1], np.int32)
+            for k in range(dw.shape[0]):
+                t = _m.mj_ray(m, d_, o, dw[k], None, 1, -1, gid)     # every geom (the robot parked far away)
+                name = m.geom(int(gid[0])).name if t >= 0 and gid[0] >= 0 else ""
+                # the floor plane: the analytic one is infinite, mj_ray's ends at its drawn size
+                tf = (tab["floor_z"] - o[2]) / dw[k][2] if dw[k][2] < -1e-9 else np.inf
+                pf = o[:2] + tf * dw[k][:2] if np.isfinite(tf) else None
+                f_in = pf is not None and bool(np.all(np.abs(pf - f_pos) <= f_half))
+                if name.startswith("world_"):
+                    err = abs(min(t, mx) - tw[k])           # the same world geom, nothing nearer in the table
+                    err = max(err, max(0.0, min(t, mx) - mine[k]) if mine[k] < tw[k] and f_in else 0.0)
+                    nworld += int(t < mx)
+                elif name == "floor":
+                    err = abs(min(t, mx) - mine[k]) if tw[k] >= min(t, mx) else abs(min(t, mx) - tw[k])
+                    nfloor += int(t < mx)
+                else:                                        # nothing: no world geom and no floor inside it
+                    err = abs(mx - tw[k]) + (abs(mx - mine[k]) if f_in else 0.0)
+                if err > worst_a:
+                    worst_a, worst_at = float(err), (name or "-", round(float(t), 4), round(float(mine[k]), 4),
+                                                     round(float(tw[k]), 4), fan)
+                nhit += int(mine[k] < mx)
+    ok_a = worst_a < 1e-6 and nworld > 100
+    print(f"== R36-a. the analytic cast vs mj_ray (lab world, 400 poses x (1 + 3) rays, {nhit} returns; mj_ray: "
+          f"{nworld} world-geom and {nfloor} floor hits within 2 m): {'PASS' if ok_a else 'FAIL'} ==")
+    print(f"   worst |d| {worst_a:.1e} m (at: geom, mj_ray t, analytic, analytic world-only, fan = {worst_at}); "
+          f"the table: {len(tab['box_c'])} boxes, {len(tab['cap_a'])} capsules, floor z {tab['floor_z']} (mj_ray's "
+          f"floor ends at +-{f_half} m: floor hits compared inside it); {n_in} drawn origins inside a geom redrawn; "
+          f"transparent world geoms {n_clear}")
+    return ok_a
+
+
+def range_sensor_block():
+    import mujoco as _m
+    import range_sensor as RS
+    import walk_ref_analytic as wra
+    groups = ["wall", "furniture", "clutter", "cable"]
+    world = dict(world="lab_2026_12", groups=groups, spawn=True)
+    rng = np.random.default_rng(36)
+
+    ok_a = range_cast_block(world, rng)
+
+    # b) recorded poses: the CPU env walking on v8 into the room's geometry
+    P0 = dict(noise_mm=0.0, noise_frac=0.0)
+    kw = rob_kw(world=world, walk_ref="analytic8", walk_ref_residual=0.15, walk_ref_feedback=True, imu_obs=True,
+                range_sensor=P0, obs_range=True, cmd_fixed=(0.15, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+    c, g, s = envs_for(kw)
+    c.reset(seed=7)
+    z = np.zeros(c._nq_act, np.float32)
+    poses = []
+    for t in range(700):
+        poses.append(np.array(c.data.qpos[:7]))
+        c.step(z)
+        if t == 350:
+            c._cmd[:] = np.array([0.1, 0.0, 0.5] + list(c._cmd[3:]))
+    poses = np.array(poses)
+    Pc = c._rs
+    d_cpu = RS.true_range(Pc, c._rs_tab, poses, np.zeros(len(poses)))
+    tr = jax.jit(lambda qq: RS.true_range(g._rs, g._rs_tab, qq, jp.zeros(qq.shape[0], jp.float32), jp))
+    d_g = np.asarray(tr(jp.asarray(poses, jp.float32)))
+    worst_b = float(np.max(np.abs(d_g - d_cpu)))
+    near = float(d_cpu.min())
+    ok_b = worst_b < 1e-3 and near < 1.0
+    print(f"== R36-b. recorded poses (CPU walk on v8, 700 ticks): the MJX env's float32 cast vs the CPU env's: "
+          f"{'PASS' if ok_b else 'FAIL'} ==")
+    print(f"   worst |d| {worst_b:.1e} m; nearest true reading {near:.3f} m; "
+          f"{int(np.sum(d_cpu < Pc['max_range']))} of {len(poses)} ticks with a return")
+
+    # c) synced step for step on a fresh walk
+    c.reset(seed=7)
+    st = g.reset(jax.random.PRNGKey(0))
+    q = int(round(1e3 * Pc["quant_mm"])) * 1e-6 if Pc["quant_mm"] else 0.0
+    nr = RS.n_rays(Pc)
+    N = wra.WREF_N
+    w_r = w_o = w_s = 0.0
+    trig_diff = trig_n = 0
+    for t in range(700):
+        st = sync(st, c, g)
+        tm0 = c._wref[N + 1]
+        o_c = c.step(z)[0]
+        st = s(st, jp.asarray(z))
+        w_r = max(w_r, float(np.max(np.abs(np.asarray(st.rs) - c._rs_s))))
+        # the obs term: the newest frame's last entry, both envs
+        w_o = max(w_o, abs(float(np.asarray(st.obs)[g.obs_frame - 1]) - float(o_c[c.obs_frame - 1])))
+        w_s = max(w_s, float(np.max(np.abs(np.asarray(st.wref) - c._wref))))
+        fc = c._wref[N + 1] > tm0 + 1e-6
+        fg = float(np.asarray(st.wref)[N + 1]) > tm0 + 1e-6
+        trig_diff += int(fc != fg)
+        trig_n += int(fc)
+        if t == 350:
+            c._cmd[:] = np.array([0.1, 0.0, 0.5] + list(c._cmd[3:]))      # sync() carries the command over
+    ok_c = w_r <= q + 1e-5 and w_o <= q + 1e-5 and w_s < 1e-5 and trig_diff == 0
+    print(f"== R36-c. the envs synced step for step (noise 0, 700 ticks): {'PASS' if ok_c else 'FAIL'} ==")
+    print(f"   readings |d| {w_r:.1e} m (quantum {q:.0e}), obs term |d| {w_o:.1e}, reaction state |d| {w_s:.1e}, "
+          f"reaction fires "
+          f"{trig_n} (CPU), disagreeing {trig_diff}")
+
+    # d) the draws
+    kwd = rob_kw(world=world, range_sensor=dict(dropout=0.0))
+    cd = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=True, **kwd)
+    gd = BimoMJXEnv(domain_rand=True, **kwd)
+    Pd = cd._rs
+    tdr, bdr = np.radians(Pd["tilt_dr_deg"]), Pd["bias_dr_mm"] * 1e-3
+    cs = []
+    for sd in range(512):
+        cd.reset(seed=sd)
+        cs.append(cd._rs_s[-2:].copy())
+    cs = np.array(cs)
+    rs0 = jax.jit(jax.vmap(gd._rs0))(jax.random.split(jax.random.PRNGKey(5), 4096))
+    gs = np.asarray(rs0)[:, -2:]
+    ok_d = True
+    lines = []
+    for nm, arr in (("CPU", cs), ("MJX", gs)):
+        for j, (lab, half) in enumerate((("tilt", tdr), ("bias", bdr))):
+            x = arr[:, j]
+            u_sd = half / np.sqrt(3.0)
+            okj = (np.all(np.abs(x) <= half + 1e-7) and abs(x.mean()) < 4 * u_sd / np.sqrt(len(x))
+                   and abs(x.std() / u_sd - 1.0) < 0.06)
+            ok_d &= bool(okj)
+            lines.append(f"{nm} {lab}: |max| {np.abs(x).max() / half:.3f} of the bound, mean {x.mean() / half:+.3f}, "
+                         f"std / uniform's {x.std() / u_sd:.3f}")
+    # the noise at one pose (the CPU env at its seed-7 spawn, the robot not stepped), per env
+    cd.domain_rand = False
+    cd.reset(seed=7)
+    qh = np.array(cd.data.qpos[:7])
+    dtrue = float(RS.true_range(Pd, cd._rs_tab, qh, 0.0)[0])
+    pose_q = None
+    if dtrue >= Pd["max_range"]:
+        # turn the robot to face the nearest geom: scan yaw until a return
+        for yaw in np.linspace(-np.pi, np.pi, 72):
+            qq = qh.copy()
+            _m.mju_euler2Quat(qq[3:7], np.array([0.0, 0.0, yaw]), "xyz")
+            dd = float(RS.true_range(Pd, cd._rs_tab, qq, 0.0)[0])
+            if dd < 1.6:
+                pose_q, dtrue = qq, dd
+                break
+    else:
+        pose_q = qh
+    cd.data.qpos[:7] = pose_q
+    rc = []
+    for _ in range(1000):
+        cd._range_tick()
+        rc.append(cd._rs_s[0])
+    rc = np.array(rc)
+    stg = gd.reset(jax.random.PRNGKey(0))
+    qpos = stg.data.qpos.at[:7].set(jp.asarray(pose_q, jp.float32))
+    stg = stg._replace(data=stg.data.replace(qpos=qpos), rs=stg.rs.at[-2:].set(0.0))
+    keys = jax.random.split(jax.random.PRNGKey(11), 1000)
+    rg = np.asarray(jax.jit(jax.vmap(lambda k: gd._range_tick(stg._replace(rng=k))[0]))(keys))
+    sig = Pd["noise_mm"] * 1e-3 + Pd["noise_frac"] * dtrue
+    for nm, x in (("CPU", rc), ("MJX", rg)):
+        okn = abs(x.std() / sig - 1.0) < 0.08 and abs(x.mean() - dtrue) < 4 * sig / np.sqrt(len(x)) + 5e-4
+        ok_d &= bool(okn)
+        lines.append(f"{nm} noise at d {dtrue:.3f} m: mean - d {1e3 * (x.mean() - dtrue):+.2f} mm, std "
+                     f"{1e3 * x.std():.2f} mm (model {1e3 * sig:.2f})")
+    gq = BimoMJXEnv(domain_rand=False, **rob_kw(world=world, range_sensor=dict(dropout=0.3)))
+    stq = gq.reset(jax.random.PRNGKey(0))
+    stq = stq._replace(data=stq.data.replace(qpos=qpos))
+    rq = np.asarray(jax.jit(jax.vmap(lambda k: gq._range_tick(stq._replace(rng=k))[0]))(keys))
+    cq = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=False,
+                       **rob_kw(world=world, range_sensor=dict(dropout=0.3)))
+    cq.reset(seed=7)
+    cq.data.qpos[:7] = pose_q
+    rcq = []
+    for _ in range(1000):
+        cq._range_tick()
+        rcq.append(cq._rs_s[0])
+    for nm, x in (("CPU", np.array(rcq)), ("MJX", rq)):
+        p = float(np.mean(x >= Pd["max_range"]))
+        okq = abs(p - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(x))
+        ok_d &= bool(okq)
+        lines.append(f"{nm} dropout 0.3: max_range in {p:.3f}")
+    print(f"== R36-d. the draws (tilt / bias per episode, noise, dropout): {'PASS' if ok_d else 'FAIL'} ==")
+    for ln in lines:
+        print("   " + ln)
+    return ok_a and ok_b and ok_c and ok_d
+
+
 def main():
+    if "--range-cast" in sys.argv:
+        ok = range_cast_block(dict(world="lab_2026_12", groups=["wall", "furniture", "clutter", "cable"],
+                                   spawn=True), np.random.default_rng(36))
+        print("\nPARITY (R36-a):", "PASS" if ok else "FAIL")
+        return ok
+    if "--range-sensor" in sys.argv:
+        ok = range_sensor_block()
+        print("\nPARITY (R36):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref9" in sys.argv:
+        ok = walk_ref_block("analytic9")
+        print("\nPARITY (R30v9):", "PASS" if ok else "FAIL")
+        return ok
+    if "--walk-ref8" in sys.argv:
+        ok = walk_ref_block("analytic8")
+        print("\nPARITY (R30v8):", "PASS" if ok else "FAIL")
+        return ok
     if "--zero-offset-rock" in sys.argv:
         ok = zero_offset_rock_block()
         print("\nPARITY (R35):", "PASS" if ok else "FAIL")
@@ -2311,10 +2598,11 @@ def main():
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
                volume_cal_block(), servo_thermal_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
-               walk_ref_block("analytic6"), walk_ref_block("analytic7"),
+               walk_ref_block("analytic6"), walk_ref_block("analytic7"), walk_ref_block("analytic8"),
+               walk_ref_block("analytic9"),
                servo_chain_block(),
                residual_cost_block(), residual_pitch_block(), residual_pitch_react_block(),
-               zero_offset_rock_block()]
+               zero_offset_rock_block(), range_sensor_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")
