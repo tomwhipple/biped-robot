@@ -7579,6 +7579,58 @@ teacher's config is identical to `z8_r7_labc` on both chains, and its probe is v
 **Verdict, R14 seed 85: passes section 19's gate with every student and both terms of section 28's gate** (wander 5
 against ≤ 6, room 31 against < 42). Unlike seed 84, the cables do not get worse here: 26 against R7's 29 on v7 and 32 on v8.
 
+### 30.5 R15 seed 85 (`robot_v9_walk_r15_labc_s1`; graded 17:40–17:57)
+
+**Checks.** As in 30.3. Obs 168 = the policies' input. The range term equals the reading, and the Driver-fed frame is
+right, on every tick for every run and chain. The zero action is identical to `z8_r7_labc`.
+
+**Answer.**
+- **The 8-seed grade:** walking falls 9 → 9 of 192 (`off` → `measured`), all in `lab_cables`. No wander, route or
+  open-floor fall. All 43 touching wander episodes stay up.
+- **Section 19's gate on v8: all five terms for all three students, on both chains.** b1r 3 / 3 and 3 / 3; beats
+  the zero-action v8 3 / 3 and 3 / 3 (in range 1.01–1.09 / 1.30–1.34 / 1.30–1.33 m); lean 1.0–1.2° (707 4.1–4.4°);
+  707 never falls on the open floor; drift 8.1 / 9.0 / 9.8°/m.
+- **The best student (d1) on 128 seeds, `measured`: 5 / 3 / 35 = 43 of 384.** R7 s85 d2 has 42 on v7 and 34 on v8;
+  R14 s85 d0 has 31. Under `off`: 5 / 3 / 28 = 36 (R7 38 / 30, R14 21).
+  - Wander: 12 → 5 (`measured`) and 21 → 5 (`off`, 19 saved / 3 lost, p 0.001) against R7 on v7.
+  - **Cables: 35 / 28, the most of any student on seed 85** (R7 on v7 29 / 16, on v8 32 / 22, R14 26 / 17). Against
+    R14 s85: 12 saved / 21 lost (`measured`) and 11 / 22 (`off`, p 0.08). Room against R14: 15 / 27 (p 0.09) and
+    14 / 29 (p 0.03). Only 10 of the 35 cable falls have a reaction running at the end.
+  - Route: 3 falls on each chain (R7 1, R14 0).
+- **Section 28's gate, seed 85: wander 5 ≤ 6 met; room sum 43 < 42 missed** (cables).
+- Exploration: path 3.51 m, 9.4 cells; 27 % of wander time in a reaction; 2.64 fires per episode, 2.25 of them range
+  fires. Touches the world in 72 of 128 wander episodes, 67 stay up.
+- Open floor, 64 seeds: `line_1m` 0 falls on both chains. The probe has 2 falls at 0.12 m/s `measured`
+  (0.96 / 1.28 / 1.29 m) and 0 `off`.
+- Kicks (of 32, `measured`): 6 / 6 / 6 (R14 s85 5 / 5 / 6). Teacher: 351 steps at 303M (306–392), 5.29 per step;
+  walking falls 3 / 3.
+
+| student | chain | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats ref |
+|---|---|---|---|---|---|---|---|---|---|---|
+| r15_labc_s1 (teacher) | off | 0 (8) | 0 (8) | 3 (5) | 3 | 21 | 1.07 / 1.33 / 1.33 (0/0/0) | 2.7 / 1.3 / 4.2° | **PASS** | **yes** |
+| r15_labc_s1 (teacher) | measured | 0 (8) | 0 (8) | 3 (3) | 3 | 19 | 1.02 / 1.30 / 1.31 (0/0/0) | 3.2 / 1.6 / 4.4° | **PASS** | **yes** |
+| r15_labc_s1 d0 | off | 0 (8) | 0 (8) | 4 (4) | 4 | 20 | 1.08 / 1.33 / 1.32 (0/0/0) | 2.5 / 0.9 / 4.2° | **PASS** | **yes** |
+| r15_labc_s1 d0 | measured | 0 (8) | 0 (8) | 3 (5) | 3 | 21 | 1.01 / 1.31 / 1.32 (0/0/0) | 2.8 / 1.2 / 4.2° | **PASS** | **yes** |
+| **r15_labc_s1 d1** | off | 0 (8) | 0 (8) | 2 (5) | 2 | 21 | 1.09 / 1.32 / 1.32 (0/0/0) | 2.6 / 1.1 / 4.4° | **PASS** | **yes** |
+| **r15_labc_s1 d1** | **measured** | 0 (8) | 0 (8) | 3 (5) | **3** | 21 | 1.06 / 1.30 / 1.30 (0/0/0) | 3.0 / 1.3 / 4.4° | **PASS** | **yes** |
+| r15_labc_s1 d2 | off | 0 (8) | 0 (8) | 3 (4) | 3 | 20 | 1.06 / 1.34 / 1.33 (0/0/0) | 2.6 / 1.0 / 4.0° | **PASS** | **yes** |
+| r15_labc_s1 d2 | measured | 0 (8) | 0 (8) | 3 (5) | 3 | 21 | 1.05 / 1.30 / 1.31 (0/0/0) | 3.0 / 1.4 / 4.1° | **PASS** | **yes** |
+
+(The three tie under `measured`; d1 has the fewest `off` falls.)
+
+| subject | chain | wander | route | cables | room sum | fires / wander ep: range + arm | time in reaction | path m | area | wander touched / survived | cable falls, reaction running |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **R15 s85 d1** | measured | 5 | 3 | 35 | **43** | 2.64: 2.25 + 0.39 | 0.266 | 3.51 | 9.4 | 72 / 67 | 10 of 35 |
+| R14 s85 d0 | measured | 5 | 0 | 26 | 31 | 2.55: 2.12 + 0.43 | 0.251 | 3.58 | 9.9 | 71 / 66 | 5 of 26 |
+| R7 s85 d2 on v7 | measured | 12 | 1 | 29 | 42 | 1.75: 0 + 1.75 | 0.151 | 3.46 | 9.7 | 109 / 97 | 4 of 29 |
+| R7 s85 d2 on v8 | measured | 1 | 1 | 32 | 34 | 2.51: 1.91 + 0.59 | 0.238 | 3.58 | 9.7 | 67 / 66 | 10 of 32 |
+| **R15 s85 d1** | off | 5 | 3 | 28 | **36** | 2.83: 2.16 + 0.66 | 0.265 | 3.64 | 9.4 | 79 / 74 | 6 of 28 |
+| R14 s85 d0 | off | 4 | 0 | 17 | 21 | 2.38: 2.02 + 0.35 | 0.242 | 3.78 | 10.0 | 72 / 68 | 4 of 17 |
+
+**Verdict, R15 seed 85: passes section 19's gate with every student, but fails section 28's room term** (43 against
+< 42; wander 5 met). On this seed the arm that observes the range is worse than R14 by 12 / 15 room falls per 128
+seeds (p 0.09 / 0.03), almost all on the cables: the reverse of seed 84 (30.3).
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
