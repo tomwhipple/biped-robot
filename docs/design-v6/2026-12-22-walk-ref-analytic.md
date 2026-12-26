@@ -7911,6 +7911,57 @@ against the zero-action v9 (`REFSET=v9`), whose open-floor travel equals v7's an
 family. It fails R16's 128-seed gate** (35 against R7 on v7's 32 and R14's 33). The same seed's R7 student on v9,
 not retrained, does better (25 / 21 against 35 / 29). The miss is mostly wander falls after touching the world.
 
+### 30.10 R16 seed 85 (`robot_v9_walk_r16_labc_s1`; graded 22:25–22:42; teacher trained on 2/3 of its steps)
+
+**The teacher is short of the line.** The night queue capped its `--steps 300000000` at 202620000 to fit the night
+window (`night/night.log`: "capped --steps 300000000 -> 202620000 for 1222000137-robot_v9_walk_r16_labc_s1"). It
+stopped at 209M steps against 303M for every other teacher in this section. Its three distils inherit the shortfall.
+This seed is therefore not a clean test of R16's line.
+
+**Checks.** v9 from all four configs on both chains (`rg_x` 0.25, obs 165). The zero action is identical to
+`z9_r7_labc`.
+
+**Answer.**
+- **The 8-seed grade:** walking falls 6 → 4 of 192 (`off` → `measured`). Unlike every other family, 4 of them are on
+  the open floor: the teacher and d0 on `line_1m` (`off`), d0 on `push_gauntlet` (`off`), and d1 and d2 on
+  `walk_steps_L`. Route has 2 falls (d1, d2 `measured`).
+- **Section 19's gate on v9: all five terms for 2 of 3 students under `measured`.** d2 has a seed-707 open-floor fall
+  under `measured`. Beats the zero-action v9 under `off` 1 / 3: d0 and d2 travel 1.23–1.25 m against 1.28. Lean
+  1.5° (707 4.9–5.5°). Drift 8.6 / 13.7 / 9.6°/m (one of 16 walks falls for d0 and d1; the 707 walks drift 47–103°/m).
+- **The best student (d0, `_s128r24`) on 128 seeds, `measured`: 10 / 5 / 27 = 42 of 384** (R7 s85 d2: 42 on v7, 34 on
+  v8, 34 on v9; R14 s85 d0: 31 on v8, 25 on v9). Under `off`: 9 / 6 / 30 = **45** (R7 38 / 30 / 26, R14 21 / 24).
+  - Against R7 on v9: 24 saved / 32 lost (`measured`), 17 / 36 (`off`, p 0.013). Against R14 s85 on v8: 21 / 32 and
+    16 / 40 (p 0.002).
+  - Route 5 / 6 falls, the most of any student in this section.
+- **R16's gate (29.8), seed 85: room 42 < 42 (R7 on v7) missed and 42 < 31 (R14 on v8) missed. The open-floor term
+  is missed too:** `line_1m` has 2 / 3 falls of 64 (the candidate on v7 0), and the probe has 2 / 7 falls of 192.
+- Exploration: path 3.53 m, 9.6 cells; 18 % of wander time in a reaction; 2.43 fires per episode, 1.52 of them range
+  fires. Touches the world in 89 wander episodes, 79 stay up.
+- Kicks (of 32, `measured`): 7 / 7 / 7. Teacher: 364 steps at 209M (297–385), 5.30 per step.
+
+| student | chain | line | steps L / R | push | wander (up) | route (pass) | cables (pass) | walking falls /64 | room passes /24 | in range m (falls) | lean 507 / 607 / 707 | b1r gate | beats ref |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r16_labc_s1 (teacher) | off | 1 | 0 / 0 | 0 | 0 (8) | 0 (7) | 1 (7) | 2 | 22 | 1.04 / 1.33 / 1.28 (0/0/1) | 3.8 / 2.3 / 5.5° | **PASS** | **yes** |
+| r16_labc_s1 (teacher) | measured | 0 | 0 / 0 | 0 | 0 (8) | 0 (7) | 1 (7) | 1 | 22 | 1.02 / 1.29 / 1.29 (0/0/0) | 4.0 / 2.6 / 5.5° | **PASS** | **yes** |
+| **r16_labc_s1 d0** | off | 1 | 0 / 0 | 1 | 0 (8) | 0 (7) | 2 (5) | 4 | 20 | 1.02 / 1.23 / 1.29 (0/1/0) | 3.2 / 1.8 / 5.0° | **PASS** | no: travel |
+| **r16_labc_s1 d0** | **measured** | 0 | 0 / 0 | 0 | 0 (8) | 0 (7) | 0 (8) | **0** | **23** | 0.99 / 1.32 / 1.31 (0/0/0) | 3.4 / 2.2 / 5.1° | **PASS** | **yes** |
+| r16_labc_s1 d1 | off | 0 | 1 / 0 | 0 | 0 (8) | 0 (7) | 1 (7) | 2 | 22 | 1.03 / 1.32 / 1.32 (0/0/0) | 3.1 / 1.9 / 4.9° | **PASS** | **yes** |
+| r16_labc_s1 d1 | measured | 0 | 0 / 0 | 0 | 0 (8) | 1 (7) | 0 (8) | 1 | 23 | 1.01 / 1.31 / 1.30 (0/0/0) | 3.7 / 2.3 / 5.2° | **PASS** | **yes** |
+| r16_labc_s1 d2 | off | 0 | 0 / 0 | 0 | 0 (8) | 0 (7) | 0 (7) | 0 | 22 | 1.03 / 1.31 / 1.25 (0/0/0) | 3.1 / 1.7 / 4.9° | **PASS** | no: travel |
+| r16_labc_s1 d2 | measured | 0 | 1 / 0 | 0 | 0 (8) | 1 (7) | 1 (7) | 3 | 22 | 1.01 / 1.30 / 1.30 (0/0/0) | 3.6 / 2.1 / 5.2° | **PASS** | **yes** |
+
+| subject | chain | wander | route | cables | room sum | fires / wander ep: range + arm | time in reaction | wander touched / survived |
+|---|---|---|---|---|---|---|---|---|
+| **R16 s85 d0 (v9)** | measured | 10 | 5 | 27 | **42** | 2.43: 1.52 + 0.91 | 0.179 | 89 / 79 |
+| R7 s85 d2 on v9 | measured | 4 | 1 | 29 | 34 | 2.58: 1.61 + 0.97 | 0.189 | 90 / 86 |
+| R14 s85 d0 on v8 / on v9 | measured | 5 / 3 | 0 / 0 | 26 / 22 | 31 / 25 | 2.55 / 2.86 | 0.251 / 0.212 | 71 / 66; 98 / 95 |
+| **R16 s85 d0 (v9)** | off | 9 | 6 | 30 | **45** | 2.48: 1.73 + 0.75 | 0.199 | 92 / 83 |
+| R7 s85 d2 on v9 | off | 10 | 1 | 15 | 26 | 2.40: 1.55 + 0.84 | 0.190 | 94 / 86 |
+
+**Verdict, R16 seed 85: fails R16's gate on every 128-seed term and on the open floor.** It is the weakest family in
+this section. Its teacher was trained on two thirds of the line's steps, so this says more about the cap than about
+R16.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
