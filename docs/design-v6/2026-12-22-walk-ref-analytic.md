@@ -7267,6 +7267,8 @@ defaults, obs 165, the policy does not observe the range):
 - **R14** `robot_v9_walk_r14_labc`, `_s1`, `_s2`: R7's line on controller v8 (`--walk-ref analytic8 --range-sensor`);
   the range reading feeds only the controller's wall reaction (obs 165).
 - **R15** `robot_v9_walk_r15_labc`, `_s1`, `_s2`: R14 + `--obs-range` (the reading in the policy's observation, obs 168).
+- **R16** `robot_v9_walk_r16_labc`, `_s1`, `_s2`: R14's line on controller v9 (`--walk-ref analytic9`: trigger
+  0.25 m, 0.3 s back-off; section 29), obs 165. Graded on v9, with "beats the reference" against the zero-action v9.
 
 **Method.** Section 20's per-family grade, on each run's own controller (v8, built by the referee from its
 config.json), in the worktree of `sim/walk-v9-range-grade` (off `sim/walk-v9-range`, 05b021f2):
@@ -8009,6 +8011,150 @@ R16.
 **Verdict, R16 seed 86: passes section 19's gate with every student and R16's gate** (25 against R7 on v7's 36 and R14's
 35). It is level with the same seed's R7 student on v9 without retraining (25 / 28 against 27 / 22).
 
+### 30.12 Sensor sensitivity on v9 (trigger 0.25 m)
+
+Section 28.8's sensitivity was measured at v8's 0.35 m trigger. v9 triggers at 0.25 m, which leaves less margin. The
+same set was run on v9 (copy dirs `v9s*_`: `walk_ref` `analytic9`, one sensor parameter changed) for three students:
+- the deploy candidate R7 s84 d1, which is section 29's recommended configuration, not retrained;
+- the best student overall on v9: R15 s84 d2, 22 `measured`;
+- the best R16 student: R16 s86 d0, 25 `measured`, trained on v9.
+
+Each gets 128 seeds of `lab_wander` under `measured`, and `lab_cables` under `measured` for the bias and noise
+variants (at 0.25 m the trigger distance is what sets the cable cost, 29.3). The sensor absent was run on all three
+room scenarios on both chains.
+
+| sensor (v9) | R7 s84 d1 (candidate): wander | cables | R15 s84 d2: wander | cables | R16 s86 d0: wander | cables |
+|---|---|---|---|---|---|---|
+| defaults | 6 | 19 | 4 | 17 | 8 | 16 |
+| noise ×2 (10 mm + 2 %) | 7 | 19 | 2 | 18 | 9 | 17 |
+| dropout 10 % | 6 | – | 5 | – | 7 | – |
+| tilt error U(±5°) | 6 | – | 3 | – | 5 | – |
+| bias +25 mm (reads long: triggers at 0.225 m true) | 7 | 20 | 2 | 14 | 9 | 17 |
+| bias −25 mm (reads short: triggers at 0.275 m true) | 6 | 19 | 5 | 19 | 11 | 16 |
+| **absent / failed** | **13** | **19** | **10** | **11** | **25** | **15** |
+| room with the sensor absent, `measured` / `off` | **32 / 30** (= v7, bit for bit in count) | | **22 / 31** | | **41 / 40** | |
+| the same seed's R7 student on v7, room `measured` / `off` | 32 / 30 | | 32 / 30 | | 36 / 29 | |
+
+- **v9 holds its gain across every sensor error tested.**
+  - The candidate: wander 6–7 (defaults 6), cables 19–20 (defaults 19).
+  - R15 s84 d2: wander 2–5 (4), cables 14–19 (17).
+  - R16 s86 d0: wander 5–11 (8), cables 16–17 (16).
+  - None of the differences is significant (cables seed for seed: R15 10 / 7, 6 / 8, 6 / 7; R16 0 / 1, 0 / 1, 1 / 1).
+- The 0.25 m trigger does not need the margin the 0.35 m one had, at least for errors of this size.
+- Bias that reads short moves v9's trigger toward v8's 0.35 m. At −25 mm the cables do not rise (19, 19, 16).
+- **With the sensor failed, the candidate on v9 is v7.** Its room with every reading at 2 m equals its v7 room
+  exactly (13 / 0 / 19 and 15 / 0 / 15; section 29.2: without a return v9 is v8, and v8 is v7). R15 s84 d2 falls back
+  to 22 / 31 (its v9 room with the sensor: 22 / 25).
+- **R16 does not degrade gracefully.** With the sensor failed, R16 s86 d0 falls in 25 of 128 wander episodes
+  (`measured`) against 15 for the same seed's R7 student on v7 (6 saved / 16 lost, p 0.05). Its room is 41 / 40
+  against R7 on v7's 36 / 29 (19 / 24 and 16 / 27, p 0.13 `off`). A policy trained with the range reaction always
+  present leans on it; R7's students, which never saw it, cannot.
+- Range fires per wander episode for R16 s86 d0 at the defaults: 1.79 of 3.02. senstab30.py's defaults row counts
+  them at 0.35 m (2.05); the variant rows use 0.25 m.
+
+### 30.13 R16: arm verdict (three families on v9)
+
+**Section 19's gate on v9, per term, of 9 students** (`measured` unless both chains are given; beats the zero-action
+v9, whose open-floor travel equals v7's):
+
+| term | R16 |
+|---|---|
+| b1r `off` / `measured` | 9 / 9 |
+| beats the zero-action v9, `off` / `measured` | 7 / 9 (s85 d0 and d2 travel 1.23–1.25 m < 1.28 `off`) |
+| lean ≤ 3° | 9 |
+| seed 707 open floor: the student's own / ≤ 1 of 3 per card | 8 / 3 of 3 families (s85 d2 `walk_steps_L`) |
+| drift ≤ 15°/m | 9 (5.1–13.7) |
+| **all five** | **8 of 9** |
+| walking falls of 192, `off` → `measured`, s84 / s85 / s86 | 3 → 3 / 6 → 4 / 4 → 3 |
+
+**R16's gate (29.8): the best student's 128-seed room under `measured` below the same seed's R7 student on v7 AND below
+its R14 student on v8. Met for 1 of 3 seeds:**
+
+| seed | R16 best student | room `measured` (w / r / c) | < R7 on v7 | < R14 on v8 | open floor (`line_1m` 64, probe 192) | gate |
+|---|---|---|---|---|---|---|
+| 84 | d2 | 10 / 1 / 24 = 35 | 32 ✗ | 33 ✗ | 0 / 0 falls | ✗ |
+| 85 (teacher at 209M of 303M) | d0 | 10 / 5 / 27 = 42 | 42 ✗ | 31 ✗ | 2 / 2 falls ✗ | ✗ |
+| 86 | d0 | 8 / 1 / 16 = 25 | 36 ✓ | 35 ✓ | 0 / 1 falls | **✓** |
+
+Section 28's wander term (≤ 6 / 6 / 7) is missed on all three seeds (10 / 10 / 8).
+
+**R16 against training nothing, room falls of 1152 (three seeds × 384), pooled sign test:**
+
+| comparison | `measured` | `off` |
+|---|---|---|
+| R7 students on v7 → R16 | 110 → 102 (80 saved / 72 lost, p 0.57) | 97 → 102 (77 / 82, p 0.75) |
+| **R7 students on v9 → R16** | **86 → 102** (55 / 71, p 0.18) | **69 → 102** (48 / 81, **p 0.005**) |
+| R14 students on v8 → R16 | 99 → 102 (63 / 66, p 0.86) | 80 → 102 (55 / 77, p 0.07) |
+| R7 on v9 → R16, seeds 84 and 86 only (s85's teacher capped) | 52 → 60 (31 / 39, p 0.40) | 43 → 57 (31 / 45, p 0.14) |
+| R7 on v9 → R16, `lab_wander` | 14 → 28 (10 / 24, **p 0.02**) | 22 → 27 (17 / 22) |
+| R7 on v9 → R16, `lab_cables` | 71 → 67 (44 / 40, p 0.74) | 46 → 66 (31 / 51, **p 0.035**) |
+
+- **Training on v9 does not beat using v9 with R7's students untrained, on any seed or chain.** It is worse in total,
+  significantly so under `off`. That holds even without the capped seed 85.
+- R16 loses wander episodes that R7 on v9 keeps (28 against 14 `measured`). It does not save cables under `off`
+  (66 against 46). Its one good seed (86: 16 cable falls `measured`, the fewest of any student) is level with R7 on v9
+  overall (25 / 28 against 27 / 22).
+- Like R14 (30.8), retraining with the reaction in the loop recovers no part of what the untrained students already
+  get from it. The teacher adapts its gait to a controller that turns it away, and the distils do not inherit an
+  advantage the controller doesn't already give.
+- **R16 leans on the sensor** (30.12): with the sensor failed, R16 s86 d0 is worse than v7 (room 41 / 40 against 36 /
+  29), where R7's students fall back to v7 exactly.
+- Seed 85 needs a full-length teacher (the night queue capped `robot_v9_walk_r16_labc_s1` at 202.6M of 300M steps)
+  to finish R16's line. On seeds 84 and 86 it is already no better than R7 on v9, so I would not spend GPU time on it.
+- **Verdict, R16: passes section 19's gate (8 of 9 students), fails its own gate on 2 of 3 seeds. Not recommended:
+  R7's students on v9 do as well or better without retraining, and survive a failed sensor.**
+
+### 30.14 Recommendation
+
+**Is a forward range sensor worth fitting? Yes: with controller v9, and no retraining.**
+
+Room falls of 384 episodes per seed (128 seeds × wander / route / cables) for the deploy candidate R7 s84 d1:
+- `measured`: v7 32 → v9 **25**, 7 fewer, −22 % (9 saved / 2 lost, p 0.065).
+- `off`: v7 30 → v9 **21**, 9 fewer, −30 % (11 / 2, p 0.02).
+
+Over R7's three best students (seeds 84 / 85 / 86):
+- `measured`: 110 → 86, 24 fewer: 8 per 128 seeds of the room, −22 % (31 saved / 7 lost, p 0.0001).
+- `off`: 97 → 69, 28 fewer: 9.3 per 128 seeds, −29 % (34 / 6, p < 10⁻⁵).
+
+Almost all of the gain is in the wander: 40 → 14 `measured` and 50 → 22 `off`. v9 also beats v8 under `off` (84 → 69,
+24 / 9, p 0.01) by not paying v8's cable cost (cables 65 → 46). Every v9 student passes section 19's gate. v9
+holds its gain across every sensor error tested (noise ×2, dropout 10 %, tilt ±5°, bias ±25 mm; 30.12). With the
+sensor failed, the candidate is exactly v7: the sensor can cost at most what it gains.
+
+Caveat: the sensor model, mount, tilt and noise are still section 28's assumptions; none of it is on the robot.
+
+**Which arm? None of the retrained arms. R7's students on v9, untrained, are the best "arm":**
+
+| configuration (three seeds' best students, 1152 room episodes) | room `measured` | room `off` | section 19 gate (9) | arm gate (3 seeds) |
+|---|---|---|---|---|
+| R7 on v7 (no sensor) | 110 | 97 | 9 (27.1) | – |
+| R7 on v8 (sensor, not retrained) | 94 | 84 | 9 | – |
+| **R7 on v9 (sensor, not retrained)** | **86** | **69** | 9 (29.5) | – |
+| R14 on v8 / on v9 | 99 / 91 | 80 / 80 | 9 | 1 (section 28) |
+| R15 on v8 / on v9 | 95 / 91 | 83 / 79 | 9 | 2 (section 28) |
+| R16 on v9 | 102 | 102 | 8 | 1 (29.8) |
+
+- **R14** (train with the v8 reaction) recovers none of v8's cable cost: cables 85 → 80 and 65 → 66 against R7 on v8.
+- **R15** (also observe the range) roughly halves wander falls against R14 (17 → 8, p 0.05). It does not turn
+  earlier or touch less often. Its seed-to-seed spread is the widest of any arm: room 19 / 43 / 33 `measured`.
+- **R16** (train with the v9 reaction) is worse than R7 on v9 in total (86 → 102 `measured`, 69 → 102 `off`, p 0.005),
+  and with the sensor failed it falls below v7.
+- On v9, R15's students are 86 → 95 against R7's (52 / 61, p 0.45) and R14's 86 → 91.
+
+**The single best policy + controller:**
+- **With the sensor: `robot_v9_walk_r7_labc_s128r24d1` on `analytic9`** (25 / 21 of 384). This is section 27's
+  deploy candidate. The firmware's observation is unchanged; only the controller gains the range reaction. Section
+  29's recommendation stands.
+  - `robot_v9_walk_r15_labc_s128r24d2` on v8 has the lowest `measured` room of any student (19).
+  - But its `off` room is 24, and against the candidate on v9 it is 22 saved / 16 lost (p 0.42) `measured` and 16 /
+    19 `off`.
+  - It is the best of 21 student–controller pairs graded on 128 seeds with the sensor. Its arm does not repeat it:
+    seed 85's R15 student is the worst on v8, 43.
+  - It needs the range term in the firmware's observation.
+  - Not recommended over the candidate.
+- **Without the sensor: `robot_v9_walk_r7_labc_s128r24d1` on `analytic7`** (32 / 30), section 27's candidate,
+  unchanged. It is also what the sensor-fitted robot does when the sensor fails.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
@@ -8108,7 +8254,9 @@ R16.
     candidate on 128 seeds, but cable falls up 5–8 per student. §29 finds the cause: the trigger fires while the
     robot straddles a cable in front of a wall. Controller v9 fires at 0.25 m with a 0.3 s back-off and keeps the
     wander gain with the cables near v7's level. The room falls are below v7 on both chains for all three R7
-    students (the candidate 32 → 25 and 30 → 21). R14 / R15 (v8) and R16 (v9) are job files only. The sensor, its
+    students (the candidate 32 → 25 and 30 → 21). §30 graded R14 / R15 (v8) and R16 (v9). No retrained arm beats R7's
+    students on v9 untrained (room 86 / 69 of 1152 against R14 91 / 80, R15 91 / 79, R16 102 / 102 on v9). R16
+    degrades below v7 with the sensor failed. R16's seed 85 teacher was capped at 202.6M steps. The sensor, its
     mount and tilt are assumptions until one is fitted and its readings in the lab are logged. So is the cable
     layout that makes 0.25 m better than 0.35 m.
   - **Noise:** 8–24 of 64 outcomes flip under any parameter change. Claims need several students, both chains, or the
