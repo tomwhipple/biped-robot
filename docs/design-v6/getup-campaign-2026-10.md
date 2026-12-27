@@ -7053,3 +7053,83 @@ in a local commit (`b5fa9b74`); I said so on the PR. Mine, on main: `experiments
 - **(N) no harm:** no falls on the six directions at gain 1 for ≥ 7 of 9 students, at most one x1.5 miss (D and C), straight compass share ≥ 0.90. The `walk` travel bar (0.30 m) is not counted, because the slow clock is known to miss it; it is reported, with the speed reached at 0.24.
 - (R) + (S) + (N): the arm is replicated at three new seeds and becomes the walking recipe if it repeats. (P) without (R): the next step is the low steps of that arm, one variable. Neither (P) on any arm: the reference is not the lever at this clock, and the line gets a second night only for a slower clock.
 - Reported, not counted: long walks with the hold on one-yield C and D, start and stop steps (`walk_steps_L/R`), lowest-corner clearance.
+
+### Night of 2026-12-26 (evaluated 2026-12-27)
+
+**The 4 cm reference with the low-step penalty (SL4L) gives the first students whose in-band steps reach 3 cm: 0.95 of the steps on seed 150. It does not hold: seed 151 reaches 0.56, because its right foot stays at about 2.8 cm, and seed 152 was capped at 188M.
+No arm meets the pre-committed bars (R) or (P). Neither variable does it alone. Tonight the line gets its second night on the one step the pre-commit left open, a slower clock (0.4–0.5 Hz).** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, 22:00–06:04, all exit 0, origin verified before every job. SL4L `_s2` was capped at 188M of 300M steps (194M run). SL3 seed 138 and IL c135 did not fit. No fixer ran on a legs job.
+
+**Merged / branched.** Main gained one dead-code cleanup (`cd266055`). Open and not mine: #425–#450 (#417's v9 stack, now with the `line_rough` fix as #450), #355 / #360 (firmware, waiting on the robot). Nothing there bears on the legs line.
+Mine, on main: the gait clock may go down to 0.4 Hz (`GAIT_FREQ_MIN`). `_mimic_ref` held the stride at its 0.5 Hz value below that, so `--gait-freq` refused it; the floor is now the run's own slowest draw where that is lower. Bit-exact for every existing run (test added).
+The same commit on top of `train/legs-pin-1222` is `train/legs-pin-1227`, where tonight's jobs train.
+
+**Step height in the trained band** (`step_lift.py`, D, 0.10 / 0.18 / 0.24 m/s, 2 seeds; three students per teacher; outputs in `/tmp/plan1227/`)
+
+| arm (reference, penalty) | teacher | median peak L / R, cm | lowest step | steps ≥ 3 cm | ticks with a joint > 180 deg/s |
+|---|---|---|---|---|---|
+| *SL3 (3 cm, 0), stored* | *136 / 137* | *2.4 / 2.5, 2.7 / 2.7* | *1.9 / 2.2* | *0 / 0* | *0.11 / 0.29* |
+| SL3L (3 cm, 10) | 150 | 2.8 / 2.7 | 2.4 | 0.02 | 0.21 |
+| | 151 | 2.6 / 2.5 | 2.0 | 0 | 0.18 |
+| | 152 | 2.5 / 2.4 | 2.2 | 0 | 0.16 |
+| SL4 (4 cm, 0) | 150 | 2.7 / 2.8 | 2.3 | 0.02 | 0.29 |
+| | 151 | 2.3 / 3.1 | 2.0 | 0.35 | 0.30 |
+| | 152 | 2.8 / 3.1 | 2.6 | 0.46 | 0.36 |
+| **SL4L (4 cm, 10)** | **150** | **3.4 / 3.1** | **2.9** | **0.95** | 0.33 |
+| | 151 | 3.2 / 2.8 | 2.4 | 0.56 | 0.25 |
+| | *152 (194M, not counted)* | *3.1 / 2.9* | *2.6* | *0.46* | *0.36* |
+
+
+- **(R) not met by any arm, (P) not met by any arm.** SL4L meets both on seed 150 and neither on seed 151 (left 0.99 of its steps, right 0.12). Seed 152 stopped at 194M, under the 270M bar; counting it would not change the verdict (its right foot has a median of 2.9 cm).
+- The two variables together do more than either alone: over the arm's steps SL3L 0.01, SL4 0.28, SL4L 0.65 (0.75 on its two counted teachers). The computed best-paid peaks (29 / 33 / 33 mm) match the measured medians (26 / 28 / 31) in order, 2–5 mm high.
+- (S) is at its bar: SL4L 0.32 of the ticks (0.29 on the two counted teachers), SL4 0.32 (over it), SL3L 0.18.
+
+**(N) no harm: met by all three arms.**
+
+| | bar | SL3L | SL4 | SL4L |
+|---|---|---|---|---|
+| students without falls on the six directions, gain 1 | ≥ 7 of 9 | 9 | 9 | 9 |
+| x1.5 misses, D and C | ≤ 1 | 0 | 0 | 0 |
+| straight compass share, D | ≥ 0.90 | 1.00 | 0.97 | 1.00 |
+| *reported:* compass share walk + turn | – | 0.38 | 0.30 | 0.40 |
+| *reported:* `walk` travel ≥ 0.30 m (either gain) | – | 0 of 9 | 1 of 9 | 2 of 9 |
+| *reported:* `stride1 0.6 refit` falls, D / C (0.6 m/s, which the firmware clamps to 0.24) | – | 10 / 12 of 72 | 4 / 22 | 20 / 28 |
+| *reported:* `pose` counts on `walk → stop robot`, D | – | 64 of 72 | 72 | 68 |
+
+**Long walks with the heading hold** (12 s, 8 seeds, 288 walks per cell; reported, not counted)
+
+| arm | rate over 1.5, one-yield C | falls, one-yield C | rate over 1.5, D | falls, D |
+|---|---|---|---|---|
+| SL3L | 0.88 | 22 | 0.07 | 0 |
+| SL4 | 0.76 | 16 | 0.26 | 1 |
+| SL4L | 0.93 | 10 | 0.15 | 0 |
+| *pool with the hold (12-26)* | *0.67* | *15 of 2432* | | |
+
+- The spins there were expected (12-26). **The falls were not: 3–8 % of the long walks on one-yield C, against 0.6 % for the pool.** None of these students is a hardware candidate.
+
+**Where the height comes from** (`lift_diag.py`, one 8 s walk at 0.2 m/s on D, six students). The joint goals fold the leg by only 15–23 mm in the pelvis frame, against the 30–40 mm of the reference, and the joints follow the goals. The sole still peaks 24–35 mm over the floor.
+So on 11 of the 12 feet 25–54 % of the peak comes from the pelvis moving and not from the leg (peaks taken per cycle, not at the same tick). The 3 cm rule is about the foot and is read as before, but a step made by tipping the body is not the level step of the 11-11 hardware notes. How the pelvis moves at the peak (roll, pitch or height) was not separated. I report this split for S45 tomorrow.
+
+**Decision (rule 0, mine).**
+- **SL3L and SL4 closed.** Neither variable alone gets the feet there. **SL4L is the parent for tonight.**
+- **The line gets its second night, on a slower clock only, as pre-committed.** The pre-commit's wording for this case was "the reference is not the lever at this clock". The data do not support that wording: with the penalty the reference does move the step (0 → 0.95 and 0.56). I keep to the rule it set anyway.
+  A penalty that starts above 3 cm (`--low-swing-clear 0.035`, computed best 35 mm at 0.55 Hz) is the obvious other step; it is noted here and not queued.
+- *Why the clock could do it:* the reward arithmetic for SL4L (`dose3.py`, the calculation that ranked the arms correctly so far) puts the best-paid peak at 33 mm and 217 deg/s at 0.55 Hz, 38 mm and 191 deg/s at 0.45 Hz. So the step should rise and the joints slow down together.
+  The cost is speed: the reference's stride is capped, so its top speed goes with the clock (0.18 → 0.14 m/s). SL4L walks 0.13 m/s at a commanded 0.24 today.
+- SL3 seed 138 is held: the 2×2 is read, so a third control changes nothing (`WHY-1227-sl3-s2.txt`). IL c135 stays last. Lead candidate unchanged (IZ 106 d0). `fallback.job` stays IL (seed 122). Get-up stays parked.
+
+**Tonight (2026-12-27; 48 jobs, 12 blocks of about 52 min; preflight PASSED 0 bad of 48; the first 11 blocks on `train/legs-pin-1227`).** One arm with seven seeds and its parent with four new ones, because the two full SL4L seeds differ by 0.4 on the main measure and three seeds could not separate the arms.
+
+| blocks | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1, 2, 4, 6, 8, 9, 11 | **S45** | `robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10` (+ `_s1` … `_s6`; seeds 153–159) | SL4L | `--gait-freq` 0.5,0.6 → 0.4,0.5 | median step 31 → about 36 mm, every step ≥ 3 cm, joints slower |
+| 3, 5, 7, 10 | SL4L | `robot_legs_prec133_…_l4_f055_ls10_s3` … `_s6` (seeds 153–156) | SL4 | none (control replicates) | the spread of the parent |
+| 12 | IL | `_c135` (`train/legs-pin-1222`) | IL | none | candidate pool; may be left over |
+
+**Pre-committed for S45** (students only; teachers that finish at ≥ 270M; at least three are needed; `step_lift.py` on D, 2 seeds):
+- **(R)** at least 95 % of the steps, pooled over a teacher's three students, peak at ≥ 3.0 cm, on at least two thirds of the teachers. **(P)** median peak ≥ 3.0 cm on both feet on at least two thirds.
+- **(S)** ticks with a joint above 180 deg/s ≤ 0.30, arm mean.
+- **(N)** no falls on the six directions at gain 1 for at least 7 of 9 students (the same share of whatever number runs), x1.5 misses (D and C) on at most 1 student in 9, straight compass share ≥ 0.90.
+- (R) + (S) + (N): S45 becomes the walking recipe for the 3 cm rule, and its best student goes through the candidate check (long walks with the heading hold). (P) without (R): a third night, on the penalty's start height. Neither: the line is parked, and I write down what it showed.
+- Reported, not counted: walking speed at 0.24, travel in the `walk` probe, `pose` counts at stops, spins on one-yield C and D with the hold, start and stop steps. The same (R) read over all SL4L teachers.
