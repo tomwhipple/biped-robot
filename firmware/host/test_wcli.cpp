@@ -912,7 +912,7 @@ void testBenchLoopGate() {
         "imu mount", "imu bias online", "imu bias online off", "batt", "rec",
         "rec status", "obsdump off", "wifi", "wcli",
         // atomics and a short print: the UART0 link's counters, the leg odometry's pose and its reset request
-        "tether", "stat odom", "stat odom reset", "", "   "};
+        "tether", "stat odom", "stat odom reset", "stat odom tether on", "stat odom tether off", "", "   "};
     for (const char* line : kRuns) {
         const char* why = wcli::benchLoopRefusal(line);
         if (why) fprintf(stderr, "  benchLoopRefusal(\"%s\") = \"%s\", want run\n", line, why);
