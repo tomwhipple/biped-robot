@@ -87,9 +87,12 @@ def test_the_tether_text_never_waits_inside_the_uart_driver():
     # kTxPiece / kTxRoom are worked out for this buffer
     app = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firmware", "main", "app_main.cpp")).read()
     assert "uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0)" in app
-    # every other write: PacedTx's own, the two beacons, and the link task's "line too long". The link task must not
-    # sleep in uartSay, and PacedTx is one task's.
-    assert code.count("uart_write_bytes(") == 4
+    # every other write: PacedTx's own, the two beacons, the leg odometry's pose behind the tether's (LEG_ODOM=1 images),
+    # and the link task's "line too long". The link task must not sleep in uartSay, and PacedTx is one task's.
+    assert code.count("uart_write_bytes(") == 5
+    # the pose is a third write, which kTxRoom does not cover: it goes out only with the room test_benchloop.cpp checks
+    assert re.search(r"if \(odom::tether\(\) && HostUartPort::room\(\) >= benchloop::kTxRoomFrame2\) \{\s*"
+                     r"uint8_t pose\[linkproto::kLegPoseLen\];\s*uart_write_bytes\(", code)
     link = code[code.index("void linkTask(void*) {"):code.index("void houseTask(void*) {")]
     assert "uartSay(" not in link
 
