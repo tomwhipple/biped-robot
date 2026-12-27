@@ -434,6 +434,90 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-26 card: night 66 -- longer command holds closed; in-band step height; tonight a 4 cm reference on the slow clock.
+fig_1226 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24', ['line_1m'],
+                 'robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24_line_1m',
+                 'trained with commands held up to 9 s (seed 147): it spins less than most, but the arm as a whole does not'),
+    video_figure('robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24_line_1m',
+                 'slow rhythm + 3 cm target (night of 12-22): steps of about 2.7 cm in the trained speed range; this clip asks for more speed than that'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24_line_1m',
+                 'the usual recipe (seed 136), for comparison: steps of about 1.5 cm'),
+] if f)
+# 2026-12-25 card: night 65 -- slip read at the sole closed; 12 s walks reverse the candidate choice; tonight longer command holds.
+fig_1225 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24', ['line_1m'],
+                 'robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24_line_1m',
+                 'the new lead candidate (IZ seed 106, student d0): no spin in 64 long walks on either plant'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2_line_1m',
+                 'yesterday\'s lead (seed 136, d2): fine on short walks, turns away on long ones on the harder plant'),
+    video_figure('robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec129_walk_sagdr_vol_i86s2_lg145_ss_s1_s128r24_line_1m',
+                 'slip read at the sole, seed 130: walks like the usual recipe; the feet drag as much'),
+] if f)
+# 2026-12-24 card: night 64 -- L3 / SL closed; new lead candidate on the one-yield plant; tonight the slip-at-sole arm.
+fig_1224 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c136_s128r24d2_line_1m',
+                 'usual recipe, seed 136, student d2: the new lead candidate (1 guard trip in 64 walks on the one-yield harder plant, no falls at loop gain x1.5)'),
+    video_figure('robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s1_s128r24_line_1m',
+                 '3 cm target step (L3), seed 137: lifts more on the training plant, but spins in 15 of 16 walks on the harder plant (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s1_s128r24_line_1m',
+                 'slow clock (SL), seed 137: no spin at this seed, but the usual recipe at the same seed barely spins either; walks too short'),
+] if f)
+# 2026-12-23 card: night 63 -- the slower clock and the 3 cm reference do not lift the feet; the spin line is parked.
+fig_1223 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s128r24', ['line_1m'],
+                 'robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s128r24_line_1m',
+                 'slow clock + 3 cm target step (SL3), seed 136: on the harder plant it spins in 16 of 16 walks (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s128r24', ['line_1m'],
+                 'robot_legs_prec127_walk_sagdr_vol_i86s2_lg145_l3_s128r24_line_1m',
+                 '3 cm target step alone (L3), seed 136: passes the student rule, spins in 16 of 16 walks on the harder plant'),
+    video_figure('robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s128r24', ['line_1m'],
+                 'robot_legs_prec126_walk_sagdr_vol_i86s2_lg145_f055_s128r24_line_1m',
+                 'slow clock alone (SL), seed 136: as the usual recipe (7 of 16 on the harder plant, 0 of 16 with one roll give)'),
+] if f)
+# 2026-12-22 card: night 62 -- DC (distil on plant C) not held; the yaw spin is the right foot dragging in its swing; tonight 2x2 slow clock x 3 cm reference.
+fig_1222 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c134_s128r24', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c134_s128r24_line_1m',
+                 'seed 134, a student that spins in every five-step walk on the harder plant (this clip is the standard referee plant)'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c133_s128r24d2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c133_s128r24d2_line_1m',
+                 'seed 133, student d2: no spin trip in 16 walks on the harder plant'),
+    video_figure('robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s5_s128r24pcd2', ['line_1m'],
+                 'robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_s5_s128r24pcd2_line_1m',
+                 'practised on the harder plant during distillation (DC), filmed on that plant: the clip ends early in a fall (4 falls in 8 tries)'),
+] if f)
+# 2026-12-21 card: night 61 -- PC (train on plant C) stands still, YK (yaw kicks) does not hold, V3 (3 cm lift) does not lift; teachers spin as their students do.
+fig_1221 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24', ['line_1m'],
+                 'robot_legs_prec124_walk_ppsi_vol_i86s2_lg145_s128r24_line_1m',
+                 'trained on the plant that spins (PC, seed 129): asked to walk 1 m, it stands'),
+    video_figure('robot_legs_prec125_walk_sagdr_vol_i86s2_lg145_yk_s2_s128r24', ['line_1m'],
+                 'robot_legs_prec125_walk_sagdr_vol_i86s2_lg145_yk_s2_s128r24_line_1m',
+                 'trained with yaw kicks (YK, seed 131): walks, and still spins on the harder plant'),
+    video_figure('robot_v9_walk_c1_labc_s128r24', ['line_1m'],
+                 'robot_v9_walk_c1_labc_s128r24_line_1m',
+                 'torso v9 with a 3 cm reference step: the feet still lift about 1.4 cm'),
+] if f)
+# 2026-12-20 card: night 60 -- the turn reference and the v9 b1 replicate both fail; five-step walks spin on plant C; new candidate IZ 106 d2.
+fig_1220 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2', ['circle_return'],
+                 'robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_s3_s128r24d2_circle_return',
+                 'the new candidate (seed 106, student d2), asked to walk a circle'),
+    video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s4_s128r24d1', ['circle_return'],
+                 'robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s4_s128r24d1_circle_return',
+                 'the closed turning reference, seed 127, student d1, same task'),
+    video_figure('robot_v9_walk_b1r2_labc_s128r24', ['lab_wander'],
+                 'robot_v9_walk_b1r2_labc_s128r24_lab_wander',
+                 'the torso v9 body wandering in the simulated lab'),
+] if f)
 # 2026-12-19 card: night 59 -- the turn test is unfinished (one full pair); v9 b1 walks; trips on stride1 0.24 were not reported.
 fig_1219 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec123_walk_sagdr_vol_i86s2_lg145_turn_s128r24d2', ['circle_return'],
@@ -1529,6 +1613,94 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·26 · night 66: practising long walks does not stop the spin; the 3 cm step is closer than we thought</span></p>
+    <p><b>Holding commands for up to 9 seconds in training changes nothing.</b> Seven seeds spin in 60 % of the long walks on the harder plant; the usual recipe does in 58 %. Closed.</p>
+    <p><b>The step height was measured in the wrong place.</b> The cards pool walks at up to 0.7 m/s, but these policies train at 0.05&ndash;0.24. Inside that range the usual recipe
+    steps 1.3&ndash;2.1 cm high, and the slow rhythm with a 3 cm target steps 2.4&ndash;2.8 cm, every step above 1.9. No policy reaches 3 cm on every step yet. Tonight aims for it with a 4 cm target and with a penalty on each low step.</p>
+    <p><b>The robot's own heading correction was missing from our grades.</b> With it, straight walks end about a third less far off course on the harder plant, but turns spin more often.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1226}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·25 · night 65: long walks tell a different story</span></p>
+    <p><b>Walking 12 seconds instead of 4 changes which policy is best.</b> Yesterday's lead student spins in 33 of 64 long walks on the harder plant. A student we already had (seed 106 of the sister recipe) spins in none of 64, on both plants, and is the new lead candidate. Nothing falls, and nothing is flashed.</p>
+    <p><b>A likely reason:</b> training never holds one command for more than 4.5 seconds. Tonight trains the usual recipe with holds of up to 9 seconds, on nine seeds.</p>
+    <p><b>Reading the foot's slip at the sole does no harm and does not help.</b> The feet drag as much as before (0.36 against 0.37; we wanted 0.27), so the recipe stays as it is.</p>
+    <p><b>A correction:</b> the &ldquo;spin guard trips&rdquo; on these cards count body rates over 1.5 rad/s. The robot's guard has allowed 3.0 while walking since November 5, so they mark a spin, not a stop.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1225}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·24 · night 64: a higher step spins more, and a new lead student</span></p>
+    <p><b>The higher target step is closed, and so is the slower rhythm.</b> On three seeds the higher step lifts the feet more on the training plant, yet it trips the
+    spin guard in 75&ndash;92 % of walks on the harder plant, against 6&ndash;23 % for the usual recipe trained at the same seeds. So the dragging foot is not the whole cause of the spin.
+    The slower rhythm is no better than the usual recipe at the same seed, and its walks are too short.</p>
+    <p><b>New lead candidate:</b> a student of the usual recipe at seed 136. Over 64 walks on fresh seeds it trips once on the one-yield harder plant, and it does not fall at loop gain x1.5. Nothing is flashed.</p>
+    <p>Tonight trains a fix to the slip penalty: it now reads the sole instead of the foot's centre of mass, as pre-registered in #434. Simulation only; the robot is waiting on the power board.
+    Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1224}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·23 · night 63: a higher, slower step does not lift the feet</span></p>
+    <p><b>Neither change lifts the feet.</b> We trained a slower rhythm, a higher target step, and both together. On the harder plant the right foot still clears the floor
+    by a fraction of a millimetre (we wanted 8 mm), and even on the plant the policies train on it lifts no higher than before. Training did not follow the higher target.</p>
+    <p><b>The higher target makes the spin worse:</b> 98 % of walks trip the guard, against 62 % for the usual recipe. The slower rhythm changes nothing.</p>
+    <p>So this line of work is parked until the robot can show whether its right foot really drags. Tonight trains the last replicate seeds and the usual recipe at the same seeds.
+    The daytime runner no longer takes the night's jobs. Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1223}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·22 · night 62: the spin is a dragging right foot</span></p>
+    <p><b>Practising on the harder plant during distillation does not stop the spin.</b> The students spin as often as the ones trained the usual way
+    (45 % of walks), and only 1 of 15 passes our checks.</p>
+    <p><b>We now know what turns the body.</b> On the harder plant the feet barely leave the floor, and the right foot drags while it swings forward. When we made
+    only that foot slippery in the simulator, the spin trips went from 21 of 24 walks to none, and the robot walked further. Doing the same to the left foot
+    changed nothing.</p>
+    <p><b>Why the feet stay low:</b> by our calculation, today's training pays best for a 13 mm step. A higher target step alone moves that to 17 mm. A higher target
+    with a slower rhythm moves it to 26 mm at almost the same joint speed. Tonight trains each change alone and both together, three seeds each.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1222}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·21 · night 61: three ideas closed, and the spin is in the teacher</span></p>
+    <p><b>Training on the plant that spins does not work.</b> On that plant the policy learns to stand still. It never trips the guard because it never walks.</p>
+    <p><b>Random yaw kicks in training do not stop the spin.</b> One seed of three spun less; the other two spun on most walks.</p>
+    <p><b>A higher reference step on the torso v9 body does not raise the feet.</b> Swings stay near 1.4 cm and falls went up, so flag changes on v9 stop
+    until the missing catch step is analysed.</p>
+    <p><b>New finding:</b> the trained teachers spin on the harder plant as often as their students, and how much depends on the training seed (from none to
+    every walk). Tonight re-distils the five teachers that do not spin, with the student practising on the harder plant, to see whether their students
+    stop spinning too.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1221}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·20 · night 60: two ideas closed, and why five-step walks trip the guard</span></p>
+    <p><b>The turning reference does not help.</b> Over four seeds it held 64 % of the turns while walking, against 62 % for the recipe, and it
+    walked straight less reliably. It is closed.</p>
+    <p><b>The torso v9 walk did not repeat.</b> None of six students from two new seeds passes that line's bar, so the result stands at two of nine. The
+    feet still lift only 1.0 to 1.5 cm.</p>
+    <p><b>Five-step walks trip the safety guard because the robot spins on its stance foot.</b> In most cases checked the spin needs both play in the
+    roll joints and a narrow sole. Training never shows the policy the two together. Tonight tests two remedies for that, and a higher step for v9.</p>
+    <p><b>New candidate:</b> seed 106, student d2, of the recipe with a different starting policy. On fresh seeds it tripped the body-rate guard on 4 of 64
+    walks on the harder grading plant, where the old candidate tripped on 33 of 64. It has less margin when the loop gain is high.</p>
+    <p>Simulation only. The robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1220}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·19 · night 59: turn test unfinished, the v9 body walks</span></p>
     <p><b>The turning test has one full pair of seeds out of four.</b> Work on the new torso took most of the night. On that pair the turning

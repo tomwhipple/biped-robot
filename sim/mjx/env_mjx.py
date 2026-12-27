@@ -370,6 +370,8 @@ class State(NamedTuple):
     th_t: jax.Array           # (n_servo,) servo temperature, degC (sim/servo_thermal.py); (0,) when
                               # servo_thermal is off
     th_off: jax.Array         # (n_servo,) 1 = cut off over temperature (latched); (0,) when off
+    zone_mu: jax.Array        # (n_surfaces,) the episode's sliding friction per floor zone
+                              # (sim/world_geoms.py FloorFriction); (0,) when floor_friction is off
 
 
 def _quat_yaw(q):
@@ -784,6 +786,8 @@ class BimoMJXEnv:
         # scale U(1-r, 1+r) INSTEAD of mass_range for the torso body
         torso_com_y: float = 0.0,     # batch-level lateral torso CoM offset
         # U(-c, +c) m (body_ipos y) -- lateral asymmetry DR
+        dr_subtree_mass: bool = True,  # body_subtreemass follows the drawn masses, so Warp's
+        # subtree_com is the CoM (domain_randomize); False = the runs before 2026-12-22
         floor_contact_range: tuple | None = None,  # ((k_lo, k_hi), (b_lo, b_hi)): batch-level
         # foot/floor contact DR -- each env draws a stiffness k and a damping b LOG-uniformly
         # and sets solref = (-k, -b) on the floor and every sole pad (MuJoCo direct
@@ -955,6 +959,9 @@ class BimoMJXEnv:
         # leaving a double-support band at each crossing
         w_feet_slip: float = 0.0,   # -w * sum(|foot vel xy| * contact):
         # anti-skating (their -0.25)
+        slip_at_sole: bool = False,  # w_feet_slip reads the sole where it stands: the mean speed of
+        # the foot at its lowest pads (walker_env.sole_slip_speed). False = the foot body's velocity
+        # at the robot's CoM (cvel), which charges a foot that only rocks; bit-exact (#434)
         w_orientation: float = 0.0,  # -w * (up_x^2 + up_y^2): quadratic
         # tilt cost (their -1.0)
         w_ang_vel_xy: float = 0.0,  # -w * sum(w_xy^2) (their -0.15)
@@ -1185,6 +1192,8 @@ class BimoMJXEnv:
         # a lab world (#419, sim/world_geoms.py; walker_env mirror): {"world", "groups", "spawn",
         # "cable_as"}; static geoms on the plane, spawn=True draws the start over the world's spawn cells with a
         # uniform heading (else the home marker, yaw 0). None = no world: the model and the RNG stream unchanged.
+        # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
+        # "room_variation": True = a varied room per env (world_geoms.RoomVariation, with domain_rand); absent = off
         world: dict | None = None,
         terrain: bool = False,         # replace the plane with the shared
         # terrain_mosaic.npz heightfield (0-20 mm tiled roughness); every
@@ -1295,7 +1304,9 @@ class BimoMJXEnv:
         import sys
         if os.path.dirname(_HERE) not in sys.path:
             sys.path.insert(0, os.path.dirname(_HERE))
-        from walker_env import apply_floor_contacts   # jax-free, shared with the CPU env
+        from walker_env import apply_floor_contacts, refresh_subtree_mass   # jax-free, shared with the CPU env
+        if payload_mass > 0:
+            refresh_subtree_mass(self.mj_model)
         apply_floor_contacts(self.mj_model, floor_contacts)
         world_geoms.apply(self.mj_model, self.world)  # the robot geoms that meet the world (#419; walker_env mirror)
         self.floor_contacts = floor_contacts
@@ -1513,6 +1524,18 @@ class BimoMJXEnv:
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
         self._pad_radius = float(m.geom_size[self._pad_gids[0][0], 0])
+        # sliding friction per floor zone (#419, world spec floor_friction; walker_env mirror); None = off
+        self._zone_fr = None
+        if self.world and self.world.get("floor_friction"):
+            self._zone_fr = world_geoms.FloorFriction(
+                world_geoms.load(self.world["world"]), self._pad_gids, m.geom("floor").id,
+                m.geom_priority, m.geom_priority[m.geom("floor").id])
+        # a varied room per env (#419, world spec room_variation; walker_env mirror): drawn into the batched model
+        # by domain_randomize (room=), with domain_rand only; None = off
+        self._room = None
+        if self.world and self.world.get("room_variation"):
+            self._room = world_geoms.RoomVariation(world_geoms.load(self.world["world"]), self.world,
+                                                   lambda n: m.geom(n).id)
         self._up_adr = m.sensor("torso_up").adr[0]
         self._nominal_h = float(m.body("torso").pos[2])
 
@@ -1688,6 +1711,7 @@ class BimoMJXEnv:
             self._fs_pads = jp.asarray(np.array(self._pad_gids), dtype=jp.int32)
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.dr_subtree_mass = bool(dr_subtree_mass)
         self.floor_contact_range = (None if floor_contact_range is None else
                                     tuple(tuple(float(v) for v in r) for r in floor_contact_range))
         self._contact_gids = np.array(
@@ -1780,6 +1804,9 @@ class BimoMJXEnv:
         self.w_contact_sched = w_contact_sched
         self.sched_duty = sched_duty
         self.w_feet_slip = w_feet_slip
+        self.slip_at_sole = bool(slip_at_sole)
+        if self.slip_at_sole and self._pad_gids[0][0] == self._sole_gids[0]:
+            raise ValueError("slip_at_sole needs a plant with sole pads")
         self.w_orientation = w_orientation
         self.w_ang_vel_xy = w_ang_vel_xy
         self.w_pose = w_pose
@@ -2442,9 +2469,19 @@ class BimoMJXEnv:
         """mjx.make_data for the env's backend. Warp sizes its buffers from the
         host model (shapes only, so a batched/traced `model` needs nothing)."""
         if self.mjx_impl == "warp":
-            return mjx.make_data(self.mj_model, impl="warp",
-                                 naconmax=self._warp_naconmax, njmax=self._warp_njmax)
-        return mjx.make_data(model)
+            d = mjx.make_data(self.mj_model, impl="warp",
+                              naconmax=self._warp_naconmax, njmax=self._warp_njmax)
+        else:
+            d = mjx.make_data(model)
+        if getattr(self, "_room", None) is not None and getattr(self, "domain_rand", False):
+            # a varied room (#419): Warp computes the world body's geom poses once, here, from the HOST model and
+            # never again, so this env's own room goes in by hand (the jax impl recomputes the same each step)
+            from mujoco.mjx._src import math as _mjm
+            g = self._room.all_gids
+            d = d.replace(geom_xpos=d.geom_xpos.at[g].set(model.geom_pos[g].astype(d.geom_xpos.dtype)),
+                          geom_xmat=d.geom_xmat.at[g].set(
+                              jax.vmap(_mjm.quat_to_mat)(model.geom_quat[g]).astype(d.geom_xmat.dtype)))
+        return d
 
     def _foot_contacts(self, data) -> jax.Array:
         """(2,) bool: sole-in-contact flags from the MJX contact set. Under
@@ -2464,6 +2501,13 @@ class BimoMJXEnv:
                 mine |= (c.geom[:, 0] == gid) | (c.geom[:, 1] == gid)
             out.append(jp.any(hit & mine))
         return jp.stack(out)
+
+    def _sole_slip(self, data) -> jax.Array:
+        """(2,) walker_env.sole_slip_speed of the feet now (mirror of walker_env._sole_slip)."""
+        from walker_env import sole_slip_speed   # jax-free, shared with the CPU env
+        root = int(self.mj_model.body_rootid[self._foot_bids[0]])
+        return sole_slip_speed(data.cvel[jp.array(self._foot_bids)], data.subtree_com[root],
+                               data.geom_xpos[jp.array(self._pad_gids)], self._pad_radius, xp=jp)
 
     # -- servo tick quantization (mirror of walker_env's, parity-gated) --------
     def _quant_angle(self, rad, tick_dir=None):
@@ -2730,6 +2774,24 @@ class BimoMJXEnv:
             t = (lo + u * (hi - lo)).astype(jp.float32)
         return t, (t >= self._thk.T_CUTOFF).astype(jp.float32)
 
+    def _draw_zone_mu(self, rng: jax.Array):
+        """Per-episode sliding friction per floor zone (uniform in each zone's range, fold_in 8008 so the other
+        draws keep their streams; the middle of the range without domain_rand). (0,) when off."""
+        zf = self._zone_fr
+        if zf is None:
+            return jp.zeros((0,), dtype=jp.float32)
+        u = jax.random.uniform(jax.random.fold_in(rng, 8008), (len(zf.names),)) if self.domain_rand else 0.5
+        return jp.asarray(zf.lo + u * (zf.hi - zf.lo), dtype=jp.float32)
+
+    def _zone_friction(self, m, state):
+        """The model with the friction of the floor zone under each sole pad, held for the tick (#419;
+        walker_env.step mirror). m carries this env's friction without zones: it is never changed itself."""
+        zf, fr = self._zone_fr, m.geom_friction
+        pads, floor = zf.slides(state.zone_mu.astype(fr.dtype), state.data.geom_xpos[zf.pads, :2],
+                                zf.outside(fr, jp), jp)
+        return m.tree_replace({"geom_friction": fr.at[zf.pads, 0].set(pads.astype(fr.dtype))
+                               .at[zf.floor, 0].set(floor.astype(fr.dtype))})
+
     def _draw_fs(self, rng: jax.Array):
         """Per-episode foot-off sag preload per roll joint (theta uniform per side, fold_in
         8484 so the other draws keep their streams) and relaxed springs. (0,) when off."""
@@ -2987,9 +3049,11 @@ class BimoMJXEnv:
         return (qpos.at[0].add(sx).at[1].add(sy)
                 .at[2].add(self._gz(sx, sy)))
 
-    def _world_spawn(self, qpos, rng):
+    def _world_spawn(self, qpos, rng, model=None):
         """World spawn (#419; walker_env mirror): a spawn cell, a point in it, a uniform heading. No-op unless
-        the world's spawn is on, so no-world runs consume the identical random stream."""
+        the world's spawn is on, so no-world runs consume the identical random stream. In a varied room (room
+        variation with domain_rand) the start is the first of ROOM_SPAWN_TRIES that keeps ROOM_CLEAR from this
+        env's own room (`model`); the first try is the draw made without it."""
         if self._world_pts is None:
             return qpos
         r_k, r_j, r_y = jax.random.split(jax.random.fold_in(rng, 419), 3)
@@ -2997,6 +3061,15 @@ class BimoMJXEnv:
         j = jax.random.uniform(r_j, (2,), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
         yaw = jax.random.uniform(r_y, minval=-jp.pi, maxval=jp.pi)
         xy = self._world_pts[k] + j
+        if self._room is not None and self.domain_rand:
+            model = self.model if model is None else model
+            n = self._room.TRIES - 1
+            r_k2, r_j2 = jax.random.split(jax.random.fold_in(rng, 4191))
+            k2 = jax.random.randint(r_k2, (n,), 0, self._world_pts.shape[0])
+            j2 = jax.random.uniform(r_j2, (n, 2), minval=-0.5 * self._world_cell, maxval=0.5 * self._world_cell)
+            cand = jp.concatenate([xy[None], self._world_pts[k2] + j2]).astype(model.geom_pos.dtype)
+            clear = self._room.clearance(cand, model.geom_pos, model.geom_quat, model.geom_size, jp)
+            xy = cand[self._room.pick(clear, jp)].astype(self._world_pts.dtype)
         qy = jp.array([jp.cos(yaw / 2), 0.0, 0.0, jp.sin(yaw / 2)])
         q0 = qpos[3:7]
         q = jp.array([qy[0] * q0[0] - qy[3] * q0[3], qy[0] * q0[1] - qy[3] * q0[2],
@@ -3022,7 +3095,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng, model)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             d_up = self._make_data(model)
@@ -3042,7 +3115,7 @@ class BimoMJXEnv:
                 jax.random.uniform(r_q, (self._n_servo,),
                                    minval=-self._init_q_rad,
                                    maxval=self._init_q_rad))
-            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng)
+            qpos = self._world_spawn(self._terrain_spawn(qpos, rng), rng, model)
             qvel = jax.random.uniform(r_v, (self.mj_model.nv,),
                                       minval=-0.02, maxval=0.02)
             data = self._make_data(model)
@@ -3181,7 +3254,7 @@ class BimoMJXEnv:
                      ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
                      fs_amp=fs_amp, fs_defl=fs_defl,
                      trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-                     th_t=th_t, th_off=th_off)
+                     th_t=th_t, th_off=th_off, zone_mu=self._draw_zone_mu(r_ep))
 
     def reseed(self, first: State, rng: jax.Array, model=None) -> State:
         """Fresh episode that REUSES the cached first physics state (brax-style
@@ -3279,7 +3352,7 @@ class BimoMJXEnv:
             ser_c=ser_c, ser_defl=ser_defl, rp_h=rp_h, rp_off=rp_off,
             fs_amp=fs_amp, fs_defl=fs_defl,
             trim=self._trim0(r_ep), cmd_tgt=cmd_tgt, sag_r=sag_r, sag_s=sag_s,
-            th_t=th_t, th_off=th_off, metrics=metrics)
+            th_t=th_t, th_off=th_off, zone_mu=self._draw_zone_mu(r_ep), metrics=metrics)
 
     def _trim0(self, r_ep):
         """The stance trim's state at an episode start: off, with this episode's learned trims."""
@@ -3528,6 +3601,8 @@ class BimoMJXEnv:
         th_on = self._th_on
         if th_on:
             th_cut = state.th_off > 0.5     # cut off over temperature (latched): limp all tick
+        if self._zone_fr is not None:
+            m = self._zone_friction(m, state)
 
         def substep(carry, i):
             d, _, off = carry[:3]
@@ -3999,10 +4074,13 @@ class BimoMJXEnv:
             reward += jp.where(cmd_moving,
                                self.w_contact_sched * (match - 1.0), 0.0)
         if self.w_feet_slip:
-            v_l = data.cvel[self._foot_bids[0], 3:5]
-            v_r = data.cvel[self._foot_bids[1], 3:5]
-            slip = (con[0] * jp.sqrt(jp.sum(v_l ** 2) + 1e-12)
-                    + con[1] * jp.sqrt(jp.sum(v_r ** 2) + 1e-12))
+            if self.slip_at_sole:
+                slip = jp.sum(con * self._sole_slip(data))
+            else:
+                v_l = data.cvel[self._foot_bids[0], 3:5]
+                v_r = data.cvel[self._foot_bids[1], 3:5]
+                slip = (con[0] * jp.sqrt(jp.sum(v_l ** 2) + 1e-12)
+                        + con[1] * jp.sqrt(jp.sum(v_r ** 2) + 1e-12))
             reward -= self.w_feet_slip * slip
         if self.w_orientation:
             upv = data.sensordata[self._up_adr:self._up_adr + 3]
@@ -4461,7 +4539,7 @@ class BimoMJXEnv:
                                else ser_defl),
                      rp_h=state.rp_h, rp_off=rp_off,
                      fs_amp=state.fs_amp, fs_defl=fs_defl, trim=trim, cmd_tgt=cmd_tgt,
-                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off)
+                     sag_r=state.sag_r, sag_s=sag_s, th_t=th_t, th_off=th_off, zone_mu=state.zone_mu)
 
 
 
@@ -4475,11 +4553,16 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
                      jv=(0, 0), torso_bid=None, torso_mass_range=None,
                      torso_com_y=0.0, nom_ipos=None,
                      floor_contact_range=None, contact_gids=None, nom_solref=None,
-                     contact_mu_range=None, contact_torsion_range=None):
+                     contact_mu_range=None, contact_torsion_range=None, room=None,
+                     subtree_mass=True):
     """Batch-level model DR (brax randomization_fn style): per-env body
     mass/inertia scale, floor friction scale, payload mass draw, and --
     when tilt_max_deg > 0 -- a per-env GRAVITY TILT. Returns
     (batched_model, in_axes) for vmapped training.
+
+    subtree_mass: body_subtreemass follows the drawn masses. Warp divides by it for subtree_com
+    (MJX's jax pipeline sums body_mass itself), so without it the CoM is scaled about the world
+    origin. False = the model of every Warp run before 2026-12-22 (walker_env.refresh_subtree_mass).
 
     The tilt is the un-level real world (user 2026-09-01: "the floor isn't
     even perfectly level" -- the bench desk measures ~3.5 deg off): rotating
@@ -4501,7 +4584,10 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     sliding / torsional friction, ONE draw each set on the floor and every pad (contact_gids):
     the pair friction is the elementwise max of the two geoms, so only setting both reaches
     below the pads' nominal (experiments/policy/friction-dr). contact_mu_range replaces the
-    floor-only friction_range draw."""
+    floor-only friction_range draw.
+
+    room (a world_geoms.RoomVariation, world spec room_variation): per-env furniture, clutter and cables of the
+    lab world, moved, turned, resized and dropped (geom_pos / quat / size / rbound / aabb of those geoms)."""
     nbody = model.body_mass.shape[0]
     g0 = model.opt.gravity[2]           # -9.81 nominal; stays a jax scalar
     # (float() here breaks under jit: domain_randomize is traced inside
@@ -4565,6 +4651,13 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     fields = {"body_mass": 0, "body_inertia": 0, "geom_friction": 0}
     values = {"body_mass": mass, "body_inertia": inertia,
               "geom_friction": friction}
+    if subtree_mass:
+        parent = np.asarray(model.body_parentid)
+        sub = mass
+        for i in range(nbody - 1, 0, -1):
+            sub = sub.at[:, parent[i]].add(sub[:, i])
+        fields["body_subtreemass"] = 0
+        values["body_subtreemass"] = sub.astype(model.body_subtreemass.dtype)
     if tilt_max_deg > 0.0:
         fields["opt.gravity"] = 0
         values["opt.gravity"] = gravity
@@ -4577,6 +4670,24 @@ def domain_randomize(model, rng: jax.Array, mass_range: float = 0.15,
     if floor_contact_range is not None:
         fields["geom_solref"] = 0
         values["geom_solref"] = solref
+    if room is not None:
+        # a varied room per env (#419, sim/world_geoms.py RoomVariation): a key of its own (fold_in 4190), so
+        # no other draw moves; the geoms' bounds follow their sizes for the broadphase
+        g = room.gids
+
+        def put(a, v):
+            return a.at[g].set(v.reshape((-1,) + a.shape[1:]).astype(a.dtype))
+
+        @jax.vmap
+        def rand_room(rng):
+            u = jax.random.uniform(jax.random.fold_in(rng, 4190), (room.n_obj, room.N_U))
+            pos, quat, size, rbound, aabb = room.draw(u, jp)
+            return (put(model.geom_pos, pos), put(model.geom_quat, quat), put(model.geom_size, size),
+                    put(model.geom_rbound, rbound), put(model.geom_aabb, aabb))
+
+        for k, v in zip(("geom_pos", "geom_quat", "geom_size", "geom_rbound", "geom_aabb"), rand_room(rng)):
+            fields[k] = 0
+            values[k] = v
     in_axes = in_axes.tree_replace(fields)
     model = model.tree_replace(values)
     return model, in_axes

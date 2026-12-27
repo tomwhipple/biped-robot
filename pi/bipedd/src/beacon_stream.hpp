@@ -17,6 +17,9 @@
 //     arrive together; kSettleMs is far longer than any gap inside one at 115200 baud and far
 //     shorter than the 100 ms between beacons.
 //
+// A LEG_ODOM=1 image sends the leg odometry's pose too, once told to (linkproto/leg_pose.h): "BO", the
+// version, one length, a CRC. It comes out of next() like a beacon; the caller tells them apart.
+//
 // Everything that is not a frame is text: it comes out as lines (without the line end, at most
 // kMaxLine characters, a longer line in pieces) for the log.
 #pragma once

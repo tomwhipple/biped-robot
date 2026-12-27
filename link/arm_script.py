@@ -39,9 +39,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from protocol import (ArmResult, diag_arm_result, CMD_PORT, FLAG_ARM, FLAG_ENABLE, FLAG_ESTOP, FLAG_HOME,  # noqa: E402
-                      SEND_HZ, TLM_PORT, TLM_RECV_BYTES, LinkState,
+                      SEND_HZ, TLM_PORT, TLM_RECV_BYTES, LegPose, LinkState,
                       ProtocolError,
-                      decode_telemetry, diag_reason, encode_command)
+                      decode_from_robot, diag_reason, encode_command)
 from sources import EXT_KEYS, SCRIPTS  # noqa: E402
 
 
@@ -77,6 +77,7 @@ class Driver:
         self.seq0 = self.seq
         self.t0 = time.monotonic()
         self.tlm = None
+        self.leg = None                   # the last LegPose, if the board sends one
         self.n_tlm = 0
         self.last_state = None
         self.last_print = -1e9
@@ -133,8 +134,12 @@ class Driver:
             except BlockingIOError:
                 break
             try:
-                self.tlm = decode_telemetry(buf)
-                self.n_tlm += 1
+                got = decode_from_robot(buf)
+                if isinstance(got, LegPose):
+                    self.leg = got        # a LEG_ODOM=1 image
+                else:
+                    self.tlm = got
+                    self.n_tlm += 1
             except ProtocolError:
                 continue          # stray traffic: decoded here, never relayed
             if self.watch is not None:
@@ -173,7 +178,9 @@ class Driver:
                   f"vbat={tl.vbat_v:4.1f}V up_z={tl.up_z:+.2f} "
                   f"vx_est={tl.vx_est:+.2f} wz_est={tl.wz_est:+.2f} "
                   f"err=0x{tl.servo_err:02x} late={tl.loop_late_pct}% "
-                  f"echo={tl.seq_echo}" + ("  <-- state change" if changed else ""),
+                  f"echo={tl.seq_echo}"
+                  + (f" {self.leg.text}" if self.leg is not None else "")
+                  + ("  <-- state change" if changed else ""),
                   flush=True)
             self.last_print = t
         if changed and tl.state == LinkState.BENCH:

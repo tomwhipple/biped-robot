@@ -90,8 +90,9 @@ does.
 and `POWER_LITE=`) runs `components/legodom` on every servo read the loops make:
 each armed tick, and benched each read of the flight recorder, so there `rec` must
 be on. It reads nothing itself and nothing steers on it. `stat` shows the pose, the
-held ticks and the cost; the flight record gets it at 10 Hz; the link does not carry
-it. Reset it after `imu bias`, `mount` or `reinit`: they restart the yaw it uses. A
+held ticks and the cost; the flight record gets it at 10 Hz, and so does the
+commander, in a [frame of its own](../docs/control-channel.md#the-leg-odometry-pose)
+(over UART0 only after `stat odom tether on`). Reset it after `imu bias`, `mount` or `reinit`: they restart the yaw it uses. A
 default image contains none of it.
 [The record](../docs/design-v6/2026-12-20-leg-odometry-on-board.md) has the checks and
 the commands for the robot.
@@ -333,7 +334,7 @@ because a flash write stalls the control tick.
 | `ntp` | SNTP sync state and server |
 | `rec [status\|<ip>[:port]\|on\|off\|idle <hz>]` | the flight recorder: one record per control tick to the UDP collector on mira ([docs/flight-recorder.md](../docs/flight-recorder.md)); address, on/off and idle rate in NVS |
 | `stat` | tick timing per phase, overruns, worst tick, IMU sampler, policy (`net:` int8/float, layers in RAM, kernel, boot self-test) |
-| `stat odom [reset\|time]` | `LEG_ODOM=1` images: the leg odometry's pose, held ticks and cost per loop; zero them; benched, time 50 ticks of its arithmetic (no servos needed) |
+| `stat odom [reset\|time\|tether on\|tether off]` | `LEG_ODOM=1` images: the leg odometry's pose, held ticks and cost per loop; zero them; send the pose to UART0's commander too; benched, time 50 ticks of its arithmetic (no servos needed) |
 | `nettime [n]` | benched: time the policy forward pass every way this image can run it (float/int8, flash/RAM, C/MAC16 kernel, per layer, swish), min/median/max µs over n passes on core 1 ([firmware-design.md §6.1](../docs/firmware-design.md)) |
 | `obsdump [on\|off\|once]` | stream the policy observation as CSV (armed only) |
 

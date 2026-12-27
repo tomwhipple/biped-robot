@@ -708,6 +708,26 @@ def footoff_load_share(pad_z, pad_r, xp=np):
     return pen / xp.maximum(xp.sum(pen), 1e-9)
 
 
+SLIP_PAD_BAND = 1e-3   # m: a pad this close to its foot's lowest pad carries the slip reading (the band of
+                       # env_mjx._foot_contacts under Warp)
+
+
+def sole_slip_speed(cvel, com, pads, pad_r, xp=np):
+    """(2,) m/s: each foot's horizontal speed where it stands, for w_feet_slip with slip_at_sole. The mean
+    over the foot's lowest pads (within SLIP_PAD_BAND of the lowest) of the speed of the foot at the pad's
+    underside. cvel (2, 6) the foot bodies' com-based velocity (angular, linear), com (3,) the point it is
+    taken about (data.subtree_com of their root body), pads (2, P, 3) pad centres, pad_r their radius.
+    The reference point cancels, so a stale CoM does not move it. numpy or jax (the operators only)."""
+    r = pads - com
+    w, v = cvel[:, None, :3], cvel[:, None, 3:]
+    rz = r[..., 2] - pad_r
+    vx = v[..., 0] + w[..., 1] * rz - w[..., 2] * r[..., 1]
+    vy = v[..., 1] + w[..., 2] * r[..., 0] - w[..., 0] * rz
+    z = pads[..., 2]
+    low = (z - xp.min(z, axis=1, keepdims=True) < SLIP_PAD_BAND) * 1.0
+    return xp.sum(low * xp.sqrt(vx ** 2 + vy ** 2 + 1e-12), axis=1) / xp.sum(low, axis=1)
+
+
 def footoff_sag_shift(theta, share, side, sign, part):
     """per servo: the spring's rest angle (rad, link side) under this tick's load shares:
     sign x part x theta[side] x share[side] on the roll joints. theta (2,) rad per side."""
@@ -783,6 +803,19 @@ def march_both_update(cur, last, s, swing_r, on, xp=np):
     cur = xp.where(keep, cur, 0.0)
     last = xp.where(keep, last, 0.0)
     return cur, last, on * xp.minimum(last[0], last[1])
+
+
+def refresh_subtree_mass(model):
+    """model.body_subtreemass from the model's CURRENT body_mass; call it after any edit of the masses.
+    The compiler derives that field once. MuJoCo and Warp divide by it for data.subtree_com, so a stale
+    one scales the CoM about the WORLD ORIGIN by (actual / compiled mass): 6 cm at 1 m on the median DR
+    draw (docs/design-v6/2026-12-22-subtree-com.md). qacc does not depend on it (subtree_com is only the
+    point cdof / cvel / cinert are taken about). The masses an XML compiles to come back bit for bit.
+    body_invweight0 / dof_invweight0 (constraint softness) stay at the compiled masses, in every engine."""
+    s = model.body_mass.copy()
+    for i in range(model.nbody - 1, 0, -1):
+        s[model.body_parentid[i]] += s[i]
+    model.body_subtreemass[:] = s
 
 
 def apply_floor_contacts(model, floor_contacts):
@@ -1184,6 +1217,8 @@ class BimoWalkerEnv(gym.Env):
         # "cable_as": "capsule" | "box"} -- its walls, furniture, clutter (and cables) as static geoms on the
         # plane, the same geoms sim/mjx builds; spawn=True draws each episode's start uniformly over the world's
         # spawn cells with a uniform heading (else the home marker, yaw 0). None = no world, the model unchanged.
+        # "floor_friction": True = sliding friction per floor zone (world_geoms.FloorFriction); absent = off
+        # "room_variation": True = a varied room per episode (world_geoms.RoomVariation, with domain_rand); absent = off
         world: dict | None = None,
         terrain_mosaic: bool = False,  # loco_v7knee (2026-07-29): load the
         # SHARED static tiled mosaic (build/v6/sim/terrain_mosaic.npz, 0-20 mm tiles)
@@ -1353,6 +1388,8 @@ class BimoWalkerEnv(gym.Env):
         swing_height: float = 0.06,
         feet_phase_s2: float = 0.004,
         w_feet_slip: float = 0.0,
+        slip_at_sole: bool = False,   # w_feet_slip reads the sole where it stands (sole_slip_speed)
+        # instead of the foot body at the robot's CoM; False = bit-exact (env_mjx mirror, #434)
         w_orientation: float = 0.0,
         w_ang_vel_xy: float = 0.0,
         w_pose: float = 0.0,
@@ -1699,6 +1736,7 @@ class BimoWalkerEnv(gym.Env):
         self.swing_height = swing_height
         self.feet_phase_s2 = feet_phase_s2
         self.w_feet_slip = w_feet_slip
+        self.slip_at_sole = bool(slip_at_sole)
         self.w_orientation = w_orientation
         self.w_ang_vel_xy = w_ang_vel_xy
         self.w_pose = w_pose
@@ -2097,6 +2135,26 @@ class BimoWalkerEnv(gym.Env):
                       or "").startswith(f"{side}_pad")) or (sole,)
             for side, sole in (("L", self._sole_gids[0]),
                                ("R", self._sole_gids[1])))
+        if self.slip_at_sole and self._pad_gids[0][0] == self._sole_gids[0]:
+            raise ValueError("slip_at_sole needs a plant with sole pads")
+        # sliding friction per floor zone (#419, world spec floor_friction; env_mjx mirror); None = off
+        self._zone_fr = self._zone_mu = None
+        if self.world and self.world.get("floor_friction"):
+            self._zone_fr = world_geoms.FloorFriction(
+                world_geoms.load(self.world["world"]), self._pad_gids, self._floor_gid,
+                self.model.geom_priority, self.model.geom_priority[self._floor_gid])
+        # a varied room (#419, world spec room_variation; env_mjx mirror): with domain_rand, one per episode, each
+        # drawn from the literal room's tables; None = off
+        self._room = None
+        if self.world and self.world.get("room_variation"):
+            self._room = world_geoms.RoomVariation(world_geoms.load(self.world["world"]), self.world,
+                                                   lambda n: self.model.geom(n).id)
+            g = self._room.gids
+            self._room_nom = tuple(a[g].copy() for a in self._room_fields())
+            # CPU MuJoCo's midphase culls with the world body's bounding-volume tree (m.bvh_aabb), built at compile
+            # time and never updated: a moved or grown room geom would lose its contacts outside its literal
+            # footprint. Off with the varied room only (MJX has no midphase)
+            self.model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_MIDPHASE
 
         # Terrain bookkeeping: cached (nrow, ncol) height grid in [0,1] for the
         # ground-height lookup, and a dirty flag so render() re-uploads the
@@ -2378,6 +2436,13 @@ class BimoWalkerEnv(gym.Env):
         r = float(self.model.geom_size[self._pad_gids[0][0]][0])
         return footoff_load_share(z, r)
 
+    def _sole_slip(self):
+        """(2,) sole_slip_speed of the feet now."""
+        d, bids = self.data, list(self._foot_bids)
+        return sole_slip_speed(d.cvel[bids], d.subtree_com[self.model.body_rootid[bids[0]]],
+                               d.geom_xpos[np.array(self._pad_gids)],
+                               float(self.model.geom_size[self._pad_gids[0][0]][0]))
+
     def _dq_qhist_seed(self):
         """The history at rest at the current pose (env_mjx _dq_qhist0)."""
         if self.dq_obs_window is None:
@@ -2510,6 +2575,11 @@ class BimoWalkerEnv(gym.Env):
         g2 = self.data.contact.geom2[:n]
         return tuple(bool(np.any(np.isin(g1, gids) | np.isin(g2, gids)))
                      for gids in self._pad_gids)
+
+    def _room_fields(self):
+        """The model's geom tables a varied room rewrites (#419), in RoomVariation.tables()' order."""
+        m = self.model
+        return m.geom_pos, m.geom_quat, m.geom_size, m.geom_rbound, m.geom_aabb
 
     def _randomize_dynamics(self):
         """Re-sample mass/inertia, floor friction, and actuator gain from nominal.
@@ -3035,8 +3105,19 @@ class BimoWalkerEnv(gym.Env):
         # a released state (and its raised frictionloss) from a prior episode.
         if not self._torque_on:
             self.set_torque_enabled(True)
+        if self._zone_fr is not None:
+            # the last episode's zone friction off the pads and the floor, before the dynamics draw
+            g = np.append(self._zone_fr.pads, self._floor_gid)
+            self.model.geom_friction[g, 0] = self._nom_friction[g, 0]
         if self.domain_rand:
             self._randomize_dynamics()
+        if self._zone_fr is not None:
+            # this episode's friction per floor zone (step() puts it under the pads); the fall and settle of a
+            # recovery start still run on the friction without zones, as in env_mjx
+            zf = self._zone_fr
+            self._zone_mu = (self.np_random.uniform(zf.lo, zf.hi) if self.domain_rand
+                             else 0.5 * (zf.lo + zf.hi))
+            self._zone_out = zf.outside(self.model.geom_friction)
         if self._payload_bid is not None and self.payload_max:
             # per-episode payload draw (after DR, which rewrites all body
             # masses from nominal): uniform 0..payload_max, inertia scaled
@@ -3046,6 +3127,15 @@ class BimoWalkerEnv(gym.Env):
             self.model.body_mass[self._payload_bid] = mp
             self.model.body_inertia[self._payload_bid] = \
                 self._nom_inertia[self._payload_bid] * (mp / _PAYLOAD_REF)
+        # the masses are final: this reset's draws, or a caller's edits of the built env (the card's robot plant)
+        refresh_subtree_mass(self.model)
+        if self._room is not None:
+            # this episode's room (#419; env_mjx draws one per env in domain_randomize): the literal one without
+            # domain_rand
+            vals = (self._room.draw(self.np_random.uniform(size=(self._room.n_obj, self._room.N_U)))
+                    if self.domain_rand else self._room_nom)
+            for a, v in zip(self._room_fields(), vals):
+                a[self._room.gids] = v.reshape((-1,) + a.shape[1:])
         if self.terrain_amplitude > 0 and self._mosaic is None:
             self._generate_terrain()   # before mj_resetData; CPU collisions read it live
         mujoco.mj_resetData(self.model, self.data)
@@ -3164,8 +3254,17 @@ class BimoWalkerEnv(gym.Env):
                 k = int(self.np_random.integers(len(pts)))
                 j = self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=2)
                 yaw = self.np_random.uniform(-np.pi, np.pi)
-                self.data.qpos[0] += pts[k, 0] + j[0]
-                self.data.qpos[1] += pts[k, 1] + j[1]
+                xy = pts[k] + j
+                if self._room is not None and self.domain_rand:
+                    # a varied room: the first of the tries that keeps ROOM_CLEAR from it (env_mjx mirror)
+                    n = self._room.TRIES - 1
+                    cand = np.concatenate([xy[None], pts[self.np_random.integers(len(pts), size=n)]
+                                           + self.np_random.uniform(-0.5 * cell, 0.5 * cell, size=(n, 2))])
+                    m = self.model
+                    xy = cand[int(self._room.pick(self._room.clearance(cand, m.geom_pos, m.geom_quat,
+                                                                       m.geom_size)))]
+                self.data.qpos[0] += xy[0]
+                self.data.qpos[1] += xy[1]
                 q = self.data.qpos[3:7].copy()
                 mujoco.mju_mulQuat(self.data.qpos[3:7], np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]), q)
             self.data.qvel[:] = self.np_random.uniform(-0.02, 0.02, size=self.model.nv)
@@ -3472,6 +3571,11 @@ class BimoWalkerEnv(gym.Env):
             # foot-off sag: this tick's spring rest angles from the feet's load shares now
             self._fs_shift = footoff_sag_shift(self._fs_theta, self._footoff_share(),
                                                self._fs_side, self._fs_sign, self._fs_part)
+        if self._zone_fr is not None:
+            # the friction of the floor zone under each sole pad, held for the tick (#419)
+            zf, fr = self._zone_fr, self.model.geom_friction
+            fr[zf.pads, 0], fr[self._floor_gid, 0] = zf.slides(
+                self._zone_mu, self.data.geom_xpos[zf.pads, :2], self._zone_out)
         for i in range(self.n_substeps):
             cur = self._last_target if i < lat_k else target
             if self._servo is not None:
@@ -3999,11 +4103,14 @@ class BimoWalkerEnv(gym.Env):
                     -((z_l - rz_l) ** 2 + (z_r - rz_r) ** 2)
                     / self.feet_phase_s2))
         if self.w_feet_slip:
-            v_l = d.cvel[self._foot_bids[0], 3:5]
-            v_r = d.cvel[self._foot_bids[1], 3:5]
-            reward -= self.w_feet_slip * (
-                float(con_l) * float(np.sqrt(np.sum(v_l ** 2) + 1e-12))
-                + float(con_r) * float(np.sqrt(np.sum(v_r ** 2) + 1e-12)))
+            if self.slip_at_sole:
+                s_l, s_r = self._sole_slip()
+            else:
+                v_l = d.cvel[self._foot_bids[0], 3:5]
+                v_r = d.cvel[self._foot_bids[1], 3:5]
+                s_l = np.sqrt(np.sum(v_l ** 2) + 1e-12)
+                s_r = np.sqrt(np.sum(v_r ** 2) + 1e-12)
+            reward -= self.w_feet_slip * (float(con_l) * float(s_l) + float(con_r) * float(s_r))
         if self.w_orientation:
             upv = d.sensordata[self._up_id:self._up_id + 3]
             reward -= self.w_orientation * float(upv[0] ** 2 + upv[1] ** 2)

@@ -115,3 +115,33 @@ def test_stalled_fetch_is_retried_once_then_uses_the_last_tip(pf, monkeypatch):
         assert pf.check_job(job(pf, name, "feat"), set())["ok"]
     assert len(fetches) == 2                                        # two tries, once per pre-flight
     assert "timed out; using the last fetched tip" in open(pf.LOG).read()
+
+
+def init_job(pf, name, init):
+    p = os.path.join(pf.Q, name)
+    with open(p, "w") as f:
+        f.write(f"--out {name}_run --init-from {init}\n")
+    return p
+
+
+def test_init_from_an_earlier_queued_job_passes(pf):
+    """2026-12-23: a curriculum stage-2 job warm-starts from a stage-1 job queued the same night."""
+    os.makedirs(os.path.join(pf.CODE, "build"), exist_ok=True)
+    with open(os.path.join(pf.CODE, "build", "plant"), "w") as f:
+        f.write("main")
+    seen, queued = set(), {}
+    queued["01-stage1_run"] = dict(job="01-stage1", ok=True, action_map="full")
+    r2 = pf.check_job(init_job(pf, "02-stage2", "01-stage1_run"), seen, queued)
+    assert r2["ok"], r2
+    assert "trains earlier tonight" in r2["env"]
+
+
+def test_init_from_a_failed_earlier_job_fails(pf):
+    queued = {"01-stage1_run": dict(job="01-stage1", ok=False, action_map="full")}
+    r = pf.check_job(init_job(pf, "02-stage2", "01-stage1_run"), set(), queued)
+    assert not r["ok"] and "failed pre-flight" in r["errors"][0]
+
+
+def test_init_from_missing_and_not_queued_fails(pf):
+    r = pf.check_job(init_job(pf, "02-stage2", "nowhere_run"), set(), {})
+    assert not r["ok"] and "missing --init-from checkpoint" in r["errors"][0]

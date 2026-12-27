@@ -130,7 +130,7 @@ Python gates then checks the venv's GPU stack against its wheel RECORDs
 The hook first builds what every gate reads, alone (`make generated`: the
 plant, the policy sets, the test vectors), then runs the gates that share
 nothing at the same time: `host` starts with `cmake-check` then `tidy`, `cppcheck` and `firmware` then
-`firmware-powerlite`; `pytest` and `sil-suite` start once `host` is done (they
+`firmware-powerlite` then `firmware-legodom`; `pytest` and `sil-suite` start once `host` is done (they
 read what it built); `tidy-gui` starts once all three are done (it may delete
 `firmware/host/build`). Each gate's output goes to its own log in
 `<git dir>/prepush-logs/<stamp>-<pid>/`, next to the combined
@@ -156,7 +156,7 @@ breaks `--dist loadgroup` (pytest-dev/pytest-xdist #1386, #1407).
 | `make cmake-check`: cmake configure / build / ctest of `firmware/host` | CMakeLists.txt and the Makefile agree                                                                                                                                                                                                        | C/C++ pushes, when cmake is installed                           |
 | `make tidy`, `make tidy-gui`                                           | `.clang-tidy`, WarningsAsErrors                                                                                                                                                                                                              | C/C++ pushes, when clang-tidy is installed                      |
 | `make cppcheck`                                                        | whole-program, fails on any finding                                                                                                                                                                                                          | C/C++ pushes, when cppcheck is installed                        |
-| `make firmware`, `make firmware-powerlite` (`idf.py build`, into `build/firmware*`) | the ESP32 target links, with the power-lite build option off and on                                                                                                                                                          | C/C++ pushes, when ESP-IDF is found (`SKIP_ESP32=1` to skip)    |
+| `make firmware`, `make firmware-powerlite`, `make firmware-legodom` (`idf.py build`, into `build/firmware*`) | the ESP32 target links, with the power-lite and leg-odometry options off and each on                                                                                                                                                          | C/C++ pushes, when ESP-IDF is found (`SKIP_ESP32=1` to skip)    |
 | `make common-rules` (`tools/check_common_rules.sh`)                     | the common rules at the top of this file are the ones the three robot repos share                                                                                                                                                         | every push, before the other gates                              |
 | `make check-cad` (`cad/run_checks.sh`)                                 | swept-ROM interference on the armless and `ARMS=1` builds; printability reports                                                                                                                                                              | not in the hook: run it for any CAD change                      |
 

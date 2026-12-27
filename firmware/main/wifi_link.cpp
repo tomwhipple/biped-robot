@@ -20,6 +20,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "leg_odom.h"
+#include "linkproto/leg_pose.h"
 #include "linkproto/protocol.h"
 #include "lwip/sockets.h"
 #include "nvs.h"
@@ -199,6 +201,17 @@ void wifiLinkTask(void*) {
                 // meant -- now true of the +attitude length too.
                 if (joints) {
                     g_tx_tlm_ext.fetch_add(1);
+                }
+            }
+            // The leg odometry's pose behind the beacon, a datagram of its own
+            // (leg_odom.h, a build option): a client that does not know it
+            // drops it by its length.
+            if constexpr (odom::kFitted) {
+                uint8_t pose[linkproto::kLegPoseLen];
+                const size_t pose_len = odom::linkFrame(pose, now_us);
+                if (pose_len > 0) {
+                    lwip_sendto(sock, pose, pose_len, 0,
+                                reinterpret_cast<sockaddr*>(&to), sizeof to);
                 }
             }
         }

@@ -36,6 +36,9 @@ class Wired:
         lib.sil_odom_tick.restype = ctypes.c_uint32
         lib.sil_odom_tick.argtypes = [ctypes.c_void_p, i32p, i32p, ctypes.c_uint32, f32p, ctypes.c_int,
                                       ctypes.c_int32, f32p]
+        lib.sil_odom_frame.restype = ctypes.c_uint32
+        lib.sil_odom_frame.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int32, ctypes.c_uint64,
+                                       ctypes.c_char_p]
         self.zero = np.array([G.CAL[n][0] for n in L.LEG], np.int32)        # the robot's calibration
         self.dir = np.array([G.CAL[n][1] for n in L.LEG], np.int32)
         assert {-1, 1} == set(self.dir.tolist())
@@ -50,6 +53,12 @@ class Wired:
         self.held = self.lib.sil_odom_tick(self.h, pos.ctypes.data_as(self.i32p), reg60.ctypes.data_as(self.i32p),
                                            ok, quat.ctypes.data_as(self.f32p), 1, 2000, out.ctypes.data_as(self.f32p))
         return out[:3].astype(float)
+
+    def frame(self, boot_id=1000, after_us=0, utc_us=0):
+        """What the firmware puts on the link now (firmware/main/leg_odom.cpp linkFrame)."""
+        out = ctypes.create_string_buffer(64)
+        n = self.lib.sil_odom_frame(self.h, boot_id, after_us, utc_us, out)
+        return out.raw[:n]
 
     def reset(self):
         self.lib.sil_odom_reset(self.h)
@@ -117,6 +126,30 @@ def test_the_firmwares_path_on_a_recorded_walk(wired):
     x, y, yaw = d["tracker_net_mm_mm_deg"]
     assert math.hypot(1e3 * (c * dx + s * dy) - x, 1e3 * (-s * dx + c * dy) - y) < 20
     assert abs(math.degrees(b[2] - a[2]) - yaw) < 2.5
+
+
+def test_the_pose_on_the_link(wired):
+    """The recorded walk's pose, framed by the firmware's code and read by the host's: no pose before the first
+    reading, the walk's own numbers after it, an age that grows while readings are unusable, a new epoch on reset."""
+    import protocol as P
+    d, q, quat, load = _recorded_walk()
+    none = P.decode_from_robot(wired.frame())
+    assert none == P.LegPose(valid=False, epoch=1000) and none.x is None
+    for k in range(len(q)):
+        x, y, yaw = wired.step(q[k], quat[k], load[k])
+        p = P.decode_from_robot(wired.frame(after_us=7300, utc_us=1_790_000_000_000_000 + k))
+        assert p.valid and p.epoch == 1000 and p.age_ms == 7 and p.t_us == 1_790_000_000_000_000 + k
+        assert abs(p.x - x) < 1e-6 and abs(p.y - y) < 1e-6 and abs(p.yaw - yaw) < 1.5e-6
+    assert math.hypot(p.x, p.y) > 0.05
+    for _ in range(5):                                      # a silent servo: the pose holds and ages
+        wired.step(q[0], quat[0], load[0], ok=ALL & ~1)
+    held = P.decode_from_robot(wired.frame())
+    assert (held.x, held.y, held.yaw) == (p.x, p.y, p.yaw) and held.age_ms == 100
+    wired.reset()
+    assert P.decode_from_robot(wired.frame()) == P.LegPose(valid=False, epoch=1001)
+    wired.step(q[0], quat[0], load[0])
+    p = P.decode_from_robot(wired.frame())
+    assert p.valid and p.epoch == 1001 and (p.x, p.y, p.yaw) == (0.0, 0.0, 0.0)     # a real pose, at the origin
 
 
 def test_the_flight_record_check(wired, tmp_path, capsys):

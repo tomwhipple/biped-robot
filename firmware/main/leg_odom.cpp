@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "flight_rec.h"
 #include "leg_odom_feed.h"
+#include "timesync.h"
 
 namespace robot {
 namespace odom {
@@ -20,6 +21,11 @@ Feed g_feed;
 uint32_t g_resets_seen = 0;
 uint64_t g_sum_us[kLoops] = {};
 int64_t g_next_event_us = 0;
+
+// Published by that loop, read by the link's tasks.
+SampleSlot g_sample;
+// Written by the CLI, read by the tether's task.
+std::atomic<bool> g_tether{false};
 
 // Published by that loop, read by the CLI.
 std::atomic<float> g_x{0.0f}, g_y{0.0f}, g_yaw{0.0f}, g_share{0.5f};
@@ -69,7 +75,8 @@ void tick(Loop loop, int64_t t0_us, const Reading& r) {
         }
         g_resets_done.store(resets);
     }
-    const legodom::Pose& p = g_feed.tick(r);
+    const legodom::Pose& p = g_feed.tick(r, t0_us);
+    g_sample.publish(g_feed.sample());
     g_x.store(p.x);
     g_y.store(p.y);
     g_yaw.store(p.yaw);
@@ -104,6 +111,18 @@ void getStatus(Status& out) {
 }
 
 void requestReset() { g_resets.fetch_add(1); }
+
+size_t linkFrame(uint8_t* out, int64_t now_us) {
+    flight::Status rec;
+    flight::getStatus(rec);
+    Sample s;
+    // boot_id 0: the board is still starting (app_main starts the link's tasks before the recorder)
+    if (rec.boot_id == 0 || !g_sample.read(s)) return 0;
+    return linkproto::encodeLegPose(out, linkPose(s, rec.boot_id, now_us, timeFromBootUs(s.t_us)));
+}
+
+void setTether(bool on) { g_tether.store(on); }
+bool tether() { return g_tether.load(); }
 
 Cost timeTicks(int n) {
     Feed feed;

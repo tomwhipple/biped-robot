@@ -1,5 +1,5 @@
 ##@ Firmware
-.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite lint cmake-check tidy tidy-gui cppcheck
+.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
 
 # -- the generated policy sets (tools/policy_profile.py) ----------------------
 # Git tracks each set's INPUTS in firmware/deployed/ (policies.txt: set, run,
@@ -97,6 +97,12 @@ firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (PO
 
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
+
+firmware-legodom: ## the leg-odometry image, for the same reason (a pre-push gate)
+	$(MAKE) firmware LEG_ODOM=1
+	@grep -q 'leg odom:' build/firmware-legodom/bimo_firmware.bin || { echo "firmware-legodom: the image has no leg odometry" >&2; exit 1; }
+	@if [ -f build/firmware/bimo_firmware.bin ] && grep -q 'leg odom:' build/firmware/bimo_firmware.bin; then \
+	  echo "firmware-legodom: the DEFAULT image (build/firmware) has the leg odometry in it" >&2; exit 1; fi
 
 # Static analysis. A missing tool is a visible SKIP, never a silent pass.
 lint: ## cmake-check, tidy, tidy-gui and cppcheck

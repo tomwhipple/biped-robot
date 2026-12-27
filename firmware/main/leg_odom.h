@@ -23,9 +23,11 @@
 // attitude: reset the pose after them.
 //
 // WHERE IT SHOWS. `stat` (pose, held ticks, cost), `stat odom reset`, `stat odom time`, and the flight
-// record's `odom` events at 10 Hz. Not in the link's telemetry: every flag bit a commander could ask for
-// it with is taken (linkproto kFlag*), so that needs a protocol change first.
+// record's `odom` events at 10 Hz; and on the link, to the commander, in a frame of its own behind each beacon
+// (linkproto/leg_pose.h): on the radio unasked, on the UART tether after `stat odom tether on`. There a program
+// that does not know the frame would take its bytes for the board's text; a datagram it just drops.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 #include "obs/actuation.h"
@@ -76,6 +78,13 @@ void getStatus(Status& out);
 
 // Pose to zero, counters and costs too. Applied by the estimator's own writer at its next tick.
 void requestReset();
+
+// -- the link (the radio's and the tether's tasks) ----------------------------
+// This moment's frame into `out` (linkproto::kLegPoseLen bytes). Returns its length, or 0: nothing to send.
+size_t linkFrame(uint8_t* out, int64_t now_us);
+// Whether the UART tether's commander gets it too. RAM only, off at boot.
+void setTether(bool on);
+bool tether();
 
 // Time `n` ticks of a made-up walk through an estimator of its own, on the calling task: no servos, no
 // IMU, nothing of the live pose. For a bare board.

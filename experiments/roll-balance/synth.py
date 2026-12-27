@@ -9,11 +9,8 @@ durations, as the firmware streams them. The object has Traj's interface (segs, 
 """
 from __future__ import annotations
 
-import math
 import os
 import sys
-
-import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
