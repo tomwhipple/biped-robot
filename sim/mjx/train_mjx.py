@@ -654,7 +654,7 @@ def make_parser():
                         "on the robot 2026-11-02). Exclusive with --clock-freeze-stand")
     p.add_argument("--gait-freq", default=None, metavar="LO,HI",
                    help="per-episode gait-clock draw, lo,hi Hz (default 1.25,1.75; "
-                        "the bound 0.5 is _mimic_ref's floor). config.json records it as "
+                        "at least walker_env.GAIT_FREQ_MIN, 0.4). config.json records it as "
                         "gait_freq_range: the referee and grader run the policy at the "
                         "midpoint and gen_obs_spec.py emits that as obs::kGaitFreqHz")
     p.add_argument("--w-squeeze", type=float, default=None,
@@ -1485,8 +1485,9 @@ def build_env_kw(args):
             lo, hi = (float(x) for x in str(args.gait_freq).split(","))
         except ValueError:
             raise SystemExit(f"--gait-freq {args.gait_freq!r}: expected lo,hi in Hz")
-        if not 0.5 <= lo <= hi:
-            raise SystemExit(f"--gait-freq {args.gait_freq!r}: need 0.5 <= lo <= hi")
+        from walker_env import GAIT_FREQ_MIN
+        if not GAIT_FREQ_MIN <= lo <= hi:
+            raise SystemExit(f"--gait-freq {args.gait_freq!r}: need {GAIT_FREQ_MIN} <= lo <= hi")
         env_kw["gait_freq_range"] = (lo, hi)
     if args.w_squeeze is not None:
         env_kw["w_squeeze"] = args.w_squeeze
