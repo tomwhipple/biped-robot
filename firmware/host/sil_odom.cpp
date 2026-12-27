@@ -10,6 +10,7 @@ namespace {
 struct Odom {
     robot::odom::Feed feed;
     obs::Calibration cal;
+    int64_t t0_us = 0;       // the last tick's start: 20 ms apart
 };
 
 }  // namespace
@@ -54,12 +55,21 @@ uint32_t sil_odom_tick(void* h, const int32_t* pos12, const int32_t* load12, uin
     r.quat = quat4;
     r.imu_valid = imu_valid != 0;
     r.imu_age_us = imu_age_us;
-    const legodom::Pose& p = o->feed.tick(r);
+    o->t0_us += 20000;
+    const legodom::Pose& p = o->feed.tick(r, o->t0_us);
     out4[0] = p.x;
     out4[1] = p.y;
     out4[2] = p.yaw;
     out4[3] = o->feed.odom().share();
     return o->feed.held();
+}
+
+// The link's frame (main/leg_odom.cpp linkFrame) built `after_us` after the last tick's start, on a board
+// with this boot_id whose clock reads utc_us at the pose's own reading. Returns its length.
+uint32_t sil_odom_frame(void* h, uint32_t boot_id, int32_t after_us, uint64_t utc_us, uint8_t* out32) {
+    const Odom* o = static_cast<Odom*>(h);
+    return static_cast<uint32_t>(linkproto::encodeLegPose(
+        out32, robot::odom::linkPose(o->feed.sample(), boot_id, o->t0_us + after_us, utc_us)));
 }
 
 }  // extern "C"

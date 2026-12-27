@@ -73,6 +73,8 @@ Gates (float64, so precision is not the limiter):
   R29 the servo temperature and over-temperature cutoff (servo_thermal; sim/servo_thermal.py,
       #6): the kernel numpy vs jax, airborne arithmetic with half the servos a hair under the
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
+  R30 sliding friction per floor zone (world floor_friction; world_geoms.FloorFriction, #419):
+      a seam between the feet, pushed sideways so one sole slides; the friction tables, liveness
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
 Run (from sim/mjx, JAX_PLATFORMS=cpu):
@@ -91,6 +93,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --cmd-slew       # R23 only
       python parity_test.py --stand-band     # R25 only
       python parity_test.py --servo-thermal  # R29 only
+      python parity_test.py --floor-zones    # R30 only
 """
 import os
 import sys
@@ -175,6 +178,8 @@ def sync(state, cpu, gpu_env):
               if getattr(cpu, "_th_t", None) is not None else state.th_t),
         th_off=(jp.asarray(np.array(cpu._th_off, dtype=np.float64))
                 if getattr(cpu, "_th_t", None) is not None else state.th_off),
+        zone_mu=(jp.asarray(np.array(cpu._zone_mu, dtype=np.float32))
+                 if getattr(cpu, "_zone_mu", None) is not None else state.zone_mu),
     )
 
 
@@ -1575,7 +1580,57 @@ def servo_thermal_block():
     return ok_a and ok_b and ok_c and ok_d
 
 
+# R30 sliding friction per floor zone (world spec floor_friction; sim/world_geoms.py FloorFriction, #419): a world
+#     whose only seam runs under the standing robot, the left sole on mu 0.2, the right on 0.8. Every 10 ticks the
+#     body is pushed sideways, so the left sole slides:
+#     a: grounded steps from the same synced state, with R2's physics gates; the engines' friction tables under the
+#        pads are equal each tick;
+#     b: liveness: the same steps without the zones end somewhere else.
+def floor_zone_block():
+    import json
+    import world_geoms
+    w = world_geoms.load("lab_2026_12")
+    rect = lambda y0, y1: [[-5, y0], [5, y0], [5, y1], [-5, y1]]   # noqa: E731  counter-clockwise
+    w["floor_zones"] = [dict(name=n, polygon=rect(*y), surface="test", basis="assumed",
+                             friction=dict(slide=[mu, mu], basis="assumed"))
+                        for n, y, mu in (("left", (0, 5), 0.2), ("right", (-5, 0), 0.8))]
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "seam.json")
+        with open(path, "w") as f:
+            json.dump(w, f)
+        runs = {}
+        for zones in (True, False):
+            spec = dict(world=path, groups=["cable"], floor_friction=zones)
+            kw = rob_kw(world=spec, cmd_fixed=(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+            c, g, s = envs_for(kw)
+            n, same = c._nq_act, [True]
+
+            def act(t, c=c, g=g, zones=zones, n=n, same=same):
+                if t % 10 == 0:
+                    c.data.qvel[1] = 0.1
+                    _mj.mj_forward(c.model, c.data)
+                if zones:
+                    zf = c._zone_fr
+                    st = sync(g.reset(jax.random.PRNGKey(0)), c, g) if t == 0 else None
+                    if st is not None:
+                        fr = np.asarray(g._zone_friction(g.model, st).geom_friction)
+                        pads, floor = zf.slides(c._zone_mu, c.data.geom_xpos[zf.pads, :2], c._zone_out)
+                        same[0] = (np.allclose(fr[zf.pads, 0], pads, atol=1e-7) and len(set(pads)) == 2
+                                   and abs(fr[zf.floor, 0] - floor) < 1e-7)
+                return (0.05 * np.sin(0.25 * t + np.arange(n))).astype(np.float32)
+            ok = run_block(f"R30. grounded, pushed sideways, floor zones {'on' if zones else 'off'}", 60, act,
+                           lambda env: None, STANCE_GATES, (c, g, s), matched_only=True, min_frac=0.5)
+            runs[zones] = (ok and same[0], c.data.qpos.copy())
+    moved = float(np.abs(runs[True][1] - runs[False][1]).max())
+    print(f"   the same friction under every pad: {runs[True][0]}; zones on against off: {moved:.1e} apart")
+    return runs[True][0] and runs[False][0] and moved > 1e-3
+
+
 def main():
+    if "--floor-zones" in sys.argv:
+        ok = floor_zone_block()
+        print("\nPARITY (R30):", "PASS" if ok else "FAIL")
+        return ok
     if "--servo-thermal" in sys.argv:
         ok = servo_thermal_block()
         print("\nPARITY (R29):", "PASS" if ok else "FAIL")
@@ -1646,7 +1701,7 @@ def main():
                roll_play_block(), march_unload_block(), stance_trim_block(), sole_inset_block(),
                march_both_block(), footoff_sag_block(), dwell_block(), cmd_slew_block(),
                supply_sag_block(), stand_band_block(), volume_ref_block(), turn_ref_block(),
-               volume_cal_block(), servo_thermal_block()]
+               volume_cal_block(), servo_thermal_block(), floor_zone_block()]
     manifold_stats()
     ok = all(results)
     print("\nPARITY:", "PASS" if ok else "FAIL")

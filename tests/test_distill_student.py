@@ -50,3 +50,21 @@ def test_legs_env_builds_from_teacher_config_on_cpu():
     assert env.action_size == 12
     assert env.obs_size == 165
     assert env.action_map == "full"
+
+
+def test_env_set_may_add_an_env_parameter_the_config_leaves_out():
+    """--env-set on a key the teacher's config.json does not record (it ran at the env's default):
+    a foot-off-sag teacher distilled on the roll-play + inset-sole plant (plant C)."""
+    params = ds.env_params()
+    for k in ("roll_play_deg", "sole_in_mm", "footoff_sag"):
+        assert k in params
+    assert "self" not in params and "git_sha" not in params
+
+
+def test_plant_c_overrides_build_on_cpu():
+    from env_mjx import BimoMJXEnv
+    cfg = dict(LEGS_CFG, footoff_sag=None, roll_play_deg={"L_hip": [4, 10], "R_hip": [6, 10],
+                                                          "L_ankle": [2, 3], "R_ankle": [0, 2]},
+               sole_in_mm={"L": 8, "R": -12})
+    env = BimoMJXEnv(**ds.env_kwargs(cfg, "jax", 64))
+    assert env.action_size == 12

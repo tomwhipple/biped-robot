@@ -109,7 +109,8 @@ class BatchedEnv(brax_base.Env):
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
-                    contact_torsion_range=e.contact_torsion_range)
+                    contact_torsion_range=e.contact_torsion_range,
+                    room=e._room, subtree_mass=e.dr_subtree_mass)
         return self._dr_cache[n]
 
     @property
@@ -297,6 +298,17 @@ def make_parser():
                    help="spawn each episode uniformly over the world's spawn cells (>= 0.25 m clear of every "
                         "primitive) with a uniform heading; without it, every episode starts on the home marker, "
                         "facing +x")
+    p.add_argument("--world-floor-friction", action="store_true",
+                   help="sliding friction per floor zone of the world (lab carpet, doorway, hallway): each surface "
+                        "draws its own value per episode from its range in the world's JSON (assumed, not "
+                        "measured), set under each sole pad from the zone it is in. Outside the zones --contact-mu "
+                        "(or the plant's friction) holds, inside them the zone's value replaces it")
+    p.add_argument("--world-room-variation", action="store_true",
+                   help="a varied room per parallel env (with domain randomisation, as every walking recipe has): "
+                        "the world's furniture, clutter and cables moved (0.15 m), turned (15 deg; cables any way), "
+                        "resized (footprint 0.8-1.2, heights over each label's range, cable radius 2.5-5 mm) and "
+                        "dropped (1 in 10), all ranges assumed; walls stay. With --world-spawn a start keeps "
+                        "0.20 m from its env's own room. Off: the one literal room")
     p.add_argument("--mimic-knee-w", type=float, default=1.0,
                    help="knee weight in the gait-imitation kernel (the "
                         "lump-sum kernel let the knee stay jammed straight)")
@@ -917,6 +929,15 @@ def make_parser():
     p.add_argument("--torso-com-y", type=float, default=None,
                    help="lateral torso CoM offset DR +-m (the same weight shift "
                         "balanced ~3 deg better on one stance, hw 2026-10-24)")
+    p.add_argument("--stale-subtree-mass", action="store_true",
+                   help="repeat a Warp run from before 2026-12-22: the CoM (data.subtree_com) keeps the "
+                        "compiled masses under mass DR, scaled about the world origin. It moves w_feet_slip, "
+                        "the CoM terms and walk_shift_err, not the dynamics (docs/design-v6/2026-12-22-subtree-com.md)")
+    p.add_argument("--slip-at-sole", action="store_true",
+                   help="the slip penalty (w_feet_slip) reads the sole where it stands (the foot's mean speed at "
+                        "its lowest pads) instead of the foot body at the robot's CoM, which charges a foot that "
+                        "only rocks (#434, docs/design-v6/2026-12-23-slip-at-sole.md). Off = bit-identical; "
+                        "config.json records slip_at_sole")
     p.add_argument("--imu-mount-deg", type=float, default=None,
                    help="1-sigma IMU mounting misalignment DR, deg (default 2)")
     p.add_argument("--zero-offset-deg", type=float, default=None,
@@ -1221,9 +1242,12 @@ def build_env_kw(args):
         env_kw["terrain"] = True
     if args.world:
         import world_geoms   # jax-free, shared with both envs
-        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn)
-    elif args.world_groups or args.world_spawn:
-        raise SystemExit("--world-groups / --world-spawn need --world")
+        env_kw["world"] = world_geoms.spec_from(args.world, args.world_groups, args.world_spawn,
+                                                floor_friction=args.world_floor_friction,
+                                                room_variation=args.world_room_variation)
+    elif args.world_groups or args.world_spawn or args.world_floor_friction or args.world_room_variation:
+        raise SystemExit("--world-groups / --world-spawn / --world-floor-friction / --world-room-variation "
+                         "need --world")
     if args.mimic_knee_w != 1.0:
         env_kw["mimic_knee_w"] = args.mimic_knee_w
     if args.discovery:
@@ -1288,6 +1312,10 @@ def build_env_kw(args):
         env_kw["torso_mass_range"] = args.torso_mass_range
     if args.torso_com_y is not None:
         env_kw["torso_com_y"] = args.torso_com_y
+    if args.stale_subtree_mass:
+        env_kw["dr_subtree_mass"] = False
+    if args.slip_at_sole:
+        env_kw["slip_at_sole"] = True
     if args.imu_mount_deg is not None:
         env_kw["imu_mount_deg"] = args.imu_mount_deg
     if args.backlash_deg is not None:
@@ -1514,6 +1542,9 @@ def build_env_kw(args):
             w_recover_h=1.0, w_recover_up=0.8, stand_bonus=1.0,
             getup_start_mix=tuple(float(x) for x in args.getup_mix.split(",")),
         )
+    if (env_kw.get("world") or {}).get("room_variation") and not env_kw.get("domain_rand"):
+        # the varied rooms are drawn with the batch's domain randomisation; without it there is one room
+        raise SystemExit("--world-room-variation needs domain randomisation (--discovery turns it off)")
     return env_kw
 
 

@@ -79,7 +79,8 @@ endfunction()
 bimo_test(test_protocol test_protocol.cpp
           ${COMPONENTS}/linkproto/protocol.cpp
           ${COMPONENTS}/linkproto/watchdog.cpp
-          ${COMPONENTS}/linkproto/framing.cpp)
+          ${COMPONENTS}/linkproto/framing.cpp
+          ${COMPONENTS}/linkproto/leg_pose.cpp)
 
 # The console core shared by bimo_tui and bimo_gui: the intent, the
 # frame-length rule, the keymap file format and the MJPEG stream parser. No
@@ -93,7 +94,8 @@ bimo_test(test_client test_client.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/../../link/recorder.cpp
           ${COMPONENTS}/linkproto/protocol.cpp
           ${COMPONENTS}/linkproto/watchdog.cpp
-          ${COMPONENTS}/linkproto/framing.cpp)
+          ${COMPONENTS}/linkproto/framing.cpp
+          ${COMPONENTS}/linkproto/leg_pose.cpp)
 target_include_directories(test_client PRIVATE
                            ${CMAKE_CURRENT_SOURCE_DIR}/../../link)
 
@@ -135,7 +137,8 @@ bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
 
 # The leg odometry, and what the firmware's loops feed it (main/leg_odom_feed.h).
 bimo_test(test_legodom test_legodom.cpp ${COMPONENTS}/obs/actuation.cpp
-          ${COMPONENTS}/imu/imu.cpp ${COMPONENTS}/imu/fusion.cpp)
+          ${COMPONENTS}/imu/imu.cpp ${COMPONENTS}/imu/fusion.cpp
+          ${COMPONENTS}/linkproto/protocol.cpp ${COMPONENTS}/linkproto/leg_pose.cpp)
 
 # The flight recorder's wire format, against vectors from tools/flightrec.py.
 bimo_test(test_flightrec test_flightrec.cpp ${COMPONENTS}/flightrec/record.cpp)
@@ -173,7 +176,9 @@ set(SIL_DEPS ${COMPONENTS}/obs/assembler.cpp
              ${COMPONENTS}/balance/stance_trim.cpp
              ${COMPONENTS}/balance/roll_pi.cpp
              ${COMPONENTS}/gaitplay/track.cpp
-             ${COMPONENTS}/gaitplay/lift_gate.cpp)
+             ${COMPONENTS}/gaitplay/lift_gate.cpp
+             ${COMPONENTS}/linkproto/protocol.cpp
+             ${COMPONENTS}/linkproto/leg_pose.cpp)
 
 bimo_test(test_sil test_sil.cpp ${SIL_SRC} ${SIL_DEPS})
 bimo_test(test_sil_golden test_sil_golden.cpp
@@ -204,7 +209,8 @@ add_custom_target(sil DEPENDS ctrl_sil)
 set(LINK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../link)
 set(LINKPROTO_SRC ${COMPONENTS}/linkproto/protocol.cpp
                   ${COMPONENTS}/linkproto/watchdog.cpp
-                  ${COMPONENTS}/linkproto/framing.cpp)
+                  ${COMPONENTS}/linkproto/framing.cpp
+                  ${COMPONENTS}/linkproto/leg_pose.cpp)
 
 find_package(Curses QUIET)
 if(CURSES_FOUND)

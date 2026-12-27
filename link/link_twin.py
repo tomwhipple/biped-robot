@@ -46,6 +46,13 @@ does without it:
     --power            answer FLAG_PWR with the power block (pack 11.4 V,
                        battguard level 0), as the firmware does; without it
                        the twin sends none, as before
+    --leg-odom         a LEG_ODOM=1 image (#88): the leg odometry's pose in a
+                       frame of its own behind each beacon. The pose is the
+                       applied command, integrated while armed; benched, the
+                       twin reads no servos (a board with `rec` off), so it
+                       ages. A new epoch per start, `restart` and `stat odom
+                       reset`. With --pty the frame goes out only after `stat
+                       odom tether on` on the CLI, as on the board
     --control          read commands from stdin, one per line, applied on the
                        next tick: `fall` (the armed loop's fall latch trips),
                        `batt N` (battguard level 0-3), `pack MV` (the INA219's
@@ -110,9 +117,9 @@ import tty
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from protocol import (CMD_LEN, CMD_LEN_EXT, CMD_PORT, FLAG_HOME,  # noqa
-                      NUM_JOINTS, TLM_PORT, ArmResult, LinkState, Power, ProtocolError,
+                      NUM_JOINTS, TLM_PORT, ArmResult, LegPose, LinkState, Power, ProtocolError,
                       Supervisor, Telemetry, decode_command, diag_reason,
-                      encode_telemetry)
+                      encode_leg_pose, encode_telemetry)
 
 # What a board says on UART0 when it boots (the ROM, then the firmware), and the
 # CLI's answer to a line it does not know: text the beacons share the wire with.
@@ -457,6 +464,44 @@ class StreamDemux:
         return out
 
 
+class LegOdom:
+    """--leg-odom: what firmware/main/leg_odom.h puts on the link."""
+
+    def __init__(self, on_wire):
+        self.on_wire = on_wire       # the radio: always; UART0: `stat odom tether on`
+        self.epoch = int.from_bytes(os.urandom(4), "little")
+        self.x = self.y = self.yaw = 0.0
+        self.t = None                # of the last reading, time.time(); None = none in this epoch
+
+    def tick(self, cmd, dt=0.02):
+        """One armed tick. cmd: Supervisor.command_ext()."""
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        if self.t is not None:       # the first reading only takes the stance
+            self.x += (c * cmd[0] - s * cmd[1]) * dt
+            self.y += (s * cmd[0] + c * cmd[1]) * dt
+            self.yaw += cmd[2] * dt
+        self.t = time.time()
+
+    def frame(self):
+        if self.t is None:
+            return encode_leg_pose(LegPose(valid=False, epoch=self.epoch))
+        return encode_leg_pose(LegPose(True, self.epoch, self.x, self.y, self.yaw, t_us=int(self.t * 1e6),
+                                       age_ms=int((time.time() - self.t) * 1e3)))
+
+    def cli(self, line):
+        """The firmware's `stat odom ...` that touches the link, or None."""
+        words = line.split()
+        if words == ["stat", "odom", "reset"]:
+            self.epoch = (self.epoch + 1) & 0xFFFFFFFF
+            self.x = self.y = self.yaw = 0.0
+            self.t = None
+            return "leg odom: pose, counters and costs to zero at the next tick"
+        if words in (["stat", "odom", "tether", "on"], ["stat", "odom", "tether", "off"]):
+            self.on_wire = words[3] == "on"
+            return f"leg odom: the pose goes {'to' if self.on_wire else 'no longer to'} the tether's commander"
+        return None
+
+
 class Faults:
     """What `--control` has asked the twin to play. The defaults are the twin
     as it has always been."""
@@ -559,7 +604,8 @@ def _pty_write(master, data):
 def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
         duration=None, quiet=False, deaf_home=False, bind="0.0.0.0",
         ready_file=None, record=None, power=False, control=False,
-        state_log=None, pty=None, flight=None, flight_log=None):
+        state_log=None, pty=None, flight=None, flight_log=None,
+        leg_odom=False):
     rx = None
     master = slave = None
     demux = StreamDemux()
@@ -607,6 +653,7 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
     tick = 0
     # The flight recorder: on with --flight; with --pty there is one to turn on with `rec <ip>`.
     frec = FlightRecorder(flight, flight_log, t0) if flight or pty else None
+    odom = LegOdom(on_wire=not pty) if leg_odom else None
     if pty:
         print(f"link_twin: UART0 on {pty} -> {os.ttyname(slave)}, "
               f"boot {'armed' if armed else 'benched'}", flush=True)
@@ -655,6 +702,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
             peer = None
             pty_frames = 0
             want_pose = want_att = want_pwr = False
+            if odom is not None:
+                odom = LegOdom(on_wire=master is None)      # RAM only, on the board too
             if frec is not None:
                 frec.boot(t0 + now_ms / 1000.0)      # this tick's time: its t_boot_us is 0
             if master is not None:
@@ -686,6 +735,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                         text = data.decode(errors="replace")
                         frec.event(frec.F.EV_CMD, text, a=frec.F.CHAN_TETHER)
                         reply = frec.cli(text)
+                        if reply is None and odom is not None:
+                            reply = odom.cli(text)
                         reply = (reply + "\r\n").encode() if reply is not None \
                             else _cli_reply(data, peer is not None, pty_frames)
                         for out in reply.decode(errors="replace").splitlines():
@@ -815,6 +866,8 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                   f"{'requested -- beaconing the up vector' if want_att else 'off'}",
                   flush=True)
             last_att = want_att
+        if odom is not None and sup.armed:
+            odom.tick(cmd)
         muted = time.monotonic() < faults.mute_until
         if frec is not None:
             frec.tick(t0 + now_ms / 1000.0, tick=tick, state=state, torque=torque,
@@ -850,10 +903,14 @@ def run(port=CMD_PORT, tlm_port=TLM_PORT, armed=False, arm_allowed=True,
                 pwr=Power(pack_mv=faults.pack_mv, batt=faults.batt, flags=0)
                 if power and want_pwr and not classic else None,
             ))
-            if master is not None:
-                _pty_write(master, frame)
-            else:
-                tx.sendto(frame, (peer, tlm_port))
+            frames = [frame]
+            if odom is not None and odom.on_wire and not classic:
+                frames.append(odom.frame())
+            for out in frames:
+                if master is not None:
+                    _pty_write(master, out)
+                else:
+                    tx.sendto(out, (peer, tlm_port))
         tick += 1
         time.sleep(0.02)                          # the 50 Hz control tick
 
@@ -870,6 +927,9 @@ def main():
                    help="append one JSON line per datagram received")
     p.add_argument("--power", action="store_true",
                    help="answer FLAG_PWR with the power block")
+    p.add_argument("--leg-odom", action="store_true",
+                   help="a LEG_ODOM=1 image: the leg odometry's pose behind "
+                        "each beacon")
     p.add_argument("--control", action="store_true",
                    help="read fault commands from stdin (see the module doc)")
     p.add_argument("--state-log", default=None,
@@ -901,7 +961,7 @@ def main():
     run(a.port, a.tlm_port, armed=a.boot_armed, arm_allowed=not a.no_cal,
         duration=a.duration, quiet=a.quiet, deaf_home=a.deaf_home,
         bind=a.bind, ready_file=a.ready_file, record=a.record,
-        power=a.power, control=a.control, state_log=a.state_log, pty=a.pty,
+        power=a.power, leg_odom=a.leg_odom, control=a.control, state_log=a.state_log, pty=a.pty,
         flight=flight, flight_log=a.flight_log)
 
 

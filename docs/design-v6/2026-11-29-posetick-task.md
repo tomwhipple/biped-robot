@@ -75,6 +75,10 @@ driver. The reported size alone does not say that a line fits: the ring is no-sp
 where 240 B may go in. `firmware/host/test_benchloop.cpp` checks the 64/228 pair in every state of the ring. A beacon
 can now land inside a text line, the observation dump's too; bipedd takes frames out of the text by their CRC.
 
+A `LEG_ODOM=1` image with `stat odom tether on` writes a second frame, the 32 B pose, behind the beacon (#445, 2026-12-25).
+228 B does not cover a third write, so the pose goes out only when the driver reports 172 B or more, and otherwise with a
+later beacon. The same test checks that pair in every state of the ring.
+
 Modelled on Linux with ESP-IDF's own FreeRTOS kernel and ring buffer, the real `benchloop` code and a 115200-baud UART
 (not measured on the robot). Worst of 8 beacon phases, in ms:
 

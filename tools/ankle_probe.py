@@ -12,7 +12,7 @@ Calibration comes from the board's `cal show` (blob v4, 17-servo bus map);
 the asbuilt prototype table is the fallback. Pose strings are 17-wide in
 bus order.
 """
-import serial, time, re, csv, math, sys, argparse, os
+import serial, time, re, csv, sys, argparse, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bus_cal import fetch_cal
 ap = argparse.ArgumentParser(description=__doc__)

@@ -30,7 +30,7 @@ def main() -> int:
     rx.bind(("0.0.0.0", protocol.TLM_PORT))
     rx.settimeout(0.05)
 
-    sent = got = bad = 0
+    sent = got = bad = poses = 0
     states = {}
     last_tlm = None
     t_end = time.time() + args.seconds
@@ -48,16 +48,20 @@ def main() -> int:
         except socket.timeout:
             continue
         try:
-            last_tlm = protocol.decode_telemetry(buf)
+            msg = protocol.decode_from_robot(buf)
         except protocol.ProtocolError:
             bad += 1
             continue
+        if isinstance(msg, protocol.LegPose):
+            poses += 1          # a LEG_ODOM=1 image
+            continue
+        last_tlm = msg
         got += 1
         states[last_tlm.state.name] = states.get(last_tlm.state.name, 0) + 1
 
     expect = int(args.seconds * 10)  # 10 Hz beacon
     print(f"sent {sent} cmd frames, heard {got}/{expect} telemetry "
-          f"({bad} undecodable)")
+          f"({bad} undecodable)" + (f", {poses} leg poses" if poses else ""))
     if last_tlm is not None:
         print(f"states seen: {states}")
         print(f"last: state={last_tlm.state.name} vbat={last_tlm.vbat_v:.1f}V "

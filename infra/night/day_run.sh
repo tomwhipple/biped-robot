@@ -274,6 +274,14 @@ wait_gpu() {   # 0 = free; 1 = start deadline passed while waiting
 while JOB=$(ls "$N/queue" 2>/dev/null | grep -vxE 'done|held' | sort | head -1); [[ -n "$JOB" ]]; do
   JF="$N/queue/$JOB"
   [[ -f "$JF" ]] || break   # vanished mid-scan; a continue would spin forever
+  # 2026-12-22: a day run that ran dry took the planner's first night job
+  # (1222220101) at 21:15 and trained it 15 %. The planner stamps its night
+  # jobs MMDD22...; a day run leaves them (and everything after them) for the
+  # night runner. DAY_TAKE_NIGHT=1 overrides.
+  if [[ ${DAY_TAKE_NIGHT:-0} != 1 && $JOB =~ ^[0-9]{4}22 ]]; then
+    echo "$(date +%H:%M) $JOB is a planner night job (MMDD22...); it stays queued for the night runner"
+    break
+  fi
   if (( $(date +%s) > START_DEADLINE )); then
     echo "no starts after 05:00; $JOB stays queued for tomorrow"
     break
@@ -355,6 +363,11 @@ EOF
   BUDGET=$(( (END_HARD - $(date +%s) - 900) * RATE ))
   if (( BUDGET < 5000000 )); then
     echo "window too small for $JOB; stays queued"
+    break
+  fi
+  # same rule as night_run.sh: a job the window fits under half of stays queued
+  if [[ -n "$REQ" ]] && (( BUDGET * 2 < REQ )); then
+    echo "window fits $BUDGET of $JOB's --steps $REQ (< 50 %); it stays queued"
     break
   fi
   if [[ -n "$REQ" ]] && (( REQ > BUDGET )); then

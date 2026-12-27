@@ -39,6 +39,11 @@ def clean_env(**extra):
     runs pytest under make: inherited, they would make a script (or git) run in a scratch repo describe
     or write the real one, and a make run here join the hook's."""
     e = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in MAKE_VARS}
+    # Several tests point HOME at a scratch dir, which drops the user's global safe.directory: git
+    # then calls a checkout owned by another user (mira's ~/code/robot is owned by tw, run as claw)
+    # "dubious" and cross.sh says it "is not a git checkout". Command-line scope (GIT_CONFIG_*) is
+    # protected config, so git honours safe.directory from it.
+    e.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0=str(ROOT))
     e.update(extra)
     return e
 

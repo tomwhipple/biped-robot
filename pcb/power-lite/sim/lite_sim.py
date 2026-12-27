@@ -122,10 +122,6 @@ def run(text, values=()):
     return res
 
 
-OP_VALUES = ("v(coil_hi)", "v(coil_lo)", "i(vk1sense)", "i(ven)", "v(estop_n)", "v(rail_v)", "v(servop)",
-             "v(logic)", "v(led1_a)", "v(led2_a)", "v(q2_b)")
-
-
 def op(vcell, estop, servo_en, i_servo=0.0):
     """Steady state: a transient run long enough for the relay to settle to the state its coil current
     decides (the contact's hysteresis has no DC answer), read at its end."""

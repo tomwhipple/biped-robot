@@ -21,6 +21,7 @@
 #include "board.h"
 #include "cli.h"
 #include "flight_rec.h"
+#include "leg_odom.h"
 #include "wcli/wcli.h"
 #include "wifi_cli.h"
 #include "driver/uart.h"
@@ -29,6 +30,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "linkproto/framing.h"
+#include "linkproto/leg_pose.h"
 #include "linkproto/protocol.h"
 #include "shared.h"
 
@@ -99,6 +101,7 @@ struct HostUartPort {
 };
 static_assert(pdMS_TO_TICKS(1) == 1, "PacedTx sleeps in 1 ms ticks");
 static_assert(linkproto::kTlmLenMax <= 75, "paced_tx.h kTxRoom leaves room for a 75 B beacon");
+static_assert(linkproto::kLegPoseLen <= 32, "paced_tx.h kTxRoomFrame2 is for a 32 B frame");
 benchloop::PacedTx<HostUartPort> g_paced_tx;
 
 void uartSay(const char* s) { g_paced_tx.say(s); }
@@ -159,6 +162,15 @@ void tetherBeacon(const linkproto::TetherCommander& cmdr, Beacon& beacon,
                          len) == static_cast<int>(len)) {
         g_tether_tx.fetch_add(1);
         if (joints) g_tether_tx_ext.fetch_add(1);
+    }
+    // The leg odometry's pose behind the beacon, a frame of its own (leg_odom.h, a build option).
+    if constexpr (odom::kFitted) {
+        // Only when it cannot wait in the driver; else the next beacon's pose does (paced_tx.h).
+        if (odom::tether() && HostUartPort::room() >= benchloop::kTxRoomFrame2) {
+            uint8_t pose[linkproto::kLegPoseLen];
+            uart_write_bytes(board::kHostUart, reinterpret_cast<const char*>(pose),
+                             odom::linkFrame(pose, now_us));
+        }
     }
 }
 

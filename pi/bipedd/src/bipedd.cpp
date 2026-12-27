@@ -28,6 +28,7 @@
 #include "cli_rules.hpp"
 #include "flight.hpp"
 #include "instance_lock.hpp"
+#include "linkproto/leg_pose.h"
 #include "robo/bus_env.hpp"
 #include "robo/control_lease.hpp"
 #include "robo_v1.pb.h"
@@ -625,6 +626,17 @@ private:
             ++bad_sender_;
             return;
         }
+        // The leg odometry's pose (LEG_ODOM=1 images): counted, and its epochs logged. It is no beacon, so it
+        // says nothing about the link. Not published yet (docs/design-v6/2026-12-20-leg-odometry-on-board.md).
+        linkproto::LegPose pose;
+        if (linkproto::decodeLegPose(buf, n, pose) == linkproto::Err::kOk) {
+            if (leg_poses_ == 0 || pose.epoch != leg_epoch_) {
+                log("leg odometry: the board sends its pose, epoch " + std::to_string(pose.epoch));
+            }
+            leg_epoch_ = pose.epoch;
+            ++leg_poses_;
+            return;
+        }
         Telemetry t;
         const linkproto::Err e = linkproto::decodeTelemetry(buf, n, t);
         if (e != linkproto::Err::kOk) {
@@ -1030,6 +1042,7 @@ private:
              "; flight received " + std::to_string(flight_received_) + ", published " +
              std::to_string(flight_published_) + ", dropped size " + std::to_string(flight_bad_size_) + " sender " +
              std::to_string(flight_bad_sender_) + " publish " + std::to_string(flight_publish_failed_);
+        if (leg_poses_ > 0) s += "; leg poses " + std::to_string(leg_poses_);
         if (wcli_) {
             s += "; wifi cli bad datagrams " + std::to_string(wcli_->badDatagrams()) + ", lost chunks " +
                  std::to_string(wcli_->lostChunks());
@@ -1090,6 +1103,8 @@ private:
     std::array<uint64_t, kFrameKinds> sent_{};
     std::array<uint64_t, 6> bad_{};   // by linkproto::Err
     uint64_t bad_sender_ = 0, beacons_ = 0, send_errors_ = 0;
+    uint64_t leg_poses_ = 0;
+    uint32_t leg_epoch_ = 0;
     uint64_t relayed_ = 0, dropped_homing_ = 0, unknown_channels_ = 0;
     uint64_t cli_relayed_ = 0, cli_denied_ = 0, cli_out_ = 0;
     int64_t wifi_log_window_ms_ = -10000;

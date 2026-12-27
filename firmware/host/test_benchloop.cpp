@@ -471,6 +471,36 @@ struct FakePort {
     }
 };
 
+// The second frame behind the beacon (link_task.cpp tetherBeacon): at kTxRoomFrame2 it never waits, nor does a
+// text piece after it, and an empty ring has that room left after a beacon.
+void testSecondFrameNeverWaitsInAnyRingState() {
+    constexpr size_t kBeacon = 75, kFrame2 = 32;
+    int sent = 0, waits = 0, unguarded = 0;
+    for (size_t a = 0; a + TxRing::kHdr <= TxRing::kSize; a += 4) {
+        for (size_t f = 0; f < TxRing::kSize; f += 4) {
+            TxRing r;
+            r.acq = a;
+            r.fre = f;
+            for (size_t n = 1; n <= benchloop::kTxPiece; ++n) {
+                TxRing w = r;
+                const bool fits = w.write(kFrame2) && w.write(n);
+                if (r.reported() < benchloop::kTxRoomFrame2) {
+                    unguarded += fits ? 0 : 1;
+                    continue;
+                }
+                ++sent;
+                waits += fits ? 0 : 1;
+            }
+        }
+        TxRing empty;
+        empty.acq = empty.fre = a;
+        CHECK(empty.write(kBeacon));
+        CHECK(empty.reported() >= benchloop::kTxRoomFrame2);
+    }
+    CHECK_EQ(waits, 0);
+    CHECK(sent > 0 && unguarded > 0);   // the guard is needed: with less room there are states that wait
+}
+
 void testPacedPieces() {
     g_uart = FakeUart{};
     g_uart.room = benchloop::kTxRoom;
@@ -546,6 +576,7 @@ int main() {
     testHeldLineGoesTheNoWaitWay();
     testATetherStopIsNotQueuedBehindAStalledWifiClient();
     testPacedRoomMeansNoWaitInEveryRingState();
+    testSecondFrameNeverWaitsInAnyRingState();
     testPacedPieces();
     testPacedWaitsForRoomAndGivesUpOnAStuckUart();
     testMaxGauge();

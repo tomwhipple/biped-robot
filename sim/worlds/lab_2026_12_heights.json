@@ -1,0 +1,436 @@
+{
+ "schema": "biped-lab-heights/1",
+ "world": "lab_2026_12",
+ "date": "2026-12-24",
+ "map": "map-20261212-210117 (snap 34; the keyframes' own poses, the frame the occupancy and the labels were drawn in)",
+ "camera": "the old mast (rover-bot pi/mounts/mast-2026-12-06.conf): lens 0.165 m up, 4.7 deg up and 2.1 rolled at pan 0 through the pan-mount model; focal 631.85 px, centre of 648 x 486, k1 -0.01125",
+ "model": "qwen4:35b-a3b-nvfp4 (Ollama on the lab's Mac), temperature 0, boxes normalised to 0..1000",
+ "method_short": "the rover's keyframes of the 12-12 map, a local vision model's boxes and the old mast camera's geometry",
+ "method": "keyframes: per view the model boxes the object (whole frame with the predicted columns as a hint, and a crop around them); a view counts when its floor contact lies at the map footprint's range (0.8-1.25x), its column within 120 px of the footprint's, its top in the frame; height = h_cam + d tan(top row's elevation), d the mean of the map's and the floor contact's range (the far face when the top is below the lens); median over views, outliers beyond max(3 x 1.4826 MAD, 0.05 m) dropped; accepted with >= 4 views from >= 3 stations, MAD <= 0.03 m, not a chair",
+ "spread": "spread_m = half the kept views' range; systematic_m = the camera's pitch (+-0.6 deg) at the median range and its height (+-10 mm); range_m = height_m +- (spread_m + systematic_m)",
+ "record": "docs/design-v6/2026-12-18-lab-world.md, \"Heights from the rover's keyframes (2026-12-24)\"",
+ "objects": {
+  "f1": {
+   "label": "cardboard box",
+   "accepted": true,
+   "previous": {
+    "height_m": 0.39,
+    "basis": "labelled"
+   },
+   "answers": 26,
+   "confirmed_views": 5,
+   "height_m": 0.362,
+   "views": 4,
+   "stations": 3,
+   "spread_m": 0.013,
+   "mad_m": 0.007,
+   "systematic_m": 0.034,
+   "range_m": [
+    0.315,
+    0.409
+   ],
+   "views_range_m": [
+    0.345,
+    0.371
+   ],
+   "range_to_object_m": [
+    2.23,
+    2.9
+   ],
+   "keyframes": [
+    107,
+    109,
+    115,
+    128
+   ],
+   "outliers": {
+    "117": 0.253
+   }
+  },
+  "f2": {
+   "label": "cardboard box",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.292,
+    "basis": "labelled"
+   },
+   "answers": 14,
+   "confirmed_views": 1,
+   "height_m": 0.387,
+   "views": 1,
+   "stations": 1,
+   "spread_m": 0.0,
+   "mad_m": 0.0,
+   "systematic_m": 0.029,
+   "range_m": [
+    0.358,
+    0.416
+   ],
+   "views_range_m": [
+    0.387,
+    0.387
+   ],
+   "range_to_object_m": [
+    1.61,
+    1.62
+   ],
+   "keyframes": [
+    104
+   ],
+   "outliers": {},
+   "why_not": "1 views < 4; 1 stations < 3"
+  },
+  "f3": {
+   "label": "chair",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.439,
+    "basis": "labelled"
+   },
+   "answers": 12,
+   "confirmed_views": 3,
+   "height_m": 0.319,
+   "views": 2,
+   "stations": 1,
+   "spread_m": 0.005,
+   "mad_m": 0.005,
+   "systematic_m": 0.023,
+   "range_m": [
+    0.291,
+    0.347
+   ],
+   "views_range_m": [
+    0.314,
+    0.324
+   ],
+   "range_to_object_m": [
+    1.19,
+    1.2
+   ],
+   "keyframes": [
+    135,
+    136
+   ],
+   "outliers": {
+    "105": 0.659
+   },
+   "why_not": "2 views < 4; 1 stations < 3; chair: the box is the whole chair (back included), the world's height is the seat"
+  },
+  "f4": {
+   "label": "chair",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.45,
+    "basis": "assumed"
+   },
+   "answers": 10,
+   "confirmed_views": 0,
+   "why_not": "no confirmed view"
+  },
+  "f5": {
+   "label": "cardboard box",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.146,
+    "basis": "labelled"
+   },
+   "answers": 5,
+   "confirmed_views": 0,
+   "why_not": "no confirmed view"
+  },
+  "f6": {
+   "label": "chair",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.454,
+    "basis": "labelled"
+   },
+   "answers": 29,
+   "confirmed_views": 5,
+   "height_m": 0.607,
+   "views": 4,
+   "stations": 4,
+   "spread_m": 0.115,
+   "mad_m": 0.022,
+   "systematic_m": 0.042,
+   "range_m": [
+    0.45,
+    0.764
+   ],
+   "views_range_m": [
+    0.409,
+    0.639
+   ],
+   "range_to_object_m": [
+    1.34,
+    2.6
+   ],
+   "keyframes": [
+    54,
+    283,
+    288,
+    293
+   ],
+   "outliers": {
+    "284": 0.396
+   },
+   "why_not": "chair: the box is the whole chair (back included), the world's height is the seat"
+  },
+  "f7": {
+   "label": "stool",
+   "accepted": true,
+   "previous": {
+    "height_m": 0.189,
+    "basis": "labelled"
+   },
+   "answers": 31,
+   "confirmed_views": 7,
+   "height_m": 0.496,
+   "views": 5,
+   "stations": 3,
+   "spread_m": 0.017,
+   "mad_m": 0.006,
+   "systematic_m": 0.034,
+   "range_m": [
+    0.445,
+    0.547
+   ],
+   "views_range_m": [
+    0.49,
+    0.524
+   ],
+   "range_to_object_m": [
+    1.32,
+    1.77
+   ],
+   "keyframes": [
+    234,
+    287,
+    288,
+    291,
+    292
+   ],
+   "outliers": {
+    "211": 0.051,
+    "293": 0.579
+   }
+  },
+  "f8": {
+   "label": "backpack",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.444,
+    "basis": "labelled"
+   },
+   "answers": 17,
+   "confirmed_views": 1,
+   "height_m": 0.636,
+   "views": 1,
+   "stations": 1,
+   "spread_m": 0.0,
+   "mad_m": 0.0,
+   "systematic_m": 0.043,
+   "range_m": [
+    0.593,
+    0.679
+   ],
+   "views_range_m": [
+    0.636,
+    0.636
+   ],
+   "range_to_object_m": [
+    1.79,
+    1.79
+   ],
+   "keyframes": [
+    88
+   ],
+   "outliers": {},
+   "why_not": "1 views < 4; 1 stations < 3"
+  },
+  "f9": {
+   "label": "bag",
+   "accepted": true,
+   "previous": {
+    "height_m": 0.473,
+    "basis": "labelled"
+   },
+   "answers": 31,
+   "confirmed_views": 6,
+   "height_m": 0.477,
+   "views": 5,
+   "stations": 3,
+   "spread_m": 0.034,
+   "mad_m": 0.007,
+   "systematic_m": 0.033,
+   "range_m": [
+    0.41,
+    0.544
+   ],
+   "views_range_m": [
+    0.436,
+    0.503
+   ],
+   "range_to_object_m": [
+    1.25,
+    1.95
+   ],
+   "keyframes": [
+    210,
+    211,
+    234,
+    287,
+    288
+   ],
+   "outliers": {
+    "240": 0.554
+   }
+  },
+  "c1": {
+   "label": "unlabelled",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.3,
+    "basis": "assumed"
+   },
+   "answers": 36,
+   "confirmed_views": 11,
+   "height_m": 0.382,
+   "views": 11,
+   "stations": 8,
+   "spread_m": 0.172,
+   "mad_m": 0.075,
+   "systematic_m": 0.031,
+   "range_m": [
+    0.179,
+    0.585
+   ],
+   "views_range_m": [
+    0.126,
+    0.471
+   ],
+   "range_to_object_m": [
+    0.78,
+    2.64
+   ],
+   "keyframes": [
+    21,
+    36,
+    65,
+    72,
+    73,
+    106,
+    137,
+    138,
+    141,
+    142,
+    190
+   ],
+   "outliers": {},
+   "why_not": "MAD 0.075 > 0.03"
+  },
+  "f10": {
+   "label": "bag",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.35,
+    "basis": "assumed"
+   },
+   "answers": 24,
+   "confirmed_views": 2,
+   "height_m": 0.151,
+   "views": 2,
+   "stations": 2,
+   "spread_m": 0.053,
+   "mad_m": 0.053,
+   "systematic_m": 0.018,
+   "range_m": [
+    0.08,
+    0.222
+   ],
+   "views_range_m": [
+    0.098,
+    0.204
+   ],
+   "range_to_object_m": [
+    1.44,
+    1.73
+   ],
+   "keyframes": [
+    197,
+    242
+   ],
+   "outliers": {},
+   "why_not": "2 views < 4; 2 stations < 3; MAD 0.053 > 0.03"
+  },
+  "c2": {
+   "label": "unlabelled",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.3,
+    "basis": "assumed"
+   },
+   "answers": 36,
+   "confirmed_views": 3,
+   "height_m": 0.399,
+   "views": 2,
+   "stations": 2,
+   "spread_m": 0.014,
+   "mad_m": 0.014,
+   "systematic_m": 0.032,
+   "range_m": [
+    0.353,
+    0.445
+   ],
+   "views_range_m": [
+    0.385,
+    0.413
+   ],
+   "range_to_object_m": [
+    1.88,
+    2.08
+   ],
+   "keyframes": [
+    6,
+    109
+   ],
+   "outliers": {
+    "117": 0.169
+   },
+   "why_not": "2 views < 4; 2 stations < 3"
+  },
+  "f11": {
+   "label": "cardboard box",
+   "accepted": false,
+   "previous": {
+    "height_m": 0.559,
+    "basis": "labelled"
+   },
+   "answers": 20,
+   "confirmed_views": 1,
+   "height_m": 0.302,
+   "views": 1,
+   "stations": 1,
+   "spread_m": 0.0,
+   "mad_m": 0.0,
+   "systematic_m": 0.033,
+   "range_m": [
+    0.269,
+    0.335
+   ],
+   "views_range_m": [
+    0.302,
+    0.302
+   ],
+   "range_to_object_m": [
+    2.64,
+    2.65
+   ],
+   "keyframes": [
+    144
+   ],
+   "outliers": {},
+   "why_not": "1 views < 4; 1 stations < 3"
+  }
+ }
+}

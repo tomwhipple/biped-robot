@@ -69,11 +69,6 @@ def test_replan_locks_uploaded_steps():
     assert any(a != b for (_, a), (_, b) in zip(p1["adds"], p2["adds"]))
 
 
-class _Reply:
-    def __init__(self, text):
-        self.text, self.status, self.refused = text, "done", False
-
-
 class _FakeRobot:
     """Plays the queue 400 ms per `track` poll; R stances tip (in 10.5) until their A reaches 3, then run clean."""
     sent = []

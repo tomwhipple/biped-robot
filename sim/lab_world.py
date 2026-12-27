@@ -6,6 +6,8 @@
     .venv/bin/python sim/lab_world.py mjcf   --world sim/worlds/lab_2026_12.json --out build/lab_world/lab_2026_12.xml
     .venv/bin/python sim/lab_world.py render --world sim/worlds/lab_2026_12.json --out docs/img/lab_world_2026_12_view.png
     .venv/bin/python sim/lab_world.py check  --world sim/worlds/lab_2026_12.json
+    .venv/bin/python sim/lab_world.py heights --world sim/worlds/lab_2026_12.json \
+        --heights sim/worlds/lab_2026_12_heights.json --out sim/worlds/lab_2026_12.json
 
 `build` reads a map archive directory of the rover (rover-bot's map archive: `map.json`, `snap-NNNN.json` with the
 labelled objects, stations and trails, `snap-NNNN.npz` with the `occupancy` and `stuck` layers; or, with `--tiles`,
@@ -65,7 +67,9 @@ PRIMITIVE:
      "label": what it is, "group": "wall"|"door"|"furniture"|"clutter"|"cable"|"hazard",
      "basis": "measured"|"labelled"|"assumed"   what decides its PLACE: occupied map cells / a labelled map object /
                                                  a document or a rule,
-     "basis_detail": {"place", "footprint", "height"} each measured|labelled|assumed,
+     "basis_detail": {"place", "footprint", "height"} each measured|labelled|assumed; a height may also be
+                     "estimated": from the rover's keyframes by a local vision model and the camera's geometry
+                     (`heights`, apply_heights(); how, in "source": {"height_estimate": {...}}),
      "confidence": 0..1,
      "source": {"cells": n, "component": k, "objects": [ids], "map": map_id, "notes": "..."}}
 
@@ -1652,6 +1656,60 @@ def load(path):
     return w
 
 
+HEIGHTS_SCHEMA = "biped-lab-heights/1"
+
+
+def apply_heights(world, est, file_name=None):
+    """Put a heights file's ACCEPTED estimates into the world, in place (the record's "Heights from the rover's
+    keyframes"). A heights file (schema "biped-lab-heights/1") is {"objects": {stem: {"accepted": bool,
+    "height_m", "views", "stations", "spread_m", "systematic_m", "range_m": [lo, hi], ...}}, "method", "model",
+    ...}; an object is the primitives whose ids share the stem before "_", and only a one-primitive object (a
+    block or a drum standing on the floor) takes an estimate. Its height, size and centre follow the estimate, its
+    `basis_detail.height` becomes "estimated" and `source.height_estimate` says how (the height it had before is
+    kept there, so applying a file twice changes nothing). An estimate outside its label's plausible range in
+    HEIGHTS is refused: the room variation draws an estimated height from that range, which must cover it. Every
+    other primitive is left exactly as it was. Returns the stems changed."""
+    if est.get("schema") != HEIGHTS_SCHEMA:
+        raise ValueError("heights file: schema is not %s" % HEIGHTS_SCHEMA)
+    by = {}
+    for p in world["primitives"]:
+        by.setdefault(p["id"].split("_")[0], []).append(p)
+    done = []
+    for stem, e in est["objects"].items():
+        if not e.get("accepted"):
+            continue
+        ps = by.get(stem)
+        if not ps:
+            raise ValueError("heights file: %s is not in the world" % stem)
+        if len(ps) != 1 or ps[0]["kind"] not in ("box", "cylinder") or ps[0]["bottom"] != 0.0:
+            raise ValueError("heights file: %s is not one block or drum on the floor" % stem)
+        p = ps[0]
+        h = round(float(e["height_m"]), 4)
+        lo, hi = HEIGHTS[p["label"]][2] if p["label"] in HEIGHTS else (0.10, 0.60)
+        r_lo, r_hi = e["range_m"]
+        if not (lo <= r_lo <= h <= r_hi <= hi):
+            raise ValueError("heights file: %s %.3f m (range %.3f-%.3f) is outside its label's %.2f-%.2f m" % (
+                stem, h, r_lo, r_hi, lo, hi))
+        prev = p["source"].get("height_estimate", {})
+        p["height"] = h
+        p["pos"][2] = round(h / 2, 4)
+        if p["kind"] == "box":
+            p["size"][2] = h
+        else:
+            p["size"][1] = h
+        p["basis_detail"]["height"] = "estimated"
+        p["source"]["height_estimate"] = dict(
+            method=est.get("method_short", est["method"]), file=file_name, height_m=h, views=e["views"],
+            stations=e["stations"],
+            spread_m=e["spread_m"], systematic_m=e["systematic_m"], range_m=[r_lo, r_hi],
+            previous_height_m=prev.get("previous_height_m", e["previous"]["height_m"]),
+            previous_basis=prev.get("previous_basis", e["previous"]["basis"]))
+        done.append(stem)
+    if done and file_name:
+        world["built"]["heights"] = file_name
+    return done
+
+
 def grid_classes(world):
     G = world["grid"]
     a = np.frombuffer(zlib.decompress(base64.b64decode(G["data"])), np.uint8).reshape(G["shape"])
@@ -1863,6 +1921,8 @@ def plot(world, out):
             txt = "%s %d" % (key, round(max(p["height"] for p in ps) * 100))
             if ps[-1]["basis_detail"].get("height") == "assumed":
                 txt += "?"
+            elif ps[-1]["basis_detail"].get("height") == "estimated":
+                txt += "e"
         c = np.mean([p["pos"][:2] for p in ps], axis=0)
         ax.annotate(txt, (c[1], c[0]), fontsize=5.5, ha="center", va="center", zorder=7, color="#111111",
                     bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
@@ -1940,7 +2000,8 @@ def plot(world, out):
     ax.set_ylabel("x, south (m)")
     st = world["stats"]
     src = world["sources"][0]
-    ax.set_title("%s: %d primitives (labels: id, height in cm; ? = height assumed)\nroom from %s snap %d; "
+    ax.set_title("%s: %d primitives (labels: id, height in cm; ? = height assumed, e = estimated from the "
+                 "keyframes)\nroom from %s snap %d; "
                  "hallway assumed" % (world["name"], st["primitives"], src["map_id"], src["snap"]), fontsize=8)
     ax.grid(alpha=0.2, lw=0.4)
     fig.tight_layout()
@@ -2118,9 +2179,27 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--world", required=True)
         s.add_argument("--out", required=True)
+    b.add_argument("--heights", help="a heights file whose accepted estimates go into the world (apply_heights)")
+    hp = sub.add_parser("heights", help="put a heights file's accepted estimates into a world")
+    hp.add_argument("--world", required=True)
+    hp.add_argument("--heights", required=True)
+    hp.add_argument("--out", required=True)
     c = sub.add_parser("check")
     c.add_argument("--world", required=True)
     a = ap.parse_args(argv)
+
+    def heights_into(world, path):
+        est = json.loads(pathlib.Path(path).read_text())
+        done = apply_heights(world, est, pathlib.Path(path).name)
+        print("heights from %s: %s" % (path, ", ".join("%s %.3f m" % (s, est["objects"][s]["height_m"]) for s in done)
+                                        or "none accepted"))
+
+    if a.cmd == "heights":
+        world = load(a.world)
+        heights_into(world, a.heights)
+        save(world, a.out)
+        print("wrote", a.out)
+        return 0
 
     if a.cmd == "build":
         arch = load_archive(os.path.expanduser(a.map), a.snap, a.tiles and os.path.expanduser(a.tiles))
@@ -2152,6 +2231,8 @@ def main(argv=None):
                        first=world["sources"][0]["map_id"], second=hall["map_id"], second_snap=hall["snap"])
             world["registration"] = reg
             world["sources"][1].update(_source(arch2, "hallway shape"))
+        if a.heights:
+            heights_into(world, a.heights)
         save(world, a.out)
         st = world["stats"]
         print("wrote %s: %d primitives (%d in the lab), by kind/basis %s; spawn %.2f m2; excluded %d" % (

@@ -114,6 +114,41 @@ base block is the servos' register 62, which is 0 with the servos unpowered
 The consoles (`bimo_tui`, `bimo_gui`) always ask for it and print one line
 (`bimo::powerText`): `pack 11.84 V  batt ok`, and on power lite the rail.
 
+### The leg-odometry pose
+
+A board built with `LEG_ODOM=1` ([the record](design-v6/2026-12-20-leg-odometry-on-board.md)) sends its planar pose
+in a frame of its own behind each beacon, 10 Hz, to the same commander. 32 B:
+
+| off | size | field | notes |
+|---|---|---|---|
+| 0 | 2 | magic | `"BO"` |
+| 2 | 1 | version | 2, the link's |
+| 3 | 1 | flags | bit 0 `VALID`; the others are sent 0 and ignored |
+| 4 | 4 | epoch | u32. Another value = the pose restarted from (0, 0, 0): `stat odom reset` adds 1, a restart of the board draws a new random one (the flight record's `boot_id`) |
+| 8 | 8 | t_us | u64 µs since the Unix epoch, UTC: when the servos behind this pose were read; **0 = not synced** |
+| 16 | 2 | age_ms | u16, that reading's age when the frame was built; 65535 = that or more |
+| 18 | 4 | x | i32 µm |
+| 22 | 4 | y | i32 µm |
+| 26 | 4 | yaw | i32 µrad, + = turned left, **not wrapped** |
+| 30 | 2 | crc16 | over everything before it |
+
+- **The frame of reference** is the floor as the torso stood at the epoch's first reading: x forward, y left. The pose
+  is the torso's. It drifts, and nothing corrects it.
+- **No pose is never a zero pose.** Without `VALID` (no usable reading yet in this epoch) `decode_leg_pose` gives
+  x, y, yaw as `None` and `decodeLegPose` as NaN. A board without the option sends no such frame at all.
+- **Valid is not fresh.** The pose holds, and `age_ms` grows, while the board reads no servos (benched with `rec` off)
+  or cannot use what it reads (a silent leg servo, no IMU). Check the age before steering on it. `imu bias`, `mount`
+  and `reinit` turn the yaw without a new epoch: reset the odometry after them.
+- **Why its own frame.** A telemetry block has to be asked for (below), and the command's flag byte is full. A
+  datagram with another magic needs no asking: a client that does not know it refuses it and reads every beacon as
+  before (an older console counts it as `bad`). So the command is unchanged.
+- **On UART0 it waits for `stat odom tether on`** (RAM only, off at boot; it goes to a commander only). There a reader
+  that does not know the frame takes its bytes for the board's text, and an older `bipedd` would put them on the bus
+  ten times a second.
+
+`protocol.decode_from_robot` reads either kind of datagram. `commander.py` and `arm_script.py` print the pose and
+relay it to a watcher; the C++ consoles relay and count it but do not draw it; `bipedd` counts it and logs its epochs.
+
 The rules behind the format:
 
 - **Fixed-point milli-units**, not float32, so the frame is byte-identical
@@ -654,8 +689,8 @@ format, and a new commander is a class in `link/sources.py`, a front end on
   24 B frame otherwise. Scripts that return a dict (`sidestep1`, `crouch1`,
   `march`, `rom_feet`) and the gamepad's vy go out through that one path.
   `--source goal --goal X Y` is a goal-seeker that needs a world (x, y, yaw)
-  feed as 12-byte datagrams on UDP 4212 (`sources.PoseFeed`); the robot has
-  no odometry to provide one and neither twin publishes one.
+  feed as 12-byte datagrams on UDP 4212 (`sources.PoseFeed`); nothing
+  feeds it the [leg-odometry pose](#the-leg-odometry-pose) yet, and neither twin publishes one.
 - **`link/arm_script.py`**: arms over the radio, runs a `sources.py` script
   with `ARM` held, and ends the run with the RESET SERVOS edge: `ARM|HOME`
   sent while still armed, then `ARM`-off frames until the robot's `diag` says
@@ -696,6 +731,7 @@ console can be exercised on a laptop.
   - `--ready-file` writes the two ports once bound;
   - `--record` writes every datagram received, decoded, as JSON lines;
   - `--power` adds the power block when asked for;
+  - `--leg-odom` plays a `LEG_ODOM=1` board: the [pose frame](#the-leg-odometry-pose), the applied command integrated;
   - `--control` reads faults on stdin: `fall`, `restart`, `batt N`,
     `pack MV`, `servo_err MASK`, `cal 0|1`, `silence S` (out of reach),
     `mute S` (a one-way link: frames act, no beacon goes out);

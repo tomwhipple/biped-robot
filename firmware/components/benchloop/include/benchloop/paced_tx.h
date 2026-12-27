@@ -32,6 +32,11 @@ namespace benchloop {
 // stretch, however long, so a larger figure would wait for a nearly empty ring.
 inline constexpr size_t kTxPiece = 64;
 inline constexpr size_t kTxRoom = 228;
+// kTxRoom does not cover a third write. A second frame behind the beacon (the leg
+// odometry's 32 B pose, LEG_ODOM=1 images) goes out only at this room or more, and
+// is left out until the next beacon otherwise: then it fits, and so does a piece
+// whose room was read before the two frames. An empty ring still has it after a beacon.
+inline constexpr size_t kTxRoomFrame2 = 172;
 // A full buffer is on the wire in ~45 ms. No room for this long: the UART has
 // stopped sending.
 inline constexpr uint32_t kTxStuckMs = 200;

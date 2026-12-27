@@ -326,7 +326,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     # extra LAST so a caller can pin a plant knob (e.g. sil_twin --backlash-deg
     # on the otherwise nominal plant) -- the nominal/claim blocks are defaults
     # a run's lab world (#419) is not inherited: the comparable scenarios grade on the open plane; the lab
-    # scenarios put a world in through extra (the run's own, else LAB_WORLD)
+    # scenarios put a world in through extra (the run's own, else LAB_WORLD); the literal room, also for a run
+    # trained with room_variation, so lab cards stay comparable
     run_world = kw.pop("world", None)
     if extra:
         kw.update(extra)
@@ -334,6 +335,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
         w = dict(kw["world"])
         if not w.get("world"):
             w["world"] = (run_world or {}).get("world") or LAB_WORLD
+        if cfg.get("_referee_zone_friction"):      # --zone-friction; never inherited from the run's training
+            w["floor_friction"] = True
         kw["world"] = w
     # hardware-claim pushes are pinned to the HISTORICAL standard (gentle 5 N
     # force shoves @1%) regardless of what the run trained with -- v7/v7b
@@ -2450,17 +2453,43 @@ def lab_crossings(world, groups=None, approach=LAB_APPROACH, beyond=0.35, clear=
     return out
 
 
-def scen_lab_cables():
+def lab_crossings_45(world, approach=LAB_APPROACH, beyond=0.35, clear=0.10):
+    """Every straight walk across a cable's middle at 45 deg, in lab_crossings' form, on a floor with the world's
+    cables and nothing else (among the furniture only 3 of them are clear in lab_2026_12). A cable has four: from
+    either side, and with either foot nearer to it (angle +45: the cable runs ahead to the robot's left, so the
+    right foot meets it first; -45: the mirror image). Walks within `clear` m of another cable are left out. One
+    per cable in turn, +45 and -45 alternating: lab_2026_12's first 8 episodes are 4 of each, over 5 cables."""
+    import world_geoms
+    turns = ((-45, 45), (45, -45), (135, 45), (-135, -45))
+    cables = [p for p in world["primitives"] if p["group"] == "cable"]
+    out = []
+    for i in range(4):
+        for j, p in enumerate(cables):
+            turn, ang = turns[(i + j) % 4]
+            cx, cy = p["pos"][:2]
+            yaw = p["yaw"] + math.radians(turn)
+            pts = [(cx + s * math.cos(yaw), cy + s * math.sin(yaw)) for s in np.linspace(-approach, beyond, 21)]
+            rest = [q for q in cables if q is not p]
+            if rest:
+                grid = world_geoms.clearance_grid(dict(world, primitives=rest), ("cable",), margin=2.0)
+                if min(world_geoms.clearance_at(grid, *q) for q in pts) < clear:
+                    continue
+            out.append((p["id"], ang, pts[0], yaw))
+    return out
+
+
+def scen_lab_cables(crossings=lab_crossings):
     """Walk straight across a cable (seed -> one crossing of lab_crossings: cable k at 90 or 45 deg), at LAB_V
     with the heading held by the ground-truth steering toward a point 0.5 m past it. Scored: crossed (the torso
-    0.3 m past the cable line) without a fall; a sole touching the cable is recorded. Pass: crossed, no fall."""
+    0.3 m past the cable line) without a fall; a sole touching the cable is recorded. Pass: crossed, no fall.
+    lab_cables_45 is the same walk over lab_crossings_45: 45 deg only, from every side, cables and no furniture."""
 
     def build():
         ev = {}
 
         def setup(env, drv):
             w = _lab_world(env)
-            xs = lab_crossings(w)
+            xs = crossings(w)
             if not xs:
                 raise RuntimeError("lab_cables: no cable crossing has a clear approach in this world")
             # the referee's seeds are 100 i + 7: episode i takes crossing i (mod their count)
@@ -2555,6 +2584,7 @@ def _registry(gait_hz=1.5):
     reg["lab_wander"] = (31.0, scen_lab_wander(), True)
     reg["lab_route"] = (75.0, scen_lab_route(), True)
     reg["lab_cables"] = (16.0, scen_lab_cables(), True)
+    reg["lab_cables_45"] = (16.0, scen_lab_cables(lab_crossings_45), True)     # only when asked by name
     return reg
 
 
@@ -2588,7 +2618,9 @@ ENV_EXTRA = {
     "lab_route": dict(world=dict(world=None, groups=["wall", "furniture", "clutter"], spawn=False)),
     "lab_cables": dict(world=dict(world=None, groups=["wall", "furniture", "clutter", "cable"], spawn=False)),
 }
-LAB_SCENARIOS = ["lab_wander", "lab_route", "lab_cables"]
+ENV_EXTRA["lab_cables_45"] = dict(world=dict(world=None, groups=["cable"], spawn=False))
+LAB_SCENARIOS = ["lab_wander", "lab_route", "lab_cables"]      # what a world run's card adds by itself
+LAB_OPTIONAL = ["lab_cables_45"]                               # graded by --scenarios / eval_scenarios only
 
 # specialist-family scenario filters (progress review 2026-07-22): a run
 # whose config records train.family gets scored only on its own scenarios
@@ -2659,7 +2691,11 @@ HEADLINE = {
     "lab_wander": ("time_upright", lambda v: f"up {v:.0f}s"),
     "lab_route": ("route_frac", lambda v: f"route {v*100:.0f}%"),
     "lab_cables": ("crossed", lambda v: f"crossed {v*100:.0f}%"),
+    "lab_cables_45": ("crossed", lambda v: f"crossed {v*100:.0f}%"),
 }
+
+
+EXTRA_SCENARIOS += LAB_OPTIONAL
 
 
 def _headline(name, metrics):
@@ -2781,6 +2817,13 @@ def main():
     p.add_argument("--contact-torsion", type=float, default=None,
                    help="with --contact-mu: torsional friction (m) on the same geoms "
                         "(plant 0.02; the measured yaw grip is ~0.1 N m)")
+    p.add_argument("--zone-friction", action="store_true",
+                   help="grade the lab scenarios with sliding friction per floor zone (#419): "
+                        "each surface drawn per seed from the range the world's JSON assumes "
+                        "(its middle with --nominal). Off unless asked, also for a run that "
+                        "trained with --world-floor-friction, so lab cards stay comparable. "
+                        "Not with --contact-mu, which sets one value everywhere. Writes "
+                        "scorecard_zf")
     p.add_argument("--overload-column", action="store_true",
                    help="MEASURE the STS3215 overload protection (sim/sts_servo_model.py "
                         "STSProtection: > 80 %% of stall for 2 s drops a servo to 20 %%) on every "
@@ -2809,6 +2852,10 @@ def main():
     if args.contact_mu is not None or args.contact_torsion is not None:
         suffix = (f"{suffix}_mu{'' if args.contact_mu is None else f'{args.contact_mu:g}'}"
                   f"{'' if args.contact_torsion is None else f't{args.contact_torsion:g}'}")
+    if args.zone_friction:
+        if args.contact_mu is not None:
+            raise SystemExit("--zone-friction and --contact-mu: one value everywhere or one per zone, not both")
+        suffix = f"{suffix}_zf"
     if args.rise_ref_hold:
         suffix = f"{suffix}_hold"
     if args.overload_column:
@@ -2847,6 +2894,8 @@ def main():
         cfg["_referee_contact_mu"] = args.contact_mu
     if args.contact_torsion is not None:
         cfg["_referee_contact_torsion"] = args.contact_torsion
+    if args.zone_friction:
+        cfg["_referee_zone_friction"] = True
     if args.rise_ref_hold:
         cfg["rise_ref_hold"] = True
     if args.ref_replay:
@@ -2956,6 +3005,8 @@ def main():
     if args.push_force is not None or args.push_prob is not None:
         cond += (f"; push stress {cfg.get('_referee_push_force', 5.0):g} N "
                  f"@ {cfg.get('_referee_push_prob', 0.01):g}/tick (not the hardware claim)")
+    if args.zone_friction:
+        cond += "; lab scenarios: sliding friction per floor zone (ranges assumed, not measured)"
     if args.ref_replay:
         cond += f"; REFERENCE REPLAY {os.path.basename(args.ref_replay)} (zero action, hold)"
     if args.act_delay_ticks > 0:

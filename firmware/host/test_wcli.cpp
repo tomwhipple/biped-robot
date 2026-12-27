@@ -806,6 +806,7 @@ void testPolicy() {
         {"stat", true, Verdict::kAllow},
         {"stat odom reset", true, Verdict::kAllow},     // RAM only (LEG_ODOM=1 images)
         {"stat odom reset", false, Verdict::kAllow},
+        {"stat odom tether on", true, Verdict::kAllow},
         {"help", true, Verdict::kAllow},
         {"wifi", true, Verdict::kAllow},
         {"rec status", true, Verdict::kAllow},
@@ -911,7 +912,7 @@ void testBenchLoopGate() {
         "imu mount", "imu bias online", "imu bias online off", "batt", "rec",
         "rec status", "obsdump off", "wifi", "wcli",
         // atomics and a short print: the UART0 link's counters, the leg odometry's pose and its reset request
-        "tether", "stat odom", "stat odom reset", "", "   "};
+        "tether", "stat odom", "stat odom reset", "stat odom tether on", "stat odom tether off", "", "   "};
     for (const char* line : kRuns) {
         const char* why = wcli::benchLoopRefusal(line);
         if (why) fprintf(stderr, "  benchLoopRefusal(\"%s\") = \"%s\", want run\n", line, why);

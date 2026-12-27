@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import sources                                                   # noqa: E402
 from protocol import (CMD_PORT, JOINT_NAMES, SEND_HZ, TLM_PORT,  # noqa: E402
-                      TLM_RECV_BYTES, LinkState, ProtocolError,
-                      decode_telemetry, encode_command)
+                      TLM_RECV_BYTES, LegPose, LinkState, ProtocolError,
+                      decode_from_robot, encode_command)
 
 
 def stream(host, source, send_hz=SEND_HZ, cmd_port=CMD_PORT,
@@ -46,7 +46,7 @@ def stream(host, source, send_hz=SEND_HZ, cmd_port=CMD_PORT,
         print(f"forwarding telemetry to {watch_to[0]}:{watch_to[1]}")
 
     period = 1.0 / send_hz
-    seq, t0, tlm = 0, time.monotonic(), None
+    seq, t0, tlm, leg = 0, time.monotonic(), None, None
     print(f"commanding {host}:{cmd_port} from {source.name} "
           f"at {send_hz:g} Hz  (ctrl-C to stop)")
     try:
@@ -63,13 +63,17 @@ def stream(host, source, send_hz=SEND_HZ, cmd_port=CMD_PORT,
                 except BlockingIOError:
                     break
                 try:
-                    tlm = decode_telemetry(buf)
+                    got = decode_from_robot(buf)
                 except ProtocolError:
                     continue        # stray traffic: never forward it on
+                if isinstance(got, LegPose):
+                    leg = got       # a LEG_ODOM=1 image
+                else:
+                    tlm = got
                 if watch_to is not None:
                     tx.sendto(buf, watch_to)
             if not quiet and seq % 5 == 0:
-                _status(t, vx, wz, flags, ext, tlm)
+                _status(t, vx, wz, flags, ext, tlm, leg)
 
             time.sleep(max(0.0, period - ((time.monotonic() - t0) - t)))
     except KeyboardInterrupt:
@@ -102,7 +106,7 @@ def _watch_addr(spec, default_port):
     return host, int(port)
 
 
-def _status(t, vx, wz, flags, ext, tlm):
+def _status(t, vx, wz, flags, ext, tlm, leg=None):
     link = "--"
     if tlm is not None:
         link = (f"{tlm.state.value:5s} {tlm.vbat_v:4.1f}V "
@@ -118,6 +122,8 @@ def _status(t, vx, wz, flags, ext, tlm):
             # here instead of leaving the operator to watch a status line
             # that never changes (docs/control-channel.md, 2026-08-30).
             link += f"  {tlm.reason}"
+    if leg is not None:
+        link += f"  {leg.text}"
     extra = "".join(f" {k}{v:+5.2f}" for k, v in ext.items())
     sys.stdout.write(f"\r{t:6.1f}s  cmd v{vx:+5.2f} w{wz:+5.2f}{extra} "
                      f"f{flags:02b}  | robot {link}   ")
