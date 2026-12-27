@@ -557,7 +557,6 @@ def main():
             m = mj.MjModel.from_xml_string(open(xml).read()); d = mj.MjData(m)
             mj.mj_forward(m, d)
             for side in ("L", "R"):
-                hand_geom = f"{side}_forearm" if p.arm_elbow else f"{side}_arm"
                 hb = m.body(f"{side}_forearm" if p.arm_elbow else f"{side}_arm").id
                 # hand site: use the body's own frame + the known local hand offset along -z
                 hand_len = p.arm_fore_len if p.arm_elbow else p.arm_len
