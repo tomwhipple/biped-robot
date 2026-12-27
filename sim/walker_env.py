@@ -167,6 +167,7 @@ def joint_role(name):
 
 # The per-episode gait-clock draw, Hz, when a run does not set its own (--gait-freq).
 GAIT_FREQ_RANGE = (1.25, 1.75)
+GAIT_FREQ_MIN = 0.4       # Hz, the slowest clock a run may train at (both envs, train_mjx --gait-freq)
 
 
 def deploy_gait_hz(cfg=None):
@@ -1687,8 +1688,10 @@ class BimoWalkerEnv(gym.Env):
         self.march_hz = float(march_hz)
         self.gait_clock = gait_clock
         self.gait_freq_range = (float(gait_freq_range[0]), float(gait_freq_range[1]))
-        if not 0.5 <= self.gait_freq_range[0] <= self.gait_freq_range[1]:
-            raise ValueError(f"gait_freq_range {gait_freq_range}: need 0.5 <= lo <= hi")
+        if not GAIT_FREQ_MIN <= self.gait_freq_range[0] <= self.gait_freq_range[1]:
+            raise ValueError(f"gait_freq_range {gait_freq_range}: need {GAIT_FREQ_MIN} <= lo <= hi")
+        # _mimic_ref's floor: the strides follow the clock down to the run's own slowest draw
+        self._mimic_f_min = min(0.5, self.gait_freq_range[0])
         # the clock this policy runs at outside training (obs::kGaitFreqHz)
         self.deploy_gait_freq = deploy_gait_hz(dict(gait_freq_range=self.gait_freq_range))
         self.speed_clock = speed_clock
@@ -2718,7 +2721,7 @@ class BimoWalkerEnv(gym.Env):
 
     def _mimic_ref(self, cmd, phase, freq, march=None):
         """Numpy mirror of sim/mjx BimoMJXEnv._mimic_ref (parity-gated)."""
-        f = max(float(freq), 0.5)
+        f = max(float(freq), self._mimic_f_min)
         d = self._default
         s, c = np.sin(phase), np.cos(phase)
         sw = np.array([max(0.0, s), max(0.0, -s)])
