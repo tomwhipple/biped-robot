@@ -321,8 +321,8 @@ M3 × D4.6, pilot Ø4.1), for the rear door's thumbscrew (§10). The pilots are
 sized for the Hanglife insert; **check them against the inserts in hand on
 the first part** (`INS_D`, `INS_DEPTH` in `cad/v6/torso_v9.py`).
 
-**The pelvis is not ready to print** (`cad/v6/torso_screws_v9.py`): six of its
-insert holes or screw seats do not work as drawn, see the
+**The pelvis is not ready to print** (`cad/v6/torso_screws_v9.py`): the two
+screws up from the cells (step 3) have no ceiling under their heads, see the
 [screw record](design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28).
 
 ### 7a. The frame down onto the pelvis
@@ -1076,7 +1076,7 @@ assembled robot, **before the first walk**. Do the knees and hip yaws too.
 |---|---|
 | ID map, harness, lead lengths, current budget | #77 |
 | power lite on the robot: the J4–J8 rework on the built board (#342); the J3, J11 and J12 leads' routes and lengths; J12's landing pins on the General Driver; bring-up Parts 3 and 4; whether the protection board carries the get-up's 12 A (#371) | §9b, §12; #207, #342 |
-| the torso as printed: none of it has been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the pelvis's six blocked or missing screw seats, to correct before it is printed ([record](design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28)); the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed) | §7, §9 |
+| the torso as printed: none of it has been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the pelvis's two missing screw seats, to correct before it is printed ([record](design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28)); the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed) | §7, §9 |
 | the spacers' 3 mm under power lite (`PWRB_SOLDER_GAP`, assumed): check on the board | §9b |
 | how the protection board's leads reach power lite's W pads round the carrier (the CAD keeps 6 mm for them) | §9b |
 | the rear door's M3 thumbscrew head (assumed Ø12 × 8) and its insert | §10 |
