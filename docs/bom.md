@@ -296,20 +296,21 @@ arms), times the number of each part.
 **The build uses no washers.** The servo-case and the leg, arm and head
 printed-pilot screws are M2.5 flat-head self-tappers; the servo case holes take
 M2.5, not M3. The torso's parts are screwed together and to the boards into
-heat-set inserts (counted below from `cad/v6/torso_v9.py`), and power lite and
+heat-set inserts with machine screws (listed, and checked against the solids, by `cad/v6/torso_screws_v9.py`), and power lite and
 the Pi's standoffs are used as made.
 
 | fastener | qty | where | have |
 |---|---|---|---|
-| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **121** | side doors 2, leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, bearing housing to the pelvis 5, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
+| **M2.5 × 8 flat-head (90° countersunk) self-tapping**, stainless | **116** | side doors 2, leg links 24, ankle links 12, feet 12 (tabs 8, near-row bosses 4), yaw-carrier walls 16, neck floor to the neck tube 4, neck-servo stators 4, head face 4, girdle to deck 10, shoulder cheeks to the pods 8, shoulder servos 8, elbow grips 12 | **24 on hand** |
 | M2.5 × 5 flat-head self-tapping | 8 | yaw-servo stators: 2.6 mm through the cell ceiling, 2.4 mm into the idler-face holes (3.0 deep in the vendor STEP; an × 8 would bottom out) | |
 | M2.5 × 17 male-female standoff, 6 mm male | 4 | the Pi onto its four inserts in the bulkhead's bosses; the General Driver screws onto them | |
-| M2.5 × 6 pan, machine | 4 | the General Driver onto the Pi's standoffs | |
+| M2.5 × 6 pan, machine | 6 | the General Driver onto the Pi's standoffs 4; down through the frame's two feet into the pelvis 2 (the feet have no countersink) | |
 | 2 × 20 GPIO riser | 1 | the General Driver on the Pi, 17 mm board to board (`HAT_GAP`): part **open** | |
 | M2.5 heat-set insert (Hanglife M2.5 × OD 3.5 × L 4.0 on hand; hole 3.2 mm, 5.5 deep) | 31 | pelvis 7 (frame's feet 2, tray 4, bearing housing's front screw 1); tray 4 (bearing housing); frame 20 (carrier 4, Pi 4, tray 2, pelvis 2, roof 4, switch panel 2, front cover 2) | |
 | M3 heat-set insert (the kit's M3 × D4.6, 4–6 long; pilot 4.1 mm) | 1 | the rear door's thumbscrew, in the switch panel's boss | |
-| M2.5 screw, flat head (countersunk) for the frame, tray and deck | 18 | frame to pelvis 4 (2 down through the frame's feet, 2 up from inside the yaw cells), tray to pelvis 4 and to the bulkhead 2, roof 4, switch panel 2, front cover 2. **Length not fixed in the CAD: set it when the first parts are printed** | |
-| M2.5 × 12 machine | 4 | power lite, spacer and carrier into the frame's inserts, one at each of power lite's corners | |
+| **M2.5 × 6 flat-head (90° countersunk), machine** | 16 | into heat-set inserts: up from inside the yaw cells into the frame 2, tray to pelvis 4 and to the bulkhead 2, deck 4, switch panel 2, front cover 2 (`BODY_SCREW_L`; an × 8 bottoms out) | |
+| M2.5 × 8 flat-head (90° countersunk), machine | 5 | the bearing housing up into its inserts, tray 4 and pelvis 1 (a self-tapper does not fit an insert's thread) | |
+| M2.5 × 12 pan, machine | 4 | power lite, spacer and carrier into the frame's inserts, one at each of power lite's corners | |
 | M2 × 6 self-tapping flat head | 2 | `bms_holder_v9` onto the carrier's 1.6 mm pilots | |
 | M3 knurled thumbscrew | 1 | the rear door; head taken as 12 across × 8 tall (nominal): measure the one bought | |
 | M2 × 4 self-tap | 4 | Camera Module 3 onto the head face | |
@@ -329,8 +330,8 @@ the Pi's standoffs are used as made.
     leg-link idler pads 16, hip-yoke roll horns 8 and pitch idlers 8, shoulder
     horns 8, elbow idlers 8, head 4; **M3 × 8** at the hip-yoke roll idlers 8.
   - Buy a pack of each length.
-- **The armless variant** (`ARMS=0`, not a print target) would need 88 M2.5 × 8
-  flat-heads and 92 M3 disc screws (48 × M3×5, 36 × M3×6, 8 × M3×8).
+- **The armless variant** (`ARMS=0`, not a print target) would need 83 M2.5 × 8
+  self-tapping flat-heads and 92 M3 disc screws (48 × M3×5, 36 × M3×6, 8 × M3×8).
 - **Spares:** add about 20 % to every line, and buy the M2.5 × 8 flat-heads as a
   200-pack.
 
