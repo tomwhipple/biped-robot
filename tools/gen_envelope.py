@@ -69,9 +69,14 @@ KEYS = ("ext_cmd", "cmd_v_range", "cmd_w_range", "cmd_back_range",
 #   cmd_volume > 0   walks drawn from the whole volume (sim/cmd_kernel.py volume_cmd): every band
 #                    opens down to zero and reaches the volume's axes
 #   cmd_slew         the command slew's rates (vx, vy, wz): the firmware's cmdslew runs them
+#                    (a run trained without it can be given rates at deploy time: slew_override())
 # A volume-trained run's header and twin also carry the volume's planar ellipse (volume_axes()):
 # the robot holds (vx, vy) inside it (linkproto::clampToVolume, protocol.py clamp_to_volume).
 OPT_KEYS = ("cmd_volume", "cmd_slew")
+# What `make deploy CMD_SLEW=` accepts per channel (m/s^2, m/s^2, rad/s^2). The stop ramps at the
+# same rate, so a rate that is too low walks on after the stick is let go (0.24 m/s at 0.05 m/s^2:
+# 4.8 s), and one that is too high is no ramp (a full stick in one 20 ms tick): both are typos.
+SLEW_OVERRIDE_MIN, SLEW_OVERRIDE_MAX = 0.05, 50.0
 
 
 def env_defaults():
@@ -81,8 +86,36 @@ def env_defaults():
     return {k: sig[k].default for k in KEYS}
 
 
-def read_source(cfg, defaults=None):
-    """{key: value} and {key: "config" | "default"} for the KEYS."""
+def slew_override(cfg, spec):
+    """The slew rates `make deploy CMD_SLEW=vx,vy,wz` gives a run that trained without them (#266),
+    or None when nothing was given (None or "") or the run trained with exactly these rates. A bad
+    value, or rates other than the run's own, is a SystemExit: the policy knows its own ramp."""
+    if spec is None or spec == "":
+        return None
+    from cmd_kernel import parse_slew
+    try:
+        rates = parse_slew(spec)
+        if rates is None:
+            raise ValueError("no rates in %r" % (spec,))
+    except ValueError as e:
+        raise SystemExit("CMD_SLEW=%s: want three rates vx,vy,wz (m/s^2, m/s^2, rad/s^2): %s"
+                         % (spec, e))
+    if not all(SLEW_OVERRIDE_MIN <= r <= SLEW_OVERRIDE_MAX for r in rates):
+        raise SystemExit("CMD_SLEW=%s: each rate must be %g..%g"
+                         % (spec, SLEW_OVERRIDE_MIN, SLEW_OVERRIDE_MAX))
+    own = parse_slew(cfg.get("cmd_slew") or None)
+    if own is None:
+        return rates
+    if own != rates:
+        raise SystemExit("CMD_SLEW=%s: this run trained with its own command slew, cmd_slew %s in "
+                         "its config.json. Deploy it without CMD_SLEW."
+                         % (spec, ",".join("%g" % r for r in own)))
+    return None
+
+
+def read_source(cfg, defaults=None, cmd_slew=None):
+    """{key: value} and {key: "config" | "default"} for the KEYS. cmd_slew: rates given at deploy
+    time to a run trained without them (slew_override), recorded as "override"."""
     defaults = env_defaults() if defaults is None else defaults
     val, where = {}, {}
     for k in KEYS:
@@ -100,6 +133,9 @@ def read_source(cfg, defaults=None):
         from cmd_kernel import parse_slew
         val["cmd_slew"] = [float(x) for x in parse_slew(cfg["cmd_slew"])]
         where["cmd_slew"] = "config"
+    rates = slew_override(cfg, cmd_slew)
+    if rates is not None:
+        val["cmd_slew"], where["cmd_slew"] = [float(x) for x in rates], "override"
     return val, where
 
 
@@ -188,7 +224,14 @@ def write_header(path, profile, run, band, src, where):
     L.extend(policy_profile.guard_lines(profile, "cmd_envelope.h"))
     w("")
     slew = src.get("cmd_slew")
-    if slew:
+    if slew and where["cmd_slew"] == "override":
+        w("// OVERRIDE: the run trained WITHOUT a command slew. These rates were given at")
+        w("// deploy time (make deploy CMD_SLEW=%s, kept in" % ",".join(_fmt(x) for x in slew))
+        w("// firmware/deployed/policies.txt): the firmware's cmdslew rate-limits")
+        w("// (vx, vy, wz) ahead of the observation at them.")
+        w("#define LINKPROTO_CMD_SLEW 1")
+        w("")
+    elif slew:
         w("// The run trained with the command slew (cmd_slew, sim/cmd_kernel.py): the")
         w("// firmware's cmdslew rate-limits (vx, vy, wz) ahead of the observation at")
         w("// these rates. A run without it defines none of this, and the slew is off.")
@@ -225,7 +268,7 @@ def write_header(path, profile, run, band, src, where):
       % where["cmd_crouch_range"])
     w("inline constexpr float kCrouchMin = %s;" % fl(band["crouch_min"]))
     if slew:
-        w("// command slew, per control tick at most rate x dt   cmd_slew (config)")
+        w("// command slew, per control tick at most rate x dt   cmd_slew (%s)" % where["cmd_slew"])
         w("inline constexpr float kSlewVx = %s;  // m/s^2" % fl(slew[0]))
         w("inline constexpr float kSlewVy = %s;  // m/s^2" % fl(slew[1]))
         w("inline constexpr float kSlewWz = %s;  // rad/s^2" % fl(slew[2]))
@@ -403,6 +446,9 @@ def main():
                     help="write policy profile <name>'s set under "
                          "build/policy/<name>/ instead of the deployed "
                          "files (tools/policy_profile.py)")
+    ap.add_argument("--cmd-slew", default=None, metavar="VX,VY,WZ",
+                    help="command slew rates for a run trained without them "
+                         "(make deploy CMD_SLEW=; m/s^2, m/s^2, rad/s^2)")
     args = ap.parse_args()
     profile = policy_profile.check(args.profile)
     out = policy_profile.files(profile)
@@ -413,7 +459,7 @@ def main():
             "is held to (kEnvelopeRun in %s names the run now)."
             % os.path.relpath(out["envelope_h"], ROOT))
     run, cfg = load_config(args.run)
-    src, where = read_source(cfg)
+    src, where = read_source(cfg, cmd_slew=args.cmd_slew)
     band = bands(src)
     write_header(out["envelope_h"], profile, run, band, src, where)
     write_py(out["envelope_py"], profile, run, band, src, where)
@@ -426,7 +472,8 @@ def main():
         print("%-10s: %s" % (k, _fmt(v)))
     for k in OPT_KEYS:
         if k in src:
-            print("%-10s: %s" % (k, src[k]))
+            print("%-10s: %s%s" % (k, src[k], " (OVERRIDE: not trained with it)"
+                                   if where[k] == "override" else ""))
     print("from      : %s" % ", ".join(
         "%s=%s" % (k, where[k]) for k in ("cmd_v_range", "cmd_back_range",
                                           "cmd_vy_range", "cmd_w_range",
