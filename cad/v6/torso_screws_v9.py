@@ -60,12 +60,12 @@ def SCREWS():
     body = ("M2.5", "flat", V.BODY_SCREW_L)
     add("frame's feet, down into the pelvis", [(x, y, T.ZC + 3.2) for x, y in T.PEL_S],
         "M2.5", "pan", V.FOOT_SCREW_L, down, ["frame_v9"], "pelvis_v9", "insert")
-    add("cell ceilings, up into the frame", [(x, y, T.ZC - T.W) for x, y in T.PEL_F], *body, up, ["pelvis_v9"], "frame_v9", "insert")
     add("tray to the pelvis", [(T.TW[0], y, z) for y, z in T.TRAY_P], *body, fwd, ["tray_v9"], "pelvis_v9", "insert")
     add("tray to the bulkhead", [(T.TW[0], y, z) for y, z in T.TRAY_F], *body, fwd, ["tray_v9"], "frame_v9", "insert")
     add("deck to the frame", [(x, y, T.TOP) for x, y in T.ROOF_S], *body, down, ["roof_v9"], "frame_v9", "insert")
     add("switch panel to the frame", [(x, y, T.TOP) for x, y in T.PAN_S], *body, down, ["switch_panel_v9"], "frame_v9", "insert")
     add("front cover to the frame", [(T.XF + T.W, s * 54.8, T.FCZ) for s in (1, -1)], *body, aft, ["front_cover_v9"], "frame_v9", "insert")
+    add("front cover to the pelvis", [(T.XF + T.W, y, z) for y, z in T.COV_P], *body, aft, ["front_cover_v9"], "pelvis_v9", "insert")
     housing = [s["pos"] for s in H.SCREWS()]
     for part, front in (("tray_v9", False), ("pelvis_v9", True)):
         add(f"bearing housing to the {part[:-3]}", [p for p in housing if (p[:2] == V.YAW_HOUSING_SCREW_FRONT) == front],

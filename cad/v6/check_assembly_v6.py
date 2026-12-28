@@ -119,7 +119,7 @@ STATIC_PAIRS = [
     ("door_screw_mock", "rear_door_v9", "the thumbscrew through the door: must not intersect", None),
     ("door_screw_mock", "switch_panel_v9", "the thumbscrew in the panel's insert: must not intersect", None),
     ("front_cover_v9", "frame_v9", "front cover screwed to the frame: must not intersect", None),
-    ("front_cover_v9", "pelvis_v9", "front cover over the pelvis's ceiling", 0.15),
+    ("front_cover_v9", "pelvis_v9", "front cover screwed to the pelvis's front wall: must not intersect", None),
     ("sd_door_v9", "frame_v9", "microSD door screwed into its window: must not intersect", None),
     ("usb_door_v9", "frame_v9", "USB door screwed into its window: must not intersect", None),
     ("bms_carrier_v9", "frame_v9", "carrier on the frame's four bosses: must not intersect", None),
