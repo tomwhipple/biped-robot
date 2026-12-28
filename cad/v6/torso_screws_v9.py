@@ -15,7 +15,7 @@ plate, boss or hole that changes without its screw is found:
 
 check() fails a screw that has too little thread, that comes closer than
 FREE_MIN to what is behind it, whose insert's hole is blocked, whose head is proud of its countersink, or whose
-head or shank meets any other part or stand-in.
+head or shank meets any other part, stand-in or lead route.
 
     .venv/bin/python cad/v6/torso_screws_v9.py             # the table and the checks
     .venv/bin/python cad/v6/torso_screws_v9.py --markdown  # the table for the documents
@@ -224,6 +224,8 @@ def measure(sc, S):
     if sc["head"] == "pan":
         h = _cyl(sc, head[0] / 2, -head[2], -0.02)
         bad += [f"the head meets {n}" for n, s in N.items() if T.vol(h, s) > 0.02]
+        bad += [f"the head is in the way of the lead {n}" for n, p in T.lead_routes().items()
+                if any(T.vol(h, T._lead_rod(a, b)) > 0.02 for a, b in zip(p[1:-2], p[2:-1]))]
     return dict(sink=sink[0], clamp=clamp, gap=mouth - clamp, hole=hole, engage=engage, free=free, behind=what, problems=bad)
 
 

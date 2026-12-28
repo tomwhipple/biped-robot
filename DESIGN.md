@@ -331,7 +331,7 @@ the pelvis) stand on the sill and come out through the window.
 
 | print | what it is | printed |
 |---|---|---|
-| `pelvis_v9` (61.9 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
+| `pelvis_v9` (61.8 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
 | `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the inserts for four of the bearing housing's five screws | floor down |
 | `frame_v9` (63.9 g) | the bulkhead, the front bay's sides and the inserts for every board | as it stands |
 
@@ -349,8 +349,8 @@ flat heads, but pan heads in the frame's two feet. An × 8 bottoms out in the 5.
 holes. The bearing housing takes M2.5 × 8, power lite's corners M2.5 × 12.
 `cad/v6/torso_screws_v9.py` lists every joint and checks each length against the parts'
 solids; [the table](docs/design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28). As drawn,
-six screws of the pelvis have a blocked insert hole or no ceiling under the head, and
-`make check-cad` fails on them until its geometry is corrected.
+the two screws up from the yaw cells have no ceiling under the head, and
+`make check-cad` fails on them until that is corrected.
 
 **Board orientation** (the figure above; `cad/v6/torso_figures_v9.py`):
 

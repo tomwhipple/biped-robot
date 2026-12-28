@@ -392,17 +392,19 @@ def pelvis_v9():
     p -= box(x0 - 1, x0 + 4.5, -STRAP_HW - 1, STRAP_HW + 1, STRAP_Z[0] - 2.5, STRAP_Z[1] + STRAP_SLOT + 2.5)   # the strap turns here, behind the tray's bar
     for x, y in PEL_S:
         p += box(x0 + .5, x + 3.4, y - 3.4, y + 3.4, ZC - 9, ZC - .5)
-        p -= cyl_z(INS_D / 2, ZC - INS_DEPTH, ZC + 1, x, y)
     for x, y in PEL_F:
         p -= cyl_z(CLR / 2, ZC - W - 1, ZC + 1, x, y)
         p -= csk_z(x, y, ZC - W, -1)
     for y, z in TRAY_P:                                                # the tray's screws: inserts in its aft wall, ribs up to the ceiling
         p += box(x0 + .5, x0 + 7.4, y - 3.4, y + 3.4, z - 3.4, ZC - 1)
-        p -= cyl_x(INS_D / 2, x0 - 1, x0 + INS_DEPTH, y, z)
     hx, hy = V.YAW_HOUSING_SCREW_FRONT                                 # the bearing housing's front screw: a fin off the front wall, flared to its boss
     p += box(hx - 4.2, x1 - .5, -10.4, -7.6, ZB, ZC - 1)
     p += wedge_x([(-10.4, ZB), (4.2, ZB), (4.2, ZB + 6.5), (-7.6, ZB + 20.8), (-10.4, ZB + 20.8)], hx - 4.2, hx + 4.2)
     p -= cyl_z(INS_D / 2, ZB - 1, ZB + INS_DEPTH, hx, hy)
+    for x, y in PEL_S:                                                 # the insert holes last: the ribs above run through each other's
+        p -= cyl_z(INS_D / 2, ZC - INS_DEPTH, ZC + 1, x, y)
+    for y, z in TRAY_P:
+        p -= cyl_x(INS_D / 2, x0 - 1, x0 + INS_DEPTH, y, z)
     return p
 
 
@@ -759,7 +761,8 @@ def lead_routes():
     j = [_jst(k) for k in range(5)]
     down = lambda p: [p, (xa, p[1], p[2]), (xa, yp, p[2]), (xa, yp, zp)]
     return {
-        "J4 -> R hip yaw": down(j[0]) + [(-4.3, yp, zp), (-4.3, -46.0, zp), (9.0, -46.0, -28.0), yaw(-1)],
+        "J4 -> R hip yaw": down(j[0]) + [(-4.3, yp, ZC + 7.0), (-4.3, -46.0, ZC + 7.0),   # over the feet's screw heads
+                                          (9.0, -46.0, -28.0), yaw(-1)],
         "J6 -> L hip yaw": down(j[2]) + [(-7.0, yp, zp), (-7.0, yp, -28.0), (9.0, 47.0, -28.0), yaw(1)],
         "J5 -> neck": [j[1], (xa, j[1][1], j[1][2]), (xa, 39.5, j[1][2]), (xa, 39.5, 33.0), (-33.0, 39.5, 33.0), (-33.0, 39.5, zt),
                        (xg, 39.5, zt), (xg, 39.5, 41.0), (xg, 2.0, 41.0), neck],
