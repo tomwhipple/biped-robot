@@ -254,7 +254,7 @@ measured from the vendor's STEP model (`cad/vendor/ST3215.step`). Print list:
     takes the thrust. Both seats get retaining compound.
   - **The housing** is one print for both hips: two skirts joined by a bridge,
     and a rear bar reaching y ±49.5, screwed up under the pelvis with five
-    M2.5 × 8 into its pilot bosses (§5.3): four through the rear bar, one
+    M2.5 × 8 into heat-set inserts in the tray and the pelvis (§5.3): four through the rear bar, one
     through the bridge, on the centre line, into the front web's boss. It is
     not part of the pelvis print because the yaw servo goes up into its cell
     through the space it occupies (the servo's cable end reaches 35.1 mm from
@@ -343,6 +343,15 @@ pelvis's aft wall and two into the bulkhead, all from inside the tray, before
 the pack. The strap is threaded through a window in the pelvis's aft wall
 before the tray goes on.
 
+**Screws.** Every screw into the frame, the tray, the pelvis's ceiling, the deck, the
+switch panel and the front cover is an M2.5 × 6 machine screw into a heat-set insert:
+flat heads, but pan heads in the frame's two feet. An × 8 bottoms out in the 5.5 mm
+holes. The bearing housing takes M2.5 × 8, power lite's corners M2.5 × 12.
+`cad/v6/torso_screws_v9.py` lists every joint and checks each length against the parts'
+solids; [the table](docs/design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28). As drawn,
+six screws of the pelvis have a blocked insert hole or no ceiling under the head, and
+`make check-cad` fails on them until its geometry is corrected.
+
 **Board orientation** (the figure above; `cad/v6/torso_figures_v9.py`):
 
 - **Pi 4B**: parts forward, the 40-pin header along its top edge, USB and
@@ -416,7 +425,7 @@ about 124 mm to the deck: a longer ribbon than the stock one is probably needed.
 
 `torso_v9.py` checks that every part is one solid, none overlaps another, every
 removal path is clear, both toggles have finger room and the six lead routes
-pass; `make check-cad` passes with and without arms.
+pass. `make check-cad` adds the swept checks and the screws.
 
 **Assumed, to measure on the parts:** the 3 mm solder gap under power lite; the
 M3 thumbscrew's head (12 mm across, 8 tall, nominal); the protection board's bare
