@@ -499,6 +499,119 @@ void testGraceLimits() {
     }
 }
 
+// The stop grace (#266): pose waits for the coasting gait clock after a walk command ends,
+// for at most pose_grace_ms; every other criterion does not. Off (0) is the guard as it was.
+struct Stop {
+    Trip trip = Trip::kNone;
+    uint32_t at = 0;             // ms after the walk command ended
+    bool deferred = false;
+};
+// 1 s of walk, then the stand: the clock coasts for coast_ms, the L knee's target is `deg` off
+// the stand from from_ms to to_ms after the command ended.
+Stop stopRun(uint32_t grace_ms, uint32_t coast_ms, uint32_t from_ms, uint32_t to_ms,
+             float deg = 50.0f, float gyro = 0.0f, float tilt = 0.0f) {
+    Detector d;
+    Rig r;
+    r.stand_cmd = false;
+    r.walking = true;
+    const auto in = [&](bool coasting) {
+        Input i = r.in();
+        i.pose_grace_ms = grace_ms;
+        i.clock_coasting = coasting;
+        return i;
+    };
+    for (uint32_t t = 0; t < 1000; t += kDt) CHECK(d.update(in(false), kDt) == Trip::kNone);
+    r.stand_cmd = true;
+    r.gyro[0] = gyro;
+    r.tilt(tilt);
+    Stop s;
+    for (uint32_t t = 0; t < 4000; t += kDt) {
+        r.target[3] = (t >= from_ms && t < to_ms) ? -deg * kDeg : 0.0f;
+        s.trip = d.update(in(t < coast_ms), kDt);
+        if (s.trip != Trip::kNone) {
+            s.at = t;
+            break;
+        }
+    }
+    s.deferred = d.poseDeferred();
+    return s;
+}
+
+void testStopGrace() {
+    CHECK_EQ(Input{}.pose_grace_ms, 0u);
+    CHECK(!Input{}.clock_coasting);
+    {   // the robot's 2026-11-10 stop: 20 ticks over the limit from +80 ms, the clock there at
+        // +500 ms. As flashed it trips; with the grace it does not, and says it would have
+        const Stop off = stopRun(0, 500, 80, 480);
+        CHECK(off.trip == Trip::kPose && off.at == 380u && !off.deferred);
+        const Stop on = stopRun(600, 500, 80, 480);
+        CHECK(on.trip == Trip::kNone && on.deferred);
+        CHECK(!stopRun(600, 500, 80, 380).deferred);           // 15 ticks: would not have tripped
+    }
+    {   // the leg never comes back: 300 ms after the clock has arrived ...
+        const Stop a = stopRun(600, 500, 0, 9999);
+        CHECK(a.trip == Trip::kPose && a.at == 800u);
+        // ... or after the bound, with a clock that never arrives
+        const Stop b = stopRun(600, 99999, 0, 9999);
+        CHECK(b.trip == Trip::kPose && b.at == 900u);
+        // ... and 300 ms after the command ended when nothing coasts (standclock run / freeze)
+        const Stop c = stopRun(600, 0, 0, 9999);
+        CHECK(c.trip == Trip::kPose && c.at == 300u);
+    }
+    {   // the 2026-11-06 failure: back at the stand, then off it again from +1360 ms. Not delayed
+        const Stop off = stopRun(0, 140, 1360, 9999, 90.0f);
+        const Stop on = stopRun(flailguard::kPoseGraceMaxMs, 140, 1360, 9999, 90.0f);
+        CHECK(off.trip == Trip::kPose && on.trip == Trip::kPose);
+        CHECK_EQ(off.at, 1660u);
+        CHECK_EQ(on.at, off.at);
+    }
+    {   // rate and tilt inside the grace: the same tick with and without it
+        const Stop r0 = stopRun(0, 1000, 0, 200, 50.0f, 5.0f);
+        const Stop r1 = stopRun(1000, 1000, 0, 200, 50.0f, 5.0f);
+        CHECK(r0.trip == Trip::kRate && r1.trip == Trip::kRate && r0.at == r1.at);
+        const Stop t0 = stopRun(0, 1000, 0, 200, 50.0f, 0.0f, 25.0f);
+        const Stop t1 = stopRun(1000, 1000, 0, 200, 50.0f, 0.0f, 25.0f);
+        CHECK(t0.trip == Trip::kTilt && t1.trip == Trip::kTilt && t0.at == t1.at && t1.at == 200u);
+    }
+    {   // chatter inside the grace
+        Detector d;
+        Rig r;
+        r.stand_cmd = false;
+        const auto tick = [&](int k) {
+            for (int j = 0; j < kN; ++j) r.raw[j] = (k & 1 ? 0.15f : -0.15f);
+            Input i = r.in();
+            i.pose_grace_ms = 1000;
+            i.clock_coasting = true;
+            return d.update(i, kDt);
+        };
+        CHECK(tick(0) == Trip::kNone);
+        r.stand_cmd = true;
+        Trip got = Trip::kNone;
+        for (int k = 1; k < 20 && got == Trip::kNone; ++k) got = tick(k);
+        CHECK(got == Trip::kChatter);
+    }
+    {   // only a stop opens it: an armed stand with a running clock is judged as always, and a
+        // closed grace does not open again when the clock moves
+        Detector d;
+        Rig r;
+        r.target[3] = 50.0f * kDeg;
+        Input i = r.in();
+        i.pose_grace_ms = 1000;
+        i.clock_coasting = true;
+        for (int k = 0; k < 15; ++k) CHECK(d.update(i, kDt) == Trip::kNone);
+        CHECK(d.update(i, kDt) == Trip::kPose);
+        d.reset();
+        i.stand_cmd = false;
+        CHECK(d.update(i, kDt) == Trip::kNone);
+        i.stand_cmd = true;
+        i.clock_coasting = false;
+        CHECK(d.update(i, kDt) == Trip::kNone);               // closed on this tick
+        i.clock_coasting = true;
+        for (int k = 1; k < 15; ++k) CHECK(d.update(i, kDt) == Trip::kNone);
+        CHECK(d.update(i, kDt) == Trip::kPose);
+    }
+}
+
 // HeadingHold (Tom 2026-11-06: "IMU feedback to keep the robot walking in a straight line"):
 // the reference is the heading at the walk's start, advanced by the commanded turn; the
 // correction opposes the error, clamped; nothing at a stand; quaternion yaw and wrap.
@@ -601,6 +714,7 @@ int main() {
     testWalkRecovery();
     testWalkRate();
     testGraceLimits();
+    testStopGrace();
     testHeadingHold();
     return testutil::report("test_flailguard");
 }

@@ -814,6 +814,7 @@ void ctrlTask(void*) {
         // must see the frozen clock here too, or the stand obs oscillate in
         // a way training never produced); any other run follows the
         // `standclock` option (shared.h g_stand_clock; default: as trained).
+        const float phase_was = g_clock.phase();
         obs::tickGaitClock(g_clock, in.cmd,
                            static_cast<obs::StandClock>(g_stand_clock.load()),
                            g_stand_phase.load());
@@ -954,6 +955,10 @@ void ctrlTask(void*) {
                             fabsf(lift) < 0.5f && fabsf(cmd_at(3, 1.0f) - 1.0f) <= 0.05f &&
                             fabsf(cmd_at(5, 0.0f)) <= 0.005f && fabsf(cmd_at(6, 0.0f)) <= 0.005f;
             fin.pose_armed = g_ramp_ticks >= kArmRampTicks;
+            // The stop grace (flailguard.h, `flail stopgrace`; 0 = off, the boot state).
+            fin.pose_grace_ms = g_flail_stop_grace_ms.load();
+            fin.clock_coasting = g_clock.phase() != phase_was &&
+                static_cast<obs::StandClock>(g_stand_clock.load()) == obs::StandClock::kCoast;
             fin.walking = g_walkrec.walkingRecent();
             fin.imu_valid = s.valid;
             fin.up = s.up;
@@ -962,7 +967,10 @@ void ctrlTask(void*) {
             flailguard::Detector& det = full ? g_flail : g_flail_grace;
             const flailguard::Trip trip =
                 det.update(fin, static_cast<uint32_t>(kTickUs / 1000));
-            if (trip != flailguard::Trip::kNone && full && g_walkrec.onTrip()) {
+            // A tilt trip after a pose trip the stop grace deferred holds, as the second trip
+            // of the run it would have been without the grace.
+            const bool second = trip == flailguard::Trip::kTilt && g_flail.poseDeferred();
+            if (trip != flailguard::Trip::kNone && full && !second && g_walkrec.onTrip()) {
                 g_flail_grace.reset();                  // the grace judges tilt from fresh
                 g_flail_walk_trip.store(static_cast<uint8_t>(trip));
                 g_flail_walk_value.store(g_flail.tripValue());

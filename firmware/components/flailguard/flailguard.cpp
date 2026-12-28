@@ -65,6 +65,8 @@ void Detector::reset() {
     ticks_ = 0;
     pose_run_ms_ = tilt_run_ms_ = 0;
     pose_cand_ = tilt_cand_ = false;
+    stopping_ = pose_deferred_ = false;
+    stop_ms_ = 0;
     rate_ema_ = chatter_ema_ = 0.0f;
     have_prev_ = false;
     peak_rate_ = peak_chatter_ = peak_pose_deg_ = peak_tilt_deg_ = 0.0f;
@@ -142,6 +144,20 @@ Trip Detector::update(const Input& in, uint32_t dt_ms) {
     }
 
     // -- pose: the written targets vs the stand, at the stand command ------
+    // The stop grace (flailguard.h): opened by a walk command, running from the first stand tick
+    // while the clock coasts, at most pose_grace_ms. When it closes, the hold starts from zero.
+    if (!in.stand_cmd) {
+        stopping_ = in.pose_grace_ms > 0;
+        stop_ms_ = 0;
+    } else if (stopping_) {
+        if (in.clock_coasting && stop_ms_ < in.pose_grace_ms) {
+            stop_ms_ += dt_ms;
+        } else {
+            stopping_ = false;
+            pose_cand_ = false;
+            pose_run_ms_ = 0;
+        }
+    }
     if (in.stand_cmd && in.pose_armed && in.target != nullptr && in.stand != nullptr &&
         in.pose_limit != nullptr && n > 0) {
         bool over = false;
@@ -169,8 +185,10 @@ Trip Detector::update(const Input& in, uint32_t dt_ms) {
                 pose_cand_ = true;
                 pose_run_ms_ = 0;
             }
-            if (hit == Trip::kNone && (L_.criteria & kCritPose) &&
-                pose_run_ms_ >= L_.pose_hold_ms) {
+            if (stopping_) {
+                pose_deferred_ = pose_deferred_ || pose_run_ms_ >= L_.pose_hold_ms;
+            } else if (hit == Trip::kNone && (L_.criteria & kCritPose) &&
+                       pose_run_ms_ >= L_.pose_hold_ms) {
                 hit = Trip::kPose;
                 hit_value = worst_deg;
                 hit_joint = worst_j;
