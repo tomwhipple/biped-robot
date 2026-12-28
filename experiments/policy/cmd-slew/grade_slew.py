@@ -9,8 +9,8 @@ walking probes also carry the loop gain of x15-margin/grade_gain.py. Everything 
     GRADE_PLANT_TERMS="sag_L=6.4,sag_R=2.9" JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= WORKERS=12 \
     python experiments/policy/cmd-slew/grade_slew.py 8 out.json runs
 
-The firmware itself runs the slew only when `make deploy` finds rates in the run's config.json
-(tools/gen_envelope.py), so a stock student graded here is not yet what a deploy of it would do.
+The firmware runs the slew when `make deploy` finds rates in the run's config.json, or is given them for a
+run trained without (`make deploy RUN=<run> CMD_SLEW=0.5,0.4,1.5`): that deploy is what is graded here.
 """
 import os
 import sys

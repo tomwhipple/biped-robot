@@ -2,7 +2,8 @@
 
 What is committed is each set's INPUTS, never its generated files:
 
-    firmware/deployed/policies.txt          the sets: name, run, net format
+    firmware/deployed/policies.txt          the sets: name, run, net format, and the
+                                            command slew given at deploy time, if any
     firmware/deployed/runs/<run>/           config.json + params.pkl, copied
                                             from sim/runs/<run>/ by `make deploy`
     firmware/deployed/q8/<set>.npz          an int8 set's quantized kernels
@@ -38,6 +39,7 @@ or the command envelope (link/protocol.py) follows $BIMO_POLICY.
 
     python tools/policy_profile.py gen envelope|net <set>    (what make runs)
     python tools/policy_profile.py deploy --run <run> [--profile <set>] [--quant int8]
+                                       [--cmd-slew vx,vy,wz]
 """
 import argparse
 import os
@@ -109,17 +111,35 @@ def files(profile=None):
 
 def read_manifest(path=MANIFEST):
     """{set: (run, quant)} in file order."""
+    return {s: (run, quant) for s, (run, quant, _) in _read_lines(path).items()}
+
+
+def read_slew_overrides(path=MANIFEST):
+    """{set: "vx,vy,wz"} for the sets whose run was given a command slew at deploy time
+    (`make deploy CMD_SLEW=`, #266); a set without one is absent."""
+    return {s: slew for s, (_, _, slew) in _read_lines(path).items() if slew}
+
+
+SLEW_FIELD = "cmd_slew="      # the manifest's optional fourth field
+
+
+def _read_lines(path):
+    """{set: (run, quant, slew override or None)} in file order."""
     out = {}
     with open(path) as f:
         for n, line in enumerate(f, 1):
             line = line.split("#", 1)[0].split()
             if not line:
                 continue
+            slew = None
+            if len(line) == 4 and len(line[3]) > len(SLEW_FIELD) and line[3].startswith(SLEW_FIELD):
+                slew = line.pop()[len(SLEW_FIELD):]
             if len(line) != 3 or line[2] not in ("float", "int8"):
-                raise SystemExit(f"{path}:{n}: want `<set> <run> float|int8`")
+                raise SystemExit(f"{path}:{n}: want `<set> <run> float|int8 "
+                                 f"[{SLEW_FIELD}vx,vy,wz]`")
             if line[0] != DEPLOYED:
                 check(line[0])
-            out[line[0]] = (line[1], line[2])
+            out[line[0]] = (line[1], line[2], slew)
     return out
 
 
@@ -268,7 +288,9 @@ def gen(stage, set_, q8_save=False, pin=False):
     prof = [] if set_ == DEPLOYED else ["--profile", set_]
     out = files(None if set_ == DEPLOYED else set_)
     if stage == "envelope":
-        _run(_tool("gen_envelope.py") + ["--run", rdir] + prof)
+        slew = read_slew_overrides().get(set_)
+        _run(_tool("gen_envelope.py") + ["--run", rdir] + prof
+             + (["--cmd-slew=" + slew] if slew else []))
         pin_or_verify(stage, set_, pin)
         return
     if stage != "net":
@@ -286,8 +308,9 @@ def gen(stage, set_, q8_save=False, pin=False):
     pin_or_verify(stage, set_, pin)
 
 
-def write_manifest(sets, path=MANIFEST):
-    """Rewrite the set lines of the manifest, keeping its comment header."""
+def write_manifest(sets, path=MANIFEST, slews=None):
+    """Rewrite the set lines of the manifest, keeping its comment header. slews: {set: "vx,vy,wz"}
+    given at deploy time, a fourth field on those sets' lines only."""
     head = []
     with open(path) as f:
         for line in f:
@@ -296,17 +319,35 @@ def write_manifest(sets, path=MANIFEST):
             head.append(line)
     w = max([12] + [len(s) + 2 for s in sets])
     wr = max([32] + [len(r) + 2 for r, _ in sets.values()])
-    body = ["%s%s%s\n" % (s.ljust(w), r.ljust(wr), q)
+    slews = slews or {}
+    body = ["%s%s%s%s\n" % (s.ljust(w), r.ljust(wr), q,
+                            "  " + SLEW_FIELD + slews[s] if s in slews else "")
             for s, (r, q) in sets.items()]
     with open(path, "w") as f:
         f.writelines(head + body)
 
 
-def deploy(run, profile=None, quant=None):
+def check_slew(src, cmd_slew):
+    """The slew override a deploy of the run directory `src` records ("vx,vy,wz"), or None."""
+    import json
+    if not cmd_slew:
+        return None
+    import gen_envelope
+    with open(os.path.join(src, "config.json")) as f:
+        rates = gen_envelope.slew_override(json.load(f), cmd_slew)
+    if rates is None:
+        print("CMD_SLEW=%s: the run trained with these rates; no override recorded" % cmd_slew)
+        return None
+    return ",".join("%.9g" % r for r in rates)
+
+
+def deploy(run, profile=None, quant=None, cmd_slew=None):
     """Point a set at a run: copy the run's inputs into firmware/deployed/,
     rewrite its manifest line, generate the set (an int8 one quantized on
     today's plant) and pin its headers' bytes. `make deploy` then runs `make
-    policy`, which rebuilds it from the committed inputs against the pins."""
+    policy`, which rebuilds it from the committed inputs against the pins.
+    cmd_slew ("vx,vy,wz"): command slew rates for a run trained without them (#266). Every deploy
+    of a set states them again: without cmd_slew the set gets what its run's config.json says."""
     profile = check(profile)
     set_ = set_name(profile)
     src = run if os.sep in run else os.path.join(ROOT, "sim", "runs", run)
@@ -323,19 +364,28 @@ def deploy(run, profile=None, quant=None):
     if quant == "int8" and profile is None:
         raise SystemExit("--quant int8 is for a policy PROFILE's net: the "
                          "deployed set stays float")
+    for f in RUN_FILES:
+        if not os.path.exists(os.path.join(src, f)):
+            raise SystemExit(f"{os.path.join(src, f)} missing: nothing to deploy")
+    slew = check_slew(src, cmd_slew)     # refuses before anything is written
+    slews = read_slew_overrides()
+    old = slews.pop(set_, None)
+    if slew:
+        slews[set_] = slew
+        print("%s: command slew OVERRIDE %s (the run trained without one)" % (set_, slew))
+    elif old:
+        print("%s: the command slew override %s is dropped (no CMD_SLEW)" % (set_, old))
     dst = run_inputs(name)
     os.makedirs(dst, exist_ok=True)
     for f in RUN_FILES:
         p = os.path.join(src, f)
-        if not os.path.exists(p):
-            raise SystemExit(f"{p} missing: nothing to deploy")
         q = os.path.join(dst, f)
         if not (os.path.exists(q) and os.path.samefile(p, q)):
             shutil.copy2(p, q)
     sets[set_] = (name, quant)
     if set_ == DEPLOYED:   # the deployed set stays the first line
         sets = {DEPLOYED: sets.pop(DEPLOYED), **sets}
-    write_manifest(sets)
+    write_manifest(sets, slews=slews)
     # inputs no set uses any more leave with the deploy
     used = {r for r, _ in sets.values()}
     for r in os.listdir(RUN_INPUTS):
@@ -365,12 +415,15 @@ def main():
                    help="the set to point (default: the deployed one)")
     d.add_argument("--quant", choices=("float", "none", "int8"), default=None,
                    help="the net format (default: what the set already is)")
+    d.add_argument("--cmd-slew", default=None, metavar="VX,VY,WZ",
+                   help="command slew rates for a run trained without them "
+                        "(m/s^2, m/s^2, rad/s^2; default: the run's own, if any)")
     sub.add_parser("sets", help="print the set names, one per line")
     a = ap.parse_args()
     if a.cmd == "gen":
         gen(a.stage, a.set)
     elif a.cmd == "deploy":
-        deploy(a.run, a.profile, a.quant)
+        deploy(a.run, a.profile, a.quant, a.cmd_slew)
     else:
         print("\n".join(read_manifest()))
 
