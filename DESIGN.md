@@ -331,14 +331,13 @@ the pelvis) stand on the sill and come out through the window.
 
 | print | what it is | printed |
 |---|---|---|
-| `pelvis_v9` (61.8 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
+| `pelvis_v9` (62.2 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
 | `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the inserts for four of the bearing housing's five screws | floor down |
-| `frame_v9` (63.9 g) | the bulkhead, the front bay's sides and the inserts for every board | as it stands |
+| `frame_v9` (63.7 g) | the bulkhead, the front bay's sides and the inserts for every board | as it stands |
 
-The frame goes to the pelvis with two screws down through its feet into
-pelvis inserts and two up from inside the yaw cells into frame inserts; the
-frame therefore goes on before the yaw servos, and the yaw servos come out
-before the frame can. The tray goes on with four screws into inserts in the
+The frame goes to the pelvis with two screws down through its feet at the
+bulkhead, and its front end is held down by the front cover, which is screwed
+to the frame and to the pelvis's front wall. The tray goes on with four screws into inserts in the
 pelvis's aft wall and two into the bulkhead, all from inside the tray, before
 the pack. The strap is threaded through a window in the pelvis's aft wall
 before the tray goes on.
@@ -348,9 +347,7 @@ switch panel and the front cover is an M2.5 × 6 machine screw into a heat-set i
 flat heads, but pan heads in the frame's two feet. An × 8 bottoms out in the 5.5 mm
 holes. The bearing housing takes M2.5 × 8, power lite's corners M2.5 × 12.
 `cad/v6/torso_screws_v9.py` lists every joint and checks each length against the parts'
-solids; [the table](docs/design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28). As drawn,
-the two screws up from the yaw cells have no ceiling under the head, and
-`make check-cad` fails on them until that is corrected.
+solids; [the table](docs/design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28).
 
 **Board orientation** (the figure above; `cad/v6/torso_figures_v9.py`):
 
@@ -385,8 +382,9 @@ carrier; they are fitted before the carrier goes in.
   the girdle. To change the pack: undo the thumbscrew, tip the door out and
   lift it, pull the XT60 off sideways and the balance plug, undo the strap and
   draw the pack straight aft.
-- **Front cover** (`front_cover_v9`, 27.9 g): two M2.5 screws, one in the middle
-  of each side edge. The boards come out of the front.
+- **Front cover** (`front_cover_v9`, 32.2 g): two M2.5 screws into the frame, one in the middle
+  of each side edge, and two through its lower edge into the pelvis: it is what holds
+  the frame's front end against the arms' pull. The boards come out of the front.
 - **Side doors**: `sd_door_v9` (right, the microSD) and `usb_door_v9` (left, the
   Pi's USB and Ethernet) close windows in the front bay's sides: a lip at the
   middle of the top edge hooks behind the wall, and one M2.5 × 8 self-tapping
@@ -564,9 +562,9 @@ The robot as drawn, from the CAD-inertial plant
 
 | | |
 |---|---|
-| robot | ≈ 2.49 kg (the plant: 2.490 kg) |
+| robot | ≈ 2.50 kg (the plant: 2.502 kg) |
 | servos | 15 × 55 g + 2 × 74.5 g = 974 g |
-| printed parts | 1024 g in the rollup, of which the torso's eleven prints 309 g: pelvis 61.9 g, tray 44.7 g, frame 63.9 g, roof 23.3 g, switch panel 7.3 g, rear door 54.6 g, front cover 27.9 g, carrier 18.9 g, holder 2.1 g, SD plug 0.8 g, USB plug 3.9 g; bearing housing 24.5 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
+| printed parts | 1036 g in the rollup, of which the torso's eleven prints 322 g: pelvis 62.2 g, tray 45.9 g, frame 63.7 g, roof 23.3 g, switch panel 7.3 g, rear door 59.5 g, front cover 32.2 g, carrier 18.8 g, holder 3.4 g, SD door 0.8 g, USB door 4.5 g; bearing housing 24.5 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
 | hip-yaw bearings | 100 g (2 × 6810-2RS) |
 | pack, boards, protection board and wiring | 392 g in the rollup; the pack alone 205 g (weighed) |
 

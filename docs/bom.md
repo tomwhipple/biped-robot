@@ -306,9 +306,9 @@ the Pi's standoffs are used as made.
 | M2.5 × 17 male-female standoff, 6 mm male | 4 | the Pi onto its four inserts in the bulkhead's bosses; the General Driver screws onto them | |
 | M2.5 × 6 pan, machine | 6 | the General Driver onto the Pi's standoffs 4; down through the frame's two feet into the pelvis 2 (the feet have no countersink) | |
 | 2 × 20 GPIO riser | 1 | the General Driver on the Pi, 17 mm board to board (`HAT_GAP`): part **open** | |
-| M2.5 heat-set insert (Hanglife M2.5 × OD 3.5 × L 4.0 on hand; hole 3.2 mm, 5.5 deep) | 31 | pelvis 7 (frame's feet 2, tray 4, bearing housing's front screw 1); tray 4 (bearing housing); frame 20 (carrier 4, Pi 4, tray 2, pelvis 2, roof 4, switch panel 2, front cover 2) | |
+| M2.5 heat-set insert (Hanglife M2.5 × OD 3.5 × L 4.0 on hand; hole 3.2 mm, 5.5 deep) | 31 | pelvis 9 (frame's feet 2, tray 4, bearing housing's front screw 1, front cover 2); tray 4 (bearing housing); frame 18 (carrier 4, Pi 4, tray 2, roof 4, switch panel 2, front cover 2) | |
 | M3 heat-set insert (the kit's M3 × D4.6, 4–6 long; pilot 4.1 mm) | 1 | the rear door's thumbscrew, in the switch panel's boss | |
-| **M2.5 × 6 flat-head (90° countersunk), machine** | 16 | into heat-set inserts: up from inside the yaw cells into the frame 2, tray to pelvis 4 and to the bulkhead 2, deck 4, switch panel 2, front cover 2 (`BODY_SCREW_L`; an × 8 bottoms out) | |
+| **M2.5 × 6 flat-head (90° countersunk), machine** | 16 | into heat-set inserts: tray to pelvis 4 and to the bulkhead 2, deck 4, switch panel 2, front cover to the frame 2 and to the pelvis 2 (`BODY_SCREW_L`; an × 8 bottoms out) | |
 | M2.5 × 8 flat-head (90° countersunk), machine | 5 | the bearing housing up into its inserts, tray 4 and pelvis 1 (a self-tapper does not fit an insert's thread) | |
 | M2.5 × 12 pan, machine | 4 | power lite, spacer and carrier into the frame's inserts, one at each of power lite's corners | |
 | M2 × 6 self-tapping flat head | 2 | `bms_holder_v9` onto the carrier's 1.6 mm pilots | |

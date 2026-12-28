@@ -1,9 +1,7 @@
 """Every screw of torso v9 fits the joint it is drawn in (cad/v6/torso_screws_v9.py, #405).
 
 The stacks are measured in the parts' solids, so these fail when a plate, a
-boss or a hole changes and its screw does not. One joint of the pelvis has no
-seat as drawn (OPEN): a strict expected failure, so the mark has to go when it
-is corrected.
+boss or a hole changes and its screw does not.
 """
 import os
 import sys
@@ -19,9 +17,6 @@ import torso_screws_v9 as X  # noqa: E402
 
 T, V = X.T, X.V
 
-OPEN = {
-    "cell ceilings, up into the frame": "the window for the servo's back-cover platform takes the ceiling the heads seat on",
-}
 JOINTS = list(dict.fromkeys(s["joint"] for s in X.SCREWS()))
 
 
@@ -38,8 +33,7 @@ def problems(joint, S, **change):
     return [p for s in screws(joint, **change) for p in X.measure(s, S)["problems"]]
 
 
-@pytest.mark.parametrize("joint", [pytest.param(j, marks=pytest.mark.xfail(strict=True, reason=OPEN[j])) if j in OPEN else j
-                                   for j in JOINTS])
+@pytest.mark.parametrize("joint", JOINTS)
 def test_screw_fits(joint, solids):
     assert not problems(joint, solids)
 
@@ -56,7 +50,8 @@ def test_a_rib_through_an_insert_hole_is_found(solids):
 @pytest.mark.parametrize("length", [4.0, 8.0])
 def test_another_length_does_not_fit(length, solids):
     """An x 4 has too little thread, an x 8 bottoms out: the tray, the deck, the panel, the cover."""
-    for joint in ("tray to the bulkhead", "deck to the frame", "switch panel to the frame", "front cover to the frame"):
+    for joint in ("tray to the bulkhead", "deck to the frame", "switch panel to the frame", "front cover to the frame",
+                  "front cover to the pelvis"):
         assert problems(joint, solids, length=length), joint
 
 
