@@ -81,14 +81,16 @@ def yaw_bearing_housing():
 
 def SCREWS():
     """The five housing screws, pelvis-local: M2.5 x 8 flat heads driven UP
-    from below through the bar or the bridge into the pelvis's pilot bosses. `pos` is the
+    from below through the bar or the bridge into heat-set inserts, so machine
+    screws (torso_v8, the robot on the bench, has pilots there and takes
+    self-tappers). `pos` is the
     head's bearing face (the bar's underside), `axis` points head to tip,
     `bite` is the thread in the pelvis."""
     z1 = V.YAW_HOUSING_Z[1]
     zt = z1 - V.YAW_HOUSING_EAR_T
     L = V.YAW_HOUSING_SCREW_L
     return [dict(name=f"housing_{hx:+.0f}_{hy:+.0f}",
-                 kind=f"M2.5x{L:.0f} self-tap, flat head (bearing housing up into the pelvis)",
+                 kind=f"M2.5x{L:.0f} flat head, machine (bearing housing up into the heat-set inserts of tray_v9 and pelvis_v9)",
                  pos=(hx, hy, zt), axis=(0, 0, 1), length=L, bite=L - V.YAW_HOUSING_EAR_T)
             for hx, hy in V.YAW_HOUSING_SCREWS]
 
