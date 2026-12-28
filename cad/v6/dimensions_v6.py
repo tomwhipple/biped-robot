@@ -737,6 +737,24 @@ PCM_BARE = {"left": [(0.0, 13.0), (21.0, 27.0)],      # py spans (C1/C2 at 14-21
             "right": [(5.0, 11.5), (18.0, 29.0)],     # py spans (B4 below 4, R26/R27 at 12-17, T2 above 30)
             "bottom": [(0.0, 12.0), (40.0, 46.5)],    # px spans (bus strip 12-39, B- 31.5-39.5, J1 from 47)
             "top": [(34.5, 46.0)]}                    # px spans (bus strip to 34, T1 from 46.5)
+# The torso's screws: lengths as sold (a flat head's length includes its head).
+# cad/v6/torso_screws_v9.py lists every joint and checks each length against the
+# stack it finds in the solids.
+BODY_SCREW_L = 6.0                            # M2.5 flat head, machine: frame, tray, deck, switch panel, front cover. An x 8 bottoms out in the 5.5 deep holes
+FOOT_SCREW_L = 6.0                            # M2.5 PAN head, machine: down through the frame's two feet, which have no countersink
+CARRIER_SCREW_L = 12.0                        # M2.5 pan head, machine: power lite, its PWRB_SOLDER_GAP spacer and the carrier
+PI_STANDOFF_MALE = 6.0                        # the male thread of the Pi's M2.5 x HAT_GAP standoffs
+STATOR_SCREW_L = 5.0                          # M2.5 flat head, self-tapping: the yaw servos' cases
+SIDE_DOOR_SCREW_L = 8.0                       # M2.5 flat head, self-tapping
+HOLDER_SCREW_L = 6.0                          # M2 flat head, self-tapping
+REAR_DOOR_SCREW_L = 8.0                       # M3 thumbscrew's thread
+GIRDLE_DECK_SCREW_L = 8.0                     # M2.5 flat head, self-tapping: the shoulder girdle into the deck
+CASE_HOLE_DEPTH_IDLER = 3.0                   # the STS3215's idler-face case holes, vendor STEP: TO MEASURE
+SCREW_HEADS = {                               # (largest, smallest diameter, height) in the standards; TO MEASURE on the screws bought
+    ("M2.5", "flat"): (4.7, 4.4, 1.5),        # ISO 7046
+    ("M2", "flat"): (3.8, 3.5, 1.2),
+    ("M2.5", "pan"): (5.0, 4.7, 2.1),         # ISO 7045
+}
 PCM_GAP = 6.0                                 # the carrier's forward face .. the bulkhead: the board (2.5) and its 14 AWG leads, soldered flat to its pads
 # battery DOOR (Tom, 2026-10-14: the pack swaps with at most one screw): one
 # door in the +y skin over the battery layer and the power board's J1, so the

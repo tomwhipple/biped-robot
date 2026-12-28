@@ -6,7 +6,8 @@ boolean intersection AND a minimum distance >= D.SWEEP_BUFFER, or -- for the
 pairs that are DESIGNED to touch (seats, pads on discs) -- zero intersection
 only. Also: the relatively FIXED pairs that must keep a stated distance (the
 neck floor over the pack, STATIC_PAIRS), every disc screw's thread
-engagement (check_disc_screws), the hip's bench-order INSERTION paths
+engagement (check_disc_screws), every torso screw's length against its stack
+(torso_screws_v9.check), the hip's bench-order INSERTION paths
 (check_insertion) and a driver's ACCESS to every carrier and bearing-housing
 screw in the state it is driven in (check_driver_access).
 
@@ -617,6 +618,8 @@ def main(argv=None):
     # disc-screw thread engagement (no pose involved)
     if not a.joint or a.joint == "screws":
         fails += check_disc_screws()
+        import torso_screws_v9
+        fails += torso_screws_v9.check()
     # relatively fixed pairs, at the standing pose
     if not a.joint or a.joint == "static":
         press_fit = _designed_press_fits()
