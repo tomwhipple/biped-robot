@@ -13,7 +13,8 @@ Two bays either side of one bulkhead, the pack low behind the yaw servos:
                    all levers up, and the rear door's insert. Printed top down.
   rear_door_v9     the rear bay's one door: a hook behind the tray's curb, one M3
                    thumbscrew at the top. Printed aft face down.
-  front_cover_v9   the front bay's cover, two screws. Printed front face down.
+  front_cover_v9   the front bay's cover, two screws into the frame, two into the pelvis: it ties
+                   the frame's front end to the pelvis. Printed front face down.
   bms_carrier_v9   power lite's size and hole pattern; power lite on its aft
                    face, the protection board on its forward face. Printed
                    forward face down.
@@ -158,7 +159,7 @@ KD, KL = D.HEATSET_D, 7.0                      # its insert: the M3 x D4.6 one (
 ROOF_S = [(-6.5, 49.0), (-6.5, -49.0), (33.0, 55.0), (33.0, -55.0)]
 PAN_S = [(SWX + 0.8, 55.0), (SWX + 0.8, -55.0)]
 PEL_S = [(-5.6, 21.0), (-5.6, -21.0)]          # frame onto the pelvis, from above
-PEL_F = [(27.0, 50.0), (27.0, -50.0)]          # and from below, before the yaw servos go in: flat heads in the cells' ceilings
+COV_P = [(21.0, ZC - 6.0), (-21.0, ZC - 6.0)]  # the front cover's lower edge onto the pelvis's front wall: it holds the frame's front end down
 TRAY_P = [(s * 21.0, z) for s in (1, -1) for z in (ZB + 27.0, ZB + 10.0)]   # tray to pelvis
 TRAY_F = [(s * 36.0, ZC + 4.5) for s in (1, -1)]                            # tray to bulkhead
 STRAP_Z = (ZB + 10.0, ZB + 22.0)               # two slots in the tray's front wall, STRAP_SLOT tall; the bar between them
@@ -392,9 +393,8 @@ def pelvis_v9():
     p -= box(x0 - 1, x0 + 4.5, -STRAP_HW - 1, STRAP_HW + 1, STRAP_Z[0] - 2.5, STRAP_Z[1] + STRAP_SLOT + 2.5)   # the strap turns here, behind the tray's bar
     for x, y in PEL_S:
         p += box(x0 + .5, x + 3.4, y - 3.4, y + 3.4, ZC - 9, ZC - .5)
-    for x, y in PEL_F:
-        p -= cyl_z(CLR / 2, ZC - W - 1, ZC + 1, x, y)
-        p -= csk_z(x, y, ZC - W, -1)
+    for y, z in COV_P:                                                 # the front cover's: the same ribs, in its front wall
+        p += box(x1 - 7.4, x1 - .5, y - 3.4, y + 3.4, z - 3.4, ZC - 1)
     for y, z in TRAY_P:                                                # the tray's screws: inserts in its aft wall, ribs up to the ceiling
         p += box(x0 + .5, x0 + 7.4, y - 3.4, y + 3.4, z - 3.4, ZC - 1)
     hx, hy = V.YAW_HOUSING_SCREW_FRONT                                 # the bearing housing's front screw: a fin off the front wall, flared to its boss
@@ -405,6 +405,8 @@ def pelvis_v9():
         p -= cyl_z(INS_D / 2, ZC - INS_DEPTH, ZC + 1, x, y)
     for y, z in TRAY_P:
         p -= cyl_x(INS_D / 2, x0 - 1, x0 + INS_DEPTH, y, z)
+    for y, z in COV_P:
+        p -= cyl_x(INS_D / 2, x1 - INS_DEPTH, x1 + 1, y, z)
     return p
 
 
@@ -461,10 +463,6 @@ def frame_v9():
     for x, y in PEL_S:                                                 # its feet on the pelvis's ceiling
         c += box(BK[1] - .1, x + 3.4, y - 3.6, y + 3.6, z0, z0 + 3.2)
         c -= cyl_z(CLR / 2, z0 - 1, z0 + 5, x, y)
-    for x, y in PEL_F:
-        s = 1 if y > 0 else -1
-        c += box(x - 3.4, x + 3.4, *sorted((s * 46.6, s * (YI + .1))), z0, z0 + 6.6)
-        c -= cyl_z(INS_D / 2, z0 - 1, z0 + INS_DEPTH, x, y)
     for a, e in ((-57, -45), (48, 57)):                                # wire passes beside the carrier ...
         c -= box(BK[0] - 1, BK[1] + 1, a, e, PLB + 8, PLB + 44)
     for y in (-31.0, -6.0, 19.0):                                      # ... and over it, clear of the carrier's bosses
@@ -585,7 +583,11 @@ def rear_door_v9():
 
 
 def front_cover_v9():
-    f = box(XF, XF + W, -HY, HY, ZC + .2, TOP - W - .2)
+    zb = COV_P[0][1] - 4.6                                             # down over the pelvis's front wall, and on it
+    f = box(XF, XF + W, -HY, HY, zb, TOP - W - .2) + box(PEL_X[1], XF + .1, -HY, HY, zb, ZC - .2)
+    for y, z in COV_P:
+        f -= cyl_x(CLR / 2, PEL_X[1] - 1, XF + W + 1, y, z)
+        f -= csk_x(y, z, XF + W, +1)
     for k in range(-4, 5):
         f -= box(XF - 1, XF + W + 1, k * 10 - 1.2, k * 10 + 1.2, PORT_Z + 12, PORT_Z + 54)
     for s in (1, -1):

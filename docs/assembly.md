@@ -156,7 +156,7 @@ The numbers are totals for the robot (both legs, both arms), from each module's
 | §5 ankle roll (ankle-link tines) | M3 × 5 | 16 |
 | §5 ankle pitch, knee (leg-link forks) | M3 × 5 horn / M3 × 6 idler | 16 / 16 |
 | §6 hip pitch (hip-yoke pitch clevis) | M3 × 5 horn / M3 × 6 idler | 8 / 8 |
-| §7a frame onto the pelvis: down through its feet / up from inside the cells | M2.5 × 6 pan, machine / M2.5 × 6 flat, machine | 2 / 2 |
+| §7a frame onto the pelvis, down through its feet | M2.5 × 6 pan, machine | 2 |
 | §7b yaw-servo stators | M2.5 × 5 flat | 8 |
 | §7c battery tray: onto the pelvis / onto the bulkhead | M2.5 × 6 flat, machine | 4 / 2 |
 | §7e bearing housing: into the tray / into the pelvis's front fin | M2.5 × 8 flat, machine | 4 / 1 |
@@ -164,7 +164,7 @@ The numbers are totals for the robot (both legs, both arms), from each module's
 | §7g hip-roll servo into the carrier bay | M2.5 × 8 flat | 16 |
 | §8 hip roll (hip-yoke roll clevis) | M3 × 6 horn / M3 × 8 idler | 8 / 8 |
 | §9a Pi (through its holes into the bulkhead's inserts) | M2.5 × 17 male-female standoff (6 mm male) | 4 |
-| §9a General Driver onto the standoffs / front cover | M2.5 × 6 pan, machine / M2.5 × 6 flat, machine | 4 / 2 |
+| §9a General Driver onto the standoffs / front cover into the frame / into the pelvis | M2.5 × 6 pan, machine / M2.5 × 6 flat, machine / the same | 4 / 2 / 2 |
 | §9b protection board's holder into the carrier | M2 × 6 self-tapping flat | 2 |
 | §9b power lite and carrier into the frame | M2.5 × 12 pan, machine | 4 |
 | §9c switch panel / deck into the frame | M2.5 × 6 flat, machine | 2 / 4 |
@@ -312,31 +312,26 @@ parts meet. The CAD has them at:
 
 | part | inserts | for |
 |---|---|---|
-| pelvis | 2 / 4 / 1 | the frame's feet (§7a) / the tray (§7c) / the bearing housing's front screw (§7e) |
+| pelvis | 2 / 4 / 1 / 2 | the frame's feet (§7a) / the tray (§7c) / the bearing housing's front screw (§7e) / the front cover's lower edge (§9a) |
 | tray | 4 | the bearing housing's four aft screws (§7e) |
-| frame | 2 / 2 / 4 / 4 / 2 / 4 / 2 | the screws up from the cells (§7a) / the tray (§7c) / the Pi's four bosses (§9a) / the carrier (§9b) / the switch panel / the deck (§9c) / the front cover (§9a) |
+| frame | 2 / 4 / 4 / 2 / 4 / 2 | the tray (§7c) / the Pi's four bosses (§9a) / the carrier (§9b) / the switch panel / the deck (§9c) / the front cover (§9a) |
 
 The switch panel takes one more, an **M3 heat-set insert** (the project's kit
 M3 × D4.6, pilot Ø4.1), for the rear door's thumbscrew (§10). The pilots are
 sized for the Hanglife insert; **check them against the inserts in hand on
 the first part** (`INS_D`, `INS_DEPTH` in `cad/v6/torso_v9.py`).
 
-**The pelvis is not ready to print** (`cad/v6/torso_screws_v9.py`): the two
-screws up from the cells (step 3) have no ceiling under their heads, see the
-[screw record](design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28).
-
 ### 7a. The frame down onto the pelvis
 
-The frame goes on **before** the yaw servos, so that its two screws from
-below are reached from inside the empty cells; the yaw servos then have to
-come out before the frame can come off.
+The frame goes on first: its feet are reached from above, before the boards.
 
 1. **Set the frame on the pelvis's ceiling**, bulkhead aft, its feet on
    the ceiling.
 2. **Drive 2 M2.5 × 6 pan-heads down through the frame's feet** into the pelvis's
    inserts (x −5.6 mm, y ±21 mm).
-3. **Drive 2 M2.5 × 6 flat-heads up from inside the yaw cells**, through the
-   cells' ceilings into the frame's inserts (x +27 mm, y ±50 mm).
+
+The frame's front end is held by the front cover (§9a). Until that is on, do
+not lift the torso by the frame or load the arms.
 
 ![The frame down onto the pelvis](assembly/v6_07b_frame_on_pelvis.png)
 
@@ -527,8 +522,10 @@ front cover off.
 - **The IMU is the board's onboard QMI8658C.** Its axes are fixed by this
   mounting, and the firmware's `imu::Mount` has to be set for it as part of
   the 17-joint port (#81, Open).
-- **The front cover:** set it on the front bay and drive **2 M2.5 × 6 flat-heads**,
-  one in the middle of each side edge. The two side windows take **doors, one screw
+- **The front cover:** set it on the front bay and drive **4 M2.5 × 6 flat-heads**:
+  one in the middle of each side edge into the frame, two through its lower
+  edge (y ±21 mm) into the pelvis's front wall. The lower two hold the frame's
+  front end down: never drive the arms with the cover off. The two side windows take **doors, one screw
   each**: the microSD door on the robot's right (`sd_door_v9`), the USB and
   Ethernet door on the left (`usb_door_v9`). They go on after the cover and
   the deck (§9c).
@@ -1076,7 +1073,7 @@ assembled robot, **before the first walk**. Do the knees and hip yaws too.
 |---|---|
 | ID map, harness, lead lengths, current budget | #77 |
 | power lite on the robot: the J4–J8 rework on the built board (#342); the J3, J11 and J12 leads' routes and lengths; J12's landing pins on the General Driver; bring-up Parts 3 and 4; whether the protection board carries the get-up's 12 A (#371) | §9b, §12; #207, #342 |
-| the torso as printed: none of it has been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the pelvis's two missing screw seats, to correct before it is printed ([record](design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28)); the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed) | §7, §9 |
+| the torso as printed: none of it has been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed) | §7, §9 |
 | the spacers' 3 mm under power lite (`PWRB_SOLDER_GAP`, assumed): check on the board | §9b |
 | how the protection board's leads reach power lite's W pads round the carrier (the CAD keeps 6 mm for them) | §9b |
 | the rear door's M3 thumbscrew head (assumed Ø12 × 8) and its insert | §10 |
