@@ -89,6 +89,68 @@ def test_grade_guard_has_the_same_grace(grace, args, want, monkeypatch):
         assert fg.trip[0] == "pose" and round(fg.trip[1] * 1000) - WALK * 20 == want[1] - 20
 
 
+def _both(r, grace):
+    """(the grade's guard after a trace, the firmware replay's first event as (criterion, tick) or None)."""
+    import grade as G
+    fg = G.FlailGuard(np.zeros(12), grace)
+    for i in range(len(r["w"])):
+        fg(i, r["raw"][i], r["dev"][i], np.array([r["w"][i], 0.0, 0.0]), r["tilt"][i], bool(r["stand"][i]),
+           bool(r["armed"][i]), coasting=i > 0 and r["ph"][i] != r["ph"][i - 1])
+    j = SG.judge(r, grace)
+    return fg, (j[0][1], j[0][0]) if j else None
+
+
+@pytest.mark.parametrize("grace, args, want", CASES)
+def test_the_grades_firmware_verdict_is_the_firmwares(grace, args, want):
+    fg, fw = _both(trace(*args), grace)
+    got = fg.trip_fw and (fg.trip_fw[0], round(fg.trip_fw[1] * 1000) - WALK * 20)
+    assert got == want and (fw is None) == (want is None)
+
+
+@pytest.mark.parametrize("w, want", [(2.5, None), (3.5, "walking"), (1.3, None)])
+def test_a_walks_body_rate_is_judged_at_the_walking_limit(w, want):
+    """2.5 rad/s for the whole walk: a trip in the grade's cells, none on the robot until 2 s after the walk ended."""
+    r = trace(0, 0, 0, n=200)
+    r["w"] = np.where(np.arange(len(r["w"])) < WALK, w, 0.0)
+    fg, fw = _both(r, 0)
+    assert (fg.trip is not None) == (w > 1.5)
+    assert (fg.trip_fw is not None) == (want == "walking") == (fw is not None)
+    r["w"][:] = w
+    fg, fw = _both(r, 0)
+    if w == 2.5:                                  # still turning when the walking limit runs out
+        assert fg.trip_fw[:2] == ("rate", 0.02 * (WALK - 1 + 101)) and fw == ("rate", WALK - 1 + 101)
+
+
+def test_the_grades_firmware_verdict_on_random_traces():
+    """300 random runs: same criterion on the same tick as the firmware's replay, with and without the stop grace."""
+    rng = np.random.default_rng(266)
+    seen = set()
+    for k in range(300):
+        n = 400
+        lv = lambda hi, m: np.repeat(rng.uniform(0, hi, n // m + 1), m)[:n] * (rng.random() < 0.6)  # noqa: E731
+        cmd = np.repeat(rng.random(n // 80 + 1) < 0.5, 80)[:n]
+        r = dict(raw=np.cumsum(rng.normal(0, rng.choice([0.01, 0.01, 0.25]), (n, 12)), axis=0), w=lv(4.0, 20), tilt=lv(26.0, 9),
+                 dev=np.radians(lv(24.0, 12))[:, None] * np.ones((1, 12)), stand=~cmd, armed=np.arange(n) >= 50,
+                 ph=np.floor(np.arange(n) / rng.integers(1, 3)))
+        fg, fw = _both(r, int(rng.choice([0, 600])))
+        got = fg.trip_fw and (fg.trip_fw[0], round(fg.trip_fw[1] / 0.02))
+        assert got == fw, k
+        seen.add(fw and fw[0])
+    assert seen == {None, "pose", "rate", "tilt", "chatter"}
+
+
+def test_the_table_shows_both_counts():
+    import grade as G
+    e = [dict(variant="a", probe=p, seed=i, fell=False, trip=("rate", 1.0, 2.0) if i < 3 else None, trips_by={},
+              peak_rate=2.0, trip_fw=("rate", 1.0, 3.1) if i < 1 else None) for p in ("stand", "walk") for i in range(4)]
+    rows = G.summarize(e, ["a"], ["stand", "walk"])
+    assert (rows[0]["walk"]["trips"], rows[0]["walk"]["trips_fw"]) == (3, 1)
+    assert "| a | 1/3 [rate 1] | 1/3 [rate 1] |" in G.table(rows, ["stand", "walk"])
+    for x in e:
+        del x["trip_fw"]                          # an older grade's episodes: no second table
+    assert "own flail guard" not in G.table(G.summarize(e, ["a"], ["stand", "walk"]), ["stand", "walk"])
+
+
 def test_off_everywhere_until_somebody_sets_it(monkeypatch):
     import grade as G
     monkeypatch.delenv("GRADE_POSE_GRACE_MS", raising=False)
@@ -107,3 +169,5 @@ def test_the_limits_are_the_firmwares():
     f = G.FG
     assert (f["rate"], f["rate_tau"], f["tilt"], f["chatter"], f["chatter_tau"], f["pose_deg"]) == (
         1.5, 0.2, 20.0, 7.0, 0.1, 15.0)
+    assert "uint32_t recent_ms = 2000;" in h
+    assert G.FG_FW == dict(rate_walk=3.0, recent_ticks=2000 // 20, tilt_ticks=200 // 20 + 1, pose_ticks=300 // 20 + 1)

@@ -54,7 +54,10 @@ The flail guard (firmware/components/flailguard, kLimits): rate EMA(|gyro|, 0.2 
 for 300 ms. GRADE_POSE_GRACE_MS=<ms> is the firmware's `flail stopgrace` (0 = off, its boot state):
 after a walk command ends, pose is not judged while the clock still coasts, at most that long
 (experiments/policy/stop-pose-guard). A trip is counted (first one, with its time); the episode runs on, so a fall is
-also reported.
+also reported. That count is the ledger's, and it is STRICTER THAN THE ROBOT: the firmware's rate
+limit is 3.0 rad/s during a walk or step command and for 2 s after it, and its pose and tilt holds
+run one tick longer. What the firmware's detector would do is counted beside it (trip_fw per
+episode, trips_fw per cell, the table under the cells); the first trip only, no walk recovery.
 
 ARMED PLANTS (#417): a run whose policy drives the 12 leg joints is graded on a 17-joint plant with
 the neck and arms held, through the same probes: a run trained there at its own held_joints, a
@@ -135,6 +138,9 @@ DQ_ROBOT = dict(window=2, quantum=50.0)
 DT = 0.02
 FG = dict(rate=1.5, rate_tau=0.2, tilt=20.0, tilt_ticks=10, chatter=7.0, chatter_tau=0.1,
           pose_deg=15.0, pose_ticks=15)
+# where the firmware differs: Limits::rate_walk_rad_s, WalkRecovery's recent_ms (in ticks), and the
+# first tick past a pose or tilt limit counting 0 ms, not 20
+FG_FW = dict(rate_walk=3.0, recent_ticks=100, tilt_ticks=11, pose_ticks=16)
 
 
 def walk(vx):
@@ -582,6 +588,8 @@ class FlailGuard:
         self.trip = None; self.peak_rate = 0.0; self.peak_chat = 0.0
         self.rax = np.zeros(3); self.peak_rax = np.zeros(3)
         self.first = {}                     # criterion -> (t_s, value): each one's first trip
+        self.trip_fw = None                 # the firmware's first trip, as self.trip
+        self.quiet = None                   # ticks since the last walk or step command (None: none yet)
 
     def __call__(self, i, raw, target, gyro, tilt_deg, stand_cmd, armed, coasting=False):
         a_r = 1 - math.exp(-DT / FG["rate_tau"]); a_c = 1 - math.exp(-DT / FG["chatter_tau"])
@@ -611,6 +619,17 @@ class FlailGuard:
                 self.first[name] = (round(i * DT, 2), round(float(val), 3))
                 if self.trip is None:
                     self.trip = (name, round(i * DT, 2), round(float(val), 3))
+        # the firmware's verdict, criteria in Detector::update's order
+        self.quiet = 0 if not stand_cmd else None if self.quiet is None else self.quiet + 1
+        walking = self.quiet is not None and self.quiet <= FG_FW["recent_ticks"]
+        if self.trip_fw is None:
+            for name, hit, val in (("tilt", self.n_tilt >= FG_FW["tilt_ticks"], tilt_deg),
+                                   ("rate", self.rate > (FG_FW["rate_walk"] if walking else FG["rate"]), self.rate),
+                                   ("chatter", self.chat > FG["chatter"], self.chat),
+                                   ("pose", self.n_pose >= FG_FW["pose_ticks"], off)):
+                if hit:
+                    self.trip_fw = (name, round(i * DT, 2), round(float(val), 3))
+                    break
 
 
 def _decel_peaks(qv, dt, win=5):
@@ -963,7 +982,7 @@ def _episode_metrics(env, GO, GY, PW, TL, SQ, X, fell, fg, sched, n, nh, seed, Q
                     action_acc=float(np.mean(np.sum(np.diff(ac[:npol], 2, axis=0) ** 2, axis=1))) if npol > 2 else float("nan"),
                     action_rate=float(np.mean(np.sum(np.diff(ac[:npol], axis=0) ** 2, axis=1))) if npol > 1 else float("nan"))
     m = dict(seed=seed, fell=fell, t_end=len(GO) * DT, tilt_max=float(TL.max()), gait_hz=hz, **m_smooth,
-             trip=fg.trip, trips_by=fg.first, peak_rate=fg.peak_rate, peak_rate_xyz=fg.peak_rax.tolist(), peak_chatter=fg.peak_chat,
+             trip=fg.trip, trips_by=fg.first, trip_fw=fg.trip_fw, peak_rate=fg.peak_rate, peak_rate_xyz=fg.peak_rax.tolist(), peak_chatter=fg.peak_chat,
              dx=float(X[-1]),
              dy=float(Y[-1]) if len(Y) else float("nan"),
              dyaw=float(np.degrees(np.unwrap(np.asarray(YW, float))[-1] - np.unwrap(np.asarray(YW, float))[0]))
@@ -1062,7 +1081,7 @@ def job(args):
     try:
         m = episode(spec, seed=seed, run_s=p["run_s"], hold_s=p.get("hold_s", 0.0))
     except Exception as e:  # noqa: BLE001 -- one broken run must not lose the table
-        m = dict(seed=seed, error=repr(e), fell=True, trip=("error", 0, 0))
+        m = dict(seed=seed, error=repr(e), fell=True, trip=("error", 0, 0), trip_fw=("error", 0, 0))
     m.update(variant=vname, probe=pname)
     return m
 
@@ -1081,7 +1100,10 @@ def summarize(res, variants, probes):
                 continue
             ok = [r for r in e if not r["fell"]]
             trips = [r["trip"] for r in e if r.get("trip")]
+            fw = [r["trip_fw"][0] for r in e if r.get("trip_fw")]
             row[pn] = dict(n=len(e), falls=sum(r["fell"] for r in e), trips=len(trips),
+                           trips_fw=len(fw) if all("trip_fw" in r for r in e) else None,   # None: an older grade's episodes
+                           trips_fw_by={k: fw.count(k) for k in sorted(set(fw))},
                            trip_kinds=sorted({t[0] for t in trips}),
                            by_kind={k: sum(1 for r in e if k in (r.get("trips_by") or {}))
                                     for k in ("rate", "pose", "tilt", "chatter")},
@@ -1161,7 +1183,30 @@ def table(rows, probes):
              "(-1 = over R, +1 = over L); drift and yaw from the march's start to the end of the run; roll toward the lifted foot = the torso roll (deg, mean over the ticks with only that foot > 1 cm up; + = sagging toward the swing foot, - = leaning over the stance foot); "
              "pinned = the command channels the run never saw move, fed their trained value as the "
              "firmware does.")
-    return "\n".join(L)
+    fw = firmware_trips(rows, probes)
+    return "\n".join(L + ([""] + fw if fw else []))
+
+
+def firmware_trips(rows, probes):
+    """Markdown: the trips the robot's own guard would make, beside the cells' stricter count."""
+    pn = [p for p in probes if any(r.get(p, {}).get("trips_fw") is not None for r in rows)]
+    if not pn:
+        return []
+    L = ["The robot's own flail guard: trips it would make / the count in the cells above. The firmware allows "
+         "3.0 rad/s during a walk or step and for 2 s after it, the cells 1.5 throughout. Rank against the ledger "
+         "by the cells; read this for what the robot would do.", "",
+         "| variant | " + " | ".join(pn) + " |", "|---|" + "---|" * len(pn)]
+    for r in rows:
+        cells = []
+        for p in pn:
+            c = r.get(p, {})
+            if c.get("trips_fw") is None:
+                cells.append("—")
+                continue
+            by = " ".join(f"{k} {n}" for k, n in c["trips_fw_by"].items())
+            cells.append(f"{c['trips_fw']}/{c['trips']}" + (f" [{by}]" if by else ""))
+        L.append(f"| {r['variant']} | " + " | ".join(cells) + " |")
+    return L
 
 
 def caveats(episodes):
