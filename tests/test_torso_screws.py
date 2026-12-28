@@ -1,10 +1,9 @@
 """Every screw of torso v9 fits the joint it is drawn in (cad/v6/torso_screws_v9.py, #405).
 
 The stacks are measured in the parts' solids, so these fail when a plate, a
-boss or a hole changes and its screw does not. Three joints of the pelvis have
-no usable hole or seat as drawn (OPEN); they are strict expected failures, so
-the mark has to go when the pelvis is corrected. The lengths of those joints
-are checked against a pelvis corrected here.
+boss or a hole changes and its screw does not. One joint of the pelvis has no
+seat as drawn (OPEN): a strict expected failure, so the mark has to go when it
+is corrected.
 """
 import os
 import sys
@@ -21,9 +20,7 @@ import torso_screws_v9 as X  # noqa: E402
 T, V = X.T, X.V
 
 OPEN = {
-    "frame's feet, down into the pelvis": "the ribs of the tray's screws fill part of these insert holes",
     "cell ceilings, up into the frame": "the window for the servo's back-cover platform takes the ceiling the heads seat on",
-    "tray to the pelvis": "the lower screw's rib fills the upper insert's hole on each side",
 }
 JOINTS = list(dict.fromkeys(s["joint"] for s in X.SCREWS()))
 
@@ -47,18 +44,13 @@ def test_screw_fits(joint, solids):
     assert not problems(joint, solids)
 
 
-def test_open_joints_take_their_screws_once_the_pelvis_is_corrected(solids):
-    """The insert holes cut last, and a ceiling back under the two up-screws' heads: the lengths are right."""
-    p = solids["pelvis_v9"]
-    for x, y in T.PEL_F:
-        p += T.cyl_z(4.0, T.ZC - T.W, T.ZC, x, y) - T.cyl_z(T.CLR / 2, T.ZC - T.W - 1, T.ZC + 1, x, y) - T.csk_z(x, y, T.ZC - T.W, -1)
-    for x, y in T.PEL_S:
-        p -= T.cyl_z(T.INS_D / 2, T.ZC - T.INS_DEPTH, T.ZC + 1, x, y)
-    for y, z in T.TRAY_P:
-        p -= T.cyl_x(T.INS_D / 2, T.PEL_X[0] - 1, T.PEL_X[0] + T.INS_DEPTH, y, z)
-    S = {**solids, "pelvis_v9": p}
-    for joint in OPEN:
-        assert not problems(joint, S), joint
+def test_a_rib_through_an_insert_hole_is_found(solids):
+    """The pelvis's ribs once filled the holes beside them: half of a foot's, all but 0.5 of a tray screw's."""
+    y, z = T.TRAY_P[0]
+    x0 = T.PEL_X[0]
+    S = {**solids, "pelvis_v9": solids["pelvis_v9"] + T.box(x0 + .5, x0 + 7.4, y - 3.4, y + 3.4, T.TRAY_P[1][1] - 3.4, T.ZC - 1)}
+    for joint in ("frame's feet, down into the pelvis", "tray to the pelvis"):
+        assert any("blocked" in p for p in problems(joint, S)), joint
 
 
 @pytest.mark.parametrize("length", [4.0, 8.0])

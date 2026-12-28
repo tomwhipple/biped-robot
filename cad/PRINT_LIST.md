@@ -39,7 +39,7 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 | part | qty | g each | bbox | orientation on the bed | supports | notes |
 |---|---|---|---|---|---|---|
-| `pelvis_v9` | 1 | 61.9 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; heat-set inserts for the frame's feet, the tray's screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
+| `pelvis_v9` | 1 | 61.8 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; heat-set inserts for the frame's feet, the tray's screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
 | `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; inserts for four of the bearing housing's screws |
 | `frame_v9` | 1 | 64.8 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, and the inserts for the Pi, the carrier, the roof, the switch panel and the front cover |
 | `roof_v9` | 1 | 23.3 | 122.5 × 79.5 × 5.4 | deck top down, the rails rising | no | the deck: the girdle's ten pilots on two rails, the neck floor's aperture, the camera ribbon's slot; 4 screws down into the frame |
