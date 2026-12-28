@@ -51,7 +51,9 @@ sees each command as it is set. The stand gates use the run's stand band (cmd_st
 The flail guard (firmware/components/flailguard, kLimits): rate EMA(|gyro|, 0.2 s) >
 1.5 rad/s; tilt > 20 deg for 200 ms; chatter EMA(mean |d raw target / dt|, 0.1 s) >
 7 rad/s; pose (plain stand, after the ramp) any written target > 15 deg from the stand pose
-for 300 ms. A trip is counted (first one, with its time); the episode runs on, so a fall is
+for 300 ms. GRADE_POSE_GRACE_MS=<ms> is the firmware's `flail stopgrace` (0 = off, its boot state):
+after a walk command ends, pose is not judged while the clock still coasts, at most that long
+(experiments/policy/stop-pose-guard). A trip is counted (first one, with its time); the episode runs on, so a fall is
 also reported.
 
 ARMED PLANTS (#417): a run whose policy drives the 12 leg joints is graded on a 17-joint plant with
@@ -569,8 +571,11 @@ def body_yaw(q):
 
 
 class FlailGuard:
-    """flailguard::Detector with kLimits, one 20 ms tick at a time."""
-    def __init__(self, stand_pose):
+    """flailguard::Detector with kLimits, one 20 ms tick at a time. grace_ms: Input::pose_grace_ms."""
+    def __init__(self, stand_pose, grace_ms=None):
+        g = os.environ.get("GRADE_POSE_GRACE_MS") or 0 if grace_ms is None else grace_ms
+        self.grace_ticks = int(round(float(g) / 1000.0 / DT))
+        self.stopping = False; self.n_stop = 0
         self.stand = np.asarray(stand_pose, float)
         self.rate = 0.0; self.chat = 0.0; self.prev_raw = None
         self.n_tilt = 0; self.n_pose = 0
@@ -578,7 +583,7 @@ class FlailGuard:
         self.rax = np.zeros(3); self.peak_rax = np.zeros(3)
         self.first = {}                     # criterion -> (t_s, value): each one's first trip
 
-    def __call__(self, i, raw, target, gyro, tilt_deg, stand_cmd, armed):
+    def __call__(self, i, raw, target, gyro, tilt_deg, stand_cmd, armed, coasting=False):
         a_r = 1 - math.exp(-DT / FG["rate_tau"]); a_c = 1 - math.exp(-DT / FG["chatter_tau"])
         self.rate += a_r * (float(np.linalg.norm(gyro)) - self.rate)
         self.rax += a_r * (np.abs(gyro) - self.rax)          # per axis, for the report
@@ -588,7 +593,15 @@ class FlailGuard:
         self.prev_raw = raw.copy()
         self.n_tilt = self.n_tilt + 1 if tilt_deg > FG["tilt"] else 0
         off = np.degrees(np.abs(target - self.stand)).max()
-        self.n_pose = self.n_pose + 1 if (stand_cmd and armed and off > FG["pose_deg"]) else 0
+        # the stop grace: opened by a walk command, closed for good once the clock has arrived or
+        # grace_ticks have passed
+        if not stand_cmd:
+            self.stopping, self.n_stop = self.grace_ticks > 0, 0
+        elif self.stopping:
+            self.stopping = bool(coasting) and self.n_stop < self.grace_ticks
+            self.n_stop += 1
+        self.n_pose = self.n_pose + 1 if (stand_cmd and armed and not self.stopping
+                                          and off > FG["pose_deg"]) else 0
         self.peak_rate = max(self.peak_rate, self.rate); self.peak_chat = max(self.peak_chat, self.chat)
         for name, hit, val in (("pose", self.n_pose >= FG["pose_ticks"], off),
                                ("rate", self.rate > FG["rate"], self.rate),
@@ -800,13 +813,15 @@ def _episode_loop(env, act, obs, sh, lim, sv, fg, sched, clk, clock, v, hold, cu
                 cmd_tgt = c
         if slew is not None:                    # the firmware's slew, before the clock
             env.set_command(*fw_command(slew, cmd_tgt))
+        ph_was = env._gait_phase
         env._gait_phase = S.advance_clock(clk, clock, v, env._cmd, DT)
         obs, _, term, _, info = env.step(a)
         d = env.data
         gyro = np.array(d.qvel[3:6])
         tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(info["up_z"])))))
         if not holding:
-            fg(i, raw, tgt, gyro, tilt, S.stand_gate(env._cmd, env.cmd_stand_band), i >= S.RAMP)
+            fg(i, raw, tgt, gyro, tilt, S.stand_gate(env._cmd, env.cmd_stand_band), i >= S.RAMP,
+               coasting=clock == "coast" and env._gait_phase != ph_was)
         q_meas = obs[:nj].astype(np.float64)
         GO.append(tgt.copy()); GY.append(gyro); PW.append(float(info.get("power_w", np.nan)))
         TL.append(tilt); SQ.append(np.degrees(np.abs(tgt - q_meas))); X.append(float(d.qpos[0]) - x0)

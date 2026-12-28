@@ -100,6 +100,21 @@ constexpr Limits kLimits = {300u, 1.5f, 0.2f, 20.0f, 200u, 7.0f, 0.1f, kCritAll}
 // numbers, not the fall pick-up rule's (fallguard.h kPickup*).
 constexpr float kHoldGyroRadS = 0.35f;
 
+// THE STOP GRACE for `pose` (#266; `flail stopgrace <ms>`, OFF = 0 at every boot). When a walk
+// command ends, the gait clock coasts on to the stand phase (`standclock coast`) and the policy
+// finishes the step it is in: a knee or hip pitch target is SUPPOSED to be 30 - 55 deg off the
+// stand for 0.3 - 0.4 s, as long as pose_hold_ms, so where in the gait the stop lands decides
+// whether pose trips. With a grace set, pose does not trip while that clock is still coasting,
+// for at most pose_grace_ms after the walk command ended; its hold then starts from zero. Rate,
+// tilt and chatter are judged on every one of those ticks as always. Only a stop opens it (never
+// the arm, nor a stand), and once closed it stays closed until the next walk command.
+// A pose run that WOULD have tripped inside the grace is remembered (poseDeferred): without the
+// grace it would have used up the run's one WalkRecovery, so the caller lets a later tilt trip
+// hold at once, exactly as it would have. Evidence: experiments/policy/stop-pose-guard/.
+// The most the bench may set: the two recorded stops that went wrong left the stand pose
+// again 1.16 and 1.34 s after the command ended (2026-11-06).
+constexpr uint32_t kPoseGraceMaxMs = 1000;
+
 // WalkRecovery's grace window pauses rate / chatter / pose (the stop itself moves the body)
 // but NEVER tilt. 2026-11-06 steps5_03: the robot tipped over inside the grace and lay at
 // ~35 deg -- under the fall guard's 45 -- while the paused guard let the policy drive the
@@ -126,6 +141,10 @@ struct Input {
                                      // recent_ms, and no recovery engaged: rate uses
                                      // Limits::rate_walk_rad_s
     bool pose_armed = false;         // takeover ramp finished
+    bool clock_coasting = false;     // the gait clock moved this tick, on its way to the stand
+                                     // phase (StandClock::kCoast)
+    uint32_t pose_grace_ms = 0;      // the stop grace above; 0: pose is judged from the first
+                                     // stand tick
     bool imu_valid = false;          // fresh, finite attitude this tick
     const float* up = nullptr;       // torso z axis in the world (imu::Sample::up)
     const float* gyro = nullptr;     // body rates, rad/s
@@ -160,6 +179,8 @@ class Detector {
     float peakPoseDeg() const { return peak_pose_deg_; }   // worst |target - stand|, gated like pose
     float peakTiltDeg() const { return peak_tilt_deg_; }
     const Limits& limits() const { return L_; }
+    // A pose run reached pose_hold_ms inside a stop grace since reset().
+    bool poseDeferred() const { return pose_deferred_; }
 
   private:
     Limits L_;
@@ -169,6 +190,8 @@ class Detector {
     uint32_t ticks_ = 0;
     uint32_t pose_run_ms_ = 0, tilt_run_ms_ = 0;
     bool pose_cand_ = false, tilt_cand_ = false;
+    bool stopping_ = false, pose_deferred_ = false;   // the stop grace: open; see poseDeferred
+    uint32_t stop_ms_ = 0;                            // since the walk command ended
     float rate_ema_ = 0.0f, chatter_ema_ = 0.0f;
     float prev_raw_[kMaxJoints] = {};
     bool have_prev_ = false;

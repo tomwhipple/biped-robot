@@ -850,6 +850,13 @@ guard judges the policy itself, every acting tick; any criterion trips:
 | tilt | torso tilt | > 20 deg for 200 ms | always |
 | chatter | mean over joints of \|d raw target / dt\| (before the shaper), EMA tau 0.1 s | > 7.0 rad/s (8 deg per tick) | always |
 
+`flail stopgrace <ms>` (tether; 0..1000, 0 = off at every boot) makes `pose`,
+and only `pose`, wait for the end of a stop: after a walk command ends it is
+not judged while `standclock coast` is still finishing the step, for at most
+that long. The closing step holds a target over 15 deg for 0.3–0.4 s, so without
+it a stop trips or not by where in the gait it lands. Evidence and limits:
+[stop-pose-guard](../experiments/policy/stop-pose-guard/2026-12-28-stop-pose-guard.md).
+
 Tuned on that recording (`tools/gen_flail_vectors.py` freezes its first 4 s
 into `firmware/host/vectors/flail_vectors.h`; `test_flailguard` replays it):
 in the clean first 3 s the peaks are rate 1.07 rad/s, chatter 3.9 rad/s,

@@ -48,6 +48,7 @@ std::atomic<float> g_armed_hold_value{0.0f};
 std::atomic<int> g_armed_hold_joint{-1};
 std::atomic<bool> g_armed_hold_torque{false};
 std::atomic<bool> g_flail_on{true};
+std::atomic<uint32_t> g_flail_stop_grace_ms{0};
 std::atomic<bool> g_heading_on{true};
 std::atomic<bool> g_ptrim_on{false};
 std::atomic<bool> g_imu_bias_online{true};
