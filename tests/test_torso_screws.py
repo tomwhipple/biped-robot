@@ -74,6 +74,6 @@ def test_a_shallower_hole_is_found(solids):
 
 
 def test_every_insert_has_its_screw():
-    """31 M2.5 inserts and one M3 (docs/bom.md, docs/assembly.md section 7)."""
+    """31 M2.5 inserts and one M3 (the BOM, and section 7 of the assembly guide)."""
     n = [s["size"] for s in X.SCREWS() if s["thread"] == "insert"]
     assert (n.count("M2.5"), n.count("M3")) == (31, 1)
