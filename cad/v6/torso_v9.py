@@ -21,7 +21,8 @@ Two bays either side of one bulkhead, the pack low behind the yaw servos:
                    Printed forward face down.
   sd_door_v9, usb_door_v9   doors in the front bay's sides: a lip at the aft end, one screw.
 
-None of them needs supports. The pelvis, the tray and the frame screw together.
+None of them needs supports. The pelvis, the tray and the frame screw together:
+torso_screws_v9 lists every screw and checks its length against these solids.
 
 Frame: dimensions_v6's pelvis frame (forward +x, the robot's left +y, z = 0 the plane of
 v5-v8's deck top); this torso's deck top is at z = V.TORSO_TOP_Z.
@@ -312,7 +313,7 @@ def fingers():
 
 def mock_door_screw():
     """A knurled M3 x 8 thumbscrew: 12 across, 8 tall, NOMINAL; measure the one fitted."""
-    return cyl_x(6.0, XA - W - 8.0, XA - W, KY, KZ) + cyl_x(1.5, XA - W - .1, XA - W + 8, KY, KZ)
+    return cyl_x(6.0, XA - W - 8.0, XA - W, KY, KZ) + cyl_x(1.5, XA - W - .1, XA - W + V.REAR_DOOR_SCREW_L, KY, KZ)
 
 
 def mock_yaw_servos():
