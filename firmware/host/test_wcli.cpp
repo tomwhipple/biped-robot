@@ -772,6 +772,7 @@ void testPolicy() {
         {"fall autohome off", false, Verdict::kRefuseTether},
         {"flail off", false, Verdict::kRefuseTether},
         {"flail on", false, Verdict::kRefuseTether},
+        {"flail stopgrace 600", false, Verdict::kRefuseTether},
         {"flail", true, Verdict::kRefuseArmed},
         // bench identification experiments (#184 sweep, #188 stepresp)
         {"sweep stop", false, Verdict::kAllow},
