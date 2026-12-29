@@ -206,6 +206,7 @@ def _preflight():
 def test_preflight_accepts_the_flags(tmp_path):
     pf = _preflight()
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1223220001-x"
     head = ("BRANCH=sim/walk-v9-init\n# test\n--out policy_init_preflight_test_never_a_run{} --robot "

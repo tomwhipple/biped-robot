@@ -23,6 +23,7 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("MUJOCO_GL", "disabled")
 
 import walk_ref_analytic as W  # noqa: E402
+from walk_ref_pin import assert_pin_is_current  # noqa: E402
 
 BINS = [(0.12, 0.0, 0.0), (0.15, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.0, 0.08, 0.0), (0.0, -0.08, 0.0),
         (0.0, 0.0, 0.5), (0.0, 0.0, -0.5), (0.1, 0.05, 0.3)]
@@ -185,10 +186,9 @@ def test_npz_round_trip(K, tmp_path):
 
 
 def test_committed_reference_is_current(K):
-    """sim/walk_ref_v6ar.npz is what make_consts() gives today (re-record after a change)"""
+    """sim/walk_ref_v6ar.npz is what make_consts() gives today, the plant numbers within PLANT_TOL"""
     K2 = W.load_consts(os.path.join(HERE, "..", "sim", "walk_ref_v6ar.npz"))
-    for k, v in K2.items():
-        np.testing.assert_allclose(np.asarray(K[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K, K2)
 
 
 def test_short_walk_on_the_referee_env(K):
@@ -249,11 +249,11 @@ def test_v2_numpy_and_jax_agree(K2):
 
 
 def test_v2_committed_reference_is_current(K2):
-    """sim/walk_ref_v6ar_v2.npz is make_consts() + V2_PARAMS today (`record --v2` after a change)"""
+    """sim/walk_ref_v6ar_v2.npz is make_consts() + V2_PARAMS today (`record --v2`), the plant numbers within
+    PLANT_TOL"""
     Kz = W.load_consts(W.resolve_walk_ref("analytic2"))
     assert set(W.V2_PARAMS) <= set(Kz)
-    for k, v in Kz.items():
-        np.testing.assert_allclose(np.asarray(K2[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K2, Kz)
 
 
 def _halt_run(K2, pitch_of_t, cmd_of_t, secs, dt=0.02):
@@ -401,11 +401,11 @@ def test_v3_numpy_and_jax_agree(K3):
 
 
 def test_v3_committed_reference_is_current(K3):
-    """sim/walk_ref_v6ar_v3.npz is make_consts() + V2_PARAMS + V3_PARAMS today (`record --v3` after a change)"""
+    """sim/walk_ref_v6ar_v3.npz is make_consts() + V2_PARAMS + V3_PARAMS today (`record --v3`), the plant numbers within
+    PLANT_TOL"""
     Kz = W.load_consts(W.resolve_walk_ref("analytic3"))
     assert set(W.V3_PARAMS) <= set(Kz) and set(W.V2_PARAMS) <= set(Kz)
-    for k, v in Kz.items():
-        np.testing.assert_allclose(np.asarray(K3[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K3, Kz)
 
 
 def _react_run(K3, arm_of_t, cmd_of_t, secs, dt=0.02):

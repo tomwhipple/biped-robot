@@ -152,6 +152,7 @@ def test_preflight_builds_the_walk_ref_env(tmp_path):
     pf = _preflight()
     # the checkout under test, not the night clone (which has the npz once the branch is there)
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1222220001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref\n# test\n--out walk_ref_preflight_test_never_a_run --robot "
@@ -232,6 +233,7 @@ def test_v2_trainer_preflight_referee(tmp_path):
     assert kw["walk_ref"] == "analytic2"
     pf = _preflight()
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1223240001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref2_preflight_test_never_a_run --robot "
@@ -314,6 +316,7 @@ def test_v3_trainer_preflight_referee(tmp_path):
     assert kw["walk_ref"] == "analytic3"
     pf = _preflight()
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1223250001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref3_preflight_test_never_a_run --robot "
