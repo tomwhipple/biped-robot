@@ -27,6 +27,7 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("MUJOCO_GL", "disabled")
 
 import walk_ref_analytic as W  # noqa: E402
+from walk_ref_pin import assert_pin_is_current  # noqa: E402
 
 XML = "bimo_biped_v6ar_meas_sole.xml"
 ARGS = ["--robot", "--xml", XML, "--servo-kp-scale", "asbuilt", "--precision", "--mjx-impl", "jax",
@@ -107,11 +108,11 @@ def test_v6_numpy_and_jax_agree(K6):
 
 
 def test_v6_committed_reference_is_current(K6):
-    """sim/walk_ref_v6ar_v6.npz is make_consts() + V2..V6 params today (`record --v6` after a change)"""
+    """sim/walk_ref_v6ar_v6.npz is make_consts() + V2..V6 params today (`record --v6`), the plant numbers within
+    PLANT_TOL"""
     Kz = W.load_consts(W.resolve_walk_ref("analytic6"))
     assert set(W.V6_PARAMS) <= set(Kz)
-    for k, v in Kz.items():
-        np.testing.assert_allclose(np.asarray(K6[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K6, Kz)
 
 
 def test_v6_without_an_estimate_is_v5(K5, K6):
@@ -193,6 +194,7 @@ def test_v6_envs_trainer_preflight_referee(tmp_path):
     pf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pf)
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1224110001-x"
     jf.write_text("BRANCH=sim/walk-v9-r11\n# test\n--out walk_ref6_preflight_test_never_a_run --robot "
