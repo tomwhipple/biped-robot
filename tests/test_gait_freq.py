@@ -130,6 +130,26 @@ def test_env_refuses_a_bad_range(mjx_kw):
         _cpu_env(gait_freq_range=(0.2, 0.4))
 
 
+def test_strides_follow_a_clock_below_half_a_hertz(mjx_kw):
+    """The reference's stride goes as v / f. Its floor was 0.5 Hz for every run; it is now the run's own
+    slowest draw where that is lower, and unchanged for every other run."""
+    import jax.numpy as jp
+    from env_mjx import BimoMJXEnv
+    cmd = np.array([0.05, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])        # small: far from the stride cap
+    slow = dict(gait_freq_range=(0.4, 0.5))
+    g_slow, g_old = BimoMJXEnv(**dict(mjx_kw, **slow)), BimoMJXEnv(**mjx_kw)
+
+    def ref(env, f):
+        return np.asarray(env._mimic_ref(jp.asarray(cmd, jp.float32), 0.0, f))
+    k = np.asarray(g_slow._i_pitch)
+    amp = {f: np.abs(ref(g_slow, f)[k] - np.asarray(g_slow._default)[k]) for f in (0.4, 0.5)}
+    np.testing.assert_allclose(amp[0.4], amp[0.5] * 0.5 / 0.4, rtol=1e-4)
+    np.testing.assert_array_equal(ref(g_old, 0.4), ref(g_old, 0.5))
+    c_slow, c_old = _cpu_env(**slow), _cpu_env()
+    np.testing.assert_allclose(c_slow._mimic_ref(cmd, 0.0, 0.4), ref(g_slow, 0.4), atol=1e-5)
+    np.testing.assert_array_equal(c_old._mimic_ref(cmd, 0.0, 0.4), c_old._mimic_ref(cmd, 0.0, 0.5))
+
+
 def test_mjx_reset_paths_draw_inside_the_range(mjx_slow):
     import jax
     first = mjx_slow.reset(jax.random.PRNGKey(0))

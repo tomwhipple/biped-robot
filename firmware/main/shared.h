@@ -105,6 +105,9 @@ extern std::atomic<float> g_heading_err;
 extern std::atomic<float> g_heading_corr;
 // `flail on|off` (CLI writes, ctrl reads every tick). On at boot.
 extern std::atomic<bool> g_flail_on;
+// `flail stopgrace <ms>` (CLI writes, ctrl reads every tick): how long after a walk command ends the
+// pose criterion waits for the coasting gait clock (flailguard.h). 0 (off) at every boot.
+extern std::atomic<uint32_t> g_flail_stop_grace_ms;
 // `trim policy on|off` (#297 B2; CLI writes, ctrl reads at arm and every tick): the stance trim on the
 // policy's gait clock (balance::TrimDriver from gaitplay::supportFromPhase), after the shaper and the
 // takeover ramp, before the limiter -- what sim/trim_kernel.py adds in training (walker_env / env_mjx

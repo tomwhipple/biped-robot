@@ -1612,9 +1612,11 @@ class BimoMJXEnv:
         self.w_stand_home = w_stand_home
         self.stand_com_sigma = stand_com_sigma
         self.gait_freq_range = (float(gait_freq_range[0]), float(gait_freq_range[1]))
-        if not 0.5 <= self.gait_freq_range[0] <= self.gait_freq_range[1]:
-            # 0.5 Hz: _mimic_ref's floor, below it the stride stops following the clock
-            raise ValueError(f"gait_freq_range {gait_freq_range}: need 0.5 <= lo <= hi")
+        from walker_env import GAIT_FREQ_MIN
+        if not GAIT_FREQ_MIN <= self.gait_freq_range[0] <= self.gait_freq_range[1]:
+            raise ValueError(f"gait_freq_range {gait_freq_range}: need {GAIT_FREQ_MIN} <= lo <= hi")
+        # _mimic_ref's floor: the strides follow the clock down to the run's own slowest draw
+        self._mimic_f_min = min(0.5, self.gait_freq_range[0])
         self.speed_clock = speed_clock
         self.speed_clock_lo = speed_clock_lo
         self.speed_clock_hi = speed_clock_hi
@@ -2308,7 +2310,7 @@ class BimoMJXEnv:
         march -- the swing lift is mimic_march and mimic_sway acts, with the
         stride terms at zero (the march command has vx = vy = wz = 0).
         Mirrored EXACTLY in walker_env.py (parity-gated)."""
-        f = jp.maximum(freq, 0.5)
+        f = jp.maximum(freq, self._mimic_f_min)
         d = self._default
         s, c = jp.sin(phase), jp.cos(phase)
         sw = jp.stack([jp.clip(s, 0.0, None), jp.clip(-s, 0.0, None)])
