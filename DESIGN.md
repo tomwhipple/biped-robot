@@ -331,9 +331,9 @@ the pelvis) stand on the sill and come out through the window.
 
 | print | what it is | printed |
 |---|---|---|
-| `pelvis_v9` (62.2 g) | both yaw cells under one ceiling; pilots for the frame, the tray and the front cover; the bearing housing's front pilot | ceiling down |
-| `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the pilots for four of the bearing housing's five screws | floor down |
-| `frame_v9` (63.7 g) | the bulkhead, the front bay's sides, the inserts for the Pi and the carrier, and pilots for the tray, the deck, the switch panel and the front cover | as it stands |
+| `pelvis_v9` (62.5 g) | both yaw cells under one ceiling; pilots for the frame, the tray and the front cover; the bearing housing's front pilot | ceiling down |
+| `tray_v9` (46.0 g) | the pack's floor, sides and front wall, the strap's slots; the pilots for four of the bearing housing's five screws | floor down |
+| `frame_v9` (61.8 g) | the bulkhead, the front bay's sides, the inserts for the Pi and the carrier, and pilots for the tray, the deck, the switch panel and the front cover | as it stands |
 
 The frame goes to the pelvis with two screws down through its feet at the
 bulkhead, and its front end is held down by the front cover, which is screwed
@@ -567,7 +567,7 @@ The robot as drawn, from the CAD-inertial plant
 |---|---|
 | robot | ≈ 2.50 kg (the plant: 2.502 kg) |
 | servos | 15 × 55 g + 2 × 74.5 g = 974 g |
-| printed parts | 1036 g in the rollup, of which the torso's eleven prints 322 g: pelvis 62.2 g, tray 45.9 g, frame 63.7 g, roof 23.3 g, switch panel 7.3 g, rear door 59.5 g, front cover 32.2 g, carrier 18.8 g, holder 3.4 g, SD door 0.8 g, USB door 4.5 g; bearing housing 24.5 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
+| printed parts | 1034 g in the rollup, of which the torso's eleven prints 320 g: pelvis 62.5 g, tray 46.0 g, frame 61.8 g, roof 23.3 g, switch panel 7.3 g, rear door 59.5 g, front cover 32.2 g, carrier 18.8 g, holder 3.4 g, SD door 0.8 g, USB door 4.5 g; bearing housing 24.5 g, girdle 98 g + two cheeks 3.3 g, arm links 139 g, legs from the yaw carriers down ≈ 0.34 kg, head 35 g, neck floor 4.5 g |
 | hip-yaw bearings | 100 g (2 × 6810-2RS) |
 | pack, boards, protection board and wiring | 392 g in the rollup; the pack alone 205 g (weighed) |
 

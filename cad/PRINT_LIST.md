@@ -39,9 +39,9 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 | part | qty | g each | bbox | orientation on the bed | supports | notes |
 |---|---|---|---|---|---|---|
-| `pelvis_v9` | 1 | 62.2 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; pilots for the frame's feet, the tray's screws, the front cover's lower screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
-| `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; pilots for four of the bearing housing's screws |
-| `frame_v9` | 1 | 63.7 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, inserts for the Pi and the carrier; pilots for the tray, the deck, the switch panel and the front cover |
+| `pelvis_v9` | 1 | 62.5 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; pilots for the frame's feet, the tray's screws, the front cover's lower screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
+| `tray_v9` | 1 | 46.0 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; pilots for four of the bearing housing's screws |
+| `frame_v9` | 1 | 61.8 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, inserts for the Pi and the carrier; pilots for the tray, the deck, the switch panel and the front cover |
 | `roof_v9` | 1 | 23.3 | 122.5 × 79.5 × 5.4 | deck top down, the rails rising | no | the deck: the girdle's ten pilots on two rails, the neck floor's aperture, the camera ribbon's slot; 4 screws down into the frame |
 | `switch_panel_v9` | 1 | 7.3 | 122.5 × 19.6 × 13.4 | top down, the boss rising | no | the main switch, the activation button and the E-stop in one row; the rear door's M3 insert in a boss under its aft edge; 2 screws down into the frame |
 | `rear_door_v9` | 1 | 59.5 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a hook 79 mm wide behind the tray's curb, one M3 thumbscrew at the top |
