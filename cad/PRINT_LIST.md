@@ -74,10 +74,10 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
     screw together ([DESIGN.md §5.3](../DESIGN.md)). Five prints in
     `print_settings.json` (`make slice`): `frame_v9` alone, with a 5 mm outer
     brim (it stands 84 mm tall on 899 mm² of wall ends, its aft arms 46 mm past
-    the bulkhead), 2 h 28 min, 73 g; `torso_body` (the pelvis and the tray),
-    2 h 59 min, 109 g; `torso_rear` (the rear door, the switch panel and the two
-    side doors), 2 h 1 min, 66 g; `torso_front` (the roof and the front cover),
-    1 h 23 min, 47 g; `torso_power` (the carrier and the holder), 43 min, 21 g.
+    the bulkhead), 2 h 18 min, 70 g; `torso_body` (the pelvis and the tray),
+    3 h 0 min, 110 g; `torso_rear` (the rear door and the two side doors),
+    1 h 47 min, 60 g; `torso_front` (the roof, the front cover and the switch
+    panel), 1 h 45 min, 58 g; `torso_power` (the carrier and the holder), 43 min, 21 g.
   - Orientations: the pelvis ceiling down, the tray floor down, the frame on its
     feet, the roof and the switch panel top down, the rear door aft face down,
     the front cover front face down, the carrier and the holder forward face

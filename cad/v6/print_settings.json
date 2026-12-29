@@ -53,18 +53,18 @@
     "torso_rear": {
       "parts": [
         "rear_door_v9",
-        "switch_panel_v9",
         "sd_door_v9",
         "usb_door_v9"
       ],
-      "note": "the rear door, the switch panel and the two side doors, no supports"
+      "note": "the rear door and the two side doors, no supports"
     },
     "torso_front": {
       "parts": [
         "roof_v9",
-        "front_cover_v9"
+        "front_cover_v9",
+        "switch_panel_v9"
       ],
-      "note": "the deck and the front cover, no supports"
+      "note": "the deck, the front cover and the switch panel, no supports"
     },
     "torso_power": {
       "parts": [
