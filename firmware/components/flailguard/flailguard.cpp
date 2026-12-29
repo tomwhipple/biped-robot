@@ -148,7 +148,7 @@ Trip Detector::update(const Input& in, uint32_t dt_ms) {
     // while the clock coasts, at most pose_grace_ms. When it closes, the hold starts from zero.
     if (!in.stand_cmd) {
         stopping_ = in.pose_grace_ms > 0;
-        stop_ms_ = 0;
+        stop_ms_ -= dt_ms < stop_ms_ ? dt_ms : stop_ms_;   // walking pays the grace back; one tick does not
     } else if (stopping_) {
         if (in.clock_coasting && stop_ms_ < in.pose_grace_ms) {
             stop_ms_ += dt_ms;

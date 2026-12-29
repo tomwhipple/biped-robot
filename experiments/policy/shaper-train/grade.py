@@ -602,12 +602,12 @@ class FlailGuard:
         self.n_tilt = self.n_tilt + 1 if tilt_deg > FG["tilt"] else 0
         off = np.degrees(np.abs(target - self.stand)).max()
         # the stop grace: opened by a walk command, closed for good once the clock has arrived or
-        # grace_ticks have passed
+        # grace_ticks have passed; walking pays the ticks back one for one
         if not stand_cmd:
-            self.stopping, self.n_stop = self.grace_ticks > 0, 0
+            self.stopping, self.n_stop = self.grace_ticks > 0, max(0, self.n_stop - 1)
         elif self.stopping:
             self.stopping = bool(coasting) and self.n_stop < self.grace_ticks
-            self.n_stop += 1
+            self.n_stop += self.stopping
         self.n_pose = self.n_pose + 1 if (stand_cmd and armed and not self.stopping
                                           and off > FG["pose_deg"]) else 0
         self.peak_rate = max(self.peak_rate, self.rate); self.peak_chat = max(self.peak_chat, self.chat)
