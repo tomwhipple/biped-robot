@@ -3390,6 +3390,9 @@ class BimoWalkerEnv(gym.Env):
                     if self.domain_rand else self._room_nom)
             for a, v in zip(self._room_fields(), vals):
                 a[self._room.gids] = v.reshape((-1,) + a.shape[1:])
+            if self._rs is not None:
+                import range_sensor as _rs
+                self._rs_tab = _rs.world_table(self.model)       # the ray sees this episode's room
         if self.terrain_amplitude > 0 and self._mosaic is None:
             self._generate_terrain()   # before mj_resetData; CPU collisions read it live
         mujoco.mj_resetData(self.model, self.data)

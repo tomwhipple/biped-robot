@@ -1608,6 +1608,7 @@ class BimoMJXEnv:
             raise ValueError("walk_ref analytic8 / analytic9 needs range_sensor (its wall reaction's second trigger)")
         if self._rs is not None:
             self._rs_tab = _rs.table_as(_rs.world_table(self.mj_model), jp, jp.float32)
+            self._rs_gids = _rs.table_gids(self.mj_model)
         self._qpos0 = jp.asarray(m.qpos0)
 
         self._torso_bid = m.body("torso").id
@@ -2761,14 +2762,18 @@ class BimoMJXEnv:
         u = jax.random.uniform(jax.random.fold_in(r_ep, self._rsm.SALT), (2,))
         return self._rsm.init_state(self._rs, u[0], u[1], self.domain_rand, xp=jp).astype(jp.float32)
 
-    def _range_tick(self, state):
+    def _range_tick(self, state, model=None):
         """the range sensor's tick (mirror of walker_env._range_tick): the new state (a reading measured at the
-        tick's start pose, state.data). The readings delivered this tick are the old state's (state.rs[:n_rays])"""
+        tick's start pose, state.data). The readings delivered this tick are the old state's (state.rs[:n_rays]).
+        With a varied room (#419) the ray sees this env's own (`model`)"""
         nr = self._rsm.n_rays(self._rs)
         k1, k2 = jax.random.split(jax.random.fold_in(state.rng, self._rsm.SALT))
         n01 = jax.random.normal(k1, (nr,))
         u01 = jax.random.uniform(k2, (nr,))
-        rs, _ = self._rsm.step(self._rs, self._rs_tab, state.rs, state.data.qpos[:7], n01, u01, xp=jp)
+        tab = self._rs_tab
+        if model is not None and self._room is not None and self.domain_rand:
+            tab = self._rsm.table_moved(tab, self._rs_gids, model.geom_pos, model.geom_quat, model.geom_size, xp=jp)
+        rs, _ = self._rsm.step(self._rs, tab, state.rs, state.data.qpos[:7], n01, u01, xp=jp)
         return rs.astype(state.rs.dtype)
 
     # -- per-episode draws (shared by reset and reseed) -------------------------
@@ -3632,7 +3637,7 @@ class BimoMJXEnv:
             target = jp.clip(self._default + self._scale * a_t,
                              self._lo, self._hi)
         # the forward range sensor (#417 section 28): this tick's reading into the state (delivered next tick)
-        rs = self._range_tick(state) if self._rs is not None else state.rs
+        rs = self._range_tick(state, m) if self._rs is not None else state.rs
         if self._wr_K is not None:
             # the analytic walking reference (walk_ref): this tick's targets
             wref, wr_q = self._walk_ref_tick(state)

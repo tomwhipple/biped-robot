@@ -29,6 +29,7 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("MUJOCO_GL", "disabled")
 
 import walk_ref_analytic as W  # noqa: E402
+from walk_ref_pin import assert_pin_is_current, record_on_the_pins_plant  # noqa: E402
 
 XML = "bimo_biped_v6ar_meas_sole.xml"
 ARGS = ["--robot", "--xml", XML, "--servo-kp-scale", "asbuilt", "--precision", "--mjx-impl", "jax",
@@ -120,11 +121,11 @@ def test_v9_names_keys_and_state(K8, K9):
 
 
 def test_v9_committed_reference_is_current(K9):
-    """sim/walk_ref_v6ar_v9.npz is make_consts() + V2..V9 params + V9_PARAMS_SET today (`record --v9`)"""
+    """sim/walk_ref_v6ar_v9.npz is make_consts() + V2..V9 params + V9_PARAMS_SET today (`record --v9`), the plant numbers within
+    PLANT_TOL"""
     Kz = W.load_consts(W.resolve_walk_ref("analytic9"))
     assert set(W.V9_PARAMS) <= set(Kz)
-    for k, v in Kz.items():
-        np.testing.assert_allclose(np.asarray(K9[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K9, Kz)
 
 
 def test_v9_with_the_arm_reaction_is_v8(K8, K9):
@@ -251,10 +252,11 @@ def test_v9_numpy_and_jax_agree(K9):
 @pytest.mark.parametrize("name,flags", [("analytic", []), ("analytic2", ["--v2"]), ("analytic3", ["--v3"]),
                                         ("analytic4", ["--v4"]), ("analytic5", ["--v5"]), ("analytic6", ["--v6"]),
                                         ("analytic7", ["--v7"]), ("analytic8", ["--v8"])])
-def test_v1_to_v8_unchanged(name, flags, tmp_path):
+def test_v1_to_v8_unchanged(name, flags, tmp_path, monkeypatch):
     Kz = W.load_consts(W.resolve_walk_ref(name))
     assert "v9" not in Kz
     out = tmp_path / f"{name}.npz"
+    record_on_the_pins_plant(monkeypatch, W, Kz)
     W.main(["record", *flags, "--out", str(out)])
     a, b = np.load(W.resolve_walk_ref(name)), np.load(out)
     assert np.array_equal(a["cycle_q"], b["cycle_q"])
@@ -307,6 +309,7 @@ def test_v9_trainer_and_preflight_need_the_sensor(tmp_path):
     pf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pf)
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     head = ("BRANCH=sim/walk-v9-range2\n# test\n--out v9_preflight_test_never_a_run --robot "
             f"--xml {XML} --family loco --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "

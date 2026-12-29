@@ -276,6 +276,60 @@ def test_mjx_sensor_with_v7_walks_as_off_and_obs_range():
     assert np.array_equal(p1[:g1.obs_frame], perm[:g1.obs_frame])        # the rest of the frame unchanged
 
 
+def test_a_varied_room_is_the_one_the_ray_sees():
+    """--world-room-variation (#419) moves the furniture per env after the compile: both envs cast against the moved
+    geoms (the literal room's table would report chairs that are not there)."""
+    import jax
+    import jax.numpy as jp
+    import robot_plant
+    import train_mjx
+    from env_mjx import BimoMJXEnv
+    from walker_env import BimoWalkerEnv
+    kw = _kw("--range-sensor", "--world-room-variation")
+    assert kw["world"]["room_variation"] is True
+    cpu = BimoWalkerEnv(actuator_model="sts3215", command_mode=True, domain_rand=True, ext_cmd=True, world=kw["world"],
+                        range_sensor=True, **robot_plant.robot_env_kwargs(XML))
+    lit = {k: np.copy(v) for k, v in cpu._rs_tab.items()}
+    seen = []
+    for seed in range(2):
+        cpu.reset(seed=seed)
+        want = RS.world_table(cpu.model)
+        assert all(np.array_equal(cpu._rs_tab[k], want[k]) for k in want)
+        assert np.abs(want["box_c"] - lit["box_c"]).max() > 0.01
+        seen.append(want["box_c"])
+    assert np.abs(seen[0] - seen[1]).max() > 0.01
+    # table_moved on the model's own fields is world_table
+    m = cpu.model
+    got = RS.table_moved(lit, RS.table_gids(m), m.geom_pos, m.geom_quat, m.geom_size)
+    assert all(np.allclose(got[k], want[k], atol=1e-6) for k in want)
+    # the batch: each env's reading is the cast in its own room
+    n = 3
+    b = train_mjx.BatchedEnv(BimoMJXEnv(**kw), 100, n)
+    st = jax.jit(b.reset)(jax.random.split(jax.random.PRNGKey(4), n)).info["st"]
+    bm, ax = b._batched_model(n)
+    env, P = b._env, dict(b._env._rs, noise_mm=0.0, noise_frac=0.0, dropout=0.0, quant_mm=0.0)
+    env._rs = P
+    rs = np.asarray(jax.vmap(env._range_tick, in_axes=(0, ax))(st, bm))
+    nr, differs = RS.n_rays(P), 0
+    for i in range(n):
+        tab = RS.table_moved(lit, RS.table_gids(m), np.asarray(bm.geom_pos[i]), np.asarray(bm.geom_quat[i]),
+                             np.asarray(bm.geom_size[i]))
+        s0, q = np.asarray(st.rs[i], float), np.asarray(st.data.qpos[i, :7], float)
+        d = RS.true_range(P, tab, q, s0[nr])
+        r = np.clip(d + s0[nr + 1], 0.0, P["max_range"])
+        assert np.allclose(rs[i, :nr], np.where(d >= P["max_range"], P["max_range"], r), atol=2e-3)
+        # several headings: one ray may meet the same floor in both rooms
+        for yaw in np.linspace(0, 2 * np.pi, 24, endpoint=False):
+            qy = np.r_[q[:3], np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
+            j = np.asarray(env._rsm.true_range(P, env._rsm.table_moved(
+                env._rs_tab, env._rs_gids, bm.geom_pos[i], bm.geom_quat[i], bm.geom_size[i], xp=jp),
+                jp.asarray(qy), 0.0 * st.rs[i, nr], xp=jp))
+            c = RS.true_range(P, tab, qy, 0.0)
+            assert np.allclose(j, c, atol=5e-3)
+            differs += int(np.abs(c - RS.true_range(P, lit, qy, 0.0)).max() > 0.02)
+    assert differs > 0
+
+
 def test_referee_driver_patches_the_command_before_the_range_term():
     """#417 section 30: the referee's Driver patches this tick's command into the head frame in place. With
     obs_range the frame ends with the range term, so the command channels are one slot earlier; the patch must
@@ -344,6 +398,7 @@ def test_preflight_takes_the_flags(tmp_path):
     pf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pf)
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     head = ("BRANCH=sim/walk-v9-range\n# test\n--out range_preflight_test_never_a_run --robot "
             f"--xml {XML} --family loco --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "

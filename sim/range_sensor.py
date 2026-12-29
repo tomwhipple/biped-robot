@@ -15,7 +15,8 @@ the robot: the default is section 26.4's analysis geometry.
     A terrain heightfield floor (line_rough's mosaic) is seen as a level plane at its mean height (an approximation).
     Analytic ray-vs-box (slab), ray-vs-capsule and ray-vs-plane in closed form, one function under numpy and
     jax.numpy, so the two envs read the same geometry the same way (the world is static: its geoms are gathered
-    once from the compiled model by world_table). section 28 checks it against mujoco.mj_ray.
+    once from the compiled model by world_table; a room varied per env, #419, is read again from that env's own
+    model: walker_env at each reset, env_mjx by table_moved). section 28 checks it against mujoco.mj_ray.
   * READING: the distance along the ray to the first hit (m); nothing within max_range (2 m) reads max_range.
     + bias (per episode) + Gaussian noise, sigma = noise_mm + noise_frac x distance; clipped to [0, max_range];
     quantised to quant_mm; a dropout (probability `dropout` per ray per reading) reads max_range (the sensor's
@@ -156,6 +157,24 @@ def table_as(tab, xp, dtype=None):
         if k != "floor_z":
             out[k] = xp.asarray(v, dtype=dtype) if dtype is not None else xp.asarray(v)
     return out
+
+
+def table_gids(model):
+    """(boxes, capsules): the geom ids behind world_table's rows, in its order"""
+    import mujoco
+    w = [g for g in range(model.ngeom)
+         if int(model.geom_bodyid[g]) == 0 and (model.geom(g).name or "").startswith("world_")]
+    return tuple(np.array([g for g in w if int(model.geom_type[g]) == int(t)], dtype=np.int32)
+                 for t in (mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CAPSULE))
+
+
+def table_moved(tab, gids, geom_pos, geom_quat, geom_size, xp=np):
+    """tab with its boxes and capsules read again from a model's geom fields: a varied room per env (#419,
+    world_geoms.RoomVariation) moves them after the compile, where the ray has to see what the feet meet"""
+    b, c = gids
+    ax = quat_mat(geom_quat[c], xp)[..., 2] * geom_size[c, 1:2]
+    return dict(tab, box_c=geom_pos[b], box_R=quat_mat(geom_quat[b], xp), box_h=geom_size[b],
+                cap_a=geom_pos[c] - ax, cap_b=geom_pos[c] + ax, cap_r=geom_size[c, 0])
 
 
 # ---------------------------------------------------------------------------------------------- the ray cast
