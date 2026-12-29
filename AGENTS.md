@@ -201,10 +201,12 @@ outputs are the files a board house is sent (and need KiCad), and the get-up
 references (`sim/getup_ref_v6ar*.npz`, `sim/getup_ref_analytic_roll.json`) are
 physics recordings, not rebuildable outputs (a re-record on another toolchain
 diverges; `make sim-data` re-records them by hand). The walk references
-(`sim/walk_ref_v6ar*.npz`) do rebuild, byte for byte, but are tracked as pins:
-a run's `config.json` names its reference only as `analytic` or `analyticN`, so
-the file is what that name means, and a changed gait takes a new N rather than
-a re-record of an old one. The walking controller's C++ port keeps two more: its
+(`sim/walk_ref_v6ar*.npz`) are tracked as pins: a run's `config.json` names its
+reference only as `analytic` or `analyticN`, so the file is what that name
+means. They rebuild byte for byte on the body they were recorded on; when a
+small body change moves today's plant a little, the file stays and
+`tests/walk_ref_pin.py` says how far it may move. A changed gait, or a body
+outside that, takes a new N rather than a re-record of an old one. The walking controller's C++ port keeps two more: its
 golden traces (`firmware/host/vectors/walkref_golden*.bin`) replay a run in the
 gitignored `sim/runs/`, and its constants (`walkref/params.h`) rebuild byte for
 byte (`tests/test_walkref_firmware.py` compares) and are tracked only until the

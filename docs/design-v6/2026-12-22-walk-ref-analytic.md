@@ -8155,6 +8155,23 @@ Caveat: the sensor model, mount, tilt and noise are still section 28's assumptio
 - **Without the sensor: `robot_v9_walk_r7_labc_s128r24d1` on `analytic7`** (32 / 30), section 27's candidate,
   unchanged. It is also what the sensor-fitted robot does when the sensor fails.
 
+## 31. The candidate on the body with #453's screws (2026-12-29)
+
+#453 lengthens screws and adds two: the robot is 3.4 g heavier and its CoM 0.1 mm higher. The walk references are kept as recorded (`tests/walk_ref_pin.py`), so this
+asks whether the candidate still walks on the new body. `cf7_r7_labc_s128r24d1` (controller v7), the five cards, 128 seeds, both servo chains, CPU referee: §27's runs on the
+old body against the same seeds at 54a1d922 (the stack rebased onto `main`, #453's plant). Falls:
+
+| card | `measured`, old → new | `off`, old → new |
+|---|---|---|
+| lab_route | 0 → 1 | 0 → 0 |
+| lab_wander | 13 → 12 | 15 → 14 |
+| lab_cables | 19 → 16 | 15 → 14 |
+| push_gauntlet, line_1m | 0 → 0 | 0 → 0 |
+| **all, of 640** | **32 → 29** (12 saved, 9 lost) | **30 → 28** (12 saved, 10 lost) |
+
+No change beyond the noise: the seeds that flip go both ways. Code and body changed together, so this also says that the rebase did not change the walk. The firmware port's golden
+traces replay with error 0 (`gen_walkref_golden.py check`, `check9`). Not graded again: the other students, and v9 with the range sensor.
+
 ## Still open
 
 - **Open-loop forward at 0.12 is 75 % on the b1 referee and 81–86 % with the measured servo response**
