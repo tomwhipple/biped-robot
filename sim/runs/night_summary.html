@@ -104,6 +104,33 @@ code { font-family:var(--mono); font-size:.88em; background:var(--panel2); paddi
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
   <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·29 · night 69: the 3 cm step is a matter of the training seed; this line is parked</span></p>
+    <p><b>Starting the penalty on low steps higher does not help.</b> With it starting at 3.5 or 4 cm, about 60 % of the steps reach 3 cm, the same as when it started at 3. One of eight full training seeds meets the rule, with every step above 3 cm.</p>
+    <p><b>The extra height is not from the leg.</b> In the eight policies checked, the leg folds 13&ndash;22 mm of the 40 mm asked for, and the rest of the foot&rsquo;s rise comes from the body moving. The one seed that meets the rule falls in 64 of 96 long walks on the harder simulated robot.</p>
+    <p><b>Tonight: no new variable.</b> Fresh seeds of the two usual recipes, to look for a better candidate for the robot&rsquo;s return. About one policy in ten is worth comparing with the current lead.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24_line_1m.jpg" src="_clips/robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24</b> · penalty from 3.5 cm (seed 161): every step reaches 3 cm in the trained speed range, about half of it from the body moving; this clip asks for more speed than that<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24_line_1m.jpg" src="_clips/robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24</b> · penalty from 3.5 cm (seed 163): the same recipe, 25 % of the steps reach 3 cm<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 5s</figcaption>
+    </figure>
+    <figure>
+      <video class="film" controls preload="none" playsinline muted loop
+             poster="_clips/robot_legs_prec135_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c40_s1_s128r24_line_1m.jpg" src="_clips/robot_legs_prec135_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c40_s1_s128r24_line_1m.mp4"></video>
+      <figcaption><b>robot_legs_prec135_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c40_s1_s128r24</b> · penalty from 4 cm (seed 161): the right foot always reaches 3 cm, the left never<br>line_1m 0/8
+        · seed 1/8 takes, verdict burned in · 12s</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·28 · night 68: a slower rhythm does not raise the step, and costs a direction</span></p>
     <p><b>None of six training seeds gets every step to 3 cm.</b> With the slower rhythm 16&ndash;58 % of the steps reach it. In four of the six, one foot clears 3 cm and the other stays at 2.6&ndash;2.9 cm; which foot it is changes with the seed.</p>
     <p><b>All 18 policies are too slow stepping to the left.</b> They reach 14&ndash;41 % of the speed asked for. The joints do run slower (above 180 deg/s 26 % of the time, against 33 %), but that does not make up for a lost direction. Closed.</p>

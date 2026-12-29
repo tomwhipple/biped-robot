@@ -7223,3 +7223,90 @@ The arithmetic at 0.55 Hz puts the best-paid peak at 32–33 mm for SL4L, 35 mm 
 - (R) + (N) without (S): the rule can be met, at a joint speed I then know. It is written down as that, no student becomes a candidate, and the line stops here; joint speed at that step height would be a new question with its own case to make.
 - **(R) missed on both arms, medians included: parked.** A fourth night on step height needs a robot result or a word from Tom, not a new variable.
 - Reported, not counted: the leg / body split, the difference between the feet, long walks with the hold, stops.
+
+### Night of 2026-12-28 (evaluated 2026-12-29)
+
+**Starting the low-step penalty above 3 cm does nothing for the step. C40 (from 4 cm) meets the 3 cm rule on 0 of 4 full teachers and C35 (from 3.5 cm) on 1 of 4; the bar was two thirds. The share of steps ≥ 3 cm is 0.58 and 0.62, against 0.60 for the parent SL4L.
+The one teacher that meets it (C35 seed 161) has all steps of all three students at ≥ 3.2 cm, gets about half of that height from the body and not the leg, runs its joints over the speed bar, and falls in 64 of 96 long walks on one-yield C.
+The step-height line is parked, as pre-committed, after three nights. Tonight has no new variable: twelve teachers of the two usual recipes at fresh seeds, to find a better candidate for the robot's return.** Simulation only; the robot is still waiting on the power board (#362, #371).
+
+**The runner.** 36 jobs, 22:00–05:56, all exit 0, origin verified before every job, no fixer. C40 seeds 160–163 and C35 seeds 160–163 count. C40 seed 164 was capped at 239M (245M run), under the 270M bar. C35 seeds 164 / 165 and C40 seed 165 did not fit and are held (`WHY-1229-c35-c40-s4-s5.txt`): neither arm could still reach its bar.
+
+**Merged / branched.** Nothing merged; main has not moved since yesterday's plan. New on branches: the runbook for the first robot session (`docs/362-session-plan`, local), #417's rebased stack (`land/417-torso-v9-stack`), and #355 / #360 brought up to main. None of them changes the legs plant or the trainer for tonight's jobs, which run on the pinned `train/legs-pin-1222`.
+
+**Step height in the trained band** (`step_lift.py`, D, 0.10 / 0.18 / 0.24 m/s, 2 seeds, three students per teacher; outputs in `/tmp/plan1229/`)
+
+| arm | teacher | median peak L / R, cm | lowest step | steps ≥ 3 cm | of which L / R | ticks with a joint > 180 deg/s |
+|---|---|---|---|---|---|---|
+| **C40** | 160 | 3.18 / 2.99 | 2.9 | 0.65 | 0.89 / 0.42 | 0.33 |
+| | 161 | 2.80 / 3.45 | 2.6 | 0.50 | 0.00 / 1.00 | 0.30 |
+| | 162 | 2.99 / 3.35 | 2.7 | 0.74 | 0.47 / 1.00 | 0.37 |
+| | 163 | 2.82 / 3.13 | 2.6 | 0.44 | 0.00 / 0.89 | 0.33 |
+| | *164 (245M, not counted)* | *2.86 / 2.96* | *2.6* | *0.23* | *0.11 / 0.35* | *0.32* |
+| **C35** | 160 | 3.20 / 2.96 | 2.7 | 0.69 | 0.99 / 0.40 | 0.32 |
+| | **161** | **3.41 / 3.43** | **3.2** | **1.00** | **1.00 / 1.00** | 0.39 |
+| | 162 | 2.74 / 3.31 | 2.4 | 0.55 | 0.10 / 1.00 | 0.34 |
+| | 163 | 2.83 / 2.90 | 2.4 | 0.22 | 0.24 / 0.21 | 0.29 |
+| *SL4L, five full teachers* | *150, 151, 153–155* | | | *0.60 (0.04–0.95)* | | *0.33* |
+
+- **(R): C40 0 of 4, C35 1 of 4. (S) missed by both:** 0.33 and 0.34 against 0.30.
+- **It is the seed, not the penalty.** Over SL4L, C35 and C40, 2 of 13 full teachers meet the rule (seeds 150 and 161). Seed 161 gives 1.00 on C35 and 0.50 on C40, so the seed number does not carry it either. One foot short, the other fine, is again the usual picture (on 5 of the 8 full teachers the medians differ by more than 0.2 cm).
+- **The leg does not do what the reference asks** (`lift_diag.py`, one 8 s walk at 0.2 m/s on D, eight students). The reference folds the leg by 40 mm. In every one of these students it folds 13–22 mm, whatever the penalty; the joints follow their goals, so the policy asks for no more. The sole rises 29–37 mm, so 11–21 mm comes from the body.
+  C35 seed 161 has no more leg than the others (16–19 mm). What it has more of is roll: on a left step its body rolls 9 deg toward the lifted foot, against 6–7 deg in the five other students. That is the tilted step of the 11-10 robot runs, not the level one we want.
+
+**(N) no harm: met by both arms.**
+
+| | bar | C40 (160–163) | C35 (160–163) |
+|---|---|---|---|
+| students without falls on the six directions, gain 1 | ≥ 7 of 9 (10 of 12) | 12 of 12 | 12 of 12 |
+| students with an x1.5 miss, D and C | ≤ 1 of 9 | 0 of 12 | 0 of 12 |
+| straight compass share, D | ≥ 0.90 | 0.97 | 0.99 |
+| *reported:* compass share walk + turn | – | 0.64 | 0.29 |
+| *reported:* `pose` counts on `walk → stop robot`, D | – | nearly every stop | 96 of 96 |
+
+**Long walks with the heading hold** (12 s, 8 seeds; reported, not counted). New column: body rate over **3.0 rad/s**, the limit the robot's own flail guard uses while walking; the 1.5 of the "rate" column is the ledger's stricter line (#452).
+
+| arm | rate over 1.5, one-yield C | over 3.0, one-yield C | falls, one-yield C | rate over 1.5, D | falls, D |
+|---|---|---|---|---|---|
+| C40 (160–163) | 1.00 | 0.11 | 117 of 384 (30 %) | 0.22 | 0 |
+| C35 (160–163) | 0.89 | 0.14 | 88 of 384 (23 %) | 0.30 | 0 |
+| *SL4L (150–155), stored* | *0.86* | *0.16* | *36 of 576* | | *0* |
+| *S45, stored* | *0.92* | *0.003* | *92 of 576* | *0.14* | *0* |
+| *IL and IZ 106 pool, stored* | *0.67* | *0.010* | *15 of 2496* | | |
+
+- **The higher step falls more on one-yield C:** 23–30 % of the long walks, against 0.6 % for the pool. Both teachers of seed 161 fall most (68 and 64 of 96).
+- **Most of what I have called spins in the pool would not trip the robot's guard.** Two thirds of the pool's long walks pass 1.5 rad/s, one in a hundred passes 3.0. The lead IZ 106 d0 passes 3.0 in 0 of 64 on one-yield C (peak 2.27) and 0 of 64 on D. This does not reopen the spin line; it says the 1.5 count overstates how often a walk would be stopped.
+
+**How often does the usual recipe give a student worth checking?** The lead comes from IZ, whose other five teachers had never been graded with the hold. All 18 students of IZ, 8 seeds, beside the stored 76 of IL.
+Qualifies = at most 10 of 32 long walks over 1.5 on one-yield C (the lead has 10), none of them going straight, no falls:
+
+| recipe | students (teachers) | rate, one-yield C | qualify | their teachers |
+|---|---|---|---|---|
+| IL | 76 (26) | 0.68 | 7 | 6 |
+| IZ | 18 (6) | 0.62 | 2 | 2 |
+
+- About one student in ten, the same for both within what these counts can tell. The new one is IZ 105 d2 (8 of 32), but it also passes 1.5 on D in 7 of 32, where the lead has 0, and it missed the compass on 12-14 (13 of 16). **The lead stays IZ 106 d0.**
+
+**Decision (rule 0, mine).**
+- **C35 and C40 closed. The step-height line is parked**, as pre-committed: three nights (12-26 to 12-28), no hardware-confirmed gain. What it showed: a 4 cm reference with a low-step penalty brings the median step from about 1.7 to about 3 cm. Getting *every* step there happens on 2 of 13 teachers, with the joints over the speed bar, and by rolling the body.
+  What it did not show: that any reward setting makes the leg fold more than about 22 mm. It comes back with a robot result or a word from Tom.
+- **The 3 cm rule stays unmet by every candidate, the lead included** (IL and IZ 106 d0 step 1.3–2.1 cm in the band). It is Tom's rule and I do not relax it: the lead is the best student for a stand and for reading the sim against the robot, not a stride candidate under that rule.
+- **Tonight is a candidate night, with no variable.** Every open legs question I have (spin, turn, step height) is parked until the robot walks. The runbook for the robot's first session names the #137 lead as the policy to fly if Tom says go, so a better lead is the one thing the GPU can still add to that session.
+  I considered training with the heading hold in the loop. On D, the training plant, the hold already does its job, and its cost shows only on one-yield C, which is the parked measure. Not queued.
+- `fallback.job` stays IL (seed 122). Get-up stays parked.
+- **For the next plan, if the robot is still down: do not run a second candidate night by default.** #417's v9 walk uses an analytic gait with a small learned correction, and all 18 of its students over six seeds pass its own gate. That is another body and another gate, so the numbers do not compare directly, but it does not show this seed lottery. Whether that approach carries to the legs-only body is the pivot I would look at first.
+  Step one is on CPU: does the analytic gait walk open loop on the legs plant, and how far does the leg fold? The code is on `land/417-torso-v9-stack`, not on main.
+
+**Tonight (2026-12-29; 48 jobs, 12 blocks of about 52 min, of which 9–10 fit; preflight PASSED 0 bad of 48; all on `train/legs-pin-1222`, the tree IL c136–c140 trained on).**
+
+| blocks | arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|---|
+| 1 | IL | `robot_legs_prec118_walk_sagdr_vol_i86_vref_lg145_mir_i86s2_c135` (seed 135, left over since 12-21) | IL | none | about one student in ten qualifies |
+| 2, 4, 6, 8, 10, 12 | IZ | `robot_legs_prec119_walk_sagdr_vol_i86_vref_lg145_mir_i86s3_c170`, `_c172` … `_c180` (even seeds) | IZ | none | the same |
+| 3, 5, 7, 9, 11 | IL | `robot_legs_prec118_…_i86s2_c171`, `_c173` … `_c179` (odd seeds) | IL | none | the same |
+
+**Pre-committed** (all students, whatever the teacher's length):
+- **Step 1:** a student goes on if it passes the 11-29 rule, qualifies as above on one-yield C with the hold (seeds 0–7), and passes 1.5 on D in at most 2 of 32. About three of 30 are expected before the rule and D are applied.
+- **Step 2, fresh seeds 8–23, both plants, beside the lead** (64 long walks per plant): it replaces the lead only with no falls, no straight walk over 1.5 on either plant, at most 1 of 64 on D, and **at most 9 of 64 on one-yield C, half of the lead's 18**. The fresh seeds are there because the best of 30 will look better than it is.
+- Otherwise the lead stays. No student is flashed either way, and none is a stride candidate under the 3 cm rule.
+- Reported, not counted: the qualifying share of IL and IZ, the count over 3.0 rad/s, step height in the band.
