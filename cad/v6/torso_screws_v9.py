@@ -72,7 +72,7 @@ def SCREWS():
     add("tray to the bulkhead", [(T.TW[0], y, z) for y, z in T.TRAY_F], *body, fwd, ["tray_v9"], "frame_v9", "tap")
     add("deck to the frame", [(x, y, T.TOP) for x, y in T.ROOF_S], *body, down, ["roof_v9"], "frame_v9", "tap")
     add("switch panel to the frame", [(x, y, T.TOP) for x, y in T.PAN_S], *body, down, ["switch_panel_v9"], "frame_v9", "tap")
-    add("front cover to the frame", [(T.XF + T.W, s * 54.8, T.FCZ) for s in (1, -1)], *body, aft, ["front_cover_v9"], "frame_v9", "tap")
+    add("front cover to the frame", [(T.XF + T.W, s * T.FC_Y, T.FCZ) for s in (1, -1)], *body, aft, ["front_cover_v9"], "frame_v9", "tap")
     add("front cover to the pelvis", [(T.XF + T.W, y, z) for y, z in T.COV_P], *body, aft, ["front_cover_v9"], "pelvis_v9", "tap")
     housing = [s["pos"] for s in H.SCREWS()]
     for part, front in (("tray_v9", False), ("pelvis_v9", True)):
@@ -155,7 +155,7 @@ def _near(solid, sc, r=4.0, reach=40.0):
         b = _BOX[id(solid)] = (solid, solid.bounding_box())
     b = b[1]
     for lo, hi, p, a in zip(b.min, b.max, sc["pos"], sc["axis"]):
-        u, v = sorted((p - 4 * a, p + reach * a))
+        u, v = sorted((p - 4 * a * (1 if reach > 0 else -1), p + reach * a))
         if lo > v + r or hi < u - r:
             return False
     return True
@@ -246,6 +246,101 @@ def measure(sc, S):
     return dict(sink=sink[0], clamp=clamp, gap=mouth - clamp, hole=hole, engage=engage, free=free, behind=what, problems=bad)
 
 
+# The order the torso goes together in (docs/assembly.md's sections): what each step adds, in
+# solids()' names, and the joints it drives. bench: done on the bench, with nothing else there.
+ORDER = [
+    dict(step="7a", title="the frame down onto the pelvis", adds=["pelvis_v9", "frame_v9"],
+         joints=["frame's feet, down into the pelvis"]),
+    dict(step="7b", title="the yaw servos up into their cells", adds=["yaw_servos"],
+         joints=["yaw servos to the cell ceilings"]),
+    dict(step="7c", title="the battery tray onto the pelvis's aft wall", adds=["tray_v9"],
+         joints=["tray to the pelvis", "tray to the bulkhead"]),
+    dict(step="7e", title="the bearing housing up under the cells", adds=["yaw_bearing_housing"],
+         joints=["bearing housing to the tray", "bearing housing to the pelvis"]),
+    dict(step="9a", title="the Pi onto the bulkhead, the General Driver onto the Pi",
+         adds=["plug_yaw_L", "plug_yaw_R", "pi4", "stack_standoffs", "general_driver", "plug_H1", "plug_H5", "plug_spare40", "plug_audio"],
+         joints=["Pi to the bulkhead"], before=["stack_standoffs", "general_driver", "plug_H1", "plug_H5", "plug_spare40"]),   # the standoffs are the screws
+    dict(step="9a", title="the front cover", adds=["front_cover_v9"],
+         joints=["front cover to the frame", "front cover to the pelvis"]),
+    dict(step="9b", title="the protection board in its holder on the carrier", bench=True,
+         adds=["bms_carrier_v9", "bms", "bms_holder_v9"], joints=["protection board's holder to the carrier"]),
+    dict(step="9b", title="power lite and the carrier into the back bay",
+         adds=["bms_carrier_v9", "bms", "bms_holder_v9", "power_lite"], joints=["power lite and carrier to the frame"],
+         before=["plug_XT60", "plug_balance", "plug_J4", "plug_J5", "plug_J6", "plug_J7", "plug_J8"]),
+    dict(step="9c", title="the switch panel, its switches in it", adds=["switch_panel_v9", "main_switch", "estop", "button"],
+         joints=["switch panel to the frame"]),
+    dict(step="9c", title="the deck", adds=["roof_v9"], joints=["deck to the frame"]),
+    dict(step="9c", title="the side doors", adds=["sd_door_v9", "usb_door_v9"], joints=["sd door to the frame", "usb door to the frame"]),
+    dict(step="10", title="the pack, then the rear door",
+         adds=["plug_J4", "plug_J5", "plug_J6", "plug_J7", "plug_J8", "pack", "plug_XT60", "plug_balance", "rear_door_v9"],
+         joints=["rear door to the switch panel"]),
+    dict(step="11b", title="the shoulder girdle onto the deck", adds=["neck_floor", "shoulder_girdle_v6"],
+         joints=["shoulder girdle to the deck"]),
+]
+FROM = {(0, 0, -1): "above", (0, 0, 1): "below", (1, 0, 0): "aft", (-1, 0, 0): "the front", (0, 1, 0): "the right", (0, -1, 0): "the left"}
+BY_HAND = ("thumb",)                           # no driver
+
+
+def _driver(sc, d):
+    return _cyl(sc, d / 2, -DRIVER_REACH, -0.3 if sc["head"] == "flat" else -V.SCREW_HEADS.get((sc["size"], sc["head"]), (0, 0, 0.3))[2])
+
+
+def _blocked(sc, S, names, d):
+    """The names whose solid a d-wide driver on this screw would pass through."""
+    drv = _driver(sc, d)
+    return [n for n in names if _near(S[n], sc, r=d / 2, reach=-DRIVER_REACH) and T.vol(drv, S[n]) > 0.5]
+
+
+def access(S=None, screws=None):
+    """One row per step of ORDER that drives screws: dict(step, title, adds, joints, n, driver, blocked, waits).
+    driver: the widest of D.ACCESS_D and SLIM_DRIVER_D that reaches every screw of the step with
+    everything up to it in place (None: neither); blocked: [(screw, parts in its way)] then;
+    waits: the parts that go on later and would be in the way: this step has to come before them."""
+    S = S or solids()
+    screws = SCREWS() if screws is None else screws
+    rows, there = [], []
+    listed = {j for o in ORDER for j in o["joints"]}
+    for o in ORDER:
+        mine = [sc for sc in screws if sc["joint"] in o["joints"]]
+        present = [n for n in (o["adds"] if o.get("bench") else there + o["adds"]) if n in S and n not in o.get("before", ())]
+        if not o.get("bench"):
+            there += [n for n in o["adds"] if n not in there]
+        if not mine:
+            continue
+        row = dict(o, n=len(mine), axis=mine[0]["axis"], driver=None, blocked=[], waits=[])
+        if mine[0]["head"] not in BY_HAND:
+            for d in (V.D.ACCESS_D, SLIM_DRIVER_D):
+                row["blocked"] = [(sc["name"], hit) for sc in mine for hit in [_blocked(sc, S, present, d)] if hit]
+                if not row["blocked"]:
+                    row["driver"] = d
+                    break
+            later = [n for n in S if n not in present]
+            row["waits"] = sorted({n for sc in mine for n in _blocked(sc, S, later, row["driver"] or SLIM_DRIVER_D)})
+        rows.append(row)
+    rows.append(dict(step="-", title="joints in no step", joints=sorted({sc["joint"] for sc in screws} - listed)))
+    return rows
+
+
+def check_access(verbose=True, S=None, screws=None):
+    """How many steps of ORDER have a screw no driver reaches, or a joint ORDER leaves out."""
+    fails = 0
+    for r in access(S, screws):
+        if r["step"] == "-":
+            fails += len(r["joints"])
+            if verbose and r["joints"]:
+                print(f"access   FAIL  in no step of ORDER: {r['joints']}")
+            continue
+        by_hand = r["driver"] is None and not r["blocked"]
+        fails += bool(r["blocked"])
+        if verbose:
+            how = "by hand" if by_hand else f"{r['driver']:g} mm driver from {FROM[r['axis']]}" if r["driver"] else "NO DRIVER REACHES"
+            print(f"access   {r['step']:4s} {r['title']:52s} {r['n']:2d} screws, {how:28s} {'FAIL' if r['blocked'] else 'ok'}"
+                  + (f"   before: {', '.join(r['waits'])}" if r["waits"] else ""))
+            for name, hit in r["blocked"]:
+                print(f"           {name}: the driver meets {', '.join(hit)}")
+    return fails
+
+
 KIND = {"flat": "flat head", "pan": "pan head", "standoff": "standoff, male end", "thumb": "thumbscrew"}
 MADE = {"insert": "machine", "tap": "self-tapping"}
 
@@ -298,5 +393,6 @@ if __name__ == "__main__":
         print(markdown())
         sys.exit(0)
     n = check()
+    n += check_access()
     print("torso_screws_v9: " + ("OK" if not n else f"{n} PROBLEMS"))
     sys.exit(1 if n else 0)

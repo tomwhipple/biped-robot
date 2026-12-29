@@ -161,8 +161,14 @@ HOLD_EAR = 5.7                                 # its two M2 screws: above and be
 FOOT_T = 3.2                                   # the frame's feet
 KY, KZ, KB = 0.0, TOP - W - 6.6, 4.2                # the rear door's M3 thumbscrew, centred; its boss's half width
 KD, KL = D.HEATSET_D, 7.0                      # its insert: the M3 x D4.6 one (4-6 long), 4.1 pilot
-ROOF_S = [(-6.5, 49.0), (-6.5, -49.0), (33.0, 55.0), (33.0, -55.0)]
-PAN_S = [(SWX + 0.8, 55.0), (SWX + 0.8, -55.0)]
+# Screws into bosses on the frame's sides stand at SIDE_Y, and their bosses reach no further in than
+# a driver needs to pass: straight down beside them onto the yaw servos' outer front screws (a slim
+# one), and from aft under the switch panel's onto power lite's upper +y corner (D.ACCESS_D).
+SIDE_Y, SIDE_WALL, DRIVER_AIR = 57.5, 1.4, 0.3
+SIDE_Y0 = SIDE_Y - PILOT_D / 2 - SIDE_WALL     # the bosses' inner edge
+FC_Y = SIDE_Y                                  # the front cover's two side screws
+ROOF_S = [(-6.5, 49.0), (-6.5, -49.0), (33.0, SIDE_Y), (33.0, -SIDE_Y)]
+PAN_S = [(SWX + 0.8, SIDE_Y), (SWX + 0.8, -SIDE_Y)]
 PEL_S = [(-5.6, 21.0), (-5.6, -21.0)]          # frame onto the pelvis, from above
 COV_P = [(21.0, ZC - 6.0), (-21.0, ZC - 6.0)]  # the front cover's lower edge onto the pelvis's front wall: it holds the frame's front end down
 TRAY_P = [(s * 21.0, z) for s in (1, -1) for z in (ZB + 27.0, ZB + 10.0)]   # tray to pelvis
@@ -238,6 +244,12 @@ def pl_yz(bx, by):
 
 PL_HOLES = [pl_yz(bx, by) for bx in (V.PWRB_HOLE_INSET, V.PWRB_OUTLINE[0] - V.PWRB_HOLE_INSET)
             for by in (V.PWRB_HOLE_INSET, V.PWRB_OUTLINE[1] - V.PWRB_HOLE_INSET)]
+
+
+# the switch panel's bosses' underside at their inner edge: a D.ACCESS_D driver on power lite's upper +y screw passes under it
+PAN_BOSS_Z = max(z for _, z in PL_HOLES) + (D.ACCESS_D / 2 + DRIVER_AIR) * math.sqrt(2) - (SIDE_Y0 - max(y for y, _ in PL_HOLES))
+assert TOP - W - PAN_BOSS_Z >= 2.0, "the switch panel's boss is a sliver at its inner edge"
+assert SIDE_Y0 >= max(HIPS) + D.CASE_HOLE_LAT + 2.5 + DRIVER_AIR, "a slim driver does not pass the side bosses onto the yaw servos' screws"
 
 
 def mock_pwrb():
@@ -485,11 +497,13 @@ def frame_v9():
         if x == ROOF_S[0][0]:                                          # off the bulkhead, inside the roof's rails
             c += wedge_y([(BK[1] - .1, t), (x + R, t), (x + R, t - 6.5), (BK[1] - .1, t - 6.6 - 1.2 * (x + R - BK[1]))], y - R, y + R)
         else:
-            c += wedge_x([(s * (HY - 1), t), (s * (55 - R), t), (s * (55 - R), t - 6.5), (s * (HY - 1), t - 6.7 - (HY - 1 - 55 + R))], x - R, x + R)
+            # under the switch panel the boss's underside leaves a driver's way to power lite's corner screw, 45 deg up from it
+            zb = t - PILOT_DEPTH - .2 if (x, y) in ROOF_S else PAN_BOSS_Z
+            c += wedge_x([(s * (HY - 1), t), (s * SIDE_Y0, t), (s * SIDE_Y0, zb), (s * (HY - 1), zb - .2 - (HY - 1 - SIDE_Y0))], x - R, x + R)
         c -= cyl_z(PILOT_D / 2, t - PILOT_DEPTH, t + 1, x, y)
     for s in (1, -1):                                                  # the front cover's two screws
-        c += wedge_x([(s * (HY - 1), FCZ + 3.6), (s * 51.4, FCZ + 3.6), (s * 51.4, FCZ - 3.4), (s * (HY - 1), FCZ - 13)], XF - 7.2, XF)
-        c -= cyl_x(PILOT_D / 2, XF - PILOT_DEPTH, XF + 1, s * 54.8, FCZ)
+        c += wedge_x([(s * (HY - 1), FCZ + 3.6), (s * SIDE_Y0, FCZ + 3.6), (s * SIDE_Y0, FCZ - 3.4), (s * (HY - 1), FCZ - 3.8 - (HY - 1 - SIDE_Y0))], XF - 7.2, XF)
+        c -= cyl_x(PILOT_D / 2, XF - PILOT_DEPTH, XF + 1, s * FC_Y, FCZ)
     for (xa, xe, za, zb), s in ((SD_WIN, -1), (USB_WIN, 1)):
         c -= wedge_y(_win_outline((xa, xe, za, zb), 0.0), min(s * 55, s * 65), max(s * 55, s * 65))
         yo, yi = s * (HY - DOOR_T - .25), s * (HY - DOOR_T - .25 - DOOR_EAR_D)
@@ -597,8 +611,8 @@ def front_cover_v9():
     for k in range(-4, 5):
         f -= box(XF - 1, XF + W + 1, k * 10 - 1.2, k * 10 + 1.2, PORT_Z + 12, PORT_Z + 54)
     for s in (1, -1):
-        f -= cyl_x(CLR / 2, XF - 1, XF + W + 1, s * 54.8, FCZ)
-        f -= csk_x(s * 54.8, FCZ, XF + W, +1)
+        f -= cyl_x(CLR / 2, XF - 1, XF + W + 1, s * FC_Y, FCZ)
+        f -= csk_x(s * FC_Y, FCZ, XF + W, +1)
         f += box(XF - 3, XF + .1, *sorted((s * (YI - .3), s * (YI - 2.2))), ZC + 1, ZC + 14)
     return f
 
