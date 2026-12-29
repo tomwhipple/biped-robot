@@ -64,7 +64,7 @@ class Detector:
                 hit = "chatter"
         self.prev = r["raw"][i]
         if not r["stand"][i]:
-            self.stopping, self.stop_ms = self.grace_ms > 0, 0
+            self.stopping, self.stop_ms = self.grace_ms > 0, max(0, self.stop_ms - DT_MS)
         elif self.stopping:
             if i > 0 and r["ph"][i] != r["ph"][i - 1] and self.stop_ms < self.grace_ms:
                 self.stop_ms += DT_MS

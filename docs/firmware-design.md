@@ -866,7 +866,8 @@ guard judges the policy itself, every acting tick; any criterion trips:
 `flail stopgrace <ms>` (tether; 0..1000, 0 = off at every boot) makes `pose`,
 and only `pose`, wait for the end of a stop: after a walk command ends it is
 not judged while `standclock coast` is still finishing the step, for at most
-that long. The closing step holds a target over 15 deg for 0.3–0.4 s, so without
+that long. Walking pays the time back, ms for ms, so a dithering stick cannot
+hold the guard off. The closing step holds a target over 15 deg for 0.3–0.4 s, so without
 it a stop trips or not by where in the gait it lands. Evidence and limits:
 [stop-pose-guard](../experiments/policy/stop-pose-guard/2026-12-28-stop-pose-guard.md).
 

@@ -69,3 +69,10 @@ have tripped is therefore remembered, and a later tilt trip holds at once, as it
 
 **On the robot:** `standclock coast`, `flail stopgrace 600` (tether; lost at a reboot), then stops as in #362. Read
 the pose trips and the over-15° runs from the flight record with `stop_guard.py real`.
+
+## A dithering stick (2026-12-29)
+
+As first built, one tick of walk refilled the whole grace, so a stick dithering between walk and stand every
+700 ms kept `pose` from ever tripping. Walking now pays the grace back ms for ms: a walk as long as the grace earns
+all of it, a tick does not. The single stops graded above come after longer walks and are judged as before. Pinned by
+`test_flailguard` and `tests/test_stop_pose_guard.py`.
