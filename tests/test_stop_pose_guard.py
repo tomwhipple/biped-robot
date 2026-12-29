@@ -121,6 +121,18 @@ def test_a_walks_body_rate_is_judged_at_the_walking_limit(w, want):
         assert fg.trip_fw[:2] == ("rate", 0.02 * (WALK - 1 + 101)) and fw == ("rate", WALK - 1 + 101)
 
 
+def test_a_dithering_stick_runs_out_of_grace():
+    """One tick of walk in every 720 ms, the leg off the stand throughout: the second stop is judged."""
+    r = trace(99999, 0, 9999, n=400)
+    r["stand"] = np.arange(len(r["w"])) % 36 != 0
+    r["dev"][:, 3] = np.radians(50.0)
+    r["armed"][:] = True
+    r["ph"] = np.arange(len(r["w"])) * 0.02
+    fg, fw = _both(r, 600)
+    assert fw[0] == "pose" and 36 < fw[1] < 72
+    assert fg.trip_fw[0] == "pose" and round(fg.trip_fw[1] / 0.02) == fw[1]
+
+
 def test_the_grades_firmware_verdict_on_random_traces():
     """300 random runs: same criterion on the same tick as the firmware's replay, with and without the stop grace."""
     rng = np.random.default_rng(266)
@@ -128,7 +140,8 @@ def test_the_grades_firmware_verdict_on_random_traces():
     for k in range(300):
         n = 400
         lv = lambda hi, m: np.repeat(rng.uniform(0, hi, n // m + 1), m)[:n] * (rng.random() < 0.6)  # noqa: E731
-        cmd = np.repeat(rng.random(n // 80 + 1) < 0.5, 80)[:n]
+        m = int(rng.choice([10, 80]))             # short pieces of walk and stand spend and earn the grace
+        cmd = np.repeat(rng.random(n // m + 1) < 0.5, m)[:n]
         r = dict(raw=np.cumsum(rng.normal(0, rng.choice([0.01, 0.01, 0.25]), (n, 12)), axis=0), w=lv(4.0, 20), tilt=lv(26.0, 9),
                  dev=np.radians(lv(24.0, 12))[:, None] * np.ones((1, 12)), stand=~cmd, armed=np.arange(n) >= 50,
                  ph=np.floor(np.arange(n) / rng.integers(1, 3)))
