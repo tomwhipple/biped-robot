@@ -14,11 +14,17 @@ plate, boss or hole that changes without its screw is found:
            with the smallest head the standard allows
 
 check() fails a screw that has too little thread, that comes closer than
-FREE_MIN to what is behind it, whose insert's hole is blocked, whose head is proud of its countersink, or whose
-head or shank meets any other part, stand-in or lead route.
+FREE_MIN to what is behind it, whose insert's hole is blocked, whose pilot is not a pilot (a
+self-tapper needs plastic round its thread and none in its core), whose head is proud of its
+countersink, or whose head or shank meets any other part, stand-in or lead route.
+
+ORDER is the order the torso goes together in: what each step adds and which screws it drives.
+access() runs a driver (D.ACCESS_D across, DRIVER_REACH long) back out of every screw's head
+against everything in place at its step, and says for each joint what has to wait for it.
 
     .venv/bin/python cad/v6/torso_screws_v9.py             # the table and the checks
     .venv/bin/python cad/v6/torso_screws_v9.py --markdown  # the table for the documents
+    .venv/bin/python cad/v6/torso_screws_v9.py --order     # the order's table for the documents
 """
 from __future__ import annotations
 
@@ -40,6 +46,9 @@ INSERT_L = {"M2.5": 4.0, "M3": 4.0}            # M2.5: Hanglife HLTI-M2.5-001 (t
 SIZE = {"M2": 2.0, "M2.5": 2.5, "M3": 3.0}
 ENGAGE_MIN = {"insert": 1.0, "tap": 0.8}       # x the screw's diameter: in brass; in printed plastic or the servo's case (torso_v8's MIN_BITE, 2.0)
 FREE_MIN = 0.3                                 # tip to whatever is behind it: the length tolerance of a screw this size
+PILOT_RIM, PILOT_CORE = 0.1, 0.78              # a self-tapper's pilot: the thread's outer 0.1 is in plastic; this much of its diameter is open
+DRIVER_REACH = 100.0                           # a driver's shaft, back out of the head along the screw
+SLIM_DRIVER_D = 5.0                            # a slim shaft, where D.ACCESS_D does not pass
 RING = 2.9                                     # stacks are measured along lines this far off the axis: outside the countersinks, inside the bosses
 AZIMUTHS = 8
 
@@ -58,18 +67,17 @@ def SCREWS():
 
     up, down, fwd, aft = (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)
     body = ("M2.5", "flat", V.BODY_SCREW_L)
-    add("frame's feet, down into the pelvis", [(x, y, T.ZC + 3.2) for x, y in T.PEL_S],
-        "M2.5", "pan", V.FOOT_SCREW_L, down, ["frame_v9"], "pelvis_v9", "insert")
-    add("tray to the pelvis", [(T.TW[0], y, z) for y, z in T.TRAY_P], *body, fwd, ["tray_v9"], "pelvis_v9", "insert")
-    add("tray to the bulkhead", [(T.TW[0], y, z) for y, z in T.TRAY_F], *body, fwd, ["tray_v9"], "frame_v9", "insert")
-    add("deck to the frame", [(x, y, T.TOP) for x, y in T.ROOF_S], *body, down, ["roof_v9"], "frame_v9", "insert")
-    add("switch panel to the frame", [(x, y, T.TOP) for x, y in T.PAN_S], *body, down, ["switch_panel_v9"], "frame_v9", "insert")
-    add("front cover to the frame", [(T.XF + T.W, s * 54.8, T.FCZ) for s in (1, -1)], *body, aft, ["front_cover_v9"], "frame_v9", "insert")
-    add("front cover to the pelvis", [(T.XF + T.W, y, z) for y, z in T.COV_P], *body, aft, ["front_cover_v9"], "pelvis_v9", "insert")
+    add("frame's feet, down into the pelvis", [(x, y, T.ZC + T.FOOT_T) for x, y in T.PEL_S], *body, down, ["frame_v9"], "pelvis_v9", "tap")
+    add("tray to the pelvis", [(T.TW[0], y, z) for y, z in T.TRAY_P], *body, fwd, ["tray_v9"], "pelvis_v9", "tap")
+    add("tray to the bulkhead", [(T.TW[0], y, z) for y, z in T.TRAY_F], *body, fwd, ["tray_v9"], "frame_v9", "tap")
+    add("deck to the frame", [(x, y, T.TOP) for x, y in T.ROOF_S], *body, down, ["roof_v9"], "frame_v9", "tap")
+    add("switch panel to the frame", [(x, y, T.TOP) for x, y in T.PAN_S], *body, down, ["switch_panel_v9"], "frame_v9", "tap")
+    add("front cover to the frame", [(T.XF + T.W, s * 54.8, T.FCZ) for s in (1, -1)], *body, aft, ["front_cover_v9"], "frame_v9", "tap")
+    add("front cover to the pelvis", [(T.XF + T.W, y, z) for y, z in T.COV_P], *body, aft, ["front_cover_v9"], "pelvis_v9", "tap")
     housing = [s["pos"] for s in H.SCREWS()]
     for part, front in (("tray_v9", False), ("pelvis_v9", True)):
         add(f"bearing housing to the {part[:-3]}", [p for p in housing if (p[:2] == V.YAW_HOUSING_SCREW_FRONT) == front],
-            "M2.5", "flat", V.YAW_HOUSING_SCREW_L, up, ["yaw_bearing_housing"], part, "insert")
+            "M2.5", "flat", V.YAW_HOUSING_SCREW_L, up, ["yaw_bearing_housing"], part, "tap")
     add("Pi to the bulkhead", [(T.PI_X1, y, z) for y in T.PI_HOLES_Y for z in T.PI_HOLES_Z],
         "M2.5", "standoff", V.PI_STANDOFF_MALE, aft, ["pi4"], "frame_v9", "insert")
     add("power lite and carrier to the frame", [(T.XP, y, z) for y, z in T.PL_HOLES],
@@ -210,6 +218,15 @@ def measure(sc, S):
     thread = min(hole, INSERT_L[sc["size"]]) if sc["thread"] == "insert" else hole
     tip, deep = L + sink[0], L + sink[1]
     engage = min(tip - mouth, thread)
+    if sc["thread"] == "tap" and "depth" not in sc and engage > 0.5:   # a pilot: plastic round the thread, none in its core
+        a, b = mouth + 0.25, mouth + engage - 0.05
+        rim = _cyl(sc, d / 2, a, b) - _cyl(sc, d / 2 - PILOT_RIM, a - 1, b + 1)
+        bite = T.vol(rim, S[sc["into"]]) / rim.volume
+        if bite < 0.9:
+            bad.append(f"no pilot: the hole in {sc['into']} is wider than the thread ({100 * bite:.0f} % of its rim is plastic)")
+        core = _cyl(sc, PILOT_CORE * d / 2, a, b)
+        if T.vol(core, S[sc["into"]]) > 0.02 * core.volume:
+            bad.append(f"no pilot: {sc['into']} is solid where the screw goes")
     need = ENGAGE_MIN[sc["thread"]] * d
     if engage < need - 1e-6:
         bad.append(f"{engage:.2f} mm of thread, needs {need:.2f}")

@@ -104,8 +104,12 @@ TOP = V.TORSO_TOP_Z                            # the deck's top
 CLR = D.CASE_SCREW_CLEAR
 # The M2.5 heat-set insert on hand (Hanglife HLTI-M2.5-001, its bag's label,
 # 2026-12-16): M2.5 x OD 3.5 x L 4.0, hole 3.16-3.2, at least 5.0 deep, wall >= 1.6
+# They hold the circuit boards only (the Pi's standoffs, power lite's carrier); the rear door's
+# thumbscrew has the M3 one. Every other screw is the robot's M2.5 x 8 flat-head self-tapper, its
+# head in a countersink, its thread in a PILOT_D hole in the printed part behind.
 INS_D, INS_DEPTH = 3.2, 5.5
 INS_R = INS_D / 2 + 1.7
+PILOT_D, PILOT_DEPTH = D.CASE_SCREW_PILOT, 6.3  # an x 8 through a 2.6 plate reaches 5.9 with the smallest head
 YAW_SEAT_CLR = 0.3                             # the yaw servo's proud idler-side features vs the ceiling
 
 # --- plan (x) ----------------------------------------------------------------
@@ -154,6 +158,7 @@ HOLD_EAR_W = 9.0                               # its screw ears' width
 MARK_D, MARK_W = 0.4, 0.6                      # the carrier's engraved marks: depth (two layers), line width
 HOLD_EAR = 5.7                                 # its two M2 screws: above and below the board
 # --- screws ------------------------------------------------------------------
+FOOT_T = 3.2                                   # the frame's feet
 KY, KZ, KB = 0.0, TOP - W - 6.6, 4.2                # the rear door's M3 thumbscrew, centred; its boss's half width
 KD, KL = D.HEATSET_D, 7.0                      # its insert: the M3 x D4.6 one (4-6 long), 4.1 pilot
 ROOF_S = [(-6.5, 49.0), (-6.5, -49.0), (33.0, 55.0), (33.0, -55.0)]
@@ -395,18 +400,18 @@ def pelvis_v9():
         p += box(x0 + .5, x + 3.4, y - 3.4, y + 3.4, ZC - 9, ZC - .5)
     for y, z in COV_P:                                                 # the front cover's: the same ribs, in its front wall
         p += box(x1 - 7.4, x1 - .5, y - 3.4, y + 3.4, z - 3.4, ZC - 1)
-    for y, z in TRAY_P:                                                # the tray's screws: inserts in its aft wall, ribs up to the ceiling
+    for y, z in TRAY_P:                                                # the tray's screws: pilots in its aft wall, ribs up to the ceiling
         p += box(x0 + .5, x0 + 7.4, y - 3.4, y + 3.4, z - 3.4, ZC - 1)
     hx, hy = V.YAW_HOUSING_SCREW_FRONT                                 # the bearing housing's front screw: a fin off the front wall, flared to its boss
     p += box(hx - 4.2, x1 - .5, -10.4, -7.6, ZB, ZC - 1)
     p += wedge_x([(-10.4, ZB), (4.2, ZB), (4.2, ZB + 6.5), (-7.6, ZB + 20.8), (-10.4, ZB + 20.8)], hx - 4.2, hx + 4.2)
-    p -= cyl_z(INS_D / 2, ZB - 1, ZB + INS_DEPTH, hx, hy)
-    for x, y in PEL_S:                                                 # the insert holes last: the ribs above run through each other's
-        p -= cyl_z(INS_D / 2, ZC - INS_DEPTH, ZC + 1, x, y)
+    p -= cyl_z(PILOT_D / 2, ZB - 1, ZB + V.YAW_HOUSING_PILOT_DEPTH, hx, hy)
+    for x, y in PEL_S:                                                 # the pilots last: the ribs above run through each other's
+        p -= cyl_z(PILOT_D / 2, ZC - PILOT_DEPTH, ZC + 1, x, y)
     for y, z in TRAY_P:
-        p -= cyl_x(INS_D / 2, x0 - 1, x0 + INS_DEPTH, y, z)
+        p -= cyl_x(PILOT_D / 2, x0 - 1, x0 + PILOT_DEPTH, y, z)
     for y, z in COV_P:
-        p -= cyl_x(INS_D / 2, x1 - INS_DEPTH, x1 + 1, y, z)
+        p -= cyl_x(PILOT_D / 2, x1 - PILOT_DEPTH, x1 + 1, y, z)
     return p
 
 
@@ -425,7 +430,7 @@ def tray_v9():
     for hx, hy in V.YAW_HOUSING_SCREWS:                                # the bearing housing's four aft screws, under the pack
         if hx < 0:
             t += cyl_z(4.2, ZB, PF, hx, hy)
-            t -= cyl_z(INS_D / 2, ZB - 1, PF + 1, hx, hy)
+            t -= cyl_z(PILOT_D / 2, ZB - 1, PF + 1, hx, hy)
     for z in STRAP_Z:
         t -= box(TW[0] - 1, TW[1] + 1, -STRAP_HW, STRAP_HW, z, z + STRAP_SLOT)
     for y, z in TRAY_P + TRAY_F:
@@ -459,10 +464,11 @@ def frame_v9():
             c -= cyl_x(INS_D / 2, PI_X0 - INS_DEPTH, PI_X0 + 1, y, z)
     for y, z in TRAY_F:
         c += box(BK[1] - .1, BK[0] + 6.8, y - 3.4, y + 3.4, z0, z + 3.4)
-        c -= cyl_x(INS_D / 2, BK[0] - 1, BK[0] + INS_DEPTH, y, z)
+        c -= cyl_x(PILOT_D / 2, BK[0] - 1, BK[0] + PILOT_DEPTH, y, z)
     for x, y in PEL_S:                                                 # its feet on the pelvis's ceiling
-        c += box(BK[1] - .1, x + 3.4, y - 3.6, y + 3.6, z0, z0 + 3.2)
+        c += box(BK[1] - .1, x + 3.4, y - 3.6, y + 3.6, z0, z0 + FOOT_T)
         c -= cyl_z(CLR / 2, z0 - 1, z0 + 5, x, y)
+        c -= csk_z(x, y, z0 + FOOT_T, +1)
     for a, e in ((-57, -45), (48, 57)):                                # wire passes beside the carrier ...
         c -= box(BK[0] - 1, BK[1] + 1, a, e, PLB + 8, PLB + 44)
     for y in (-31.0, -6.0, 19.0):                                      # ... and over it, clear of the carrier's bosses
@@ -480,10 +486,10 @@ def frame_v9():
             c += wedge_y([(BK[1] - .1, t), (x + R, t), (x + R, t - 6.5), (BK[1] - .1, t - 6.6 - 1.2 * (x + R - BK[1]))], y - R, y + R)
         else:
             c += wedge_x([(s * (HY - 1), t), (s * (55 - R), t), (s * (55 - R), t - 6.5), (s * (HY - 1), t - 6.7 - (HY - 1 - 55 + R))], x - R, x + R)
-        c -= cyl_z(INS_D / 2, t - INS_DEPTH, t + 1, x, y)
+        c -= cyl_z(PILOT_D / 2, t - PILOT_DEPTH, t + 1, x, y)
     for s in (1, -1):                                                  # the front cover's two screws
         c += wedge_x([(s * (HY - 1), FCZ + 3.6), (s * 51.4, FCZ + 3.6), (s * 51.4, FCZ - 3.4), (s * (HY - 1), FCZ - 13)], XF - 7.2, XF)
-        c -= cyl_x(INS_D / 2, XF - INS_DEPTH, XF + 1, s * 54.8, FCZ)
+        c -= cyl_x(PILOT_D / 2, XF - PILOT_DEPTH, XF + 1, s * 54.8, FCZ)
     for (xa, xe, za, zb), s in ((SD_WIN, -1), (USB_WIN, 1)):
         c -= wedge_y(_win_outline((xa, xe, za, zb), 0.0), min(s * 55, s * 65), max(s * 55, s * 65))
         yo, yi = s * (HY - DOOR_T - .25), s * (HY - DOOR_T - .25 - DOOR_EAR_D)
@@ -550,7 +556,7 @@ def roof_v9(arm_mounts=True):
 
 
 def switch_panel_v9():
-    """A flat plate; the rear door's insert in a boss under its aft edge."""
+    """A flat plate; the rear door's M3 insert in a boss under its aft edge."""
     p = box(*PAN_X, -HY, HY, TOP - W, TOP)
     for x, y in PAN_S:
         p -= cyl_z(CLR / 2, TOP - 5, TOP + 1, x, y)
@@ -633,7 +639,7 @@ def usb_door_v9():
 def bms_carrier_v9():
     """Power lite's outline and hole pattern. Aft: spacers V.PWRB_SOLDER_GAP tall that lift power
     lite over its solder joints. Forward: the protection board, back to back with it. One
-    M2.5 x 12 at each corner goes through power lite, spacer and carrier into the frame's insert."""
+    M2.5 x 12 pan-head machine screw at each corner goes through power lite, spacer and carrier into the frame's insert."""
     ys, zs = zip(*PL_HOLES)
     i = V.PWRB_HOLE_INSET
     c = box(*CAR, min(ys) - i, max(ys) + i, min(zs) - i, max(zs) + i)

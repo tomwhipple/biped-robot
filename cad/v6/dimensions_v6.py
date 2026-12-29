@@ -740,8 +740,7 @@ PCM_BARE = {"left": [(0.0, 13.0), (21.0, 27.0)],      # py spans (C1/C2 at 14-21
 # The torso's screws: lengths as sold (a flat head's length includes its head).
 # cad/v6/torso_screws_v9.py lists every joint and checks each length against the
 # stack it finds in the solids.
-BODY_SCREW_L = 6.0                            # M2.5 flat head, machine: frame, tray, deck, switch panel, front cover. An x 8 bottoms out in the 5.5 deep holes
-FOOT_SCREW_L = 6.0                            # M2.5 PAN head, machine: down through the frame's two feet, which have no countersink
+BODY_SCREW_L = 8.0                            # M2.5 flat head, self-tapping: frame's feet, tray, deck, switch panel, front cover, into torso_v9's PILOT_D pilots
 CARRIER_SCREW_L = 12.0                        # M2.5 pan head, machine: power lite, its PWRB_SOLDER_GAP spacer and the carrier
 PI_STANDOFF_MALE = 6.0                        # the male thread of the Pi's M2.5 x HAT_GAP standoffs
 STATOR_SCREW_L = 5.0                          # M2.5 flat head, self-tapping: the yaw servos' cases
