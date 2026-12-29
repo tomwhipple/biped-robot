@@ -89,6 +89,22 @@ def test_new_branch_tip_is_picked_up_by_the_kept_tree(pf):
     assert pf.check_job(job(pf, "1-b", "feat"), set())["env"] == "OK nq=feat2"
 
 
+def test_branch_job_finds_its_walk_reference_and_flags_in_its_own_tree(pf):
+    """#417: a walking job on a branch names a reference and trainer flags main does not have yet."""
+    git(pf.work, "checkout", "-q", "feat")
+    (pf.work / "sim" / "mjx").mkdir()
+    (pf.work / "sim" / "mjx" / "train_mjx.py").write_text('p.add_argument("--policy-zero-init")\n')
+    git(pf.work, "add", "-A")
+    git(pf.work, "commit", "-qm", "walk")
+    git(pf.work, "push", "-q", "origin", "feat")
+    ref = "--walk-ref ref.npz --policy-zero-init"
+    r = pf.check_job(job(pf, "1-a", "feat", ref), set())
+    assert r["ok"], r["errors"]
+    r = pf.check_job(job(pf, "1-b", None, ref), set())
+    assert any("missing --walk-ref npz" in x for x in r["errors"])
+    assert any("not a flag of" in x for x in r["errors"])
+
+
 def test_main_job_still_fails_on_a_reference_main_lacks(pf):
     r = pf.check_job(job(pf, "1-a", None), set())
     assert not r["ok"] and "missing --rise-ref npz" in r["errors"][0]

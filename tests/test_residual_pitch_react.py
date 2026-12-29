@@ -218,6 +218,7 @@ def _preflight():
 def test_preflight(tmp_path):
     pf = _preflight()
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1223280001-x"
     head = ("BRANCH=sim/walk-v9-r8\n# test\n--out residual_pitch_react_preflight_test_never_a_run --robot "

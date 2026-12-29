@@ -325,8 +325,8 @@ def check_job(jf, seen_outs, queued=None):
         named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
                  "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
                  "analytic5": "walk_ref_v6ar_v5.npz"}
-        p = (os.path.join(CODE, "sim", named[wref]) if wref in named else
-             wref if os.path.isabs(wref) else os.path.join(CODE, "sim", wref))
+        p = (os.path.join(tree, "sim", named[wref]) if wref in named else
+             wref if os.path.isabs(wref) else os.path.join(tree, "sim", wref))
         if not os.path.exists(p):
             e["errors"].append(f"missing --walk-ref npz {p}")
     for flag, needs in (("--w-rise-root", "--rise-ref"),
@@ -364,13 +364,13 @@ def check_job(jf, seen_outs, queued=None):
         e["errors"].append("--policy-zero-init / --policy-init-std shape a fresh policy; "
                            "--init-from replaces it")
     try:
-        tm_src = open(os.path.join(CODE, "sim", "mjx", "train_mjx.py")).read()
+        tm_src = open(os.path.join(tree, "sim", "mjx", "train_mjx.py")).read()
     except OSError:
         tm_src = ""
     for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
                  "--walk-ref-residual-pitch-react"):
         if flag in args and f'"{flag}"' not in tm_src:
-            e["errors"].append(f"{flag}: not a flag of {CODE}'s train_mjx.py (branch too old?)")
+            e["errors"].append(f"{flag}: not a flag of {tree}'s train_mjx.py (branch too old?)")
     # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
     # engaged; rad >= 0 (0 = those channels do nothing)
     for flag in ("--walk-ref-residual-pitch", "--walk-ref-residual-pitch-react"):
