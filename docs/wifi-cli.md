@@ -147,7 +147,7 @@ purpose (`firmware/components/wcli/policy.cpp`).
 | `stream status`, `stream dump` | `stream <id> ...` -- drives a servo with no torque gate and no envelope clamp |
 | `obsdump`, `obsdump show/off` | `obsdump on/once` -- streams to the tether UART only |
 | `rail`, `rail on`, `rail off` (power lite's servo rail; every interlock -- E-stop latch, pack guard, rail faults -- applies to the line as on the tether) | `rail clear` -- acknowledges a STUCK RAIL fault (look at K1 first); `rail panic` -- aborts the firmware on purpose |
-| `fall`, `flail` (status) | `fall on/off/autohome/clear`, `flail on/off` -- switch a safety guard (fall guard, flail guard) |
+| `fall`, `flail` (status) | `fall on/off/autohome/clear`, `flail on/off/stopgrace` -- switch a safety guard (fall guard, flail guard) |
 | `sweep stop` | `sweep ...`, `stepresp ...` -- bench identification experiments, run from the tether |
 | `servocfg` (read and verify regs 85/81) | `servocfg fast/factory`, `regw ...` -- write servo RAM registers (actuator experiments) |
 | | `run` -- arming is the commander's ARM edge |
