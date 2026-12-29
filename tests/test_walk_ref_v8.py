@@ -28,6 +28,7 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("MUJOCO_GL", "disabled")
 
 import walk_ref_analytic as W  # noqa: E402
+from walk_ref_pin import assert_pin_is_current, record_on_the_pins_plant  # noqa: E402
 
 XML = "bimo_biped_v6ar_meas_sole.xml"
 ARGS = ["--robot", "--xml", XML, "--servo-kp-scale", "asbuilt", "--precision", "--mjx-impl", "jax",
@@ -103,11 +104,11 @@ def test_v8_names_keys_and_state(K7, K8):
 
 
 def test_v8_committed_reference_is_current(K8):
-    """sim/walk_ref_v6ar_v8.npz is make_consts() + V2..V8 params + V8_PARAMS_SET today (`record --v8`)"""
+    """sim/walk_ref_v6ar_v8.npz is make_consts() + V2..V8 params + V8_PARAMS_SET today (`record --v8`), the plant numbers within
+    PLANT_TOL"""
     Kz = W.load_consts(W.resolve_walk_ref("analytic8"))
     assert set(W.V8_PARAMS) <= set(Kz)
-    for k, v in Kz.items():
-        np.testing.assert_allclose(np.asarray(K8[k], float), np.asarray(v, float), rtol=1e-9, atol=1e-12, err_msg=k)
+    assert_pin_is_current(K8, Kz)
 
 
 def test_v8_without_a_return_is_v7(K7, K8):
@@ -208,10 +209,11 @@ def test_v8_numpy_and_jax_agree(K8):
 @pytest.mark.parametrize("name,flags", [("analytic", []), ("analytic2", ["--v2"]), ("analytic3", ["--v3"]),
                                         ("analytic4", ["--v4"]), ("analytic5", ["--v5"]), ("analytic6", ["--v6"]),
                                         ("analytic7", ["--v7"])])
-def test_v1_to_v7_unchanged(name, flags, tmp_path):
+def test_v1_to_v7_unchanged(name, flags, tmp_path, monkeypatch):
     Kz = W.load_consts(W.resolve_walk_ref(name))
     assert "v8" not in Kz
     out = tmp_path / f"{name}.npz"
+    record_on_the_pins_plant(monkeypatch, W, Kz)
     W.main(["record", *flags, "--out", str(out)])
     a, b = np.load(W.resolve_walk_ref(name)), np.load(out)
     assert np.array_equal(a["cycle_q"], b["cycle_q"])
