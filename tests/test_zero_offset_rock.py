@@ -196,6 +196,7 @@ def _preflight():
 def test_preflight(tmp_path):
     pf = _preflight()
     pf.CODE = os.path.abspath(ROOT)
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     jf = tmp_path / "1224110001-x"
     head = ("BRANCH=sim/walk-v9-r11\n# test\n--out zero_offset_rock_preflight_test_never_a_run --robot "
