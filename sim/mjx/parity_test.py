@@ -189,9 +189,42 @@ def _mjx_ncon(state):
     return int(np.sum(np.asarray(cc.dist) < 0))
 
 
+FLIP_ULPS = 4          # how exactly a difference must be one quantum to be a flip: float32 steps of the values compared
+FLIPS_PER = 2000       # at most one rounding flip per this many compared observation values
+
+
+def obs_quanta(cpu_e):
+    """The steps a quantized observation moves in: one encoder tick, and the dq window's
+    coarser step when it has one. Empty when the env does not quantize."""
+    import walker_env as W
+    q = []
+    if getattr(cpu_e, "quantize_ticks", False):
+        q.append(W._TICK_RAD)
+    if getattr(cpu_e, "dq_obs_quantum", 0.0) > 0.0:
+        q.append(W._TICK_RAD * cpu_e.dq_obs_quantum)
+    return q
+
+
+def obs_diff(obs_a, obs_b, quanta):
+    """(worst difference, rounding flips). A flip is a value that differs by exactly one
+    quantum: the two engines agree on the joint's state to within the qpos/qvel gates, the
+    state sits on a rounding boundary, and they round it opposite ways. Flips are counted,
+    not gated as differences: run_block limits how many there may be."""
+    a, b = np.asarray(obs_a, dtype=np.float64), np.asarray(obs_b, dtype=np.float64)
+    d = np.abs(a - b)
+    ulp = np.spacing(np.maximum(np.abs(a), np.abs(b)).astype(np.float32)).astype(np.float64)   # the observations are float32
+    flip = np.zeros(d.shape, dtype=bool)
+    for q in quanta:
+        flip |= np.abs(d - q) <= FLIP_ULPS * ulp
+    rest = d[~flip]
+    return (float(rest.max()) if rest.size else 0.0), int(flip.sum())
+
+
 def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
               matched_only=False, min_frac=0.8):
     cpu_e, gpu_e, step_e = envs
+    quanta = obs_quanta(cpu_e)
+    flips = n_obs = 0
     # every SERVO's qpos/qvel, held ones included
     jq, jv = cpu_e._sqpos, cpu_e._sqvel
     obs_c, _ = cpu_e.reset(seed=0)
@@ -218,15 +251,20 @@ def run_block(name, n_steps, act_fn, prep_cpu, gates, envs,
         worst["qvel"] = max(worst["qvel"], float(np.max(np.abs(
             np.asarray(state.data.qvel)[jv] - cpu_e.data.qvel[jv]))))
         worst["reward"] = max(worst["reward"], abs(float(state.reward) - r_c))
-        worst["obs"] = max(worst["obs"], float(np.max(np.abs(
-            np.asarray(state.obs) - obs_c))))
+        d_obs, n_flip = obs_diff(state.obs, obs_c, quanta)
+        worst["obs"] = max(worst["obs"], d_obs)
+        flips += n_flip
+        n_obs += int(np.size(obs_c))
         if trunc_c:
             obs_c, _ = cpu_e.reset(seed=1000 + t)
             prep_cpu(cpu_e)
     enough = used >= min_frac * n_steps
-    ok = enough and all(worst[k] < gates[k] for k in gates)
+    max_flips = -(-n_obs // FLIPS_PER)
+    ok = enough and all(worst[k] < gates[k] for k in gates) and flips <= max_flips
     print(f"== {name}: {'PASS' if ok else 'FAIL'} "
           f"({used} steps compared, {skipped} skipped) ==")
+    if flips:
+        print(f"   rounding flips (one quantum, at a rounding boundary): {flips} of {n_obs} values (at most {max_flips})")
     for k in ("qpos", "qvel", "reward", "obs"):
         gate = f"  (gate {gates[k]:.0e})" if k in gates else ""
         print(f"   worst |d{k}| = {worst[k]:.2e}{gate}")
