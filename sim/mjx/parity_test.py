@@ -73,7 +73,7 @@ Gates (float64, so precision is not the limiter):
   R29 the servo temperature and over-temperature cutoff (servo_thermal; sim/servo_thermal.py,
       #6): the kernel numpy vs jax, airborne arithmetic with half the servos a hair under the
       cutoff (some cut off mid-run), the temperature and cutoff state step for step, liveness
-  R30 sliding friction per floor zone (world floor_friction; world_geoms.FloorFriction, #419):
+  R37 sliding friction per floor zone (world floor_friction; world_geoms.FloorFriction, #419):
       a seam between the feet, pushed sideways so one sole slides; the friction tables, liveness
   S   gait-amplitude contact-manifold statistics (informational, no gate)
 
@@ -93,7 +93,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --cmd-slew       # R23 only
       python parity_test.py --stand-band     # R25 only
       python parity_test.py --servo-thermal  # R29 only
-      python parity_test.py --floor-zones    # R30 only
+      python parity_test.py --floor-zones    # R37 only
 """
 import os
 import sys
@@ -1618,7 +1618,7 @@ def servo_thermal_block():
     return ok_a and ok_b and ok_c and ok_d
 
 
-# R30 sliding friction per floor zone (world spec floor_friction; sim/world_geoms.py FloorFriction, #419): a world
+# R37 sliding friction per floor zone (world spec floor_friction; sim/world_geoms.py FloorFriction, #419): a world
 #     whose only seam runs under the standing robot, the left sole on mu 0.2, the right on 0.8. Every 10 ticks the
 #     body is pushed sideways, so the left sole slides:
 #     a: grounded steps from the same synced state, with R2's physics gates; the engines' friction tables under the
@@ -1656,7 +1656,7 @@ def floor_zone_block():
                         same[0] = (np.allclose(fr[zf.pads, 0], pads, atol=1e-7) and len(set(pads)) == 2
                                    and abs(fr[zf.floor, 0] - floor) < 1e-7)
                 return (0.05 * np.sin(0.25 * t + np.arange(n))).astype(np.float32)
-            ok = run_block(f"R30. grounded, pushed sideways, floor zones {'on' if zones else 'off'}", 60, act,
+            ok = run_block(f"R37. grounded, pushed sideways, floor zones {'on' if zones else 'off'}", 60, act,
                            lambda env: None, STANCE_GATES, (c, g, s), matched_only=True, min_frac=0.5)
             runs[zones] = (ok and same[0], c.data.qpos.copy())
     moved = float(np.abs(runs[True][1] - runs[False][1]).max())
@@ -1667,7 +1667,7 @@ def floor_zone_block():
 def main():
     if "--floor-zones" in sys.argv:
         ok = floor_zone_block()
-        print("\nPARITY (R30):", "PASS" if ok else "FAIL")
+        print("\nPARITY (R37):", "PASS" if ok else "FAIL")
         return ok
     if "--servo-thermal" in sys.argv:
         ok = servo_thermal_block()
