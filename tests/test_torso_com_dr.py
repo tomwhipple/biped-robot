@@ -144,6 +144,8 @@ def _preflight():
 @pytest.mark.parametrize("bad", ["-0.01", "abc"])
 def test_preflight_rejects_a_bad_torso_com(tmp_path, bad):
     pf = _preflight()
+    pf.CODE = os.path.abspath(os.path.join(HERE, ".."))
+    pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     jf = tmp_path / "1218220001-x"
     jf.write_text("BRANCH=sim/walk-v9\n# test\n--out torso_com_preflight_test_never_a_run --robot "
                   f"--xml {ARMED} --torso-com-z {bad}\n")
