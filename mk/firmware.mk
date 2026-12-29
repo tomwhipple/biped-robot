@@ -66,10 +66,15 @@ $(WCLI_VECTORS): $(PYDEPS_tools/gen_wcli_vectors.py)
 # rewrites the set's line of policies.txt, generates the set and pins its
 # headers' bytes in headers.sha256; then `make policy` rebuilds every set from
 # the committed inputs against those pins. Commit firmware/deployed/.
-deploy: ## put RUN=name's policy into the firmware: its inputs into firmware/deployed/, then make policy (POLICY=<profile>: that profile's set; QUANT=int8: an int8 profile)
+# CMD_SLEW=vx,vy,wz gives a run trained without a command slew these rates (#266),
+# recorded on the set's line of policies.txt and in its cmd_envelope.h. Only from
+# make's command line: experiments/policy/cmd-slew reads an environment variable
+# of the same name, and one left exported must not reach the robot.
+deploy: ## put RUN=name's policy into the firmware: its inputs into firmware/deployed/, then make policy (POLICY=<profile>: that profile's set; QUANT=int8: an int8 profile; CMD_SLEW=vx,vy,wz: command slew rates for a run trained without them)
 	@test -n "$(RUN)" || { echo "name the run: make deploy RUN=<run under sim/runs>" >&2; exit 2; }
+	@test -z "$(filter environment%,$(origin CMD_SLEW))" || { echo "CMD_SLEW is set in the environment: unset it, or give it on make's command line (make deploy RUN=... CMD_SLEW=vx,vy,wz)" >&2; exit 2; }
 	$(MAKE) plant-data
-	$(PY) $(POLICY_PY) deploy --run $(RUN) $(if $(POLICY),--profile $(POLICY)) $(if $(QUANT),--quant $(QUANT))
+	$(PY) $(POLICY_PY) deploy --run $(RUN) $(if $(POLICY),--profile $(POLICY)) $(if $(QUANT),--quant $(QUANT)) $(if $(CMD_SLEW),--cmd-slew='$(CMD_SLEW)')
 	$(MAKE) policy
 
 IDF_PATH ?= $(firstword $(wildcard $(HOME)/esp/esp-idf $(HOME)/.espressif/frameworks/esp-idf-v5.4))

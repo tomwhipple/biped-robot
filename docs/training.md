@@ -324,7 +324,12 @@ with `cmd_slew` puts its rates into the generated header (`LINKPROTO_CMD_SLEW`,
 `kSlewVx/Vy/Wz`), and the firmware's `cmdslew` then ramps the command at those
 rates, the stand after a released ENABLE or a lost link included
 (firmware/README.md, "The operator command's path"); without them the command
-reaches the policy as it arrives.
+reaches the policy as it arrives. `make deploy RUN=<run> CMD_SLEW=vx,vy,wz` gives
+the rates to a run trained without them: they go on the set's line of
+`firmware/deployed/policies.txt`, and the header says `OVERRIDE`. Rates other than
+a run's own are refused. `grade.py` and `sil_twin.py` read only the run's
+`config.json`, so grade such a deploy with
+`experiments/policy/cmd-slew/grade_slew.py`.
 Where a value is not in `config.json` the generated file says `default`.
 See [control-channel.md](control-channel.md) for the clamp.
 

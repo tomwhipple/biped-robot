@@ -434,6 +434,30 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-28 card: night 68 -- the slower clock does not lift the lower foot and loses the left sidestep; tonight the low-step penalty starts above 3 cm.
+fig_1228 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10_s3_s128r24d1', ['line_1m'],
+                 'robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10_s3_s128r24d1_line_1m',
+                 'slower rhythm (seed 156): 72 % of its steps reach 3 cm in the trained speed range, the best student of that arm; this clip asks for more speed than that'),
+    video_figure('robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10_s1_s128r24_line_1m',
+                 'slower rhythm (seed 154): the left foot always reaches 3 cm, the right almost never'),
+    video_figure('robot_legs_prec133_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10_s5_s128r24', ['line_1m'],
+                 'robot_legs_prec133_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10_s5_s128r24_line_1m',
+                 'the rhythm before (seed 155): 98 % of its steps reach 3 cm, with a joint above 180 deg/s 42 % of the time'),
+] if f)
+# 2026-12-27 card: night 67 -- the 3 cm step: 4 cm reference + low-step penalty meets the rule on one teacher; tonight a slower clock.
+fig_1227 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec133_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10_s128r24', ['line_1m'],
+                 'robot_legs_prec133_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10_s128r24_line_1m',
+                 '4 cm target + a penalty on low steps (seed 150): 98 % of its steps reach 3 cm in the trained speed range; this clip asks for more speed than that'),
+    video_figure('robot_legs_prec131_walk_sagdr_vol_i86s2_lg145_l4_f055_s2_s128r24d2', ['line_1m'],
+                 'robot_legs_prec131_walk_sagdr_vol_i86s2_lg145_l4_f055_s2_s128r24d2_line_1m',
+                 '4 cm target alone (seed 152): 71 % of its steps reach 3 cm, the best of that arm; at the higher speed this clip asks for it falls after 2 s'),
+    video_figure('robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec128_walk_sagdr_vol_i86s2_lg145_l3_f055_s1_s128r24_line_1m',
+                 'the starting point, a 3 cm target (seed 137): no step reaches 3 cm'),
+] if f)
 # 2026-12-26 card: night 66 -- longer command holds closed; in-band step height; tonight a 4 cm reference on the slow clock.
 fig_1226 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec130_walk_sagdr_vol_i86s2_lg145_hold9_s6_s128r24', ['line_1m'],
@@ -1613,6 +1637,27 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·28 · night 68: a slower rhythm does not raise the step, and costs a direction</span></p>
+    <p><b>None of six training seeds gets every step to 3 cm.</b> With the slower rhythm 16&ndash;58 % of the steps reach it. In four of the six, one foot clears 3 cm and the other stays at 2.6&ndash;2.9 cm; which foot it is changes with the seed.</p>
+    <p><b>All 18 policies are too slow stepping to the left.</b> They reach 14&ndash;41 % of the speed asked for. The joints do run slower (above 180 deg/s 26 % of the time, against 33 %), but that does not make up for a lost direction. Closed.</p>
+    <p><b>Tonight: back to the rhythm before, with the penalty on low steps starting at 3.5 or 4 cm instead of 3.</b> Until now it stopped exactly at the height the rule asks for. This is the last night for this line.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1228}
+    </div>
+  </div>
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·27 · night 67: first policies whose steps reach 3 cm, but not yet on every seed</span></p>
+    <p><b>A 4 cm target with a penalty on low steps lifts the feet to about 3 cm.</b> On one training seed 95 % of the steps reach 3 cm, on the other full seed 56 %, because one foot stays at about 2.8 cm.
+    The rule asks for every step, so it is not met. The starting point reached 3 cm on no step.</p>
+    <p><b>Neither change does it alone.</b> The 4 cm target alone gets 28 % of the steps there; the penalty alone gets 1 %.</p>
+    <p><b>Tonight: the same recipe with a slower rhythm</b> (0.4&ndash;0.5 gait cycles per second instead of 0.5&ndash;0.6), which should leave time for a higher step with slower joints. The price is walking speed.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1227}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·26 · night 66: practising long walks does not stop the spin; the 3 cm step is closer than we thought</span></p>
     <p><b>Holding commands for up to 9 seconds in training changes nothing.</b> Seven seeds spin in 60 % of the long walks on the harder plant; the usual recipe does in 58 %. Closed.</p>

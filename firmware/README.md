@@ -267,7 +267,7 @@ tools/
 
 A link frame is clamped to the trained envelope (`clampToEnvelope` / `clampExtToEnvelope`), accepted
 by the `Watchdog` (which answers the stand once the link is lost), and read each control tick by
-`ctrl_task.cpp`. When the deployed run was trained with `cmd_slew`, `tools/gen_envelope.py` writes
+`ctrl_task.cpp`. When the deployed run was trained with `cmd_slew`, or deployed with `CMD_SLEW=vx,vy,wz`, `tools/gen_envelope.py` writes
 its rates into `linkproto/cmd_envelope.h` (`LINKPROTO_CMD_SLEW`, `kSlewVx/Vy/Wz`) and
 `cmdslew::CommandSlew` (`g_cmd_slew`) moves (vx, vy, wz) toward the command by at most rate x 20 ms
 per tick, ahead of the observation: a stick step reaches the policy as the ramp it was trained on.

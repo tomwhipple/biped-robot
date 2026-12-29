@@ -2119,9 +2119,20 @@ void flailTickImpl(Sink out) {
     robot::flight::event(flightrec::Ev::kFlail, "hold: upright and still 1 s, autohome started", 0, 2);
 }
 
-// `flail` status | on | off
+// `flail` status | on | off | stopgrace <ms>
 void cmdFlail(Sink out, int argc, char** argv) {
-    if (argc >= 2 && tetherOnly(out, "`flail on|off` switches a safety guard")) return;
+    if (argc >= 2 && tetherOnly(out, "`flail on|off|stopgrace` switches a safety guard")) return;
+    if (argc >= 2 && !strcmp(argv[1], "stopgrace")) {
+        const char* arg = argc == 3 ? argv[2] : "";
+        char* end = nullptr;
+        const long ms = strtol(arg, &end, 10);
+        if (end == arg || *end != '\0' || ms < 0 || ms > static_cast<long>(flailguard::kPoseGraceMaxMs)) {
+            say(out, "flail: stopgrace <ms>, 0 (off) .. %lu\r\n",
+                static_cast<unsigned long>(flailguard::kPoseGraceMaxMs));
+            return;
+        }
+        robot::g_flail_stop_grace_ms.store(static_cast<uint32_t>(ms));
+    }
     if (argc >= 2 && !strcmp(argv[1], "on")) robot::g_flail_on.store(true);
     else if (argc >= 2 && !strcmp(argv[1], "off")) robot::g_flail_on.store(false);
     const flailguard::Limits& L = flailguard::kLimits;
@@ -2134,6 +2145,13 @@ void cmdFlail(Sink out, int argc, char** argv) {
         static_cast<unsigned long>(WC.grace_ms));
     say(out, "  pose    written target > %.0f deg from the stand for %lu ms (stand command, after the ramp)\r\n",
         static_cast<double>(flailguard::poseLimitDeg(nullptr)), static_cast<unsigned long>(L.pose_hold_ms));
+    const uint32_t sg = robot::g_flail_stop_grace_ms.load();
+    if (sg == 0) {
+        out("          stopgrace 0 (off): judged from the first stand tick after a walk\r\n");
+    } else {
+        say(out, "          stopgrace %lu ms: after a walk, not while `standclock coast` finishes the step\r\n",
+            static_cast<unsigned long>(sg));
+    }
     say(out, "  rate    |gyro| EMA(%.1f s) > %.2f rad/s (walking: > %.2f)\r\n",
         static_cast<double>(L.rate_tau_s), static_cast<double>(L.rate_rad_s),
         static_cast<double>(L.rate_walk_rad_s));

@@ -111,7 +111,8 @@ def test_generated_files_are_what_the_generator_writes(profile, tmp_path):
 def test_envelope_matches_the_runs_config(profile):
     twin = _twin(profile)
     _, cfg = gen_envelope.load_config(policy_profile.run_inputs(twin.RUN))
-    src, where = gen_envelope.read_source(cfg)
+    slew = policy_profile.read_slew_overrides().get(policy_profile.set_name(profile))
+    src, where = gen_envelope.read_source(cfg, cmd_slew=slew)
     assert src == twin.SOURCE and where == twin.SOURCE_FROM
     assert gen_envelope.bands(src) == {k: getattr(twin, k.upper())
                                        for k in FIELDS}
@@ -223,6 +224,125 @@ def test_opt_in_settings_only_when_on(tmp_path):
     twin = gen_envelope.load_twin(str(py))
     assert twin.SLEW == (0.5, 0.4, 1.5) and twin.SOURCE["cmd_slew"] == [0.5, 0.4, 1.5]
     assert protocol.load_envelope(twin) is not None
+
+
+# -- CMD_SLEW= : rates for a run trained without them (#266) ------------------
+def _write(tmp_path, tag, cfg, slew=None):
+    src, where = gen_envelope.read_source(cfg, cmd_slew=slew)
+    h, py = tmp_path / (tag + ".h"), tmp_path / (tag + ".py")
+    band = gen_envelope.bands(src)
+    gen_envelope.write_header(str(h), None, "r", band, src, where)
+    gen_envelope.write_py(str(py), None, "r", band, src, where)
+    return h.read_text(), py
+
+
+def test_a_slew_override_is_recorded_in_the_header(tmp_path):
+    plain, plain_py = _write(tmp_path, "plain", PREC)
+    for nothing in (None, ""):                   # no CMD_SLEW: byte for byte the same files
+        text, py = _write(tmp_path, "none", PREC, nothing)
+        assert text == plain and py.read_text() == plain_py.read_text()
+    text, py = _write(tmp_path, "over", PREC, "0.5,0.4,1.5")
+    own, own_py = _write(tmp_path, "own", dict(PREC, cmd_slew=[0.5, 0.4, 1.5]))
+    twin = gen_envelope.load_twin(str(py))
+    assert "OVERRIDE: the run trained WITHOUT a command slew" in text
+    assert "make deploy CMD_SLEW=0.5,0.4,1.5" in text and "cmd_slew (override)" in text
+    assert "OVERRIDE" not in own and "cmd_slew (config)" in own
+    assert twin.SLEW == (0.5, 0.4, 1.5) and twin.SOURCE_FROM["cmd_slew"] == "override"
+    # what the compiler sees is what a slew-trained run's header gives it
+    code = [[ln.split("//")[0].rstrip() for ln in t.splitlines() if ln.split("//")[0].strip()]
+            for t in (text, own)]
+    assert code[0] == code[1] and "#define LINKPROTO_CMD_SLEW 1" in code[0]
+
+
+@pytest.mark.parametrize("bad", ["0.5,0.4", "0.5,0.4,1.5,2", "a,b,c", "0,0.4,1.5", "-0.5,0.4,1.5",
+                                 "nan,0.4,1.5", "0.5,inf,1.5", "0.5,0.4,500", "0.005,0.4,1.5", "0", " "])
+def test_a_bad_slew_override_is_refused(bad):
+    with pytest.raises(SystemExit, match="CMD_SLEW"):
+        gen_envelope.read_source(PREC, cmd_slew=bad)
+
+
+def test_an_override_never_replaces_a_runs_own_rates():
+    cfg = dict(PREC, cmd_slew=[0.5, 0.4, 1.5])
+    with pytest.raises(SystemExit, match="trained with its own command slew, cmd_slew 0.5,0.4,1.5"):
+        gen_envelope.read_source(cfg, cmd_slew="1,1,3")
+    src, where = gen_envelope.read_source(cfg, cmd_slew="0.5,0.4,1.5")     # the same: nothing to override
+    assert (src, where) == gen_envelope.read_source(cfg)
+
+
+@pytest.fixture
+def deploy_tree(tmp_path, monkeypatch):
+    """policy_profile's committed inputs in a temporary tree, the generators not run."""
+    man = tmp_path / "policies.txt"
+    man.write_text(open(policy_profile.MANIFEST).read())
+    (tmp_path / "headers.sha256").write_text("")
+    for name, val in (("MANIFEST", man), ("PINS", tmp_path / "headers.sha256"),
+                      ("RUN_INPUTS", tmp_path / "runs"), ("Q8_INPUTS", tmp_path / "q8")):
+        monkeypatch.setattr(policy_profile, name, str(val))
+    for fn in ("read_manifest", "read_slew_overrides", "write_manifest", "read_pins", "write_pins"):
+        f = getattr(policy_profile, fn)          # their path defaults were bound at import
+        path = str(tmp_path / "headers.sha256") if fn.endswith("pins") else str(man)
+        monkeypatch.setattr(policy_profile, fn,
+                            lambda *a, _f=f, _p=path, **k: _f(*a, **dict(k, path=_p)))
+    gens = []
+    monkeypatch.setattr(policy_profile, "gen", lambda stage, set_, **k: gens.append((stage, set_)))
+    os.makedirs(tmp_path / "runs")
+    for name, cfg in (("stock", PREC), ("slewed", dict(PREC, cmd_slew=[0.5, 0.4, 1.5]))):
+        d = tmp_path / "src" / name
+        os.makedirs(d)
+        (d / "config.json").write_text(json.dumps(cfg))
+        (d / "params.pkl").write_bytes(b"x")
+    return tmp_path, man, gens
+
+
+def test_deploy_records_the_override_and_a_plain_deploy_drops_it(deploy_tree):
+    tmp, man, gens = deploy_tree
+    stock, slewed = str(tmp / "src" / "stock"), str(tmp / "src" / "slewed")
+    policy_profile.deploy(stock)
+    plain = man.read_text()
+    assert "cmd_slew" not in plain and policy_profile.read_slew_overrides() == {}
+    policy_profile.deploy(stock, cmd_slew="0.5,0.40,1.5")
+    assert policy_profile.read_slew_overrides() == {"deployed": "0.5,0.4,1.5"}
+    assert policy_profile.read_manifest()["deployed"] == ("stock", "float")
+    policy_profile.deploy(stock, profile="v6legs")           # another set's line stays as it is
+    assert policy_profile.read_slew_overrides() == {"deployed": "0.5,0.4,1.5"}
+    before, n = man.read_text(), len(gens)
+    for run, bad in ((slewed, "1,1,3"), (stock, "0.5,0.4")):
+        with pytest.raises(SystemExit, match="CMD_SLEW"):
+            policy_profile.deploy(run, cmd_slew=bad)
+        assert man.read_text() == before and len(gens) == n        # refused before any write
+        assert not os.path.exists(policy_profile.run_inputs("slewed"))
+    policy_profile.deploy(slewed, cmd_slew="0.5,0.4,1.5")          # its own rates: no override
+    assert policy_profile.read_slew_overrides() == {}
+    policy_profile.deploy(stock, cmd_slew="0.5,0.4,1.5")
+    policy_profile.deploy(stock)
+    assert policy_profile.read_slew_overrides() == {}
+
+
+def test_gen_hands_the_override_to_the_generator(monkeypatch):
+    cmds = []
+    monkeypatch.setattr(policy_profile, "_run", cmds.append)
+    monkeypatch.setattr(policy_profile, "pin_or_verify", lambda *a: None)
+    policy_profile.gen("envelope", "deployed")
+    monkeypatch.setattr(policy_profile, "read_slew_overrides", lambda: {"deployed": "0.5,0.4,1.5"})
+    policy_profile.gen("envelope", "deployed")
+    assert cmds[1] == cmds[0] + ["--cmd-slew=0.5,0.4,1.5"]
+
+
+def test_make_deploy_takes_cmd_slew_from_the_command_line_only():
+    """An exported CMD_SLEW (experiments/policy/cmd-slew's variable) must not reach a deploy."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("CMD_SLEW", "MAKEFLAGS", "MFLAGS", "MAKELEVEL") and not k.startswith("GIT_")}
+
+    def dry(*args, **extra):
+        return subprocess.run(["make", "-n", "deploy", "RUN=x", *args], cwd=ROOT,
+                              env=dict(env, **extra), capture_output=True, text=True).stdout
+    line = [ln for ln in dry("CMD_SLEW=0.5,0.4,1.5").splitlines() if " deploy --run x" in ln]
+    assert len(line) == 1 and "--cmd-slew='0.5,0.4,1.5'" in line[0]
+    line = [ln for ln in dry().splitlines() if " deploy --run x" in ln]
+    assert len(line) == 1 and "--cmd-slew" not in line[0]
+    refuse = 'test -z "environment"'
+    assert refuse in dry(CMD_SLEW="0.5,0.4,1.5") and refuse not in dry("CMD_SLEW=0.5,0.4,1.5")
 
 
 def test_a_volume_trained_run_carries_its_ellipse(tmp_path):
