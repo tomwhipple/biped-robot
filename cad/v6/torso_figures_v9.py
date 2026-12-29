@@ -1,10 +1,15 @@
-"""The torso's board-orientation figure, drawn from torso_v9's own numbers.
+"""The torso's figures, drawn from torso_v9's own numbers.
 
-Three views of the boards as they sit in the torso: the computer bay from the
-front, the back bay from the rear (door off), and a section from the robot's
-right. Each board's connectors are drawn where torso_v9's stand-ins put them.
+torso_v9_boards.png: three views of the boards as they sit in the torso: the
+computer bay from the front, the back bay from the rear (door off), and a
+section from the robot's right. Each board's connectors are drawn where
+torso_v9's stand-ins put them.
 
-    .venv/bin/python cad/v6/torso_figures_v9.py      # build/v6/renders/torso_v9_boards.png
+torso_v9_order.png: the order the torso goes together in, one section per step
+of torso_screws_v9.ORDER: what is in place, what the step adds, its screws and
+the way the driver comes, and what must not go on before them (access()).
+
+    .venv/bin/python cad/v6/torso_figures_v9.py      # build/v6/renders/torso_v9_boards.png, torso_v9_order.png
 """
 from __future__ import annotations
 
@@ -148,7 +153,121 @@ def section(ax):
     note(ax, f"{V.HAT_GAP:.0f} mm between the boards", ((T.PI_X1 + T.GD_X0) / 2, T.PI_Z0 + 10), (26, T.ZB - 18))
 
 
+ADD, SCREW = "#f59e0b", "#b91c1c"
+NAMES = {"pelvis_v9": "pelvis", "frame_v9": "frame", "tray_v9": "tray", "roof_v9": "deck", "switch_panel_v9": "switch panel",
+         "rear_door_v9": "rear door", "front_cover_v9": "front cover", "bms_carrier_v9": "carrier", "bms_holder_v9": "holder",
+         "bms": "protection board", "sd_door_v9": "microSD door", "usb_door_v9": "USB door", "pi4": "Pi", "general_driver": "General Driver",
+         "power_lite": "power lite", "pack": "pack", "yaw_servos": "yaw servos", "yaw_bearing_housing": "bearing housing",
+         "shoulder_girdle_v6": "girdle", "neck_floor": "neck floor", "main_switch": "main switch", "estop": "E-stop", "button": "button",
+         "stack_standoffs": "standoffs"}
+
+
+def _outline(name, S):
+    """[(x0, x1, z0, z1)] of a part in the section: its walls where a box would hide what is inside it."""
+    t = T.TOP - T.W
+    if name == "frame_v9":
+        return [(*T.BK, T.ZC, t), (T.BK[0], T.XF, T.ZC, T.ZC + .8), (T.DS, T.XF, t - .8, t)]
+    if name == "tray_v9":
+        return [(T.XA, T.BK[0], T.ZB, T.ZB + T.W), (*T.TW, T.ZB, T.LAP)]
+    if name == "pelvis_v9":
+        return [(*T.PEL_X, T.ZC - T.W, T.ZC), (T.PEL_X[0], T.PEL_X[0] + T.W, T.ZB, T.ZC), (T.PEL_X[1] - T.W, T.PEL_X[1], T.ZB, T.ZC)]
+    if name == "rear_door_v9":
+        return [(T.XA - T.W, T.XA, T.ZB, T.TOP + 12)]
+    if name == "front_cover_v9":
+        return [(T.XF, T.XF + T.W, T.COV_P[0][1] - 4.6, t - .2)]
+    if name == "shoulder_girdle_v6":
+        b = S[name].bounding_box()
+        return [(b.min.X, b.max.X, T.TOP, T.TOP + 4.0)]
+    if name.endswith("_door_v9") or name in ("stack_standoffs", "main_switch", "estop", "button", "neck_floor") or name.startswith("plug_"):
+        return []
+    b = S[name].bounding_box()
+    return [(b.min.X, b.max.X, b.min.Z, b.max.Z)]
+
+
+def order_panel(ax, row, there, S, screws, n):
+    import torso_screws_v9 as X
+    ax.set_aspect("equal")
+    ax.set_xlim(-84, 62)
+    ax.set_ylim(-98, 84)
+    ax.axis("off")
+    adds = [a for a in row["adds"] if a in S]
+    for name in there:
+        if name not in adds:
+            for x0, x1, z0, z1 in _outline(name, S):
+                rect(ax, x0, x1, z0, z1, SHELL, ec="#9ca3af", lw=0.5, z=1)
+    for name in adds:
+        if name not in row.get("before", ()):
+            for x0, x1, z0, z1 in _outline(name, S):
+                rect(ax, x0, x1, z0, z1, ADD, ec=INK, lw=0.7, z=2, alpha=0.9)
+    mine = [sc for sc in screws if sc["joint"] in row["joints"]]
+    seen = set()
+    for sc in mine:
+        (x, _, z), (ax_, ay, az) = sc["pos"], sc["axis"]
+        key = (round(x, 1), round(z, 1), sc["axis"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if ay:
+            ax.plot([x], [z], marker="o", ms=6, mfc="none", mec=SCREW, mew=1.6, zorder=8)
+            ax.plot([x], [z], marker=".", ms=3, color=SCREW, zorder=8)
+        else:
+            ax.annotate("", xy=(x, z), xytext=(x - 20 * ax_, z - 20 * az), zorder=8,
+                        arrowprops=dict(arrowstyle="-|>", lw=1.6, color=SCREW, shrinkA=0, shrinkB=0, mutation_scale=9))
+    sc = mine[0]
+    how = "by hand" if sc["head"] in X.BY_HAND else f"{row['driver']:g} mm driver, from {' and '.join(dict.fromkeys(X.FROM[s['axis']] for s in mine))}"
+    import textwrap
+    title = textwrap.wrap(f"{n}.  §{row['step']}  {row['title'][0].upper() + row['title'][1:]}", 46)
+    ax.set_title("\n".join(title + [""] * (2 - len(title))), fontsize=9.5, color=INK, loc="left", pad=16)
+    ax.text(0, 1.005, f"{row['n']} × {X.label(sc)};  {how}", transform=ax.transAxes, fontsize=7.6, color=SCREW, va="bottom")
+    waits = [NAMES.get(w, w) for w in row["waits"] if not w.startswith("plug_")]
+    if row.get("bench"):
+        ax.text(0, -0.02, "on the bench, before the carrier goes in", transform=ax.transAxes, fontsize=7.6, color=MUTED, va="top")
+    elif waits:
+        ax.text(0, -0.02, "before: " + ", ".join(waits), transform=ax.transAxes, fontsize=7.6, color=MUTED, va="top")
+
+
+def order():
+    """One section (from the robot's right, forward to the right) per step that drives screws."""
+    import torso_screws_v9 as X
+    S = X.solids()
+    screws = X.SCREWS()
+    rows = [r for r in X.access(S, screws) if r["step"] != "-"]
+    fig, axes = plt.subplots(3, 5, figsize=(21.0, 15.0), dpi=120)
+    axes = axes.ravel()
+    there, k = [], 0
+    for o in X.ORDER:
+        row = next((r for r in rows if r["title"] == o["title"]), None)
+        now = [n for n in o["adds"] if n in S] if o.get("bench") else there + [n for n in o["adds"] if n in S and n not in there]
+        if row is not None:
+            order_panel(axes[k], row, now, S, screws, k + 1)
+            k += 1
+        if not o.get("bench"):
+            there = now
+    for ax in axes[k:]:
+        ax.axis("off")
+    ax = axes[-1]
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    rect(ax, .04, .12, .80, .86, ADD)
+    ax.text(.16, .83, "goes on in this step", fontsize=9, va="center", color=INK)
+    rect(ax, .04, .12, .68, .74, SHELL, ec="#9ca3af")
+    ax.text(.16, .71, "already in place", fontsize=9, va="center", color=INK)
+    ax.annotate("", xy=(.12, .59), xytext=(.04, .59), arrowprops=dict(arrowstyle="-|>", lw=1.6, color=SCREW, mutation_scale=9))
+    ax.text(.16, .59, "a screw: the driver comes this way", fontsize=9, va="center", color=INK)
+    ax.plot([.08], [.47], marker="o", ms=6, mfc="none", mec=SCREW, mew=1.6)
+    ax.text(.16, .47, "a screw driven from the side", fontsize=9, va="center", color=INK)
+    ax.text(.04, .30, "Sections from the robot's right:\nforward is to the right.\n\"before\": what would cover these screws.", fontsize=9, va="center", color=MUTED)
+    fig.suptitle("Torso v9: the order it goes together in, and how each screw is reached", fontsize=14, color=INK, x=0.012, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.975), h_pad=3.0, w_pad=1.0)
+    out = os.path.join(os.path.dirname(OUT), "torso_v9_order.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    fig.savefig(out, facecolor="white")
+    print(os.path.relpath(out, paths.ROOT))
+    return out
+
+
 def main():
+    order()
     fig, axes = plt.subplots(1, 3, figsize=(16.0, 6.9), dpi=150, gridspec_kw=dict(width_ratios=(196, 196, 144)))
     front(axes[0])
     rear(axes[1])

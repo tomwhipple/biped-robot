@@ -71,7 +71,7 @@ V6_STEP_FIGS := $(wildcard docs/assembly/v6_*.png)
 V6_GLUED := hip_yoke_glued ankle_link_glued
 V6_DOC_FIGS := docs/img/assembly_v6_arms.png docs/img/servo_map.png docs/img/arm_side_labels.png $(V6_GLUED:%=docs/img/%.png) \
 	docs/assembly/assembly_v6_flyin_arms_strip.png docs/assembly/assembly_v6_flyin_strip.png $(V6_STEP_FIGS) \
-	docs/img/torso_v9_boards.png
+	docs/img/torso_v9_boards.png docs/img/torso_v9_order.png
 
 assembly: build/v6/step/assembly_v6_arms.step build/v6/step/assembly_v6.step ## the articulated v6 assembly, STEP + render, with and without arms
 figures: $(V6_DOC_FIGS) ## re-render the v6 images the docs show and copy them into the docs (committed)
@@ -115,7 +115,9 @@ docs/assembly/assembly_v6_flyin_strip.png: build/v6/movies/assembly_v6_flyin_str
 docs/assembly/v6_%.png: build/v6/renders/v6_%.png
 	cp $< $@
 # the torso's board-orientation figure, drawn from torso_v9's numbers
-build/%/renders/torso_v9_boards.png: $(PYDEPS_cad/v6/torso_figures_v9.py)
+build/%/renders/torso_v9_boards.png build/%/renders/torso_v9_order.png: $(PYDEPS_cad/v6/torso_figures_v9.py)
 	$(PY) cad/v6/torso_figures_v9.py > /dev/null
 docs/img/torso_v9_boards.png: build/v6/renders/torso_v9_boards.png
+	cp $< $@
+docs/img/torso_v9_order.png: build/v6/renders/torso_v9_order.png
 	cp $< $@

@@ -388,7 +388,22 @@ def markdown():
     return "\n".join(out)
 
 
+def order_markdown():
+    out = ["| | step | goes on | screws | driver | has to come before |", "|---|---|---|---|---|---|"]
+    by = {sc["joint"]: sc for sc in SCREWS()}
+    for i, r in enumerate(access()[:-1], 1):
+        sc = by[r["joints"][0]]
+        how = "by hand" if sc["head"] in BY_HAND else f"{r['driver']:g} mm shaft, from " + " and ".join(
+            dict.fromkeys(FROM[by[j]["axis"]] for j in r["joints"]))
+        waits = ", ".join(f"`{w}`" for w in r["waits"] if not w.startswith("plug_")) or "—"
+        out.append(f"| {i} | §{r['step']} | {r['title']}{' (on the bench)' if r.get('bench') else ''} | {r['n']} × {label(sc)} | {how} | {waits} |")
+    return "\n".join(out)
+
+
 if __name__ == "__main__":
+    if "--order" in sys.argv:
+        print(order_markdown())
+        sys.exit(0)
     if "--markdown" in sys.argv:
         print(markdown())
         sys.exit(0)

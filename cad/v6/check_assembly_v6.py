@@ -620,6 +620,7 @@ def main(argv=None):
         fails += check_disc_screws()
         import torso_screws_v9
         fails += torso_screws_v9.check()
+        fails += torso_screws_v9.check_access()
     # relatively fixed pairs, at the standing pose
     if not a.joint or a.joint == "static":
         press_fit = _designed_press_fits()
