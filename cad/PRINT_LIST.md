@@ -39,9 +39,9 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 
 | part | qty | g each | bbox | orientation on the bed | supports | notes |
 |---|---|---|---|---|---|---|
-| `pelvis_v9` | 1 | 62.2 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; heat-set inserts for the frame's feet, the tray's screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
-| `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; inserts for four of the bearing housing's screws |
-| `frame_v9` | 1 | 63.7 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, and the inserts for the Pi, the carrier, the roof, the switch panel and the front cover |
+| `pelvis_v9` | 1 | 62.2 | 122.5 × 51 × 36 | ceiling down, the cell walls rising | in the strap's windows only | holds the legs: both yaw cells under one ceiling, the servos' cases forward; pilots for the frame's feet, the tray's screws, the front cover's lower screws and the bearing housing's front screw ([assembly](../docs/assembly.md)) |
+| `tray_v9` | 1 | 44.7 | 122.5 × 51.7 × 45.8 | floor down | in the strap's windows only | the pack's floor, sides and front wall, aft of the pelvis; the strap's two slots and the wire slot bridge; pilots for four of the bearing housing's screws |
+| `frame_v9` | 1 | 63.7 | 122.5 × 97.1 × 84 | as it stands, on its feet | under its windows' tops only | the bulkhead between the bays, the front bay's sides, inserts for the Pi and the carrier; pilots for the tray, the deck, the switch panel and the front cover |
 | `roof_v9` | 1 | 23.3 | 122.5 × 79.5 × 5.4 | deck top down, the rails rising | no | the deck: the girdle's ten pilots on two rails, the neck floor's aperture, the camera ribbon's slot; 4 screws down into the frame |
 | `switch_panel_v9` | 1 | 7.3 | 122.5 × 19.6 × 13.4 | top down, the boss rising | no | the main switch, the activation button and the E-stop in one row; the rear door's M3 insert in a boss under its aft edge; 2 screws down into the frame |
 | `rear_door_v9` | 1 | 59.5 | 134.6 × 122.5 × 35.8 | aft face down | no | the one door over the pack, power lite and the switches' wiring: a hook 79 mm wide behind the tray's curb, one M3 thumbscrew at the top |
@@ -50,7 +50,7 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
 | `bms_holder_v9` | 1 | 3.4 | 67.0 × 52.2 × 3.7 | forward face (the lips) down | no | the protection board's frame, lips over its bare edge spans; 2 M2 × 6 self-tapping flat heads |
 | `sd_door_v9` | 1 | 0.8 | 27.7 × 12.4 × 4.5 | outer face down | no | the microSD window's door (robot's right): a lip at the top, one M2.5 × 8 self-tapper at the bottom |
 | `usb_door_v9` | 1 | 4.7 | 65.7 × 28.9 × 4.5 | outer face down | no | the Pi's USB and Ethernet window's door (robot's left): a lip at the top, one M2.5 × 8 self-tapper at the bottom, two ribs inside |
-| `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 flat-heads up into heat-set inserts: one in `pelvis_v9`, four in `tray_v9` |
+| `yaw_bearing_housing` | 1 | 25.2 | 80 × 155 × 9.3 | the face that goes against the pelvis down | no | both hips' outer-race seats (Ø64.96 recess, −0.04 mm on the 6810-2RS, under a Ø62.6 shoulder), joined by a bridge, with a rear bar; five M2.5 × 8 self-tapping flat-heads up into pilots: one in `pelvis_v9`, four in `tray_v9` |
 | `yaw_carrier_v6` | 2 | 27.3 | 52 × 52 × 49 | horn-plate face down, bay walls rising | **the servo-plug window only**, from its sill (an enforcer box in `print_settings.json`) | carries the hip-roll servo in its bay, 5 mm below the horn plate; its round hub (Ø50.08 as printed, +0.08 mm on the measured 50.0 bore; modelled Ø50.48, see below) takes the bearing's inner race, which stops on the lip under the hub (Ø52.3) |
 | `hip_yoke_glued_roll` | 2 | 16.1 | 48.4 × 33.4 × 35.0 | on edge, model −Y on the bed (the face tangent to the pads and the idler boss) | **no**, no brim | the hip-roll clevis, a U-channel; **100 % infill**; snaps onto and is glued to `hip_yoke_glued_pitch`; see its notes below |
 | `hip_yoke_glued_pitch` | 2 | 12.8 | 35.6 × 43.8 × 44.0 | on its back, model −X on the bed (the rear face, tangent to the idler hub) | **no**, no brim | the hip-pitch clevis, a U-channel; **100 % infill**; see its notes below |
@@ -82,8 +82,8 @@ the slicer; see [Supports](#supports-are-the-slicers-job).
     feet, the roof and the switch panel top down, the rear door aft face down,
     the front cover front face down, the carrier and the holder forward face
     down, the plugs outer face down.
-  - The torso's parts take M2.5 heat-set inserts (hole 3.2 mm, 5.5 deep) and
-    one M3 insert in the switch panel's boss (pilot 4.1 mm).
+  - The torso's parts take 8 M2.5 heat-set inserts (hole 3.2 mm, 5.5 deep), all
+    in the frame, and one M3 insert in the switch panel's boss (pilot 4.1 mm).
   - The deck does not seat the neck servo: its aperture runs under the whole
     servo. The seat is `neck_floor`.
   - The earlier torso (`pelvis_v8`, `torso_v8` and its covers) is kept as

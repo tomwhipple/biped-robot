@@ -254,7 +254,7 @@ measured from the vendor's STEP model (`cad/vendor/ST3215.step`). Print list:
     takes the thrust. Both seats get retaining compound.
   - **The housing** is one print for both hips: two skirts joined by a bridge,
     and a rear bar reaching y ±49.5, screwed up under the pelvis with five
-    M2.5 × 8 into heat-set inserts in the tray and the pelvis (§5.3): four through the rear bar, one
+    M2.5 × 8 self-tappers into pilots in the tray and the pelvis (§5.3): four through the rear bar, one
     through the bridge, on the centre line, into the front web's boss. It is
     not part of the pelvis print because the yaw servo goes up into its cell
     through the space it occupies (the servo's cable end reaches 35.1 mm from
@@ -296,7 +296,7 @@ measured from the vendor's STEP model (`cad/vendor/ST3215.step`). Print list:
 Eleven prints, a three-piece body with its covers, plugs and a board carrier
 (`cad/v6/torso_v9.py`). The robot on the bench still has the earlier torso
 (`torso_v8.py`, kept as reference parts for the legs-only plants) until this one
-is reprinted. Nothing of this torso has been printed yet. Frame: +x forward, +y
+is reprinted. The parts as now drawn have not been printed. Frame: +x forward, +y
 the robot's left, z = 0 the plane of the bearing housing's deck; the deck top is
 **+50.6 mm** (`TORSO_TOP_Z`), 515.9 mm above the ground (`GIRDLE_Z`). The torso is
 x −61.4 … +40.9 (102.3 long), 122.5 wide, z −72.0 … +50.6.
@@ -331,23 +331,26 @@ the pelvis) stand on the sill and come out through the window.
 
 | print | what it is | printed |
 |---|---|---|
-| `pelvis_v9` (62.2 g) | both yaw cells under one ceiling; inserts for the frame and the tray; the bearing housing's front insert | ceiling down |
-| `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the inserts for four of the bearing housing's five screws | floor down |
-| `frame_v9` (63.7 g) | the bulkhead, the front bay's sides and the inserts for every board | as it stands |
+| `pelvis_v9` (62.2 g) | both yaw cells under one ceiling; pilots for the frame, the tray and the front cover; the bearing housing's front pilot | ceiling down |
+| `tray_v9` (44.7 g) | the pack's floor, sides and front wall, the strap's slots; the pilots for four of the bearing housing's five screws | floor down |
+| `frame_v9` (63.7 g) | the bulkhead, the front bay's sides, the inserts for the Pi and the carrier, and pilots for the tray, the deck, the switch panel and the front cover | as it stands |
 
 The frame goes to the pelvis with two screws down through its feet at the
 bulkhead, and its front end is held down by the front cover, which is screwed
-to the frame and to the pelvis's front wall. The tray goes on with four screws into inserts in the
+to the frame and to the pelvis's front wall. The tray goes on with four screws into pilots in the
 pelvis's aft wall and two into the bulkhead, all from inside the tray, before
 the pack. The strap is threaded through a window in the pelvis's aft wall
 before the tray goes on.
 
-**Screws.** Every screw into the frame, the tray, the pelvis's ceiling, the deck, the
-switch panel and the front cover is an M2.5 × 6 machine screw into a heat-set insert:
-flat heads, but pan heads in the frame's two feet. An × 8 bottoms out in the 5.5 mm
-holes. The bearing housing takes M2.5 × 8, power lite's corners M2.5 × 12.
-`cad/v6/torso_screws_v9.py` lists every joint and checks each length against the parts'
-solids; [the table](docs/design-v6/2026-12-18-torso-v9.md#screw-lengths-2026-12-28).
+**Screws.** Every screw that joins the torso's printed parts is an M2.5 × 8 self-tapping
+flat head in a countersink (Ø5.4 mouth, Ø2.9 clearance hole), into a Ø2.05 pilot
+6.3 deep. Heat-set inserts hold the boards only: eight M2.5 in the frame (the Pi's
+standoffs, and power lite's carrier with its M2.5 × 12), and one M3 in the switch
+panel for the rear door's thumbscrew. `cad/v6/torso_screws_v9.py` lists every joint,
+checks each length against the parts' solids, holds the assembly order and checks
+that a driver reaches every screw at its step (a 7 mm shaft; 5 mm or less for the yaw
+servos' stator screws);
+[the tables](docs/design-v6/2026-12-18-torso-v9.md#self-tapping-screws-and-driver-access-2026-12-29).
 
 **Board orientation** (the figure above; `cad/v6/torso_figures_v9.py`):
 

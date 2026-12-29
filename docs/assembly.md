@@ -156,18 +156,18 @@ The numbers are totals for the robot (both legs, both arms), from each module's
 | §5 ankle roll (ankle-link tines) | M3 × 5 | 16 |
 | §5 ankle pitch, knee (leg-link forks) | M3 × 5 horn / M3 × 6 idler | 16 / 16 |
 | §6 hip pitch (hip-yoke pitch clevis) | M3 × 5 horn / M3 × 6 idler | 8 / 8 |
-| §7a frame onto the pelvis, down through its feet | M2.5 × 6 pan, machine | 2 |
+| §7a frame onto the pelvis, down through its feet | M2.5 × 8 flat, self-tap | 2 |
 | §7b yaw-servo stators | M2.5 × 5 flat | 8 |
-| §7c battery tray: onto the pelvis / onto the bulkhead | M2.5 × 6 flat, machine | 4 / 2 |
-| §7e bearing housing: into the tray / into the pelvis's front fin | M2.5 × 8 flat, machine | 4 / 1 |
+| §7c battery tray: onto the pelvis / onto the bulkhead | M2.5 × 8 flat, self-tap | 4 / 2 |
+| §7e bearing housing: into the tray / into the pelvis's front fin | M2.5 × 8 flat, self-tap | 4 / 1 |
 | §7f carrier to the yaw horn | M3 × 5 | 8 |
 | §7g hip-roll servo into the carrier bay | M2.5 × 8 flat | 16 |
 | §8 hip roll (hip-yoke roll clevis) | M3 × 6 horn / M3 × 8 idler | 8 / 8 |
 | §9a Pi (through its holes into the bulkhead's inserts) | M2.5 × 17 male-female standoff (6 mm male) | 4 |
-| §9a General Driver onto the standoffs / front cover into the frame / into the pelvis | M2.5 × 6 pan, machine / M2.5 × 6 flat, machine / the same | 4 / 2 / 2 |
+| §9a General Driver onto the standoffs / front cover into the frame / into the pelvis | M2.5 × 6 pan, machine / M2.5 × 8 flat, self-tap / the same | 4 / 2 / 2 |
 | §9b protection board's holder into the carrier | M2 × 6 self-tapping flat | 2 |
 | §9b power lite and carrier into the frame | M2.5 × 12 pan, machine | 4 |
-| §9c switch panel / deck into the frame | M2.5 × 6 flat, machine | 2 / 4 |
+| §9c switch panel / deck into the frame | M2.5 × 8 flat, self-tap | 2 / 4 |
 | §10 rear door | M3 knurled thumbscrew into an M3 heat-set insert | 1 |
 | §10 pack strap | hook-and-loop, 20 mm | 1 |
 | §11a neck floor to the tube / neck-servo stators | M2.5 × 8 flat | 4 / 4 |
@@ -178,9 +178,11 @@ The numbers are totals for the robot (both legs, both arms), from each module's
 | §11d elbows (forearm forks) | M3 × 5 horn / M3 × 6 idler | 8 / 8 |
 | §11e head to neck horn / head face / camera | M3 × 6 / M2.5 × 8 flat / M2 × 4 self-tap | 4 / 4 / 4 |
 
-The torso has **31 M2.5 heat-set inserts** (Hanglife M2.5 × OD 3.5 × L 4.0)
-and one M3 one, listed in §7. A screw into an insert is a **machine** screw; the
-self-tappers go into printed pilots and servo cases. The robot has no washers.
+The torso has **8 M2.5 heat-set inserts** (Hanglife M2.5 × OD 3.5 × L 4.0),
+for the boards only, and one M3 one for the rear door, listed in §7. A screw into
+an insert is a **machine** screw. Every screw that joins the torso's printed parts
+is an M2.5 × 8 self-tapping flat-head. Self-tappers go into printed pilots and
+servo cases. The robot has no washers.
 
 ## 2. Servo prep (before any plastic)
 
@@ -305,21 +307,53 @@ pack goes in** (§10).
 *The robot on the bench still has the earlier torso (`torso_v8`, glued
 together); this guide is for the torso that replaces it.*
 
-**Heat-set inserts first.** Every screw into a printed torso part below
-threads into a **M2.5 heat-set insert** (Hanglife M2.5 × OD 3.5 × L 4.0: hole
-Ø3.2, 5.5 deep) pressed in with the iron, flush with its face, before the
-parts meet. The CAD has them at:
+**Screws.** Every screw that joins the torso's printed parts is an **M2.5 × 8
+flat-head (90° countersunk) self-tapping screw**. Its head sits in a countersink
+(Ø5.4 mouth over a Ø2.9 clearance hole). Its thread cuts into a Ø2.05 pilot,
+6.3 mm deep, in the printed part behind (`PILOT_D`, `PILOT_DEPTH` in
+`cad/v6/torso_v9.py`). There is no insert. Drive them by hand and stop when the
+head seats in its countersink: a pilot in printed plastic strips if the screw is over-tightened.
+
+**Heat-set inserts first.** Inserts are used only to mount the circuit boards and
+for the rear door's thumbscrew. Press them in with the iron, flush with their
+faces, before the parts meet. There are **8 M2.5 inserts** (Hanglife M2.5 ×
+OD 3.5 × L 4.0: hole Ø3.2, 5.5 deep), all in `frame_v9`:
 
 | part | inserts | for |
 |---|---|---|
-| pelvis | 2 / 4 / 1 / 2 | the frame's feet (§7a) / the tray (§7c) / the bearing housing's front screw (§7e) / the front cover's lower edge (§9a) |
-| tray | 4 | the bearing housing's four aft screws (§7e) |
-| frame | 2 / 4 / 4 / 2 / 4 / 2 | the tray (§7c) / the Pi's four bosses (§9a) / the carrier (§9b) / the switch panel / the deck (§9c) / the front cover (§9a) |
+| frame | 4 / 4 | the Pi's standoffs, on the bulkhead's forward bosses (§9a) / power lite's carrier, aft of the bulkhead (§9b) |
 
 The switch panel takes one more, an **M3 heat-set insert** (the project's kit
 M3 × D4.6, pilot Ø4.1), for the rear door's thumbscrew (§10). The pilots are
 sized for the Hanglife insert; **check them against the inserts in hand on
 the first part** (`INS_D`, `INS_DEPTH` in `cad/v6/torso_v9.py`).
+
+### The order, and what each screw needs
+
+A driver reaches every screw at its step with a shaft 7 mm across, except the yaw
+servos' eight stator screws, which need a slim one, 5 mm or less. CAD checks this
+with a shaft 100 mm long run straight back out of each head against everything in
+place at that step (`cad/v6/torso_screws_v9.py`).
+
+![The order the torso goes together in: each step's screws and the way the driver comes](img/torso_v9_order.png)
+
+| | step | goes on | screws | driver | has to come before |
+|---|---|---|---|---|---|
+| 1 | §7a | the frame down onto the pelvis | 2 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from above | the deck |
+| 2 | §7b | the yaw servos up into their cells | 8 × M2.5 × 5 flat head, self-tapping | 5 mm shaft, from above | the Pi, the General Driver, the deck, the girdle |
+| 3 | §7c | the battery tray onto the pelvis's aft wall | 6 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from aft | the pack, the rear door |
+| 4 | §7e | the bearing housing up under the cells | 5 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from below | — |
+| 5 | §9a | the Pi onto the bulkhead, then the General Driver onto the Pi | 4 × M2.5 × 17 standoffs (6 mm male) | 7 mm shaft, from the front | the General Driver, the front cover |
+| 6 | §9a | the front cover | 4 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from the front | — |
+| 7 | §9b | the protection board in its holder on the carrier (on the bench) | 2 × M2 × 6 flat head, self-tapping | from the carrier's forward face | the carrier going into the back bay |
+| 8 | §9b | power lite and the carrier into the back bay | 4 × M2.5 × 12 pan head, machine | 7 mm shaft, from aft | the switch panel (its main switch), the pack, the rear door |
+| 9 | §9c | the switch panel, its switches in it | 2 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from above | — |
+| 10 | §9c | the deck | 4 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from above | the girdle |
+| 11 | §9c | the side doors | 2 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from each side | — |
+| 12 | §10 | the pack, then the rear door | 1 × M3 thumbscrew | by hand | — |
+| 13 | §11b | the shoulder girdle onto the deck | 10 × M2.5 × 8 flat head, self-tapping | 7 mm shaft, from above | — |
+
+To take a yaw servo out, the girdle, the deck and the Pi stack come off first.
 
 ### 7a. The frame down onto the pelvis
 
@@ -327,8 +361,8 @@ The frame goes on first: its feet are reached from above, before the boards.
 
 1. **Set the frame on the pelvis's ceiling**, bulkhead aft, its feet on
    the ceiling.
-2. **Drive 2 M2.5 × 6 pan-heads down through the frame's feet** into the pelvis's
-   inserts (x −5.6 mm, y ±21 mm).
+2. **Drive 2 M2.5 × 8 self-tapping flat-heads down through the frame's feet** into
+   the pelvis's pilots (x −5.6 mm, y ±21 mm). Do this before the deck goes on.
 
 The frame's front end is held by the front cover (§9a). Until that is on, do
 not lift the torso by the frame or load the arms.
@@ -355,7 +389,8 @@ ceiling into the front bay.
    (8.30 and 32.75). A 5 mm screw takes 2.7 mm of the hole (its head sinks
    0.35 mm into the countersink), which the vendor STEP shows 3.0 deep;
    **check the hole depth on the first servo**, and use an × 6 only if it is
-   at least 4.1 mm deep.
+   at least 4.1 mm deep. These eight need a slim driver, shaft 5 mm or less, and
+   must be driven before the Pi, the General Driver and the deck go on.
 3. **The leads** plug into the connector trench on the idler face, from above
    through the slit in the ceiling (§12b).
 
@@ -370,9 +405,9 @@ pelvis's aft wall. Once the tray is screwed on, the strap cannot be threaded.
 
 1. **Offer the tray to the pelvis's aft wall** from aft, its front wall
    against the wall, the strap through the window.
-2. **Drive 6 M2.5 × 6 flat-heads from inside the tray**, through its front wall:
-   4 into the inserts in the pelvis's aft wall, and 2 into the inserts in
-   the bulkhead (y ±36 mm).
+2. **Drive 6 M2.5 × 8 self-tapping flat-heads from inside the tray**, through its
+   front wall: 4 into the pilots in the pelvis's aft wall, and 2 into the pilots
+   in the bulkhead (y ±36 mm).
 
 ![The battery tray onto the pelvis](assembly/v6_07c_tray.png)
 
@@ -405,9 +440,9 @@ goes up into its cell through the space the housing occupies. Background:
 1. **Offer the housing up from below**, square, recess mouths down, the yaw
    horns passing inside the shoulders, until its top face meets the pelvis and
    the tray.
-2. **Drive 5 × M2.5 × 8 machine flat-heads up**: four through the housing's rear bar
-   into the inserts in the tray's floor, under the pack's ribs, and one through
-   the bridge between the hips, on the centre line, into the insert in the
+2. **Drive 5 × M2.5 × 8 self-tapping flat-heads up**: four through the housing's
+   rear bar into the pilots in the tray's floor, under the pack's ribs, and one
+   through the bridge between the hips, on the centre line, into the pilot in the
    pelvis's front fin.
 
 ![Housing and bearings up under both yaw cells](assembly/v6_09_housing.png)
@@ -522,7 +557,7 @@ front cover off.
 - **The IMU is the board's onboard QMI8658C.** Its axes are fixed by this
   mounting, and the firmware's `imu::Mount` has to be set for it as part of
   the 17-joint port (#81, Open).
-- **The front cover:** set it on the front bay and drive **4 M2.5 × 6 flat-heads**:
+- **The front cover:** set it on the front bay and drive **4 M2.5 × 8 self-tapping flat-heads**:
   one in the middle of each side edge into the frame, two through its lower
   edge (y ±21 mm) into the pelvis's front wall. The lower two hold the frame's
   front end down: never drive the arms with the cover off. The two side windows take **doors, one screw
@@ -580,7 +615,8 @@ Whether that board has been reworked is **(check on first fit, #207)**.
 4. **The carrier into the back bay**, from aft, with the **pack still out**:
    power lite aft, the protection board forward, the leads round the
    carrier's edge, the carrier against the bulkhead's inserts. Drive the
-   **4 × M2.5 × 12**.
+   **4 × M2.5 × 12**, before the switch panel goes on: its left boss is close
+   over the upper left screw's driver.
 
 ![The protection board on the carrier, power lite on it, into the back bay](assembly/v6_11b_power_bay.png)
 
@@ -620,13 +656,14 @@ the deck, with all three switches in one row facing up, along y:
    levers' throw and finger room are checked in CAD
    (`torso_v9.check`: a fingertip each side of each lever).
 2. **The panel onto the frame**, behind the deck, with its leads going down
-   into the back bay: **2 M2.5 × 6 flat-heads** down into the frame's inserts (x −47.2,
-   y ±55 mm). It takes the rear door's M3 insert in a boss under its aft edge,
+   into the back bay: **2 M2.5 × 8 self-tapping flat-heads** down into the frame's
+   pilots (x −47.2, y ±57.5 mm). It takes the rear door's M3 insert in a boss under its aft edge,
    centred (§10).
 3. **The deck** (`roof_v9`) onto the frame: a 2.6 mm plate with rails under
    the girdle's ten pilots, an aperture the neck floor hangs through, and a
-   slot at the front for the camera ribbon. **4 M2.5 × 6 flat-heads** down into the
-   frame's inserts (x −6.5 and +33.0, y ±49 and ±55 mm). Lead the camera
+   slot at the front for the camera ribbon. **4 M2.5 × 8 self-tapping
+   flat-heads** down into the frame's pilots (x −6.5 and +33.0, y ±49 and
+   ±57.5 mm). Lead the camera
    ribbon up its slot first.
 4. **The side doors**: the microSD door in the robot's right side, the USB and
    Ethernet door in the left. Hook the lip at the middle of the door's top edge behind
@@ -1073,7 +1110,7 @@ assembled robot, **before the first walk**. Do the knees and hip yaws too.
 |---|---|
 | ID map, harness, lead lengths, current budget | #77 |
 | power lite on the robot: the J4–J8 rework on the built board (#342); the J3, J11 and J12 leads' routes and lengths; J12's landing pins on the General Driver; bring-up Parts 3 and 4; whether the protection board carries the get-up's 12 A (#371) | §9b, §12; #207, #342 |
-| the torso as printed: none of it has been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed) | §7, §9 |
+| the torso as printed: the parts as now drawn have not been printed or assembled, so every fit, every lead route and the screw order is from the CAD only; the heat-set inserts' pilots against the inserts in hand; the heads of the screws bought (Ø4.7 flat, Ø5.0 × 2.1 pan assumed); the Ø2.05 pilots' fit on the M2.5 × 8 self-tappers (first print) | §7, §9 |
 | the spacers' 3 mm under power lite (`PWRB_SOLDER_GAP`, assumed): check on the board | §9b |
 | how the protection board's leads reach power lite's W pads round the carrier (the CAD keeps 6 mm for them) | §9b |
 | the rear door's M3 thumbscrew head (assumed Ø12 × 8) and its insert | §10 |
