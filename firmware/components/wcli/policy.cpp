@@ -187,7 +187,7 @@ Decision classify(const char* line, bool armed) {
     }
     if (is(c, "flail")) {
         if (argc == 1) return allow();
-        return tether("`flail on|off` switches the armed loop's flail guard (a "
+        return tether("`flail on|off|stopgrace` switches the armed loop's flail guard (a "
                       "safety latch)");
     }
     if (is(c, "sweep")) {

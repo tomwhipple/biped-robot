@@ -237,7 +237,8 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
 
 The loop on the stand, `rec` on to the collector, the tether connected:
 
-1. **Headroom.** `stat` twice, idle. The second shows: period max ≈ 10-11 ms; lock wait max < 1 ms; "sent under the
+1. **Headroom.** `stat` twice over Wi-Fi, idle. (Typed on the tether at idle, `stat` prints through the lock and
+   shows a lock wait of about 55-62 ms on a healthy image.) The second shows: period max ≈ 10-11 ms; lock wait max < 1 ms; "sent under the
    lock 0"; stack free ≥ 2 KB for the bench loop and ≥ 1 KB for housekeeping; heap free > 40 KB.
 2. **A long tether print while the loop plays.** Start a hold, `pose <stand> s2000 BL` or a held `trim`. Then send
    `stat` over the tether 20 times at 1 Hz. Each reply is ~1 KB, past the 512 B UART buffer.

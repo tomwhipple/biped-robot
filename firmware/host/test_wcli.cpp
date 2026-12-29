@@ -773,6 +773,7 @@ void testPolicy() {
         {"fall autohome off", false, Verdict::kRefuseTether},
         {"flail off", false, Verdict::kRefuseTether},
         {"flail on", false, Verdict::kRefuseTether},
+        {"flail stopgrace 600", false, Verdict::kRefuseTether},
         {"flail", true, Verdict::kRefuseArmed},
         // bench identification experiments (#184 sweep, #188 stepresp)
         {"sweep stop", false, Verdict::kAllow},
@@ -903,7 +904,7 @@ void testBenchLoopGate() {
         "track clear", "imu", "imu raw", "imu raw 1",
         // stop / disarm / safety: never refused
         "release", "release 3", "bench", "fall", "fall on", "fall clear", "flail",
-        "flail on", "home", "rail", "rail off", "rail panic", "stream stop",
+        "flail on", "flail stopgrace 600", "home", "rail", "rail off", "rail panic", "stream stop",
         "sweep stop", "balance off", "trim off", "trim",
         // takeovers, RAM settings, status, one-servo reads
         "pose 2048 2048", "balance", "liftgate", "liftgate set 3 20 150 3000",
