@@ -38,6 +38,13 @@ harness: bus order back to joint order -> ticks to angles -> invert the
   unchanged, so referee results apply to the firmware stack directly.
 ```
 
+**One shaper.** A run trained with `--fw-shaper` has the firmware's shaper in
+the env too. The harness tells the env each tick that the firmware has shaped
+the goals (`walker_env.set_firmware_shaped`), so they pass one shaper, as on the
+robot, and `eval_precision.sil_setup` sets the library's pole to the run's
+trained one, as `shape` does at a deploy. With `sil_set_shaper(0)` the env's
+own shaper acts. `test_one_shaper_on_a_shaped_run` pins it (finding 5).
+
 **The direct path.** Inverting the targets into an action hides whatever the env
 adds to that action by itself, such as a recorded reference the firmware does not
 play. With `SilActAdapter(direct=True)` nothing is inverted: the firmware's goal
@@ -277,6 +284,27 @@ Numbered because code cites them.
    part); an encoder reports where the joint *is*. MuJoCo joint limits are
    soft, so a joint leaning on its stop sits past it, and the sensor path
    (`angle_to_steps(..., clamp_joint_range=False)`) must pass that through.
+5. **SIL cards made before 2026-12-30 shape the goals of a `--fw-shaper` run
+   twice**: 10 Hz in the library, then the run's own pole in the env. On
+   `robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24`
+   (8 Hz) the servos got their goals 56 ms behind the policy's targets, not 32,
+   and up to 15° from what the firmware wrote. Six scenarios of its card,
+   measured both ways on the card's own plant, seed-passes of 8:
+
+   | | line_1m | backward_1m | sidestep_L | stand_10s | push_gauntlet | reversal |
+   |---|---|---|---|---|---|---|
+   | shaped twice (the same counts as its old card) | 1 | 1 | 3 | 8 | 0 | 0 |
+   | shaped once | 0 | 2 | 1 | 8 | 0 | 0 |
+   | its Python card | 0 | 2 | 1 | 8 | 0 | 0 |
+
+   Every `scorecard_sil` of a run whose config.json has `fw_shaper_hz` above 0
+   is affected, 1646 on mira from 2026-11-09 to 2026-12-29: 1582 of the runs
+   `robot_legs_prec25` to `prec136`, 52 of `robot_v9_walk_*`, and 12 of the
+   get-ups `robot_getup_x1k` to `x6k` (these last also hid the recording, see
+   "The direct path"). Do not compare those cards with later ones. The Python
+   cards, the SIL parity tests, `eval_stand_arm.py --sil` (library shaper off)
+   and the runs trained without the shaper, the deployed walk16 among them,
+   are not.
 
 ## The twin behind the link
 

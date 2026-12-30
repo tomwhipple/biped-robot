@@ -3837,9 +3837,20 @@ class BimoWalkerEnv(gym.Env):
         (goal_speed_slew). The SIL's direct path (sim/sil/harness.py)."""
         self._fw_goal = (np.array(goal_rad, dtype=np.float64), np.array(speed_rad_s, dtype=np.float64))
 
+    # the next step()'s action carries targets the firmware's own shaper made (set_firmware_shaped)
+    _fw_shaped = False
+
+    def set_firmware_shaped(self):
+        """The next step() leaves out this env's model of the firmware shaper (fw_shaper_hz): its action
+        is the firmware's shaped goal turned back into an action, and the robot has one shaper. All the
+        rest (trim, limiter, goal ticks, goal speed) acts as it does. The SIL's action path
+        (sim/sil/harness.py)."""
+        self._fw_shaped = True
+
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)
         fw_goal, self._fw_goal = self._fw_goal, None
+        fw_shaped, self._fw_shaped = self._fw_shaped, False
         if self._rs is not None:
             self._range_tick()
         if self._wr_K is not None:
@@ -3855,7 +3866,7 @@ class BimoWalkerEnv(gym.Env):
                 self._last_target = self._chain0.copy()
             else:
                 self._chain0 = np.asarray(self._sdefault, dtype=np.float64)
-        if self.fw_shaper_hz > 0.0:
+        if self.fw_shaper_hz > 0.0 and not fw_shaped:
             # the firmware shaper, then the goal ticks (mirror of env_mjx step)
             if self._shp_y is None:
                 self._shp_y = np.stack([self._chain0] * 3)
