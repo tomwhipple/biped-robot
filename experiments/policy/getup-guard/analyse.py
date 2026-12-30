@@ -32,6 +32,26 @@ def longest(mask):
     return best * DT
 
 
+def reference():
+    return gravity(np.load(os.path.join(ROOT, "sim", "getup_ref_v6ar_fwd_supine.npz"))["qpos"][:, 3:7])
+
+
+def judge(r, R, dev=45.0, hold=1.0, late=2.0):
+    """An episode's rows against the reference's gravity R: (ticks until it stands, angle per tick,
+    the trip (which, seconds) or None)"""
+    k, rec = r[:, 0].astype(int), r[:, 12] > 0.5
+    ang = np.degrees(np.arccos(np.clip((gravity(r[:, 8:12]) * R[k]).sum(1), -1, 1)))
+    n = int(np.argmax(rec)) if rec.any() else len(r)        # judged ticks: until it stands
+    last, run = len(R) - 1, 0
+    for i in range(n):
+        run = run + 1 if ang[i] > dev else 0
+        if run * DT >= hold:
+            return n, ang, ("off", i * DT)
+        if k[i] == last and i - int(np.argmax(k == last)) >= late / DT:
+            return n, ang, ("late", i * DT)
+    return n, ang, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dir")
@@ -39,8 +59,7 @@ def main():
     ap.add_argument("--hold", type=float, default=1.0)
     ap.add_argument("--late", type=float, default=2.0)
     a = ap.parse_args()
-    R = gravity(np.load(os.path.join(ROOT, "sim", "getup_ref_v6ar_fwd_supine.npz"))["qpos"][:, 3:7])
-    T = len(R)
+    R = reference()
     groups = {}
     for p in sorted(glob.glob(os.path.join(a.dir, "*.npz"))):
         c, scene, seed = os.path.basename(p)[:-4].split("__")
@@ -52,20 +71,8 @@ def main():
             r = z["rows"]
             if r.shape[1] < 13:
                 continue
-            k, rec = r[:, 0].astype(int), r[:, 12] > 0.5
-            u = gravity(r[:, 8:12])
-            ang = np.degrees(np.arccos(np.clip((u * R[k]).sum(1), -1, 1)))
-            n = int(np.argmax(rec)) if rec.any() else len(r)        # judged ticks: until it stands
+            n, ang, trip = judge(r, R, a.dev, a.hold, a.late)
             ang_j = ang[:n]
-            run, trip = 0, None
-            for i in range(n):
-                run = run + 1 if ang_j[i] > a.dev else 0
-                if run * DT >= a.hold:
-                    trip = ("off", i * DT)
-                    break
-                if k[i] == T - 1 and i - int(np.argmax(k == T - 1)) >= a.late / DT:
-                    trip = ("late", i * DT)
-                    break
             row = (seed, ang_j.max(), longest(ang_j > a.dev), longest(ang_j > 30), trip, n * DT,
                    float(r[-1, 7]))
             (good if bool(z["success"]) else bad).append(row)
