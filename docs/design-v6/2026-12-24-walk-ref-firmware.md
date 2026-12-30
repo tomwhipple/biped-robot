@@ -1,5 +1,7 @@
 # The analytic walking reference in the firmware (2026-12-24)
 
+*Wired into the control loop on 2026-12-30: [record](2026-12-30-walk-firmware.md).*
+
 #417. The v9 walk is a residual policy on top of an analytic walking controller, `analytic7`
 (`sim/walk_ref_analytic.py`, parameters `sim/walk_ref_v6ar_v7.npz`; the record is
 [2026-12-22-walk-ref-analytic.md](2026-12-22-walk-ref-analytic.md), "the walk-ref record" below). The

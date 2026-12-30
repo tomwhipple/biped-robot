@@ -58,6 +58,12 @@ the harness cuts the plant's torque. `sil_getup_state()` says how it ended,
 `sil_set_ramp(1)` adds the takeover ramp, and `sil_set_getup(0)` gives the plain
 action map for checks of the layers below.
 
+A walk around the walking reference (§5.10 there, profile `v6arwalk`) runs this way too. The library plays the
+reference and runs the fall and flail guards; the harness adds the shoulders and an `up` vector with the heading
+removed. `sil_walkref_state()` reports the reference and the guards, `sil_set_start_hold(s)` sets the start hold,
+`sil_set_heading(1)` adds the heading hold and `sil_set_walkref(0)` gives the plain action map. The env still
+computes the reference for itself, for comparison only.
+
 ## C ABI (`firmware/host/sil.h` → `libctrl_sil.{dylib,so}`)
 
 ```c
@@ -212,7 +218,9 @@ The item numbers are cited from code.
    tolerance.
    `test_sil_getup.py` does the same for the `v6ar` get-up on the direct path,
    from the back and the front, and checks that without the reference it does
-   not stand up.
+   not stand up. `test_sil_walk.py` does it for the `v6arwalk` walk, and also
+   compares every goal with the env's own; run by hand it gives the
+   referee's scenarios on the firmware and on the Python policy.
 4. **Timing and watchdog semantics**: a skipped `sil_tick` (a simulated
    overrun) holds the last target, and a three-tick dropout does not fell the
    standing robot.
