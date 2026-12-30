@@ -7414,3 +7414,29 @@ Seeds 0–2 decide; seeds 3–5 are replicates.
 - Not run: the SIL column. The compiled profile plays the old reference, so the harness refused these runs.
 
 **Decision:** the queue stays as planned (seeds 1 and 2 decide, seeds 3 – 5 are replicates). The `1230000…` block runs by day through `day_run.sh`, from just after the 07:00 stop.
+
+#### Addendum, 2026-12-30 10:30: second seeds; KR and KZ hold, KN does not
+
+Run by day (`day_run.sh`, from 07:06): seed 1 of all three arms and of the control, and seed 2 of KN, each with its student. All at full length, `SYNC=ok`, all students 8/8 and 8/8 on the forward scorecard. Same cells and driver as the 06:30 addendum; students, front / back:
+
+| | reference alone | KN s1 | KN s2 | KR s1 | KZ s1 | x5k_ctl s1 (old motion) |
+|---|---|---|---|---|---|---|
+| **pushes to 30 N, of 32** | 9 / 4 | 17 / 27 | 23 / 28 | **22 / 25** | **24 / 25** | 1 / 3 |
+| joint zeros ±3°, of 32 | 31 / 32 | 30 / 32 | 32 / 32 | 32 / 32 | 32 / 32 | 23 / 23 |
+| D, of 32 | 31 / 32 | 31 / 32 | 32 / 32 | 31 / 32 | 32 / 32 | 25 / 23 |
+| C, of 32 | 32 / 32 | 32 / 32 | 32 / 32 | 32 / 32 | 32 / 32 | 32 / 32 |
+| 0.23 Ω, of 16: L / R hip pitch would trip, front | 1 / 1 | **2 / 4** | **1 / 3** | 1 / 1 | 0 / 0 | 6 / 7 |
+| the same, back | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 2 / 2 |
+| **pre-committed bar** | – | misses | misses | **meets** | **meets** | – |
+
+- **KR (0.05 rad) and KZ (zero start) hold:** two seeds of two each, so seed 2 cannot undo it. A get-up policy can beat its reference on this body. Get-up training goes on.
+- **KN does not hold: 0 of 3 seeds.** It stands as well as the others; the right hip would trip in 4, 4 and 3 of 16. Closed.
+- **KR and KZ are not separated.** At 30 N: KR 25 / 27 and 22 / 25, KZ 17 / 15 and 24 / 25. Hip trips with the zeros ±3° off, L / R of 32 from the front: reference 3 / 7; KR 1 / 3 and 1 / 4; KZ 1 / 6 and 1 / 1.
+- **The gain has an upper limit.** At pushes to 45 N (not in the pre-committed cells; reference, KR and KZ, seeds 0 and 1) everything stands 0 – 2 of 32, the reference 1 / 0. The policies trained on pushes to 30 N, the size they are graded on; no size between 30 and 45 N was tried.
+- Not run: the SIL column, as at 06:30.
+
+**Decision (rule 0, mine): complete the square.** New arm **KRZ**, `robot_getup_x11k_kneel_r05z`: KR with KZ's zero start. Parent KR, one variable.
+- Hypothesis: it keeps KR's stands at 30 N and trips a hip less often with the zeros off.
+- Seeds 0 – 2 (`1230000210` … `0231`) follow the day block, done about 14:00. Seeds 3 – 5 take KN's slots tonight; KN's seeds 3 – 5 are in `queue/held/` (`WHY-1230-kneel-x8k-seeds.txt`).
+- **Pre-committed:** KRZ replaces KR if at least 2 of its seeds 0 – 2 meet the bar above **and** those seeds have fewer hip trips in total than KR's same three seeds at zeros ±3° (L + R, front + back; KR so far 8 and 9). Otherwise the get-up candidate comes from KR or KZ, on all six seeds each.
+- KR, KZ and control seeds 3 – 5 stay. Preflight PASSED, 0 bad of 35. **Still to grade tomorrow:** KR s2, KZ s2, x5k_ctl s2, KRZ, and tonight's seeds. Driver: `/tmp/plan1230b/drive_s12.py <arm_seed> …`.
