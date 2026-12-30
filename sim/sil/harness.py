@@ -943,6 +943,9 @@ class SilActAdapter:
     adds something of its own there (a recorded reference, a second shaper) hides that the firmware
     does not. Always on for a get-up build, where the firmware also gets the attitude, runs the whole
     get-up and cuts the torque when its guards trip.
+    Off, an env that models the firmware's shaper itself (fw_shaper_hz) is told each tick that these
+    goals are shaped already, so they pass one shaper, as on the robot. With the library's shaper off
+    (set_shaper(0)) the env's own acts.
     heading: rad added to the attitude the firmware is given (a get-up build only): the robot's
     fused heading is arbitrary, the sim's is 0.
     """
@@ -973,6 +976,7 @@ class SilActAdapter:
         self._last_action = np.zeros(self.spec.act_dim, dtype=np.float32)
         self._last_targets = None
         self._frames = []
+        self._shaped = bool((self.lib.shaper_spec() or {}).get("pole_hz"))
         if self.lib.getup:
             self.env.set_torque_enabled(True)       # a tripped episode left it off
 
@@ -1021,6 +1025,8 @@ class SilActAdapter:
         elif self.tick == 0 and self.episodes == 0:
             self.begin_episode()
 
+        if self._shaped and not self.direct:
+            self.env.set_firmware_shaped()
         if self.tick in self.skip_ticks:
             # Simulated tick overrun: the firmware watchdog holds the last
             # commanded target (pyramid item 4).  No sil_tick, no state
