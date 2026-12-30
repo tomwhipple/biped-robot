@@ -119,7 +119,7 @@ SRC_FLAIL = $(COMPONENTS)/flailguard/flailguard.cpp
 SRC_GETUP = $(COMPONENTS)/getup/getup.cpp
 SRC_RAIL  = $(COMPONENTS)/railguard/railguard.cpp
 SRC_SLEW  = $(COMPONENTS)/cmdslew/cmdslew.cpp
-SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp
+SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp $(COMPONENTS)/walkref/player.cpp
 SRC_FREC  = $(COMPONENTS)/flightrec/record.cpp
 SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
             $(COMPONENTS)/wcli/policy.cpp
@@ -143,7 +143,7 @@ SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
             $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp \
             $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp \
-            $(COMPONENTS)/imu/imu.cpp $(SRC_GETUP) $(SRC_FALL) $(SRC_FLAIL)
+            $(COMPONENTS)/imu/imu.cpp $(SRC_GETUP) $(SRC_WREF) $(SRC_FALL) $(SRC_FLAIL)
 
 .PHONY: all test test-profiles clean sil walkref-sil tui gui deps check check-gui
 all: $(BINS) $(SIL_LIB) $(WCLI_TWIN)
@@ -357,8 +357,8 @@ $(BUILD)/test_legodom: test_legodom.cpp $(COMPONENTS)/obs/actuation.cpp $(SRC_FU
                        $(ODOM_HDRS) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
-# The analytic walking reference analytic9 (analytic7 without the range; not wired into the firmware yet),
-# replayed against the Python controller's golden traces (vectors/walkref_golden.bin: v7,
+# The analytic walking reference analytic9 (analytic7 without the range) and the rules ctrl_task runs it by
+# (walkref/player.h), replayed against the Python controller's golden traces (vectors/walkref_golden.bin: v7,
 # vectors/walkref_golden_v9.bin: v9 with the range sensor; tools/gen_walkref_golden.py; its constants:
 # walkref/params.h, tools/gen_walkref_params.py). The files are read at run time, so they are
 # prerequisites only to rerun the build when they change.

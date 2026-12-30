@@ -26,6 +26,7 @@
 
 #include "test_util.h"
 #include "walkref/params.h"
+#include "walkref/player.h"
 #include "walkref/walkref.h"
 
 #ifndef WALKREF_GOLDEN
@@ -447,6 +448,167 @@ void testStandAndHolds() {
 
 }  // namespace
 
+// walkref::Player: the rules main/ctrl_task.cpp runs the reference by (walkref/player.h).
+namespace {
+
+using walkref::Player;
+
+walkref::Sensed sensed() {
+    walkref::Sensed s;
+    s.legs_ok = s.shoulder_ok[0] = s.shoulder_ok[1] = true;
+    return s;
+}
+
+float nextPhase(float p) {
+    return fmodf(p + 2.0f * 3.14159265f * 0.02f * 0.75f + 3.14159265f, 6.2831853f) - 3.14159265f;
+}
+
+// Every v7 episode through the player as the control loop drives it (the start hold off: the episodes
+// start as they were recorded): the targets are the Python env's.
+void testPlayerGolden() {
+    Golden g;
+    CHECK(load(WALKREF_GOLDEN, g));
+    double worst = 0.0;
+    uint32_t ticks = 0;
+    for (const Episode& e : g.eps) {
+        if (!e.has_action) continue;
+        Player p;
+        p.setStartHold(0.0f);
+        for (uint32_t t = 0; t < e.n; ++t) {
+            const walkref::Input in = inputOf(&e.in[size_t(t) * g.n_in], e.freq, g.dt, g.n_in);
+            walkref::Sensed s = sensed();
+            memcpy(s.up, in.up, sizeof s.up);
+            memcpy(s.gyro, in.gyro, sizeof s.gyro);
+            memcpy(s.shoulder, in.shoulder, sizeof s.shoulder);
+            p.wrote(in.leg_goal);              // the reading is 0: the goal carries the recorded error
+            float cmd[3] = {in.cmd[0], in.cmd[1], in.cmd[2]}, tgt[12];
+            p.gate(true, cmd);
+            p.tick(cmd, in.phase, in.freq, s);
+            p.target(&e.act[size_t(t) * 12], tgt);
+            for (int j = 0; j < 12; ++j)
+                worst = fmax(worst, fabs(double(tgt[j]) - double(e.tgt[size_t(t) * 12 + size_t(j)])));
+            ++ticks;
+        }
+    }
+    printf("walkref player: %u policy ticks, max|dtgt| %.2e\n", ticks, worst);
+    CHECK(ticks > 1000);
+    CHECK(worst <= kTol);
+}
+
+void testPlayerStartHold() {
+    Player p;
+    walkref::Sensed s = sensed();
+    float phase = 0.0f;
+    const float zero[12] = {};
+    const auto run = [&](bool settled, float vx) {
+        float cmd[3] = {vx, 0.0f, 0.3f};
+        p.gate(settled, cmd);
+        p.tick(cmd, phase, 0.75f, s);
+        p.wrote(zero);
+        phase = nextPhase(phase);
+        return cmd[0];
+    };
+    // the takeover ramp (50 ticks) does not count: a stand of 60 ticks (1.2 s) after it does
+    for (int t = 0; t < 50; ++t) CHECK(run(false, 0.12f) == 0.0f);
+    CHECK(!p.shouldersUsed() && !p.legsUsed());        // nothing learnt from a moving start
+    CHECK(p.state().t_on == 0.0 && p.state().rock_hat == 0.0f);
+    int held = 0;
+    while (run(true, 0.12f) == 0.0f) ++held;
+    CHECK_EQ(held, 60);
+    CHECK(!p.holding());
+    CHECK(p.shouldersUsed() && p.legsUsed());
+    // then it walks, and after a stop the reference comes back to its stand within 1.1 s
+    for (int t = 0; t < 150; ++t) run(true, 0.12f);
+    CHECK(p.output().flags & walkref::kFlagWalking);
+    CHECK(!p.standing());
+    int stop = 0;
+    float cmd[3];
+    do {
+        cmd[0] = cmd[1] = cmd[2] = 0.0f;
+        p.gate(true, cmd);
+        p.tick(cmd, phase, 0.75f, s);
+        phase = nextPhase(phase);
+    } while (!p.standing() && ++stop < 200);
+    printf("walkref player: standing %d ticks after the stop command\n", stop);
+    CHECK(stop > 0 && stop <= 55);
+    // limp or a new arm: from the beginning, the hold included
+    p.stop();
+    CHECK(p.holding() && p.state().t_on == 0.0 && !p.legsUsed());
+    CHECK(run(true, 0.12f) == 0.0f);
+    CHECK(!p.legsUsed());                       // nothing written yet on the first tick
+    run(true, 0.12f);
+    CHECK(p.legsUsed());
+}
+
+void testPlayerInputs() {
+    Player p;
+    p.setStartHold(0.0f);
+    walkref::Sensed s = sensed();
+    float phase = 0.0f;
+    const float zero[12] = {};
+    const auto run = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            float cmd[3] = {0.12f, 0.0f, 0.0f};
+            p.gate(true, cmd);
+            p.tick(cmd, phase, 0.75f, s);
+            p.wrote(zero);
+            phase = nextPhase(phase);
+        }
+    };
+    s.shoulder[0] = s.shoulder[1] = -0.26f;
+    run(250);                                    // 5 s: past the detector's 4 s arming
+    CHECK(!p.reacting());
+    // a shoulder that misses replies keeps its last angle: no wall is seen in the gap, however wrong the
+    // value that comes with it, and the wall reaction stays on for 10 ticks
+    s.shoulder_ok[1] = false;
+    s.shoulder[1] = 1.0f;
+    run(10);
+    CHECK(p.shouldersUsed() && !p.reacting());
+    run(1);
+    CHECK(!p.shouldersUsed() && !p.reacting());
+    s.shoulder_ok[1] = true;
+    s.shoulder[1] = -0.26f;
+    run(1);
+    CHECK(p.shouldersUsed() && !p.reacting());
+    // pushed: the reaction starts, and lets go once its command has faded
+    s.shoulder[1] = -0.26f + 0.01f;
+    run(1);
+    CHECK(p.reacting() && (p.output().flags & walkref::kFlagTrigger));
+    s.shoulder[1] = -0.26f;
+    run(124);
+    CHECK(p.reacting());
+    run(40);
+    CHECK(!p.reacting());
+    // a leg reply missing: the stand calibration sits that tick out
+    s.legs_ok = false;
+    run(1);
+    CHECK(!p.legsUsed());
+    // the reference alone
+    float a[12], with[12], without[12];
+    for (float& v : a) v = 1.0f;
+    p.target(a, with);
+    p.target(a, without, true);
+    for (int j = 0; j < 12; ++j) {
+        CHECK_NEAR(without[j], p.output().q[j], 1e-7);
+        CHECK(with[j] >= without[j]);
+    }
+}
+
+// The flail guard's stand: no residual can take the target 15 deg away from it.
+void testStandPose() {
+    float q[12];
+    walkref::standPose(q);
+    printf("walkref stand pose, deg:");
+    for (float v : q) printf(" %.2f", double(v) * 57.29578);
+    printf("\n");
+    for (int j = 0; j < 12; ++j) {
+        CHECK(q[j] > walkref::gen::kLo[j] && q[j] < walkref::gen::kHi[j]);
+        CHECK(walkref::gen::kResScale[j] + walkref::gen::kCalMax / 3.0f < 15.0f / 57.29578f);
+    }
+}
+
+}  // namespace
+
 // libwalkref_sil's C ABI (walkref_sil.cpp, linked in here under the sanitizers): the same outputs as the
 // component called directly, on the first golden episode with an action
 extern "C" {
@@ -509,6 +671,10 @@ int main() {
     testGolden(WALKREF_GOLDEN, 18);
     testGolden(WALKREF_GOLDEN_V9, 19);
     testSilAbi();
+    testPlayerGolden();
+    testPlayerStartHold();
+    testPlayerInputs();
+    testStandPose();
     printf("walkref sizeof State %zu, Input %zu, Output %zu\n", sizeof(walkref::State), sizeof(walkref::Input),
            sizeof(walkref::Output));
     return testutil::report("walkref");

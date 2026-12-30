@@ -182,6 +182,29 @@ void sil_set_getup(int on);
 void sil_set_ramp(int on);
 void sil_getup_state(float* out4);
 
+// A walk around the walking reference (components/walkref; sil_spec "walkref" says whether this build has
+// one). sil_tick then runs ctrl_task's whole walk: the start hold, the reference on the phase from before
+// the tick's advance, the residual, and the fall and flail guards with the walk recovery. The shoulders'
+// pos_ticks are read (the wall reaction), and .up must be the robot's: heading removed. sil_init boots the
+// shaper and the stand clock as the run was trained.
+//   sil_set_walkref     0: the plain action map, for checks of the layers under it. On at load; sil_init
+//                       keeps it. Resets.
+//   sil_set_start_hold  s of stand before a walking command gets through (sil_init: 1.2, as the robot)
+//   sil_set_heading     1: ctrl_task's heading hold (off at sil_init; on at the robot's boot). Needs
+//                       sil_set_attitude before every tick.
+//   sil_walkref_state   out20: SilWalkref, the flail trip, the walk recoveries, walkref flags, the wall
+//                       reaction's level, rock_hat (rad), 1 in the start hold, the flail guard's peak pose
+//                       (deg), then the 12 reference angles (rad)
+enum SilWalkref {
+    SIL_WALKREF_RUNNING = 0,
+    SIL_WALKREF_FELL = 1,          // the fall guard: limp, the caller cuts torque
+    SIL_WALKREF_FLAIL = 2          // the flail guard: every goal frozen where the servo was, torque on
+};
+void sil_set_walkref(int on);
+void sil_set_start_hold(float seconds);
+void sil_set_heading(int on);
+void sil_walkref_state(float* out20);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif

@@ -23,8 +23,8 @@
 //              which re-zeroes the per-leg tilt (always applied, frozen while walking)
 // Then the policy's 12 actions go through residual(): target = clip(q_ref + scale * clip(a, -1, 1), lo, hi).
 //
-// Inert unless called: nothing in firmware/main/ includes this header, and the component has no global
-// state. Pure: no hardware, no heap, no clock, libm only. Float32 for the gait math; the four timers and
+// The control loop runs it through player.h, in a build whose policy was trained around it only
+// (deployed.h); it has no global state. Pure: no hardware, no heap, no clock, libm only. Float32 for the gait math; the four timers and
 // ramps of the state machine are double (State below says why).
 //
 // Joint order everywhere: LEG_JOINTS = L hip_yaw, hip_roll, hip_pitch, knee, ankle, ankle_roll, then the
