@@ -168,7 +168,7 @@ def test_preflight(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1223260001-x"
     head = ("BRANCH=sim/walk-v9-r7\n# test\n--out residual_pitch_preflight_test_never_a_run --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic3 ")
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic3 ")
     jf.write_text(head + "--walk-ref-residual 0.15 --walk-ref-feedback --walk-ref-residual-pitch 0.05\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e

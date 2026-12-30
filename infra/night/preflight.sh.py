@@ -21,7 +21,10 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
-A BRANCH= job is checked (4, 5) in a checkout of THAT branch with its plant
+  6. train_mjx.py's own argument parser and build_env_kw take the job's args, started from
+     sim/mjx without PYTHONPATH as the runner starts it (2026-12-29: --supply-sag-ohm
+     passed 1-5 and died at launch on an import only a script run hits)
+A BRANCH= job is checked (4, 5, 6) in a checkout of THAT branch with its plant
 built (night/preflight-tree), because that is the tree the runner trains on
 (2026-12-18: main lacked a reference that the job's branch carried).
 CMD= jobs (2026-10-30): a distill job (infra/night_distill.sh <teacher>
@@ -124,6 +127,24 @@ env = BimoMJXEnv(**kw_robot)
 print("OK nq=%d rise_secs=%s obs=%d range_sensor=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None), env.obs_size,
                                                     getattr(env, "range_sensor", None) is not None))
 """
+
+
+# check 6; run with cwd sim/mjx, which `-c` puts first on sys.path as a script run would
+TRAIN_ARGS_TEST = ("import sys, train_mjx as t; "
+                   "t.build_env_kw(t.make_parser().parse_args(sys.argv[1:])); print('OK args')")
+
+
+def check_train_args(tree, tm_src, args):
+    """-> error ("" = ok): the job's args through the tree's own train_mjx.py, no GPU."""
+    if "def build_env_kw" not in tm_src or "def make_parser" not in tm_src:
+        return ""                       # an old branch without the two functions
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update(JAX_PLATFORMS="cpu", CUDA_VISIBLE_DEVICES="")
+    r = subprocess.run([VENV, "-c", TRAIN_ARGS_TEST, *args], capture_output=True, text=True,
+                       cwd=os.path.join(tree, "sim", "mjx"), env=env, timeout=600)
+    if r.returncode == 0 and "OK args" in r.stdout:
+        return ""
+    return "train_mjx.py REFUSES the args: " + ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1]
 
 
 MJX = "/home/claw/code/robot-mjx"
@@ -530,6 +551,9 @@ def check_job(jf, seen_outs, queued=None):
         e["env"] = r.stdout.strip().splitlines()[-1]
         if e.get("env_note"):
             e["env"] += "; " + e["env_note"]
+        err = check_train_args(tree, tm_src, args)      # 6)
+        if err:
+            e["errors"].append(err)
         e["ok"] = not e["errors"]
     else:
         e["errors"].append("env CONSTRUCTION FAILED: " +

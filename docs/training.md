@@ -1233,9 +1233,10 @@ except `night_summary.html`; movies and clips are never committed.
   at the phase where the run's own reference lies face down, `ref_prone_phase`:
   0 for the prone one, the end of the roll, ~10.9 s, for the supine-first one;
   52 s, stand by 46 s) in place of the four seat-push scenarios; a run with an
-  old reference keeps them (`family_scenarios`). The sweeps and the distill
-  gate name the forward pair for a forward run (`--scenarios
-  recover_supine_fwd,recover_prone_fwd`, `DISTILL_GATE=` the same). The joint friction is not
+  old reference keeps them (`family_scenarios`). The sweeps name the
+  forward pair for a forward run (`--scenarios
+  recover_supine_fwd,recover_prone_fwd`); the distill gate picks it from the
+  teacher's config (`distill_gate`; `DISTILL_GATE=` overrides). The joint friction is not
   measured (0.05 BAM … 0.35 assumed), so `--joint-frictionloss-range lo,hi`
   draws it per env in training, and `eval_precision.py --joint-frictionloss`
   grades a run at another value (`scorecard_fl<value>.md`).

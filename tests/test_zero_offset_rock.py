@@ -200,7 +200,7 @@ def test_preflight(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1224110001-x"
     head = ("BRANCH=sim/walk-v9-r11\n# test\n--out zero_offset_rock_preflight_test_never_a_run --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic5 --walk-ref-residual 0.15 ")
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic5 --walk-ref-residual 0.15 ")
     jf.write_text(head + "--zero-offset-deg 2 --zero-offset-rock-deg 4 --zero-offset-rock-prob 0.25\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e

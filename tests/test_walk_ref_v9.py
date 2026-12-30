@@ -312,7 +312,7 @@ def test_v9_trainer_and_preflight_need_the_sensor(tmp_path):
     pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     head = ("BRANCH=sim/walk-v9-range2\n# test\n--out v9_preflight_test_never_a_run --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "
             "--world-groups wall,furniture,clutter,cable --walk-ref-residual 0.15 --walk-ref-feedback ")
     jf = tmp_path / "1225169999-x"
     jf.write_text(head + "--walk-ref analytic9 --range-sensor\n")

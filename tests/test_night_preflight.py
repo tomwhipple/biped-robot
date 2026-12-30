@@ -161,3 +161,30 @@ def test_init_from_a_failed_earlier_job_fails(pf):
 def test_init_from_missing_and_not_queued_fails(pf):
     r = pf.check_job(init_job(pf, "02-stage2", "nowhere_run"), set(), {})
     assert not r["ok"] and "missing --init-from checkpoint" in r["errors"][0]
+
+
+def test_the_trainers_own_parser_sees_the_args(pf):
+    """#454: --supply-sag-ohm built its env here and died at launch on an import inside build_env_kw."""
+    git(pf.work, "checkout", "-q", "feat")
+    (pf.work / "sim" / "mjx").mkdir()
+    (pf.work / "sim" / "kernels.py").write_text("")
+    (pf.work / "sim" / "mjx" / "train_mjx.py").write_text(
+        "import argparse, os\n"
+        "def make_parser():\n"
+        "    p = argparse.ArgumentParser()\n"
+        "    for f in (\"--out\", \"--rise-ref\", \"--sag\"):\n"
+        "        p.add_argument(f)\n"
+        "    return p\n"
+        "def build_env_kw(a):\n"
+        "    assert os.environ[\"CUDA_VISIBLE_DEVICES\"] == \"\"\n"
+        "    if a.sag:\n"
+        "        import kernels\n")
+    git(pf.work, "add", "-A")
+    git(pf.work, "commit", "-qm", "trainer")
+    git(pf.work, "push", "-q", "origin", "feat")
+    r = pf.check_job(job(pf, "1-a", "feat"), set())
+    assert r["ok"], r["errors"]
+    r = pf.check_job(job(pf, "1-b", "feat", "--sag 1"), set())
+    assert not r["ok"] and "No module named 'kernels'" in r["errors"][0]
+    r = pf.check_job(job(pf, "1-c", "feat", "--typo 1"), set())
+    assert not r["ok"] and "unrecognized arguments: --typo" in r["errors"][0]

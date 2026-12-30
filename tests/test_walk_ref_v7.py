@@ -182,7 +182,7 @@ def test_v7_envs_trainer_preflight_referee(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1224130099-x"
     jf.write_text("BRANCH=sim/walk-v9-r13\n# test\n--out walk_ref7_preflight_test_never_a_run --robot "
-                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic7 "
+                  f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic7 "
                   "--walk-ref-residual 0.15 --walk-ref-feedback --walk-ref-residual-pitch 0.05\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e

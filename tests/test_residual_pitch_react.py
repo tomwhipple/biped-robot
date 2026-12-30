@@ -222,7 +222,7 @@ def test_preflight(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1223280001-x"
     head = ("BRANCH=sim/walk-v9-r8\n# test\n--out residual_pitch_react_preflight_test_never_a_run --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 ")
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 ")
     ok_line = ("--walk-ref analytic3 --walk-ref-residual 0.15 --walk-ref-feedback --walk-ref-residual-pitch 0.05 "
                "--walk-ref-residual-pitch-react 0.15\n")
     jf.write_text(head + ok_line)

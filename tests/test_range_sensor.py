@@ -401,7 +401,7 @@ def test_preflight_takes_the_flags(tmp_path):
     pf.code_tree = lambda branch: (pf.CODE, "")        # this checkout, not the night's preflight-tree
     pf.VENV = sys.executable
     head = ("BRANCH=sim/walk-v9-range\n# test\n--out range_preflight_test_never_a_run --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --world lab_2026_12 --world-spawn "
             "--world-groups wall,furniture,clutter,cable --walk-ref-residual 0.15 --walk-ref-feedback ")
     jf = tmp_path / "1225149999-x"
     jf.write_text(head + "--walk-ref analytic8 --range-sensor --obs-range\n")

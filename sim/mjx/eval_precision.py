@@ -2893,6 +2893,17 @@ def family_scenarios(fam, rise_ref_npz=None):
         return list(GETUP_FWD_SCENARIOS)
     return list(FAMILY_SCENARIOS[fam]) if fam in FAMILY_SCENARIOS else None
 
+
+def distill_gate(cfg):
+    """The short scenario list infra/night_distill.sh referees a fresh student
+    on, from its teacher's config.json: the get-up run's own two starts, else
+    the walk gate."""
+    if (cfg.get("train") or {}).get("family") != "getup":
+        return ["walk_steps_L", "walk_steps_R", "stand_10s"]
+    if ref_is_forward(cfg.get("rise_ref_npz")):
+        return ["recover_supine_fwd", "recover_prone_fwd"]
+    return ["recover_supine_ph", "recover_prone_fall"]
+
 ORDER = ["balance_L", "balance_R", "circle_air_L", "circle_air_R",
          "march_in_place", "march_10s", "hip_sway",
          "line_1m", "backward_1m", "sidestep_L", "sidestep_R",

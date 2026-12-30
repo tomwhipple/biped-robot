@@ -210,7 +210,7 @@ def test_preflight_accepts_the_flags(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1223220001-x"
     head = ("BRANCH=sim/walk-v9-init\n# test\n--out policy_init_preflight_test_never_a_run{} --robot "
-            f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic --walk-ref-residual 0.15 ")
+            f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic --walk-ref-residual 0.15 ")
     jf.write_text(head.format(1) + "--policy-zero-init --policy-init-std 0.08 --w-residual 0.25\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e

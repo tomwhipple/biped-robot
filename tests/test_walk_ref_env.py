@@ -156,7 +156,7 @@ def test_preflight_builds_the_walk_ref_env(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1222220001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref\n# test\n--out walk_ref_preflight_test_never_a_run --robot "
-                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic "
+                  f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic "
                   "--walk-ref-residual 0.15 --walk-ref-feedback\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e
@@ -237,7 +237,7 @@ def test_v2_trainer_preflight_referee(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1223240001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref2_preflight_test_never_a_run --robot "
-                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic2 "
+                  f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic2 "
                   "--walk-ref-residual 0.15 --walk-ref-feedback\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e
@@ -320,7 +320,7 @@ def test_v3_trainer_preflight_referee(tmp_path):
     pf.VENV = sys.executable
     jf = tmp_path / "1223250001-x"
     jf.write_text("BRANCH=sim/walk-v9-ref2\n# test\n--out walk_ref3_preflight_test_never_a_run --robot "
-                  f"--xml {XML} --family loco --gait-freq 0.7,0.8 --walk-ref analytic3 "
+                  f"--xml {XML} --family loco --precision --gait-freq 0.7,0.8 --walk-ref analytic3 "
                   "--walk-ref-residual 0.15 --walk-ref-feedback\n")
     e = pf.check_job(str(jf), set())
     assert e["ok"], e

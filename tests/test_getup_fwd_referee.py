@@ -87,6 +87,20 @@ def test_family_dispatch_follows_the_reference():
     assert reg["recover_supine_ph"][0] == 32.0 and reg["recover_prone_fall"][0] == 45.0
 
 
+def test_distill_gate_follows_the_teachers_family():
+    """infra/night_distill.sh referees a student on distill_gate() (#454)."""
+    import eval_precision as ep
+    getup = {"train": {"family": "getup"}}
+    assert ep.distill_gate({**getup, "rise_ref_npz": SUP}) == ["recover_supine_fwd", "recover_prone_fwd"]
+    assert ep.distill_gate({**getup, "rise_ref_npz": "getup_ref_v6ar_prone_ikc.npz"}) == [
+        "recover_supine_ph", "recover_prone_fall"]
+    walk = ["walk_steps_L", "walk_steps_R", "stand_10s"]
+    assert ep.distill_gate({"train": {"family": "loco"}, "walk_ref": "analytic3"}) == walk
+    assert ep.distill_gate({}) == walk
+    with open(os.path.join(HERE, "..", "infra", "night_distill.sh")) as f:
+        assert "e.distill_gate(" in f.read()
+
+
 def _env(name, npz, secs=None):
     import eval_precision as ep
     import robot_plant
