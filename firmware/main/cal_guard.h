@@ -1,5 +1,7 @@
-// Two checks that a calibration fits the body (#454), used by the CLI's
-// `cal zero` / `cal set` and `home`.
+// Two checks that a calibration fits the body (#454). The CLI refuses a `cal`
+// form that would make a joint fail the seam check (`zero`, `set`, `dir`,
+// `load`), reports a stored calibration that fails it (boot, `cal migrate`,
+// `cal show`, `stat`), and refuses `home` and `run` while either check fails.
 //
 // Turning a servo half round without re-centring its horn moves every reading
 // by 2048 ticks. The stored zero then either sits beside the encoder's 0/4095
@@ -54,6 +56,26 @@ inline int32_t homeMoveLimitTicks(int b) {
 inline bool homeMovePlausible(int b, int32_t present, int32_t target) {
     const int32_t d = present > target ? present - target : target - present;
     return isArmBusJoint(b) || d <= homeMoveLimitTicks(b);
+}
+
+// Does joint b's row fail the seam check? Fitted joints only: nothing drives
+// an unfitted one.
+inline bool calAcrossSeam(int b, const obs::Calibration& cal) {
+    int32_t lo = 0, hi = 0;
+    return cal.fitted[b] != 0 && !envelopeOnEncoder(b, cal.zero_steps[b], cal.dir[b], lo, hi);
+}
+
+// How many joints fail it.
+inline int calSeamFaults(const obs::Calibration& cal) {
+    int n = 0;
+    for (int b = 0; b < obs::kNumBusJoints; ++b) n += calAcrossSeam(b, cal) ? 1 : 0;
+    return n;
+}
+
+// Can joint b, reading `present`, be where this calibration says it is? `home`
+// and `run` ask it of every fitted joint before torque goes on.
+inline bool calReadingFits(int b, const obs::Calibration& cal, int32_t present) {
+    return cal.fitted[b] == 0 || homeMovePlausible(b, present, homeSteps(b, cal));
 }
 
 }  // namespace robot

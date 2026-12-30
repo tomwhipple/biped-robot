@@ -244,11 +244,15 @@ There are two zeroing mechanisms, and they are **not interchangeable**:
 3. Run `cal zero` to absorb the residual. The horn seats on a 25-tooth spline, so a purely mechanical zero is never exact. `cal zero` stores `zero_steps` = the tick read − `dir` × the home angle, so set an arm's `dir` before zeroing it; it refuses a joint whose plant 0 would land off the encoder.
 4. Run `cal save`.
 
-A zero left near 0 or 4095 truncates the joint's range at the wrap. `cal zero`
-and `cal set` refuse one on a leg or the neck when the joint's envelope (§3.3)
-would cross the wrap; `force` as the last word accepts it. `home` refuses while
-such a joint reads farther from home than its travel allows
-(`firmware/main/cal_guard.h`).
+A zero left near 0 or 4095 truncates the joint's range at the wrap. `cal zero`,
+`cal set`, `cal dir` and `cal load` refuse one on a leg or the neck when the
+joint's envelope (§3.3) would cross the wrap; `force` as the last word accepts
+it. A blob that already holds such a zero is kept as stored at boot and by
+`cal migrate`; the boot log, `cal show` and `stat` name its joints. `home` and
+`run` (typed, or an arm over the link) refuse, before torque goes on, while a
+fitted leg or neck joint crosses the wrap or reads farther from home than its
+travel allows (`firmware/main/cal_guard.h`). `home force` and `run force`, on the
+tether only, skip that check; a zero accepted with `force` needs them.
 
 The `cal` subcommands, all in bench mode. Rows are the 17 bus joints; a
 `<joint>` is a joint name (`L_knee`) or a servo ID (`7`):
@@ -256,10 +260,10 @@ The `cal` subcommands, all in bench mode. Rows are the 17 bus joints; a
 ```
 cal show                          # per joint: id, zero, dir, fitted; and whether NVS was loaded
 cal zero [joint] [force]          # latch the current position as the home pose (all joints, or one)
-cal dir <joint> <1|-1>
+cal dir <joint> <1|-1> [force]
 cal set <joint> <zero> <1|-1> [force]   # type a row in by hand, when the robot cannot be posed
 cal fit <joint> <0|1>             # say by hand whether this robot carries the servo
-cal save | load | reset           # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
+cal save | load [force] | reset   # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
 cal migrate                       # explicit v1-blob path; see below
 ```
 

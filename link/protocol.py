@@ -318,7 +318,7 @@ class ArmResult(Enum):
     """
     NONE = 0             # nothing has asked for a mode change yet
     ACCEPTED = 1         # the last request was honoured (arm or disarm)
-    REFUSED_NO_CAL = 2   # arm refused: no as-built calibration in NVS
+    REFUSED_NO_CAL = 2   # arm refused: no as-built calibration in NVS, or it does not fit
     DISARMED_FALL = 3    # the FALL latch tripped: run over, robot disarmed
     DISARMED_HOME = 4    # a FLAG_HOME request benched the loop and homed it
     # ... and the three ways that request can fail. A reset that silently
@@ -390,7 +390,8 @@ def diag_reason(diag: int) -> str:
     """One line an operator can act on."""
     r = diag_arm_result(diag)
     if r is ArmResult.REFUSED_NO_CAL:
-        return "arm REFUSED -- no as-built calibration in NVS (run `cal`)"
+        return ("arm REFUSED -- no as-built calibration in NVS, or it does "
+                "not fit the body (the tether names the joint; run `cal`)")
     if r is ArmResult.DISARMED_FALL:
         return ("disarmed -- FALL latch tripped; re-arm deliberately (ARM "
                 "edge or run)")
@@ -399,8 +400,8 @@ def diag_reason(diag: int) -> str:
                 "out/back for play) and torque RELEASED; arm to walk")
     if r is ArmResult.HOME_NO_CAL:
         return ("servo reset REFUSED -- no as-built calibration in NVS, or "
-                "a joint reads too far from home for it (the tether names "
-                "it; run `cal`)")
+                "it does not fit the body (the tether names the joint; run "
+                "`cal`)")
     if r is ArmResult.HOME_LOW_BATT:
         return ("servo reset REFUSED -- pack under-voltage latch; swap the "
                 "pack, then `batt reset`")

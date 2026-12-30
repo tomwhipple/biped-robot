@@ -312,7 +312,8 @@ sends moves the robot. `ARM` (bit 2) arms it over the radio;
   no edge against a robot armed over the tether, but its `ARM=0` frames
   interleaved with an arming console's `ARM=1` frames make 1→0 edges and
   bench the robot. `link/arm_script.py` holds `ARM` itself.
-- **Refused without an as-built calibration in NVS**, and **refused unless
+- **Refused without an as-built calibration in NVS**, or with one that does not
+  fit the body (`REFUSED_NO_CAL` below), and **refused unless
   every servo's position-loop gains read back as expected** (registers 21/22,
   read before every arm), the same gates as the typed `run`.
 - The control loop only publishes the edge; the housekeeping task applies it
@@ -340,10 +341,10 @@ a false fault.)
 |---|---|
 | 0 `NONE` | nothing has asked for a mode change yet |
 | 1 `ACCEPTED` | the last request was honoured (arm or disarm) |
-| 2 `REFUSED_NO_CAL` | arm refused: no as-built calibration in NVS |
+| 2 `REFUSED_NO_CAL` | arm refused: no as-built calibration in NVS, or it does not fit the body: a leg or neck joint's range crosses the encoder's seam, or it reads too far from home (`main/cal_guard.h`; the tether names it). Also set at boot when the stored one crosses the seam |
 | 3 `DISARMED_FALL` | the fall latch tripped; run over |
 | 4 `DISARMED_HOME` | a home request benched the loop; joints read back at their zeros |
-| 5 `HOME_NO_CAL` | home refused: no calibration, or a leg or neck joint reads too far from home for the stored one (`main/cal_guard.h`; the tether names it) |
+| 5 `HOME_NO_CAL` | home refused, for the same two reasons |
 | 6 `HOME_LOW_BATT` | home refused: the pack guard holds torque off |
 | 7 `HOME_BUS_FAILED` | home failed: the servo bus did not accept it |
 | 8 `HOME_PENDING` | home written, joints moving, readback not done |

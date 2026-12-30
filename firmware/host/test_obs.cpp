@@ -430,8 +430,8 @@ void testHomePose() {
     }
 }
 
-// The calibration guards (main/cal_guard.h, #454): `cal zero` / `cal set` and
-// `home` against a hip-yaw servo turned half round (torso v9).
+// The calibration guards (main/cal_guard.h, #454): the `cal` forms, `home` and
+// `run` against a hip-yaw servo turned half round (torso v9).
 void testCalGuard() {
     const auto fits = [](const char* joint, int32_t zero, int dir) {
         int32_t lo = 0, hi = 0;
@@ -501,6 +501,59 @@ void testCalGuard() {
     }
     // The elbow's unfold from fully open is 179 deg: not judged.
     CHECK(robot::homeMovePlausible(obs::busIndexOfName("R_elbow"), 4085, 2048));
+
+    // The whole calibration, as `cal load`, `cal migrate`, the boot, `home` and
+    // `run` judge it. The robot's own passes, and at the stand (every joint at
+    // its home tick) no joint is refused.
+    const int r_yaw = obs::busIndexOfName("R_hip_yaw");
+    obs::Calibration good;
+    for (const Row& r : robot_rows) {
+        const int b = obs::busIndexOfName(r.joint);
+        good.zero_steps[b] = r.zero;
+        good.dir[b] = static_cast<int8_t>(r.dir);
+        good.fitted[b] = 1;
+    }
+    CHECK_EQ(robot::calSeamFaults(good), 0);
+    CHECK_EQ(robot::calSeamFaults(obs::Calibration()), 0);     // `cal reset`
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        CHECK(robot::calReadingFits(b, good, robot::homeSteps(b, good)));
+    }
+    // Horns left on the carriers, the old zeros kept: no row is wrong by
+    // itself, and `run` refuses on what the two yaws read, 105 and 136.
+    CHECK(!robot::calReadingFits(l_yaw, good, 105));
+    CHECK(!robot::calReadingFits(r_yaw, good, 136));
+    // Zeroed there: the two yaws, and only they, cross the seam, though each
+    // reads exactly its zero.
+    obs::Calibration turned = good;
+    turned.zero_steps[l_yaw] = 105;
+    turned.zero_steps[r_yaw] = 136;
+    CHECK_EQ(robot::calSeamFaults(turned), 2);
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        CHECK_EQ(robot::calAcrossSeam(b, turned), b == l_yaw || b == r_yaw);
+    }
+    CHECK(robot::calReadingFits(l_yaw, turned, 105));
+    // `cal migrate` and the boot migrations keep such rows as stored, and the
+    // check names them afterwards (a v3 blob here).
+    robot::CalBlob v3{};
+    robot::calPack(turned, v3);
+    v3.version = 3;
+    v3.crc = robot::calCrc32(&v3, sizeof v3 - sizeof v3.crc);
+    obs::Calibration migrated;
+    CHECK(robot::calUnpackV3(v3, migrated));
+    CHECK_EQ(migrated.zero_steps[l_yaw], 105);
+    CHECK_EQ(migrated.zero_steps[r_yaw], 136);
+    CHECK_EQ(robot::calSeamFaults(migrated), 2);
+    // An unfitted joint is driven by nothing, so it is not judged.
+    turned.fitted[l_yaw] = 0;
+    CHECK_EQ(robot::calSeamFaults(turned), 1);
+    CHECK(robot::calReadingFits(l_yaw, turned, 4095));
+    // `cal dir`: the flip alone can send a range across the seam.
+    const int l_knee = obs::busIndexOfName("L_knee");
+    obs::Calibration flip = good;
+    flip.zero_steps[l_knee] = 100;
+    CHECK_EQ(robot::calSeamFaults(flip), 0);
+    flip.dir[l_knee] = +1;
+    CHECK_EQ(robot::calSeamFaults(flip), 1);
 }
 
 // The bus joint set (obs/bus_map.h) against the generated policy spec: the

@@ -462,7 +462,9 @@ p += v dt
   its arm rows in the arms' home frame) migrates exactly for the legs and the
   neck, with the arms kept but not fitted, re-saved as v4. A version-1 blob, which
   carries no map, is adopted only if it equals the compiled as-built table
-  exactly; `cal migrate` is the manual path.
+  exactly; `cal migrate` is the manual path. A migrated or restored row whose
+  range crosses the encoder's 0/4095 seam is kept, named in the boot log, and
+  makes `home` and `run` refuse (§5.5).
 - **`main/asbuilt_cal.h`** holds that as-built table as a reference for the
   migration check, not as a default. NVS is the runtime source of truth.
   Change it and [servo-map.md](servo-map.md) in the same commit.
@@ -492,8 +494,11 @@ p += v dt
   in both modes, so `batt reset` is a request it applies on its next tick.
 - **One decision point.** `cmdMode()`, on the housekeeping task, decides every
   mode request: a typed `run`/`bench` and a wireless ARM edge alike. It
-  refuses `run` without an as-built calibration from NVS, or unless every
-  driven servo's position-loop gains read back as expected (§5.7), and
+  refuses `run` without an as-built calibration from NVS, unless every
+  driven servo's position-loop gains read back as expected (§5.7), or while
+  the calibration does not fit the body: a leg or neck joint whose range
+  crosses the encoder's seam, or that reads farther from home than its travel
+  allows (`main/cal_guard.h`; typed `run force` skips this one). It
   records its verdict in `g_arm_result`, which the `BENCH` beacon carries.
 - **Arming over the radio.** `ctrl` runs `linkproto::ArmLatch` on every
   drained frame in both modes and publishes each edge; housekeeping applies it
@@ -512,9 +517,8 @@ p += v dt
   bench → run handover.
 - **Home** (the wireless `HOME` edge, or typed `home`). Housekeeping benches
   the loop, waits for the handover, then — refused without calibration,
-  while the pack guard holds torque off, or while a leg or neck joint reads
-  farther from home than its travel allows (`main/cal_guard.h`; typed
-  `home force` skips this one) — enables torque and streams a
+  while the pack guard holds torque off, or while the calibration does not
+  fit the body (the check `run` makes; typed `home force` skips it) — enables torque and streams a
   minimum-jerk move of every fitted servo to its home angle (`main/home_pose.h`:
   the calibrated zero, plant 0, for the legs and the neck; the arms folded,
   the elbows at −100°), clamped to the mechanical envelope (duration from

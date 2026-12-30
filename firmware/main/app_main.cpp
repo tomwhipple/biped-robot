@@ -273,6 +273,17 @@ extern "C" void app_main(void) {
     // cooks servos while you are still plugging things in.
     g_bus->torqueEnable(scsbus::kBroadcastId, false);
 
+    // The boot checks print through the CLI's sink, onto the log.
+    const cli::Sink warn = [](const char* line) {
+        char buf[160];
+        size_t n = strlen(line);
+        if (n >= sizeof buf) n = sizeof buf - 1;
+        memcpy(buf, line, n);
+        while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) --n;
+        buf[n] = 0;
+        ESP_LOGW(kTag, "%s", buf);
+    };
+
     // Plan B gain gate, boot half: registers 21/22 of every driven servo
     // against main/servo_gains.h. Reads only. A mismatch (or a servo that
     // does not answer -- e.g. the pack is not connected yet) is logged here
@@ -281,21 +292,17 @@ extern "C" void app_main(void) {
     // a silent servo here would put a false kRefusedGains on the beacon. The check
     // that counts is the arm's, which runs with the rail up.
     bool gains_ok = true;
-    if constexpr (!rail::kFitted) {
-        gains_ok = cli::bootGainCheck([](const char* line) {
-            char buf[160];
-            size_t n = strlen(line);
-            if (n >= sizeof buf) n = sizeof buf - 1;
-            memcpy(buf, line, n);
-            while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) --n;
-            buf[n] = 0;
-            ESP_LOGW(kTag, "%s", buf);
-        });
-    }
+    if constexpr (!rail::kFitted) gains_ok = cli::bootGainCheck(warn);
 
     ESP_LOGI(kTag, "cal: %s, %d of %d bus servos fitted", cal_how,
              fittedBusJoints(calibration(), nullptr, nullptr),
              obs::kNumBusJoints);
+    // A restored or migrated calibration is used as stored; one whose joint
+    // crosses the encoder's seam (cal_guard.h) is named here.
+    if (!cli::bootCalCheck(warn)) {
+        ESP_LOGW(kTag, "cal: `home` and `run` will REFUSE until the joint(s) above are "
+                 "re-zeroed (`middle`, `cal zero`, `cal save`)");
+    }
     if constexpr (rail::kFitted) {
         ESP_LOGI(kTag, "power lite: rail off; gains are checked at the arm, with the rail up");
     } else {

@@ -38,7 +38,8 @@ None of these has been measured on the rebuilt robot. The bench decides.
 
 **2. Flash** `main`, as in [bringup.md §1](../bringup.md#1-flash-and-first-power), then `imu reinit` and `imu scan`.
 `cal show` must list the same leg zeros as before. The boot log says `cal: migrated v3 -> v4 (arms not fitted ...)` if
-the old image was a v3 build.
+the old image was a v3 build. A joint that the boot log, `cal show` or `stat` names as crossing the encoder's 0/4095 seam
+has a zero that step 4 must replace; until then `home` and `run` refuse.
 
 **3. IMU, torque off.**
 
@@ -85,8 +86,8 @@ done again once the robot stands.
 If a hip yaw goes the other way, the prediction was wrong: `cal dir <joint> -1`, `cal save`, and record it in #454
 before anything else, because the simulator has the same axis.
 
-**6. `home`.** It refuses if a leg reads too far from home, and names the joint: go back to step 4 for that joint. Do
-not use `home force` here. It must end with `all N joints at their zeros -- torque RELEASED`.
+**6. `home`.** It refuses if a leg's range crosses the seam or the leg reads too far from home, and names the joint: go
+back to step 4 for that joint. Do not use `home force` here. It must end with `all N joints at their zeros -- torque RELEASED`.
 
 **7. Shoulders.** For each side, torque off:
 

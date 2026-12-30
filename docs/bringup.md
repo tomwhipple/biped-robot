@@ -146,8 +146,10 @@ There are two mechanisms, and they are not interchangeable (`cli.cpp`, "calibrat
 4. `cal save`. Reboot, and check the boot log says `cal: restored from NVS, N of 17 bus servos fitted`.
 
 `run` and `home` refuse while the calibration is missing, or was measured under
-another servo map; `run` also refuses while a joint the policy drives is not
-fitted. A board calibrated before the 17-servo port boots with
+another servo map, and while a leg or neck joint's range crosses the encoder's
+wrap or the joint reads farther from home than its travel allows (they name the
+joint; `run force` and `home force`, on the tether, skip that check). `run` also
+refuses while a joint the policy drives is not fitted. A board calibrated before the 17-servo port boots with
 `cal: migrated v2 -> v4`: its values carry over, IDs 1–10 fitted. A board
 saved by a v3 build (before the arms moved to the plant's frame, #368) boots
 with `cal: migrated v3 -> v4 (arms not fitted ...)`: the legs and the neck

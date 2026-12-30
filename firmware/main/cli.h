@@ -35,11 +35,17 @@ void banner(Sink out);
 // while the CLI owns the bus (boot, before the control task starts).
 bool bootGainCheck(Sink out);
 
+// The calibration loaded or migrated at boot against the encoder's seam
+// (cal_guard.h). The stored values are kept; false names each failing joint
+// and puts kRefusedNoCal on the BENCH beacon, because `home` and `run` will
+// refuse. Pure memory: no servo is read.
+bool bootCalCheck(Sink out);
+
 // `run` / `bench` on behalf of the wireless link (an ARM edge, see
 // linkproto::ArmLatch). Called from the housekeeping loop, never from the
-// link tasks. Same refusal as the typed `run`: no as-built calibration, no
-// run -- the refusal is printed on the tether, and the client sees the robot
-// stay BENCH in telemetry.
+// link tasks. Same refusals as the typed `run`: no as-built calibration, or
+// one that does not fit the body (cal_guard.h), no run -- the refusal is
+// printed on the tether, and the client sees the robot stay BENCH in telemetry.
 void linkMode(bool run, Sink out);
 
 // The wireless "reset the servos" request (kFlagHome). Benches the loop,
