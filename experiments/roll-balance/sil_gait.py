@@ -15,6 +15,9 @@ torso roll comes back one tick old (+ --delays). Per step the firmware's own rep
 e / T / hike at mid single support, abort) is collected: the numbers the robot should print.
 
     python sil_gait.py --T 4,3,2.5,2      # all six directions x plants fit/lo/hi/hard x delay 0/60 ms
+
+This grid is the legs-only robot's. run(body="v9") is the full v9 body with its arms folded; its settings are swept by
+track_gait_v9.py.
 """
 from __future__ import annotations
 
@@ -48,6 +51,11 @@ PLANTS = {"fit": TB.BOARD,
           "lo": "grade+play_L_hip=4,play_R_hip=6,play_L_ankle=2,play_R_ankle=0",
           "hi": "grade+play_L_hip=10,play_R_hip=10,play_L_ankle=3,play_R_ankle=2",
           "hard": TB.BOARD + ",floor_tc=0.01"}
+# The body under the gait: (plant file, terms put in front of the plant's). "legs": the run's own legs-only plant, as
+# always. "v9": the full robot (torso v9, head, arms) on the measured stops and sole. Its neck and arms are held at
+# robot_plant.HOLD_DEG (shoulders -15, elbows -95 deg: the bench session's fold); grade's fitted torso terms do not apply
+# to it (eval_stand_arm.apply_fitted_plant), and neither does the old left ankle-roll zero error (it is calibrated anew).
+BODIES = {"legs": (None, ""), "v9": ("bimo_biped_v6ar_meas_sole.xml", "zoff_La=0")}
 # turn / turnL / turnR: the dwell gait's turn about the planted foot (yaw_trim, deg of heading per step asked;
 # + = left; ~1.4x that in the sim). "splay" is the old alternating swing-hip yaw, which does not turn (robot
 # +2.9, sim +2.4 deg over 6 steps); the sine sway only knows that one.
@@ -161,9 +169,73 @@ def _lib(path=LIB):
     return L
 
 
+def build_plant(plant, ep_s, body="legs"):
+    """The sim env of a PLANTS name, or of a spec as it is (`grade+<gate_common terms>`), on a BODIES body."""
+    spec = PLANTS.get(plant, plant)
+    xml, terms = BODIES[body]
+    if xml is None:
+        return TB.SR.build(spec, ep_s)[1]
+    import paths                    # the repo root is on the path through gate_common
+    name, _, rest = spec.partition("+")
+    return TB.SR.build(name + "+" + ",".join(x for x in (terms, rest) if x), ep_s, xml=paths.v6_plant(xml))[1]
+
+
+class Margins:
+    """How far the body is from tipping over its stance sole, per single support, in degrees.
+
+    At every tick the CoM (and the capture point: CoM + velocity / omega, omega = sqrt(g / CoM height)) is measured
+    against the edges of the stance sole's pads, in the sole's own axes: `out` past the outer edge (the topple nothing
+    catches), `in` past the inner edge (toward the lifted foot), `fore` / `aft` past the toe and heel pads. A distance d
+    counts as atan(d / CoM height): the angle the body could still roll about that edge before its weight is over it.
+    in, fore, aft: the minimum over the planned single support; out: from the end of the shift on (2026-11-12 18:09: the
+    robot went over outward with both feet still down). `tau`: the largest |torque| of each stance-leg servo role in that
+    time, N m."""
+
+    def __init__(self, env, sw, pads):
+        self.env, self.sw, self.pads = env, sw, pads
+        self.rows = [dict(stance=p["stance"], swing=p["swing"]) for p in sw.phases]
+        self.start = [s["b"] for s in sw._steps] if hasattr(sw, "_steps") else [p["t0"] for p in sw.phases]
+
+    def tick(self, ts):
+        i = next((k for k, p in enumerate(self.sw.phases) if self.start[k] <= ts <= p["t1"]), None)
+        if i is None:
+            return
+        import mujoco
+        env, p, row = self.env, self.sw.phases[i], self.rows[i]
+        m, d = env.model, env.data
+        st = p["stance"]
+        mujoco.mj_subtreeVel(m, d)
+        com, vel = d.subtree_com[env._torso_bid], d.subtree_linvel[env._torso_bid]
+        gids = self.pads[st]
+        pos = np.array([d.geom_xpos[g] for g in gids])
+        h = max(float(com[2] - pos[:, 2].min()), 0.05)
+        w = math.sqrt(9.81 / h)
+        sole = d.geom_xmat[env._sole_gids[0 if st == "L" else 1]].reshape(3, 3)
+        up = {}
+        for name, ax, sg in (("y", sole[:2, 1], 1.0 if st == "L" else -1.0), ("x", sole[:2, 0], 1.0)):
+            a = sg * ax / max(np.linalg.norm(ax), 1e-9)           # + = outboard / forward
+            e = pos[:, :2] @ a
+            c = float(com[:2] @ a)
+            xi = c + float(vel[:2] @ a) / w
+            far, near = ("out", "in") if name == "y" else ("fore", "aft")
+            for key, dist, dist_s in ((far, e.max() - xi, e.max() - c), (near, xi - e.min(), c - e.min())):
+                up[key], up[key + "_static"] = float(dist), float(dist_s)
+        ss = ts >= p["t0"]
+        for key, dist in up.items():
+            if ss or key.startswith("out"):
+                v = math.degrees(math.atan2(dist, h))
+                row[key] = min(row.get(key, 90.0), v)
+        if ss:
+            tau = row.setdefault("tau", {})
+            for j, n in enumerate(env._servo_names):
+                if n.startswith(st + "_") and n[2:] in ("hip_roll", "ankle_roll", "hip_pitch", "knee", "ankle"):
+                    tau[n[2:]] = max(tau.get(n[2:], 0.0), abs(float(env._servo_tau[j])))
+
+
 def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, seed=SEED, gains=(0.25, 1.0),
         lead_steps=2.0, first="L", amp=None, fade=0.6, drop_residual=False, trace=False, model="sway", gkw=None,
-        step_kw=None, lift_gate=False, gate_cfg=None, dist=None, probe=None):
+        step_kw=None, lift_gate=False, gate_cfg=None, dist=None, probe=None, body="legs", track=None, stall=None,
+        margins=False):
     """One sway gait through the firmware's track + trim in the sim plant: metrics + the per-step reports.
     step_kw: gait() kwargs replacing the direction's preset (track_host's per-step commands: dx_steps / dy_steps /
     yaw_trim lists, step_meta), so a stride or a --seq plan can be run; direction is then only the label.
@@ -172,14 +244,22 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
     dist = (t0 s, t1 s, deg/s, period s): from t0 to t1 (seconds of the run's own clock, which a hold does not stop) the
     torso's roll rate gets a kick of deg/s every period, alternating in sign: a body rocking in double support, to
     test the gate against a body the ungated run lifts a foot on.
-    probe(t s, env): called after every 20 ms tick (read-only; the leg odometry's test reads the encoders there)."""
+    probe(t s, env): called after every 20 ms tick (read-only; the leg odometry's test reads the encoders there).
+    body: a BODIES name ("v9" = the full robot); plant may also be a spec of its own (build_plant).
+    track = (gait, frames): these frames instead of gait()'s: a track_host.plan()'s "sway" and "frames".
+    stall = (s after each planned touchdown, ms): the control loop stands still that long, as the host's per-step `imu`
+    makes main's firmware do (README, "The control-loop stall"): no tick runs, the goals stay, the track's clock goes on.
+    margins: add "margins", a Margins row per single support."""
     import gate_common as GC
     import rec
     import simh
     L = _lib()
-    sw, fr = gait(T_step, n_steps, first=first, model=model, lift_gate=lift_gate,
-                  **(DIRS[direction] if step_kw is None else step_kw),
-                  **(dict(kL=amp[0], kR=amp[1]) if amp else {}), **(gkw or {}))
+    if track is not None:
+        sw, fr = track
+    else:
+        sw, fr = gait(T_step, n_steps, first=first, model=model, lift_gate=lift_gate,
+                      **(DIRS[direction] if step_kw is None else step_kw),
+                      **(dict(kL=amp[0], kR=amp[1]) if amp else {}), **(gkw or {}))
     g = L.sil_gait_new(gains[0], gains[1], 15.0, 14.0, fade, 15.0)
     L.sil_gait_set_learned(g, b"L", seed[0])
     L.sil_gait_set_learned(g, b"R", seed[1])
@@ -205,7 +285,7 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
     feed(0)
     assert L.sil_gait_start(g) == 0
     t_track_end = fr[-1][0] / 1e3 + 3.0
-    _, env = TB.SR.build(PLANTS[plant], t_track_end + 15)
+    env = build_plant(plant, t_track_end + 15, body)
     pol = list(rec.POL)
     q0 = np.array([sw.q_start[n] for n in pol])
     simh.place_and_hold(env, np.clip(q0, env._lo, env._hi), 1.0)
@@ -246,6 +326,8 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
         return (ys - yc) if stance == "L" else (yc - ys)
     done_at = None
     tr_rows = []
+    mg = Margins(env, sw, pads) if margins else None
+    r = 0
     for k in range(int((t_track_end + (8.0 if lift_gate else 0.0)) * 50)):
         t_ms = 20 * k
         feed(head_ms)
@@ -253,10 +335,17 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
         roll = -math.asin(max(-1.0, min(1.0, up[1])))
         buf.append(roll)
         rbuf.append(float(d.qvel[3]))             # the gyro about the body x axis, rad/s (the same delay as the roll)
-        r = L.sil_gait_tick(g, t_ms, buf[0], rbuf[0], 0.02, q12, ctypes.byref(phi), hipj, ctypes.byref(stance),
-                            ctypes.byref(tstate), rep, gate4)
-        head_ms = float(gate4[0])
-        if int(gate4[2]):
+        stalled = False
+        if stall:                             # the planned time now, had the loop run: the head stands still in a stall
+            now = sw.t_first + (head_ms + t_ms - t_live) / 1e3 if k else -1.0
+            stalled = any(p["t1"] + stall[0] <= now < p["t1"] + stall[0] + stall[1] / 1e3 for p in sw.phases[:-1])
+        if not stalled:
+            r = L.sil_gait_tick(g, t_ms, buf[0], rbuf[0], 0.02, q12, ctypes.byref(phi), hipj, ctypes.byref(stance),
+                                ctypes.byref(tstate), rep, gate4)
+            head_ms, t_live = float(gate4[0]), t_ms
+        else:
+            r &= ~2                           # no tick, no new report
+        if not stalled and int(gate4[2]):
             gate_ev.append((t_ms / 1e3, int(gate4[2]), float(gate4[3])))
             timed_out = timed_out or int(gate4[2]) == 4      # gaitplay::GateEvt::kTimeout
         if r & 2:
@@ -283,6 +372,8 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
             probe(t_ms / 1e3, env)
         # the lift, as testbed/A2: the swing sole's lowest pad > 5 mm over the hold (raise end -> lower start)
         ts = sw.t_first + head_ms / 1e3
+        if mg is not None:
+            mg.tick(ts)
         for i, p in enumerate(sw.phases):
             for key, tk in (("lo", p["t0"]), ("mid", 0.5 * (p["t0"] + p["t1"]))):
                 if (i, key) not in com_at and ts >= tk:
@@ -321,7 +412,7 @@ def run(T_step=2.0, direction="march", plant="fit", extra_ms=0.0, n_steps=8, see
                 learned=learned, max_queued=max_q, gate=dict(gates=gst[0], holds=gst[1], held_ms=gst[2], timeouts=gst[3],
                                                                 events=gate_ev),
                 frames=len([f for f in fr if f[2] == "kf"]), yaw_end=yaw_end, xy_end=xy_end,
-                **(dict(trace=tr_rows) if trace else {}))
+                **(dict(trace=tr_rows) if trace else {}), **(dict(margins=mg.rows) if mg is not None else {}))
 
 
 def _job(a):
