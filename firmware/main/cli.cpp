@@ -24,6 +24,7 @@
 #include "railguard/railguard.h"
 #include "scsbus/bus.h"
 #include "scsbus/gains.h"
+#include "walkref/deployed.h"
 #include "wcli/wcli.h"
 #include "board.h"
 #include "cal_guard.h"
@@ -2442,8 +2443,63 @@ void cmdStandClock(Sink out, int argc, char** argv) {
     } else if (m == obs::StandClock::kFreeze) {
         out("standclock: freeze -- at a plain stand the clock holds where it is\r\n");
     } else {
-        out("standclock: run -- the clock runs at a stand, as trained (default)\r\n");
+        out(walkref::kFitted
+                ? "standclock: run -- the clock runs at a stand (this policy was trained with coast)\r\n"
+                : "standclock: run -- the clock runs at a stand, as trained (default)\r\n");
     }
+}
+
+// `walkref` status | time | zero on|off: the walking reference the policy corrects (walkref/player.h).
+// Only in a build that has one, and not on the Wi-Fi allowlist (wcli/policy.cpp): USB.
+void cmdWalkref(Sink out, int argc, char** argv) {
+    constexpr double kDegPerRad = 57.29578;
+    robot::WalkRefStatus& w = robot::g_walkref;
+    if (argc >= 3 && !strcmp(argv[1], "zero")) {
+        if (robot::g_ctrl_owns_bus.load()) {
+            out("walkref zero: bench first (it changes every goal at once)\r\n");
+            return;
+        }
+        w.zero_action.store(!strcmp(argv[2], "on"));
+    } else if (argc >= 2 && !strcmp(argv[1], "time")) {
+        // What a tick costs, off the loop: 200 ticks of a walk on a scratch state, nothing written.
+        walkref::State s;
+        walkref::Input in;
+        walkref::Output o;
+        in.cmd[0] = 0.12f;
+        uint32_t sum = 0, worst = 0;
+        for (int i = 0; i < 200; ++i) {
+            in.phase = 0.0942478f * static_cast<float>(i % 67) - 3.14159f;
+            const int64_t t0 = esp_timer_get_time();
+            walkref::tick(s, in, o);
+            const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+            sum += us;
+            if (us > worst) worst = us;
+        }
+        say(out, "walkref time: %lu us mean, %lu us worst of 200 ticks (budget 20000)\r\n",
+            static_cast<unsigned long>(sum / 200), static_cast<unsigned long>(worst));
+    }
+    const uint16_t f = w.flags.load();
+    const uint8_t used = w.inputs.load();
+    say(out, "walkref: %s; last tick %lu us%s%s%s%s%s\r\n",
+        w.zero_action.load() ? "reference ALONE (the policy's correction is off)" : "reference + policy",
+        static_cast<unsigned long>(w.us.load()), (used & robot::kWalkRefHolding) ? ", start hold" : "",
+        (f & walkref::kFlagStanding) ? ", standing" : "", (f & walkref::kFlagStepping) ? ", stepping" : "",
+        (f & walkref::kFlagReacting) ? ", WALL REACTION" : "",
+        (f & walkref::kFlagCalActive) ? ", stand calibration" : "");
+    say(out, "  rock: measured %+.2f, estimate %+.2f deg (legs %s)\r\n",
+        static_cast<double>(w.rock.load()) * kDegPerRad, static_cast<double>(w.rock_hat.load()) * kDegPerRad,
+        (used & robot::kWalkRefLegs) ? "read" : "NOT used");
+    say(out, "  shoulders off their baseline: L %+.4f, R %+.4f rad (a wall: %.4f; %s)\r\n",
+        static_cast<double>(w.shoulder[0].load()), static_cast<double>(w.shoulder[1].load()),
+        static_cast<double>(walkref::gen::kAdThr),
+        (used & robot::kWalkRefShoulders) ? "read" : "NOT used");
+    float q[walkref::kNumLeg];
+    walkref::standPose(q);
+    out("  stand pose, deg:");
+    for (int i = 0; i < walkref::kNumLeg; ++i) {
+        say(out, " %s %.1f", obs::kJointNames[i], static_cast<double>(q[i]) * kDegPerRad);
+    }
+    out("\r\n");
 }
 
 void cmdTorque(Sink out, int argc, char** argv, bool on) {
@@ -5631,6 +5687,9 @@ void banner(Sink out) {
         "                       a leg reads too far from home (force: skip that check)\r\n");
     out("  flail [on|off|stopgrace <ms>]  armed-loop flail guard: limits, holds since boot\r\n");
     out("  heading [on|off|k x] IMU heading hold while walking (on at boot)\r\n");
+    if constexpr (walkref::kFitted) {
+        out("  walkref [time|zero on|off]  the walking reference: status, tick time, without the policy\r\n");
+    }
     out("  imu [scan|raw [n]|ring [ms]|avg [on|off]|gscale [x y z]|reinit|bias|mount|forget]\r\n");
     out("  imu bias online [on|off|save]  the gyro bias learned at stand-still (on at boot; save = NVS)\r\n");
     out("  wifi [<ssid> <psk>|clear]   UDP link status / credentials (NVS)\r\n");
@@ -5743,6 +5802,12 @@ void execute(const char* line, Sink out, bool remote) {
         return;
     }
 #endif
+    if constexpr (walkref::kFitted) {
+        if (!strcmp(c, "walkref")) {
+            cmdWalkref(out, argc, argv);
+            return;
+        }
+    }
 
     if (!strcmp(c, "help") || !strcmp(c, "?")) banner(out);
     else if (!strcmp(c, "scan")) cmdScan(out);

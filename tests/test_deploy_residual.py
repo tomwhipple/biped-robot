@@ -2,8 +2,11 @@
 
 A run with rise_ref_residual or walk_ref_residual set trained as reference(t) + residual * action
 (sim/walker_env.py _action_to_ctrl). The firmware plays that for a get-up with the hold contract
-(rise_ref_hold; components/getup); a walk's reference, or a get-up without the hold, it does not. The configs below carry the keys and values of robot_getup_x4k_s128r24an3 (the forward get-up) and
-robot_v9_walk_r7_labc_s128r24d1 (the R7 walk); the runs themselves are gitignored."""
+(rise_ref_hold; components/getup) and for a walk around controller analytic7 with R7's residual map
+(components/walkref); a get-up without the hold, or any other walking reference, it does not. The configs
+below carry the keys and values of robot_getup_x4k_s128r24an3 (the forward get-up),
+robot_v9_walk_r7_labc_s128r24d1 (the R7 walk as trained, on analytic3) and cf7_r7_labc_s128r24d1 (the same
+policy on analytic7); the runs themselves are gitignored, but for the deployed ones."""
 import json
 import os
 import subprocess
@@ -20,8 +23,16 @@ GETUP = {"action_map": "full", "imu_obs": True, "xml_path": "bimo_biped_v6ar_mea
          "rise_ref_npz": "getup_ref_v6ar_fwd_supine.npz", "rise_ref_residual": 0.15, "rise_ref_hold": True}
 WALK = {"action_map": "full", "imu_obs": True, "xml_path": "bimo_biped_v6ar_meas_sole.xml",
         "walk_ref": "analytic3", "walk_ref_residual": 0.15, "walk_ref_residual_pitch": 0.05}
+WALK7 = dict(WALK, walk_ref="analytic7", walk_ref_feedback=True, gait_clock=True, ext_cmd=True,
+             clock_stand_coast=1.5707963, fw_shaper_hz=8.0, cmd_stand_band=0.05)
+NOT_PLAYED = [dict(walk_ref="analytic9"), dict(walk_ref="analytic"), dict(walk_ref="sim/walk_ref_v6ar_v7.npz"),
+              dict(walk_ref=None), dict(walk_ref_residual=0.2), dict(walk_ref_residual_pitch=None),
+              dict(walk_ref_residual_pitch=0.15), dict(walk_ref_residual_pitch_react=0.15),
+              dict(walk_ref_feedback=False), dict(gait_clock=False), dict(speed_clock=True),
+              dict(clock_stand_freeze=True), dict(clock_stand_coast=None), dict(cmd_stand_band=0.02),
+              dict(ext_cmd=False), dict(stance_trim=True), dict(fw_shaper_hz=None)]
 RESIDUAL = [(dict(GETUP, rise_ref_hold=False), "rise_ref_residual"), (WALK, "walk_ref_residual"),
-            (dict(GETUP, **WALK), "walk_ref_residual")]
+            (dict(GETUP, **WALK), "walk_ref_residual"), (dict(GETUP, **WALK7), "walk_ref_residual")]
 
 
 @pytest.fixture(autouse=True)
@@ -44,11 +55,20 @@ def test_deploy_refuses_before_it_writes_anything(tmp_path, monkeypatch, cfg, ke
 
 
 @pytest.mark.parametrize("cfg", [
-    GETUP, {},{"rise_ref_residual": None, "walk_ref_residual": None}, {"rise_ref_residual": 0.0},
+    GETUP, WALK7, dict(WALK7, cmd_stand_band=None), {}, {"rise_ref_residual": None, "walk_ref_residual": None}, {"rise_ref_residual": 0.0},
     # a tracked reference without the residual map: the action map is the firmware's
     {"rise_ref_npz": "getup_ref_v6ar.npz", "w_rise_ref": 8.0}])
 def test_other_runs_pass(cfg):
     assert policy_profile.refuse_reference_residual(cfg, "run") is None
+
+
+@pytest.mark.parametrize("change", NOT_PLAYED, ids=lambda c: "%s=%s" % next(iter(c.items())))
+def test_a_walk_the_firmware_does_not_play_is_refused(change):
+    """One setting off the reference in the firmware is enough, and the refusal names it (a residual of 0
+    aside: that run has no reference to play)."""
+    cfg = dict(WALK7, **change)
+    with pytest.raises(SystemExit, match=next(iter(change))):
+        policy_profile.refuse_reference_residual(cfg, "run")
 
 
 def test_every_deployed_run_passes():
