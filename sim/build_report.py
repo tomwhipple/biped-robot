@@ -434,6 +434,22 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-30 card: night 70 -- torso v9 again; the get-up's overload is in the reference, a kneeling one avoids it; tonight three get-up arms.
+fig_1230 = "\n    ".join(f for f in [
+    file_figure('getup_ref_kneel_prone_1230', 'New get-up from the front',
+                'the planned motion alone, no policy: the hips fold over bent knees first (simulation, 1 of 8 takes, 8/8 stand)'),
+    file_figure('getup_ref_kneel_supine_1230', 'New get-up from the back',
+                'the same after a roll onto the front (simulation, 1 of 8 takes, 8/8 stand)'),
+    video_figure('robot_getup_x9k_kneel_r05_s128r24an3', ['recover_prone_fwd'],
+                 'robot_getup_x9k_kneel_r05_s128r24an3_prone_1230',
+                 'the best of the new policies on the kneeling motion: 25 of 32 under 30 N pushes'),
+    video_figure('robot_getup_x5k_sag_s128r24an3', ['recover_prone_fwd'],
+                 'robot_getup_x5k_sag_s128r24an3_prone_1230',
+                 'the old motion with last night\'s best get-up policy: straight legs, hips near their limit'),
+    video_figure('robot_v9_walk_r17_labc_s5_s128r24', ['line_1m'],
+                 'robot_v9_walk_r17_labc_s5_s128r24_line_1m',
+                 'walking recipe R17, seed 89'),
+] if f)
 # 2026-12-29 card: night 69 -- a low-step penalty that starts above 3 cm does not lift the lower foot; the step-height line is parked, tonight fresh candidate seeds.
 fig_1229 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24', ['line_1m'],
@@ -1649,6 +1665,19 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·30 · night 70: the get-up overloads the hips by plan, not by policy; a kneeling start fixes most of it</span></p>
+    <p><b>The work is back on the full robot with the raised shoulders: getting up and walking.</b></p>
+    <p><b>Getting up.</b> A servo held near its limit for 2 seconds cuts its own power. In simulation, on a battery that sags under load, a hip servo would do that in 7 of 16 get-ups from the front. That comes from the planned motion itself: it happens just as often with no policy running. The new plan folds the hips over bent knees first. It cuts that to 1 of 16 from the front. From the back a shoulder servo cut out in 16 of 16, and now in none.</p>
+    <p><b>The planned motion alone does at least as well as every get-up policy so far.</b> With an uncertain body it stands 32 of 32 times from the front; the policies stand 24 to 32.</p>
+    <p><b>Walking.</b> Training with a wider guess of how far the hips sag (R17, six seeds) neither helps nor hurts: 346 falls in the simulated room against 318 for the recipe before. The walking candidate stays the same.</p>
+    <p><b>Added at 06:30: on the first training seed, it can.</b> Three policies trained on the new kneeling motion. Pushed with up to 30 N on the way up from the front, the planned motion alone stands 9 of 32 times; the policies stand 17 to 25. Two of the three also keep the hip servos out of overload. The third overloads the right hip in 4 of 16. One seed each, so not settled: two more seeds train today.</p>
+    <p><b>The question behind it:</b> can a policy beat the planned motion at all? Three versions on the new kneeling motion, beside the old recipe. If none does, get-up training stops and the robot will use the plan as it is.
+    Simulation only; the robot is being rebuilt. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1230}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·29 · night 69: the 3 cm step is a matter of the training seed; this line is parked</span></p>
     <p><b>Starting the penalty on low steps higher does not help.</b> With it starting at 3.5 or 4 cm, about 60 % of the steps reach 3 cm, the same as when it started at 3. One of eight full training seeds meets the rule, with every step above 3 cm.</p>
