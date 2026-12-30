@@ -66,6 +66,8 @@ if quant == "int8":
 else:
     py = py_float
 lib.set_shaper(0.0)
+if lib.getup:
+    lib.set_getup(False)     # the net and the assembler; the player that feeds them: test_sil_getup.py
 ad = H.SilActAdapter(lib, env, py_act=py)
 env.reset(seed=3)
 # a walk at 0.2 m/s; a get-up (every episode starts down) trained only on the

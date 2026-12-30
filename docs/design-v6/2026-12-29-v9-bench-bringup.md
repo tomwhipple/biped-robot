@@ -9,7 +9,8 @@ on it, is turned half round in its plane. The shoulders sit 50.6 mm higher, and 
 zero and the stored IMU mount are out of date.
 
 **Do not arm (`run`) in this session.** The policy in the default image was trained for the legs-only body, and the
-firmware cannot run the v9 get-up or walking policies yet (`make deploy` refuses them).
+firmware cannot run the v9 walking policies yet (`make deploy` refuses them). The v9 get-up has an image
+([profile `v6ar`](2026-12-29-getup-firmware.md)), but it needs this session's calibration first.
 
 ## Predicted values
 

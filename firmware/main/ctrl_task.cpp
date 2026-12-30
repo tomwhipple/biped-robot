@@ -1058,7 +1058,7 @@ void ctrlTask(void*) {
         if constexpr (getup::kFitted) g_getup.advance();
 
         for (int i = 0; i < obs::kNumJoints; ++i) {
-            g_target_steps[i] =obs::angleToSteps(i, angle[i], g_cal);
+            g_target_steps[i] = obs::angleToSteps(i, angle[i], g_cal);
             // g_fb[b].position holds the last reply from that servo; a joint
             // that has never answered reads 0, the error saturates and the
             // speed clamps to max -- exactly the legacy behaviour.

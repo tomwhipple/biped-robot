@@ -38,6 +38,19 @@ harness: bus order back to joint order -> ticks to angles -> invert the
   unchanged, so referee results apply to the firmware stack directly.
 ```
 
+**The direct path.** Inverting the targets into an action hides whatever the env
+adds to that action by itself, such as a recorded reference the firmware does not
+play. With `SilActAdapter(direct=True)` nothing is inverted: the firmware's goal
+ticks and goal speeds go to the plant's servos as written
+(`walker_env.set_firmware_goal`), and the env's action map, reference, shaper,
+trim, limiter and rounding are all skipped. A get-up build
+([firmware-design.md](firmware-design.md) §5.9) always runs this way. The
+library then also takes the fused attitude (`sil_set_attitude`, required every
+tick), runs the get-up's guards, and returns limp goals after a trip, on which
+the harness cuts the plant's torque. `sil_getup_state()` says how it ended,
+`sil_set_ramp(1)` adds the takeover ramp, and `sil_set_getup(0)` gives the plain
+action map for checks of the layers below.
+
 ## C ABI (`firmware/host/sil.h` → `libctrl_sil.{dylib,so}`)
 
 ```c
@@ -190,6 +203,9 @@ The item numbers are cited from code.
    is logged, and with the gait clocks pinned together it must be tick
    quantisation only. Any larger divergence is a bug with a name, not a
    tolerance.
+   `test_sil_getup.py` does the same for the `v6ar` get-up on the direct path,
+   from the back and the front, and checks that without the reference it does
+   not stand up.
 4. **Timing and watchdog semantics**: a skipped `sil_tick` (a simulated
    overrun) holds the last target, and a three-tick dropout does not fell the
    standing robot.

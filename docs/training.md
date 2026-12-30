@@ -1076,10 +1076,11 @@ the ESP32. `sim/mjx/distill_student.py` trains a **(128, 128) student** —
      semantics the firmware reproduces: normalize, swish hidden layers, a
      linear `2·act_dim` head, `tanh` of its first half.
 
-   **Refused: a run trained around a reference** (`rise_ref_residual` or
-   `walk_ref_residual` in its config: the forward get-ups, the R6/R7 walks). Its
-   targets are reference(t) + residual × action, and the firmware plays no
-   reference yet (#454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
+   **Refused: a walk trained around a reference** (`walk_ref_residual` in its
+   config: the R6/R7 walks), and a get-up around one without `rise_ref_hold`. The
+   targets are reference(t) + residual × action, and the firmware plays only a
+   get-up's reference, with the hold
+   ([firmware-design.md](firmware-design.md) §5.9; #454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
    builds such a set for SIL work; its net compiles as a placeholder, so the
    firmware refuses to arm on it. Never commit one.
 2. `make host` (golden vectors, host suites) and the SIL column,
@@ -1159,19 +1160,15 @@ test net (§6.1 of the firmware design); the timing does not depend on the weigh
 (`build/v6/sim/bimo_biped_v6ar_meas.xml`, `--robot --robot-arms`): 16 policy
 joints, the 12 of `v6legs` then `L_shoulder, L_elbow, R_shoulder, R_elbow` (servos
 16, 17, 14, 15), the neck held at 0; frame 67, network 201 → 128 → 128 → 32. It
-carries an untrained test net (`tools/make_test_policy_run.py --out
-v6ar_getup_testnet` with the get-up recipe and `--servo-kp-scale asbuilt`)
-until a get-up trained at the robot's arm stiffness exists: every get-up run
-so far trained the neck and arms at × 1, which `servo_gains.h` refuses at
-compile time. Its ESP32 image also waits on the arms' calibration in the
-plant's frame ([firmware-design.md](firmware-design.md) §8). Through the SIL
-library (a local profile on its run) the w19k get-up student
-`robot_getup_w19k_s128r24an3` gets up as it does in python: SIL column
-2026-11-29, prone 8/8, prone-fall 8/8, supine-ph 7/8 (one seed not up by the
-deadline, no falls), against python's 8/8 on each; the firmware's net
-matches brax to 1e-6 on the library's own observations. To deploy a trained
-one: `make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name
-<run> --sil`.
+carries the forward get-up `robot_getup_x4k_s128r24an3`, a correction on a
+recorded reference that the firmware plays
+([firmware-design.md](firmware-design.md) §5.9). With the firmware's own servo
+goals on the plant it stands 8/8 from the back and 8/8 from the front, as in
+python ([the record](design-v6/2026-12-29-getup-firmware.md)). It has not run on
+the robot: the arms' calibration comes first
+([firmware-design.md](firmware-design.md) §8). To deploy another:
+`make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name <run>
+--sil`.
 
 **`v6legs`**: the robot's legs-only body, `build/v6/sim/bimo_biped_v6legs.xml`,
 `--robot`, action map `full`. 12 policy joints in the sim's actuator order —
