@@ -95,6 +95,9 @@ float g_limit_cfg[3] = {0.0f, 0.0f, 0.0f};    // deg units g_limiter was last co
 float g_limit_vel[obs::kNumJoints];           // rad/s, this tick's limited velocity
 static_assert(obs::kGoalSpeedMax == scsbus::kMaxGoalSpeed,
               "obs's speed ceiling must match the servo's");
+// Every fitted servo goes out in one SYNC WRITE and comes back in one SYNC READ call.
+static_assert(scsbus::kMaxServos >= static_cast<size_t>(obs::kNumBusJoints),
+              "the whole bus must fit one sync read and one sync write");
 // The BUS side (obs/bus_map.h). The loop reads and writes every FITTED bus
 // joint (Calibration::fitted), not just the policy's: the policy's joints
 // get the policy's targets, and every other fitted servo -- the neck and arms
