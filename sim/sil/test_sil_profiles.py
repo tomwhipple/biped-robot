@@ -68,6 +68,8 @@ else:
 lib.set_shaper(0.0)
 if lib.getup:
     lib.set_getup(False)     # the net and the assembler; the player that feeds them: test_sil_getup.py
+if lib.walkref:
+    lib.set_walkref(False)   # likewise: test_sil_walk.py
 ad = H.SilActAdapter(lib, env, py_act=py)
 env.reset(seed=3)
 # a walk at 0.2 m/s; a get-up (every episode starts down) trained only on the
@@ -157,7 +159,7 @@ def test_profile_frozen_commands_are_the_training_values(profile):
     params = set(inspect.signature(BimoWalkerEnv.__init__).parameters)
     kw = {k: v for k, v in cfg.items() if k in params}
     kw.update(xml_path=paths.resolve_plant(cfg["xml_path"]),
-              command_mode=True, render_mode=None)
+              command_mode=True, render_mode=None, actuator_model="sts3215")
     env = BimoWalkerEnv(**kw)
     fd, nc = int(env.obs_frame), int(env._ncmd)
     off = fd - nc

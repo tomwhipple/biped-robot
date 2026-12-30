@@ -627,6 +627,10 @@ def sil_check_spec(H, env):
     if abs(got - want) > 1e-6 or (want and f"(sim/{os.path.basename(env.rise_ref_npz)})" not in text):
         raise SystemExit(f"[sil] the compiled policy plays a get-up reference with residual {got:g} rad, "
                          f"this run {want:g} rad ({env.rise_ref_npz}): deploy the run to a profile first")
+    # so is a residual on the walking reference (walkref/deployed.h has checked its numbers)
+    if ("#define OBS_WALK_REF" in txt) != (float(getattr(env, "walk_ref_residual", 0.0) or 0.0) > 0.0):
+        raise SystemExit("[sil] one of the compiled policy and this run corrects the walking reference and "
+                         "the other does not: deploy the run to a profile first")
     if soft:
         print(f"[sil] WARNING: {', '.join(soft)} in "
               f"{os.path.relpath(H.SPEC_H, ROOT)} differ from this run's: "
@@ -3242,8 +3246,15 @@ def main():
     if args.walk_ref_replay:
         apply_walk_ref_replay(cfg, args.walk_ref_replay, args.walk_ref_feedback)
     if args.sil and cfg.get("walk_ref"):
-        # the firmware has no walking reference yet (docs/design-v6/2026-12-22-walk-ref-analytic.md)
-        raise SystemExit("--sil: the firmware stack does not run walk_ref (the analytic reference)")
+        # the firmware plays one walking reference, on fixed settings (tools/policy_profile.py WALK_REF);
+        # sil_check_spec then asks for a library built around it
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import policy_profile
+        bad = policy_profile.walk_ref_mismatch(cfg)
+        if args.walk_ref_replay or bad:
+            raise SystemExit("--sil: the firmware does not play this run's walking reference: "
+                             + ("--walk-ref-replay grades the Python's" if args.walk_ref_replay
+                                else "; ".join(bad)))
     xml = args.xml or cfg.get("xml_path") or DEFAULT_XML
     xml = paths.resolve_plant(xml)
 

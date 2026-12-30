@@ -541,6 +541,8 @@ def default_weights(run=DEFAULT_RUN):
 GETUP_STATES = ("idle", "running", "stood", "refused", "off_reference", "not_up", "fell", "flail",
                 "not_following")
 GETUP_LIMP = GETUP_STATES[3:]
+# sil.h SilWalkref, in order
+WALK_STATES = ("running", "fell", "flail")
 
 
 class SilLib:
@@ -588,7 +590,14 @@ class SilLib:
         self.lib.sil_set_ramp.restype = None
         self.lib.sil_getup_state.argtypes = [ctypes.POINTER(ctypes.c_float)]
         self.lib.sil_getup_state.restype = None
-        rc = self.lib.sil_init(weights.encode(), cal_path.encode(),
+        # A build whose policy corrects the walking reference (sil_spec "walkref"; components/walkref).
+        self.walkref = json.loads(self.spec_string()).get("walkref")
+        for name, arg in (("sil_set_walkref", ctypes.c_int), ("sil_set_start_hold", ctypes.c_float),
+                          ("sil_set_heading", ctypes.c_int),
+                          ("sil_walkref_state", ctypes.POINTER(ctypes.c_float))):
+            getattr(self.lib, name).argtypes = [arg]
+            getattr(self.lib, name).restype = None
+        rc =self.lib.sil_init(weights.encode(), cal_path.encode(),
                                ctypes.c_float(gait_hz))
         if rc != 0:
             raise RuntimeError(f"sil_init({weights}, {cal_path}) -> {rc}")
@@ -675,6 +684,27 @@ class SilLib:
         self.lib.sil_getup_state(out)
         return GETUP_STATES[int(out[0])], float(out[1]), int(out[2]), int(out[3])
 
+    # -- a build around the walking reference (sil.h SilWalkref) ---------
+    def set_walkref(self, on):
+        """Off: the plain action map, for checks of the layers under the reference."""
+        self.lib.sil_set_walkref(int(bool(on)))
+
+    def set_start_hold(self, seconds):
+        """The stand before a walking command gets through (the robot's 1.2 s at sil_init)."""
+        self.lib.sil_set_start_hold(ctypes.c_float(seconds))
+
+    def set_heading(self, on):
+        """ctrl_task's heading hold (off at sil_init; on at the robot's boot)."""
+        self.heading = bool(on)
+        self.lib.sil_set_heading(int(self.heading))
+
+    def walk_state(self):
+        out = (ctypes.c_float * 20)()
+        self.lib.sil_walkref_state(out)
+        v = [float(x) for x in out]
+        return dict(state=WALK_STATES[int(v[0])], trip=int(v[1]), recovers=int(v[2]), flags=int(v[3]),
+                    h=v[4], rock_hat=v[5], holding=v[6] > 0.5, peak_pose_deg=v[7], q_ref=np.array(v[8:]))
+
     def tick_raw(self, sensors: SilSensors) -> SilTargets:
         out = SilTargets()
         rc = self.lib.sil_tick(ctypes.byref(sensors), ctypes.byref(out))
@@ -708,6 +738,8 @@ class SilLib:
         self.set_shaper(0.0)
         if self.getup:
             self.set_getup(False)       # the array order again needs the plain map
+        if self.walkref:
+            self.set_walkref(False)
         # A distinct tick per BUS slot, well inside 0..4095 and
         # distinguishable under any calibration.  Everything below is
         # compared in the TICK domain so a non-uniform calibration cannot
@@ -773,6 +805,8 @@ class SilLib:
             self.set_shaper(float(shaper["pole_hz"]))   # back to as-deployed
         if self.getup:
             self.set_getup(True)
+        if self.walkref:
+            self.set_walkref(True)
         self.reset()
         return dict(in_order=self.in_order, out_order=self.out_order,
                     vel_sign_magnitude=self.vel_sign_magnitude,
@@ -811,6 +845,11 @@ class SilLib:
         for i in range(min(self.spec.num_cmd, len(cmd))):
             s.cmd[i] = float(cmd[i])
         return s
+
+    def sense_servo(self, s: SilSensors, name, angle):
+        """Put a servo the policy does not drive into the sensors at `angle` rad (the library's default
+        calibration for such a servo: zero 2048, dir +1)."""
+        s.pos_ticks[BUS_NAMES.index(name)] = int(np.clip(round(CENTER_STEPS + angle / RAD_PER_STEP), 0, MAX_STEPS))
 
     def targets_to_action(self, out: SilTargets):
         """goal_ticks (wire order) -> the env action that reproduces exactly
@@ -943,7 +982,10 @@ class SilActAdapter:
     Without it they are inverted into an action that the env maps back to angles -- and an env that
     adds something of its own there (a recorded reference, a second shaper) hides that the firmware
     does not. Always on for a get-up build, where the firmware also gets the attitude, runs the whole
-    get-up and cuts the torque when its guards trip.
+    get-up and cuts the torque when its guards trip; and for a build around the walking reference, where
+    it also reads the shoulders, gets the up vector as the robot's IMU gives it (heading removed), and
+    runs the walk with its guards. There the env goes on computing the reference for itself, for
+    comparison only: nothing of it reaches the servos.
     Off, an env that models the firmware's shaper itself (fw_shaper_hz) is told each tick that these
     goals are shaped already, so they pass one shaper, as on the robot. With the library's shaper off
     (set_shaper(0)) the env's own acts.
@@ -953,7 +995,7 @@ class SilActAdapter:
 
     def __init__(self, lib: SilLib, env, py_act=None, skip_ticks=(),
                  spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0):
-        self.direct = bool(direct or lib.getup)
+        self.direct = bool(direct or lib.getup or lib.walkref)
         self.heading = float(heading)
         self.lib = lib
         self.env = env
@@ -978,7 +1020,7 @@ class SilActAdapter:
         self._last_targets = None
         self._frames = []
         self._shaped = bool((self.lib.shaper_spec() or {}).get("pole_hz"))
-        if self.lib.getup:
+        if self.lib.getup or self.lib.walkref:
             self.env.set_torque_enabled(True)       # a tripped episode left it off
 
     def attitude(self, up):
@@ -996,6 +1038,20 @@ class SilActAdapter:
             return np.concatenate([[a[0] * b[0] - a[1:] @ b[1:]],
                                    a[0] * b[1:] + b[0] * a[1:] + np.cross(a[1:], b[1:])])
         return mul(turn, mul(tilt / np.linalg.norm(tilt), q))
+
+    def sense_walk(self, s, up):
+        """What a build around the walking reference reads besides the policy's joints: the shoulders, as
+        the encoders give them (walker_env._wref_arm), and the up vector with the heading removed, as the
+        robot's IMU gives it. The observation's own up turns with the heading; mounting error, bias and
+        noise stay in it."""
+        import trim_kernel
+        env = self.env
+        names = ("L_shoulder", "R_shoulder")
+        for n, a in zip(names, env._wref_arm(np.array([env._sname2i[n] for n in names]))):
+            self.lib.sense_servo(s, n, float(a))
+        quat = self.attitude(up)
+        s.up[:] = [float(v) for v in trim_kernel.up_from_quat(quat)]
+        self.lib.set_attitude(quat)
 
     def training_obs(self, frame):
         """[f_t, f_{t-1}, ..., f_{t-H+1}] -- the stacking walker_env.step()
@@ -1043,12 +1099,16 @@ class SilActAdapter:
                                   fields["gyro"], fields["cmd"])
         if self.lib.getup:
             self.lib.set_attitude(self.attitude(fields["up"]))
+        if self.lib.walkref:
+            self.sense_walk(s, fields["up"])
         out = self.lib.tick_raw(s)
         action, angles = self.lib.targets_to_action(out)
         if self.direct:
             action = np.array(out.action, dtype=np.float32)
             self.env.set_firmware_goal(*self.lib.servo_goals(out, self.env._servo_names))
         if self.lib.getup and self.lib.getup_state()[0] in GETUP_LIMP:
+            self.env.set_torque_enabled(False)
+        if self.lib.walkref and self.lib.walk_state()["state"] == "fell":
             self.env.set_torque_enabled(False)
 
         if self.log:
