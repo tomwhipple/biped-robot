@@ -7389,3 +7389,28 @@ Seeds 0–2 decide; seeds 3–5 are replicates.
 - An arm **holds** if at least 2 of 3 students lose at most 1 start against the bare reference in every cell, trip a hip in at most 2 of 16, and beat the reference at 30 N by at least 6 of 32 starts, the only cell where it leaves room.
 - **If no arm holds, get-up training stops.** The plan is then the kneel reference with a zero policy on the robot, once Tom calls the session, and the GPU goes back to walking.
 - If an arm only matches the reference, that is not a reason to fly it.
+
+#### Addendum, 2026-12-30 06:30: the first seed of the three kneel arms
+
+`robot_getup_x8k_kneel` (KN), `robot_getup_x9k_kneel_r05` (KR), `robot_getup_x10k_kneel_z` (KZ), seed 0, each with its student, trained 04:18 – 06:14 at full length. All six score 8/8 and 8/8 on the forward scorecard, so the scorecard does not separate them. Students against the kneel reference replayed with no policy, front / back:
+
+| | reference alone | KN | KR (0.05 rad) | KZ (zero start) | x5k_ctl (old motion) |
+|---|---|---|---|---|---|
+| **pushes to 30 N, of 32** | 9 / 4 | 20 / 26 | **25 / 27** | 17 / 15 | 4 / 10 |
+| joint zeros ±3°, of 32 | 31 / 32 | 32 / 32 | 32 / 32 | 32 / 32 | 24 / 32 |
+| D, of 32 | 31 / 32 | 32 / 32 | 31 / 32 | 32 / 32 | 26 / 32 |
+| C, of 32 | 32 / 32 | 32 / 32 | 32 / 32 | 32 / 32 | 32 / 32 |
+| 0.23 Ω, of 16: L / R hip pitch would trip, front | 1 / 1 | **1 / 4** | 0 / 1 | 1 / 0 | 7 / 6 |
+| the same, back | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 1 | 2 / 2 |
+| 0.23 Ω, of 16: L / R shoulder would trip, front | 1 / 1 | 0 / 0 | 2 / 2 | 0 / 0 | 0 / 3 |
+| **pre-committed bar, this seed** | – | misses (hip trips) | **meets** | **meets** | – |
+
+(x5k_ctl on D from the earlier table; its own reference is the old one. Its 0.23 Ω row was run again and repeats.)
+
+- **For the first time on this body get-up policies clearly beat their reference**, and only where the reference left room: at 30 N by 8 – 16 of 32 from the front and 11 – 23 from the back. One teacher seed per arm; the bar needs 2 of 3.
+- **KN misses on load:** the right hip pitch would trip in 4 of 16 from the front, and in 3 of 32 even on C, where the reference and the other two arms have none. Its hypothesis (≤ 2 of 16) does not hold on this seed.
+- **KR's hypothesis could not show:** KN lost none of the starts that a smaller residual was meant to save. What KR has over KN here is fewer hip trips and no loss at 30 N.
+- **The kneel motion is not free of overload off the nominal body:** with joint zeros off by 3° the reference itself would trip a right hip in 7 of 32 and a left one in 3 of 32. That was not in the plan's table.
+- Not run: the SIL column. The compiled profile plays the old reference, so the harness refused these runs.
+
+**Decision:** the queue stays as planned (seeds 1 and 2 decide, seeds 3 – 5 are replicates). The `1230000…` block runs by day through `day_run.sh`, from just after the 07:00 stop.
