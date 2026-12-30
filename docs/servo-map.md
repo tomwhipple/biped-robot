@@ -244,18 +244,26 @@ There are two zeroing mechanisms, and they are **not interchangeable**:
 3. Run `cal zero` to absorb the residual. The horn seats on a 25-tooth spline, so a purely mechanical zero is never exact. `cal zero` stores `zero_steps` = the tick read − `dir` × the home angle, so set an arm's `dir` before zeroing it; it refuses a joint whose plant 0 would land off the encoder.
 4. Run `cal save`.
 
-A zero left near 0 or 4095 truncates the joint's range at the wrap.
+A zero left near 0 or 4095 truncates the joint's range at the wrap. `cal zero`,
+`cal set`, `cal dir` and `cal load` refuse one on a leg or the neck when the
+joint's envelope (§3.3) would cross the wrap; `force` as the last word accepts
+it. A blob that already holds such a zero is kept as stored at boot and by
+`cal migrate`; the boot log, `cal show` and `stat` name its joints. `home` and
+`run` (typed, or an arm over the link) refuse, before torque goes on, while a
+fitted leg or neck joint crosses the wrap or reads farther from home than its
+travel allows (`firmware/main/cal_guard.h`). `home force` and `run force`, on the
+tether only, skip that check; a zero accepted with `force` needs them.
 
 The `cal` subcommands, all in bench mode. Rows are the 17 bus joints; a
 `<joint>` is a joint name (`L_knee`) or a servo ID (`7`):
 
 ```
 cal show                          # per joint: id, zero, dir, fitted; and whether NVS was loaded
-cal zero [joint]                  # latch the current position as the home pose (all joints, or one)
-cal dir <joint> <1|-1>
-cal set <joint> <zero> <1|-1>     # type a row in by hand, when the robot cannot be posed
+cal zero [joint] [force]          # latch the current position as the home pose (all joints, or one)
+cal dir <joint> <1|-1> [force]
+cal set <joint> <zero> <1|-1> [force]   # type a row in by hand, when the robot cannot be posed
 cal fit <joint> <0|1>             # say by hand whether this robot carries the servo
-cal save | load | reset           # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
+cal save | load [force] | reset   # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
 cal migrate                       # explicit v1-blob path; see below
 ```
 
@@ -346,24 +354,26 @@ isolation:
 
   | joint | ID | zero (plant 0) | `dir` | home | measured travel from home (ticks → degrees) |
   |---|---|---|---|---|---|
-  | `R_shoulder` | 14 | 1877 (estimate) | −1 | −15° (estimate) | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
+  | `R_shoulder` | 14 | 1877 for the horn as fitted on 2026-11-16; about 3470 re-indexed (both estimates) | −1 | −15° (estimate) | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
   | `R_elbow` | 15 | 3186 | +1 | −100° | +ticks opens: free through +179.3°; −ticks = the fold hard stop at home (23 % load 3.5° in) |
-  | `L_shoulder` | 16 | 2219 (estimate) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
+  | `L_shoulder` | 16 | 2219 for the horn as fitted on 2026-11-16; about 626 re-indexed (both estimates) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
   | `L_elbow` | 17 | 910 | −1 | −100° | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
 
-  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them:
+  The shoulder rows 1877 and 2219 belong to the horn position of 2026-11-16. The robot on torso v9 needs the shoulders re-indexed (below), and then neither is right; about 3470 and 626 are computed, not measured, so type in the ticks read on the bench ([the bench script](design-v6/2026-12-29-v9-bench-bringup.md)).
+
+  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them. `<R>` and `<L>` are the ticks read with each arm hanging plumb after the re-indexing:
 
   ```
-  cal set 14 1877 -1
+  cal set 14 <R> -1
   cal set 15 3186 1
-  cal set 16 2219 1
+  cal set 16 <L> 1
   cal set 17 910 -1
   cal save
   ```
 
   - **The elbows' home is measured.** The elbows at ±1138 ticks from home (≈ 100° open) put each forearm in line with its upper arm, the plant's 0, so the fold stop is the plant's −100° (`ARM_ROM` in `cad/v6/dimensions_v6.py`: −100 … +10). `R_elbow`: 2048 + 1138 = 3186 (`dir` +1); `L_elbow`: 2048 − 1138 = 910 (`dir` −1). The CAD's elbow range is far smaller than the 179° the bench elbows open freely.
   - **The shoulders' home is an estimate, to confirm on the robot.** Nobody has measured where the owner's home puts the upper arm in the plant's frame. −15° (15° forward of hanging) is the arms' folded rest pose in the CAD and the plant (`ARM_REST_SHOULDER`, Tom 2026-10-06; `HOLD_DEG` in `sim/mjx/robot_plant.py`; profile `v6ar`'s default pose), the folded pose the CAD sweeps clear of the legs. The other reading, the arm hanging (0, how [assembly.md §11d](assembly.md#11d-arms-a-mirror-pair) seats the upper arm on its horn), is one horn tooth (14.4°) away. Whatever the true value, `home` still lands on tick 2048 with these rows; only the meaning of a policy's shoulder angle depends on it. To confirm: with torque off, hang each arm plumb (plant 0) and read its tick (`pos 14`, `pos 16`): that tick is the shoulder's plant-0 zero. If it is not 1877 (R) or 2219 (L), `cal set` it, and change the shoulder's `kHomeDeg` entry to `dir` × (2048 − tick) × 360/4096 so `home` stays where it was.
-  - **The shoulders' encoder does not fit an arm policy yet.** Their policy range, −90 … +200°, fits the encoder only with the plant-0 zero in 1025 … 1818 (`dir` +1) or 2277 … 3070 (`dir` −1), that is with 2048 at plant +20 … +90°. With 2048 at home (about −15°) the encoder ends at plant +165°, short of the get-up's fold-up (shoulder 180°). Before an arm policy runs on the robot, re-centre each shoulder: torque off, the arm swung back to about plant +55° (the middle of the policy range), `middle 14` (or 16), then hang the arm plumb and `cal set` the tick read there as its zero (`dir` unchanged; about 2674 for `R_shoulder`, 1422 for `L_shoulder`). `home` then still folds the arm to its home angle; only the tick changes.
+  - **The shoulders' encoder does not fit an arm policy yet.** Their policy range, −20 … +270° (2026-12-18, #417: the forward get-up needs 255°; it was −90 … +200°), fits the encoder only with the plant-0 zero in 229 … 1022 (`dir` +1) or 3073 … 3866 (`dir` −1), that is with 2048 at plant +90 … +160°. With 2048 at home (about −15°) the encoder ends at plant +165°, short of the forward get-up's 255°. The design indexes the horn so 2048 sits at plant +125°, the middle of the range (`ARM_SERVO_CENTER` in `cad/v6/dimensions_v6.py`; the sims model the same window). Before an arm policy runs on the robot, re-centre each shoulder: torque off, the arm swung to about plant +125° (straight back, 90°, then 35° further up), `middle 14` (or 16), then hang the arm plumb and `cal set` the tick read there as its zero (`dir` unchanged; about 3470 for `R_shoulder`, 626 for `L_shoulder`). `home` then still folds the arm to its home angle; only the tick changes.
 
 - **The v6 legs, derived 2026-10-23** (each joint moved alone, ±8° to ±35° from the standing pose, filmed from the front; `hw_sessions/2026-10-23/calibration/`); every pair agrees across the legs:
 
@@ -376,7 +386,7 @@ isolation:
   | ankle | 4, +1 | 8, +1 | ±20°: toes up turns the sole to the camera |
   | ankle roll | 12, +1 | 11, +1 | ±15–22°: which end of the sole plate rises |
 
-  Zeros: `middle` on every leg servo in the owner's standing pose, then `cal zero` and `cal save`; restored from NVS on reboot. The neck and arms are not fitted. The zeros in NVS, re-latched with `cal zero` in the owner's standing pose with the left foot clamped to the desk (2026-10-24); the four roll zeros then set with `cal set` so the legs stand parallel under load at zero (measured on camera: leg axes against each other and the torso edges, 5.2° of convergence corrected to 0.3°):
+  Zeros, for the legs before torso v9 (on v9 the yaw servos are turned half round, so every zero is taken again: [the bench script](design-v6/2026-12-29-v9-bench-bringup.md)): `middle` on every leg servo in the owner's standing pose, then `cal zero` and `cal save`; restored from NVS on reboot. The neck and arms are not fitted. The zeros in NVS, re-latched with `cal zero` in the owner's standing pose with the left foot clamped to the desk (2026-10-24); the four roll zeros then set with `cal set` so the legs stand parallel under load at zero (measured on camera: leg axes against each other and the torso edges, 5.2° of convergence corrected to 0.3°):
 
   | joint | left (ID, zero) | right (ID, zero) |
   |---|---|---|

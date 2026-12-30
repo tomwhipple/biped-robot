@@ -692,6 +692,69 @@ assert BATT_Z[1] <= -DECK_T - 1.0, "pack does not fit under the deck"
 assert BATT_HY + 1.0 <= TORSO_IN_HW, "pack is longer than the torso is wide"
 assert AFT_WALL_X[1] <= BATT_X[0] - BATT_RIB_CLR and BATT_X[1] + BATT_RIB_CLR <= FWD_WALL_X[0], \
     "pack does not fit between the torso's walls"
+
+# ----------------------------------------------------------------------------
+# torso v9 (cad/v6/torso_v9.py; Tom, 2026-12-16..18): the design's torso. The
+# hip-yaw servos are turned half round their axes (cases FORWARD), the pack
+# stands on edge behind them, power lite stands over the pack, and the Pi and
+# the General Driver stand in a front bay the other side of one bulkhead.
+# Same pelvis frame: z = 0 is still DECK_TOP_Z, the plane v5-v8's deck top was
+# in, so the bearing housing, the hip stack and the as-built torso_v8 (the
+# robot on the bench, the legs-only plants) keep their numbers. The v9 deck,
+# which the shoulder girdle stands on, is TORSO_TOP_Z above it.
+# ----------------------------------------------------------------------------
+PACK_FLOOR = 6.0                              # the pack's ribs over the tray's underside: the bearing housing's inserts are under it
+PWRB_OVER_PACK = 1.5                          # power lite's lower edge over the pack
+PWRB_UNDER_ROOF = 6.1                         # its upper edge under the deck top: the deck, and J3 / J11 / J12's plugs' wires
+TORSO_TOP_Z = YAW_BOX_BOT_Z + PACK_FLOOR + BATT[1] + PWRB_OVER_PACK + 64.5 + PWRB_UNDER_ROOF   # +50.6 (64.5: PWRB_OUTLINE[1])
+GIRDLE_Z = DECK_TOP_Z + TORSO_TOP_Z           # 515.87 world: the deck the girdle, the neck and the arms stand on
+STRAP_GAP = 2.4                               # between the pack and the tray's front wall: its hook-and-loop strap
+PI_OFF_BULKHEAD = 9.0                         # bulkhead .. the Pi's solder face: its inserts' bosses, the spare socket's plug
+GD_CLEAR = 18.5                               # over the General Driver's parts face: a Dupont housing on P3 (2.5 + 14) and 2 of bend
+# the General Driver's tab with the spare 40-pin socket (General_Driver_for_Robots-dimensions.pdf):
+# 8.99 past the 56.01 edge, 52.51 long, 6.26 in from the ESP32 end
+GD_TAB = (8.99, 52.51)
+GD_TAB_IN = 6.26
+PWRB_SOLDER_GAP = 3.0                         # ASSUMED, to check on the board: power lite's solder joints, off the carrier
+SW_SPADE = 10.0                               # a spade connector on each of the main switch's terminals (Tom, 2026-12-16)
+BTN_HOLE_D = 6.5                              # the activation button's panel hole (RadioShack 275-1549; its bushing reads as M6, TO MEASURE)
+M2_TAP, M2_CLEAR = 1.6, 2.2                   # an M2 self-tapping screw: pilot, clearance
+# The pack protection board fitted to power lite (PCM_*): BatterySpace's
+# PCB-LI3S10A (#3511, silkscreen PCM-L04S20-G72; #371, bench record
+# docs/design-v6/2026-12-01-power-lite-pcm-bench.md). 60 x 34 mm (Tom,
+# 2026-12-01; silkscreen), PCB 1.13 (Tom, 2026-12-10), about 2.4 overall.
+PCM_L, PCM_W = 60.0, 34.0
+PCM_PCB_T = 1.13
+PCM_H = 2.5
+PCM_MASS = 7.5                                # ESTIMATE, none listed: FR-4 60 x 34 x 1.5 is 5.7 g, its copper and parts about 2 more
+# Where its edges are bare PCB (no part and no pad within PCM_BARE_IN), read
+# from the photo (figs/2026-12-01-pcm-board-front.jpg: px along the 60 mm edge,
+# py along the 34, origin the component side's bottom-left corner as
+# photographed; +-0.7 mm). Elsewhere its parts come within 0.3 of the edge
+# (C1, C2, R27). The holder's lips grip only these spans: TO MEASURE.
+PCM_BARE_IN = 1.5
+PCM_BARE = {"left": [(0.0, 13.0), (21.0, 27.0)],      # py spans (C1/C2 at 14-21, P- from 28)
+            "right": [(5.0, 11.5), (18.0, 29.0)],     # py spans (B4 below 4, R26/R27 at 12-17, T2 above 30)
+            "bottom": [(0.0, 12.0), (40.0, 46.5)],    # px spans (bus strip 12-39, B- 31.5-39.5, J1 from 47)
+            "top": [(34.5, 46.0)]}                    # px spans (bus strip to 34, T1 from 46.5)
+# The torso's screws: lengths as sold (a flat head's length includes its head).
+# cad/v6/torso_screws_v9.py lists every joint and checks each length against the
+# stack it finds in the solids.
+BODY_SCREW_L = 8.0                            # M2.5 flat head, self-tapping: frame's feet, tray, deck, switch panel, front cover, into torso_v9's PILOT_D pilots
+CARRIER_SCREW_L = 12.0                        # M2.5 pan head, machine: power lite, its PWRB_SOLDER_GAP spacer and the carrier
+PI_STANDOFF_MALE = 6.0                        # the male thread of the Pi's M2.5 x HAT_GAP standoffs
+STATOR_SCREW_L = 5.0                          # M2.5 flat head, self-tapping: the yaw servos' cases
+SIDE_DOOR_SCREW_L = 8.0                       # M2.5 flat head, self-tapping
+HOLDER_SCREW_L = 6.0                          # M2 flat head, self-tapping
+REAR_DOOR_SCREW_L = 8.0                       # M3 thumbscrew's thread
+GIRDLE_DECK_SCREW_L = 8.0                     # M2.5 flat head, self-tapping: the shoulder girdle into the deck
+CASE_HOLE_DEPTH_IDLER = 3.0                   # the STS3215's idler-face case holes, vendor STEP: TO MEASURE
+SCREW_HEADS = {                               # (largest, smallest diameter, height) in the standards; TO MEASURE on the screws bought
+    ("M2.5", "flat"): (4.7, 4.4, 1.5),        # ISO 7046
+    ("M2", "flat"): (3.8, 3.5, 1.2),
+    ("M2.5", "pan"): (5.0, 4.7, 2.1),         # ISO 7045
+}
+PCM_GAP = 6.0                                 # the carrier's forward face .. the bulkhead: the board (2.5) and its 14 AWG leads, soldered flat to its pads
 # battery DOOR (Tom, 2026-10-14: the pack swaps with at most one screw): one
 # door in the +y skin over the battery layer and the power board's J1, so the
 # pack's XT60 unplugs from J1 and the pack slides out sideways (+y). The tab
@@ -1000,7 +1063,7 @@ CAM_Z_ABOVE_HORN = 30.0                       # lens centre above the horn face
 HEAD_CABLE_SLOT = (12.0, 4.0)                 # camera ribbon slot in the base (w x t)
 NECK_ROM = ROM["neck"]
 # world heights
-NECK_HORN_Z = DECK_TOP_Z + NECK_HORN_FACE_Z
+NECK_HORN_Z = GIRDLE_Z + NECK_HORN_FACE_Z
 CAM_Z = NECK_HORN_Z + HEAD_BASE_T + CAM_Z_ABOVE_HORN
 TOP_Z = NECK_HORN_Z + HEAD_BASE_T + HEAD_H
 
@@ -1072,7 +1135,7 @@ GIRDLE_FLOOR = 4.0       # bay floor under the servo's lower long face. Same
                          # the part prints base-down, so nothing may hang below
                          # z = 0 (see the module docstring's print block).
 ARM_AXIS_Z = GIRDLE_FLOOR + D.SV_WID / 2                                  # 16.36 above the deck top
-ARM_SHOULDER_Z = DECK_TOP_Z + ARM_AXIS_Z                                  # 476.63
+ARM_SHOULDER_Z = GIRDLE_Z + ARM_AXIS_Z                                    # 476.63
 ARM_ELBOW_Z = ARM_SHOULDER_Z - ARM_UPPER                                  # 316.63
 ARM_HAND_Z = ARM_ELBOW_Z - ARM_FORE                                       # 156.63
 # DEVIATION 1 (shoulder height), unchanged in kind from round 4 and barely
@@ -1337,13 +1400,32 @@ ARM_R16_BUFFER = 1.0             # how far the forearm's fork web stands off the
                                  # crosses that circle is an interference, not a
                                  # clearance question: see arm_v6._elbow_fork.
 
-# Declared ROM. The plant's ranges are shoulder -90..200 and elbow -150..150;
+# Declared ROM. The plant's ranges are shoulder -20..270 and elbow -150..150;
 # the CAD elbow is limited by the forearm's fork meeting the upper arm's grip
-# channel, which cad/v6/check_assembly_v6.py measures. The get-up only ever
-# uses shoulder 90 -> 0 and elbow -90 -> 0, and the fold-up reaches shoulder 180.
-# Sign: + about +Y, so + shoulder swings the arm BACKWARD, 0 = hanging down.
-ARM_ROM = {"shoulder": (-90.0, 200.0), "elbow": (-100.0, 10.0)}
-ARM_ROM_SIM = {"shoulder": (-90.0, 200.0), "elbow": (-150.0, 150.0)}
+# channel, which cad/v6/check_assembly_v6.py measures. The shoulder's range is
+# a declared one, not a measured collision.
+# Sign: + about +Y, so + shoulder swings the arm BACKWARD, 0 = hanging down,
+# 90 = straight back, 180 = up along the torso, 270 = straight forward.
+# 2026-12-18 (issue #417): the shoulder range moves from -90..200 to -20..270,
+# the same 290 deg span shifted forward. The v9 torso put the shoulders 50.6 mm
+# higher and the seat push no longer stands; the forward get-up that replaces
+# it (sim/getup_ref_analytic.py fwd_getup: pike onto head and feet, hands
+# planted ahead of the head, rock back over the soles) needs the shoulder at
+# 255. The sector 180..300 was swept in check_assembly_v6.py --joint shoulder
+# (10 deg steps): all clear. Nothing uses the shoulder below -20 any more (the
+# old rise with the arms 45 deg forward, RISE_ARMS "f", is outside the range).
+# Not yet checked on hardware: the servo lead's wind over the shifted span, and
+# the horn index below.
+ARM_ROM = {"shoulder": (-20.0, 270.0), "elbow": (-100.0, 10.0)}
+ARM_ROM_SIM = {"shoulder": (-20.0, 270.0), "elbow": (-150.0, 150.0)}
+# The joint angle (deg) at each arm servo's mid position, tick 2048 of 4096. An
+# STS servo in position mode cannot cross its 0/4095 seam, so it reaches only
+# +-180 deg about its mid tick: the shoulder's horn is indexed so that tick
+# 2048 sits at 125 deg, the middle of -20..270 (window -55..305). The elbow's
+# range fits about 0. The sims model the same window (walker_env /
+# env_mjx _TICK_CENTER_DEG); the firmware's nominal calibration centres a wide
+# range the same way (sim/sil/harness.py nominal_zero_steps: zero_steps 626).
+ARM_SERVO_CENTER = {"shoulder": 125.0, "elbow": 0.0}
 
 # --- deck interface -------------------------------------------------------
 # The girdle bolts down with M2.5 self-taps into blind pilots in the 5 mm

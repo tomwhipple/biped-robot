@@ -17,6 +17,10 @@ TAGS = {
     12: (60, "torso top (faces up)"),
     13: (25, "left foot top (optional)"),
     14: (25, "right foot top (optional)"),
+    15: (40, "v9 head left side"),
+    16: (40, "v9 head right side"),
+    17: (40, "v9 torso left side"),
+    18: (40, "v9 torso right side"),
 }
 
 

@@ -1,0 +1,443 @@
+bus-current budget per power-lite branch (J4 R leg, J5 R upper, J6 L leg, J7 L upper; H5 / H6 = the General Driver's ports, J4+J5 / J6+J7)
+servos: STS3250 hip rolls (51, 52; 4.90 N*m, 4.2 A stall at 12 V, unverified), STS3215 elsewhere; upper = motor-current model, lower = lossless bridge (sim/sts_servo_model.py)
+  prone_fwd  11.1V  nominal: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.92/5.40     9.36/4.21     5.07/2.07    17.42/0.54  
+    J4 R leg      3.13/1.52     2.71/1.26     1.72/0.72     0.48/0.00  
+    J5 R upper    2.37/1.35     2.14/1.11     1.06/0.45     0.00/0.00  
+    J6 L leg      3.13/1.54     2.73/1.30     1.74/0.74     0.50/0.00  
+    J7 L upper    2.34/1.32     2.11/1.08     1.04/0.43     0.00/0.00  
+    H5 (A)        5.47/2.72     4.69/2.12     2.54/1.04     8.50/0.00  
+    H6 (B)        5.45/2.69     4.67/2.09     2.53/1.03     8.34/0.00  
+    worst servo: upper R_shoulder 1.69 A, lower R_shoulder 1.14 A
+  prone_fwd  11.1V  joint friction 0.05: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.62/5.18     8.41/3.50     4.57/1.73    12.46/0.18  
+    J4 R leg      3.14/1.54     2.70/1.26     1.65/0.65     0.24/0.00  
+    J5 R upper    2.18/1.06     1.90/0.83     0.85/0.31     0.00/0.00  
+    J6 L leg      3.16/1.55     2.73/1.30     1.66/0.66     0.26/0.00  
+    J7 L upper    2.15/1.03     1.87/0.80     0.83/0.29     0.00/0.00  
+    H5 (A)        5.32/2.60     4.21/1.76     2.29/0.87     6.40/0.00  
+    H6 (B)        5.30/2.58     4.20/1.74     2.28/0.86     6.36/0.00  
+    worst servo: upper L_hip_pitch 1.54 A, lower L_hip_pitch 0.92 A
+  prone_fwd  11.1V  joint friction 0.5: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.44/5.92     9.94/4.70     5.39/2.30    21.18/0.90  
+    J4 R leg      3.25/1.72     2.71/1.43     1.78/0.78     0.68/0.00  
+    J5 R upper    2.50/1.54     2.30/1.29     1.16/0.53     0.00/0.00  
+    J6 L leg      3.26/1.72     2.74/1.42     1.80/0.80     0.70/0.00  
+    J7 L upper    2.47/1.50     2.28/1.26     1.14/0.51     0.00/0.00  
+    H5 (A)        5.73/2.98     4.98/2.36     2.70/1.15    10.04/0.00  
+    H6 (B)        5.72/2.98     4.96/2.34     2.69/1.14    10.38/0.00  
+    worst servo: upper R_shoulder 1.82 A, lower R_shoulder 1.33 A
+  prone_fwd  11.1V  mu 0.45 (the measured sole): STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.78/4.48     8.36/3.47     4.70/1.86    12.60/0.00  
+    J4 R leg      2.75/1.27     2.71/1.25     1.60/0.65     0.00/0.00  
+    J5 R upper    2.25/1.24     2.03/0.99     0.97/0.39     0.00/0.00  
+    J6 L leg      2.80/1.35     2.75/1.31     1.64/0.69     0.00/0.00  
+    J7 L upper    2.22/1.21     2.00/0.96     0.94/0.37     0.00/0.00  
+    H5 (A)        4.91/2.25     4.19/1.75     2.34/0.92     6.56/0.00  
+    H6 (B)        4.88/2.23     4.17/1.72     2.36/0.93     6.52/0.00  
+    worst servo: upper R_shoulder 1.60 A, lower R_shoulder 1.05 A
+  prone_fwd  11.1V  mu 1.0: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.15/6.61    10.50/5.15     5.47/2.34    21.62/1.12  
+    J4 R leg      3.59/2.04     3.00/1.70     1.85/0.81     2.62/0.00  
+    J5 R upper    2.51/1.51     2.29/1.26     1.14/0.51     0.00/0.00  
+    J6 L leg      3.60/2.06     2.99/1.69     1.87/0.82     2.44/0.00  
+    J7 L upper    2.48/1.48     2.26/1.23     1.12/0.49     0.00/0.00  
+    H5 (A)        6.09/3.32     5.26/2.59     2.74/1.18    12.10/0.62  
+    H6 (B)        6.06/3.29     5.24/2.56     2.73/1.16    11.88/0.58  
+    worst servo: upper L_hip_pitch 1.93 A, lower L_hip_pitch 1.51 A
+  prone_fwd  11.1V  play 1: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.93/5.41     9.36/4.21     5.07/2.07    17.36/0.54  
+    J4 R leg      3.13/1.52     2.71/1.25     1.71/0.71     0.48/0.00  
+    J5 R upper    2.37/1.35     2.14/1.11     1.06/0.45     0.00/0.00  
+    J6 L leg      3.14/1.54     2.74/1.31     1.74/0.74     0.52/0.00  
+    J7 L upper    2.34/1.32     2.11/1.08     1.04/0.43     0.00/0.00  
+    H5 (A)        5.48/2.72     4.69/2.12     2.53/1.04     8.50/0.00  
+    H6 (B)        5.46/2.69     4.67/2.09     2.54/1.03     8.40/0.00  
+    worst servo: upper R_shoulder 1.69 A, lower R_shoulder 1.14 A
+  prone_fwd  11.1V  servos 85 %: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.91/5.41     9.36/4.21     5.07/2.07    17.26/0.52  
+    J4 R leg      3.13/1.52     2.71/1.26     1.72/0.72     0.48/0.00  
+    J5 R upper    2.37/1.35     2.14/1.11     1.06/0.45     0.00/0.00  
+    J6 L leg      3.13/1.51     2.74/1.30     1.74/0.74     0.50/0.00  
+    J7 L upper    2.34/1.34     2.12/1.08     1.04/0.43     0.00/0.00  
+    H5 (A)        5.47/2.71     4.69/2.12     2.54/1.04     8.24/0.00  
+    H6 (B)        5.46/2.74     4.67/2.09     2.53/1.03     8.04/0.00  
+    worst servo: upper R_shoulder 1.68 A, lower L_shoulder 1.15 A
+  prone_fwd  11.1V  mass 110 %: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.89/6.36    10.14/4.89     5.46/2.34    22.78/0.98  
+    J4 R leg      3.42/1.75     2.97/1.49     1.87/0.82     1.30/0.00  
+    J5 R upper    2.57/1.57     2.32/1.28     1.13/0.50     0.00/0.00  
+    J6 L leg      3.42/1.74     3.00/1.54     1.89/0.85     1.84/0.00  
+    J7 L upper    2.55/1.59     2.29/1.25     1.11/0.48     0.00/0.00  
+    H5 (A)        5.96/3.21     5.08/2.46     2.73/1.18    11.54/0.42  
+    H6 (B)        5.93/3.20     5.06/2.43     2.73/1.17    11.32/0.38  
+    worst servo: upper L_shoulder 1.83 A, lower L_shoulder 1.37 A
+  prone_fwd  11.1V  servos 85 %, mass 110 %, mu 1.0: STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          13.18/7.74    11.44/6.04     5.97/2.74    25.76/1.46  
+    J4 R leg      3.88/2.25     3.48/2.16     2.06/0.98     5.18/0.00  
+    J5 R upper    2.72/1.75     2.49/1.46     1.22/0.58     0.00/0.00  
+    J6 L leg      3.90/2.25     3.48/2.16     2.08/1.00     5.40/0.00  
+    J7 L upper    2.69/1.72     2.46/1.43     1.19/0.56     0.00/0.00  
+    H5 (A)        6.60/3.88     5.74/3.03     2.99/1.37    16.06/1.04  
+    H6 (B)        6.58/3.86     5.71/3.01     2.98/1.36    16.26/1.02  
+    worst servo: upper R_hip_pitch 2.01 A, lower R_hip_pitch 1.63 A
+  prone_fwd  11.1V  servos 65 % (09-29's weakest): STANDS (up at 39.6 s), 11.1 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.94/5.36    10.02/4.67     5.28/2.21    20.14/0.78  
+    J4 R leg      3.15/1.52     2.82/1.44     1.83/0.79     0.86/0.00  
+    J5 R upper    2.34/1.27     2.24/1.19     1.07/0.46     0.00/0.00  
+    J6 L leg      3.16/1.53     2.82/1.44     1.85/0.81     0.86/0.00  
+    J7 L upper    2.30/1.26     2.21/1.16     1.05/0.44     0.00/0.00  
+    H5 (A)        5.49/2.69     5.03/2.35     2.64/1.11     9.38/0.00  
+    H6 (B)        5.46/2.69     5.00/2.32     2.63/1.10     9.00/0.00  
+    worst servo: upper L_shoulder 1.63 A, lower L_shoulder 1.06 A
+  supine_fwd  11.1V  nominal: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.06/4.67     8.67/3.69     5.12/1.94    23.24/0.00  
+    J4 R leg      4.63/1.80     3.09/1.28     1.74/0.68     0.92/0.00  
+    J5 R upper    2.66/1.74     2.06/1.02     1.06/0.43     0.00/0.00  
+    J6 L leg      5.80/2.90     3.80/1.43     1.89/0.74     1.74/0.00  
+    J7 L upper    2.24/1.23     2.04/1.00     0.97/0.37     0.00/0.00  
+    H5 (A)        5.69/2.63     4.30/1.84     2.55/0.99    10.46/0.00  
+    H6 (B)        6.64/3.16     4.45/1.86     2.62/0.98    11.70/0.08  
+    worst servo: upper R_shoulder 1.84 A, lower R_shoulder 1.40 A
+  supine_fwd  11.1V  joint friction 0.05: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.70/4.39     7.86/3.09     4.46/1.60    14.32/0.00  
+    J4 R leg      4.03/1.68     2.73/1.28     1.63/0.60     0.84/0.00  
+    J5 R upper    2.18/1.27     1.84/0.77     0.85/0.31     0.00/0.00  
+    J6 L leg      5.62/2.37     3.22/1.28     1.72/0.63     1.10/0.00  
+    J7 L upper    2.04/0.93     1.81/0.74     0.77/0.26     0.00/0.00  
+    H5 (A)        4.87/2.23     3.93/1.55     2.25/0.82     8.36/0.00  
+    H6 (B)        6.24/2.56     3.93/1.54     2.25/0.80     6.66/0.00  
+    worst servo: upper R_shoulder 1.61 A, lower R_shoulder 1.08 A
+  supine_fwd  11.1V  joint friction 0.5: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.25/5.26     9.21/4.13     5.54/2.19    26.82/0.56  
+    J4 R leg      5.20/2.24     3.35/1.34     1.85/0.76     1.42/0.00  
+    J5 R upper    2.92/2.02     2.21/1.19     1.16/0.50     0.00/0.00  
+    J6 L leg      5.98/3.25     4.11/1.65     1.99/0.80     2.34/0.06  
+    J7 L upper    2.37/1.40     2.18/1.16     1.07/0.44     0.00/0.00  
+    H5 (A)        6.48/3.17     4.57/2.06     2.77/1.12    13.70/0.08  
+    H6 (B)        6.96/3.57     4.99/2.08     2.81/1.10    14.92/0.30  
+    worst servo: upper R_shoulder 1.96 A, lower R_shoulder 1.59 A
+  supine_fwd  11.1V  mu 0.45 (the measured sole): STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.55/4.22     8.03/3.24     4.91/1.83    19.20/0.00  
+    J4 R leg      4.89/2.04     3.07/1.33     1.71/0.68     0.96/0.00  
+    J5 R upper    2.70/1.82     1.98/0.95     1.01/0.40     0.00/0.00  
+    J6 L leg      5.18/2.52     3.56/1.31     1.78/0.67     1.64/0.00  
+    J7 L upper    2.15/1.12     1.95/0.92     0.91/0.33     0.00/0.00  
+    H5 (A)        5.95/2.69     4.23/1.64     2.48/0.96     9.88/0.00  
+    H6 (B)        5.92/2.76     4.23/1.61     2.48/0.90    10.82/0.00  
+    worst servo: upper R_shoulder 1.91 A, lower R_shoulder 1.51 A
+  supine_fwd  11.1V  mu 1.0: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.06/5.54     9.50/4.32     5.41/2.11    27.28/0.64  
+    J4 R leg      4.75/1.86     3.19/1.30     1.83/0.72     1.80/0.00  
+    J5 R upper    2.64/1.70     2.16/1.13     1.11/0.47     0.00/0.00  
+    J6 L leg      6.10/3.12     3.97/1.52     2.00/0.80     2.74/0.06  
+    J7 L upper    2.35/1.35     2.14/1.10     1.03/0.41     0.00/0.00  
+    H5 (A)        5.66/2.78     4.72/2.15     2.69/1.05    13.40/0.00  
+    H6 (B)        7.09/3.38     4.77/2.17     2.76/1.07    13.94/0.24  
+    worst servo: upper R_shoulder 1.80 A, lower R_shoulder 1.35 A
+  supine_fwd  11.1V  play 1: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.07/4.68     8.67/3.69     5.11/1.95    21.86/0.00  
+    J4 R leg      4.78/2.02     3.14/1.28     1.72/0.68     1.04/0.00  
+    J5 R upper    2.68/1.77     2.06/1.02     1.06/0.43     0.00/0.00  
+    J6 L leg      6.27/3.29     4.06/1.53     1.89/0.74     2.22/0.08  
+    J7 L upper    2.24/1.23     2.03/1.00     0.97/0.37     0.00/0.00  
+    H5 (A)        5.80/2.65     4.31/1.84     2.54/0.99    10.56/0.00  
+    H6 (B)        6.84/3.39     4.68/1.85     2.61/0.98    11.86/0.12  
+    worst servo: upper R_shoulder 1.86 A, lower R_shoulder 1.43 A
+  supine_fwd  11.1V  servos 85 %: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.06/4.66     8.67/3.69     5.12/1.94    23.18/0.00  
+    J4 R leg      4.63/1.80     3.09/1.28     1.74/0.68     0.92/0.00  
+    J5 R upper    2.67/1.74     2.06/1.02     1.06/0.43     0.00/0.00  
+    J6 L leg      5.80/3.00     3.81/1.43     1.89/0.74     1.76/0.02  
+    J7 L upper    2.24/1.23     2.04/1.00     0.97/0.37     0.00/0.00  
+    H5 (A)        5.69/2.60     4.30/1.84     2.55/0.99    10.46/0.00  
+    H6 (B)        6.69/3.31     4.46/1.86     2.62/0.98    11.68/0.10  
+    worst servo: upper R_shoulder 1.83 A, lower R_shoulder 1.38 A
+  supine_fwd  11.1V  mass 110 %: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.00/5.51     9.38/4.27     5.46/2.17    26.54/0.60  
+    J4 R leg      4.95/2.08     3.32/1.51     1.87/0.77     1.94/0.00  
+    J5 R upper    2.80/1.93     2.22/1.18     1.11/0.47     0.00/0.00  
+    J6 L leg      6.10/3.14     4.01/1.57     2.03/0.84     2.96/0.04  
+    J7 L upper    2.43/1.41     2.20/1.16     1.03/0.41     0.00/0.00  
+    H5 (A)        6.01/2.89     4.65/2.12     2.72/1.10    12.70/0.00  
+    H6 (B)        7.09/3.51     4.72/2.15     2.79/1.10    14.10/0.20  
+    worst servo: upper R_shoulder 1.96 A, lower R_shoulder 1.59 A
+  supine_fwd  11.1V  servos 85 %, mass 110 %, mu 1.0: STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.03/6.49    10.30/5.02     5.78/2.38    31.24/1.04  
+    J4 R leg      5.03/2.15     3.44/1.53     1.98/0.82     4.82/0.00  
+    J5 R upper    2.76/1.84     2.34/1.30     1.17/0.52     0.00/0.00  
+    J6 L leg      6.51/3.46     4.23/1.71     2.15/0.92     5.22/0.32  
+    J7 L upper    2.55/1.55     2.31/1.27     1.09/0.46     0.00/0.00  
+    H5 (A)        6.02/3.26     5.13/2.50     2.88/1.19    17.62/0.50  
+    H6 (B)        7.65/3.90     5.17/2.52     2.95/1.22    18.68/0.98  
+    worst servo: upper L_hip_roll 1.94 A, lower R_shoulder 1.46 A
+  supine_fwd  11.1V  servos 65 % (09-29's weakest): STANDS (up at 48.6 s), 11.1 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.10/4.67     8.82/3.81     5.16/1.98    24.28/0.00  
+    J4 R leg      4.64/1.80     3.09/1.28     1.75/0.69     0.96/0.00  
+    J5 R upper    2.43/1.35     2.09/1.05     1.06/0.43     0.00/0.00  
+    J6 L leg      5.52/2.70     3.82/1.46     1.91/0.76     1.80/0.00  
+    J7 L upper    2.23/1.19     2.06/1.03     0.98/0.37     0.00/0.00  
+    H5 (A)        5.70/2.35     4.39/1.90     2.57/1.00    10.42/0.00  
+    H6 (B)        6.42/3.00     4.47/1.91     2.64/1.00    12.02/0.02  
+    worst servo: upper L_hip_roll 1.69 A, lower R_shoulder 1.03 A
+  prone_fwd  12V-refit  nominal: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.92/5.04     9.36/3.93     5.06/1.94    17.26/0.08  
+    J4 R leg      3.13/1.42     2.71/1.18     1.72/0.67     0.48/0.00  
+    J5 R upper    2.37/1.26     2.14/1.03     1.06/0.42     0.00/0.00  
+    J6 L leg      3.13/1.40     2.74/1.22     1.74/0.69     0.50/0.00  
+    J7 L upper    2.34/1.23     2.11/1.00     1.04/0.40     0.00/0.00  
+    H5 (A)        5.47/2.53     4.69/1.98     2.54/0.98     8.36/0.00  
+    H6 (B)        5.45/2.51     4.67/1.95     2.53/0.97     8.10/0.00  
+    worst servo: upper R_shoulder 1.69 A, lower R_shoulder 1.06 A
+  prone_fwd  12V-refit  joint friction 0.05: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.59/4.83     8.40/3.27     4.56/1.63    12.46/0.00  
+    J4 R leg      3.13/1.42     2.70/1.18     1.65/0.61     0.22/0.00  
+    J5 R upper    2.18/1.02     1.90/0.77     0.85/0.29     0.00/0.00  
+    J6 L leg      3.14/1.43     2.73/1.21     1.66/0.62     0.26/0.00  
+    J7 L upper    2.16/1.00     1.87/0.74     0.83/0.27     0.00/0.00  
+    H5 (A)        5.31/2.45     4.21/1.65     2.29/0.83     6.36/0.00  
+    H6 (B)        5.28/2.41     4.19/1.63     2.27/0.81     6.30/0.00  
+    worst servo: upper L_hip_pitch 1.53 A, lower L_hip_pitch 0.85 A
+  prone_fwd  12V-refit  joint friction 0.5: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.44/5.52     9.94/4.39     5.39/2.16    21.02/0.66  
+    J4 R leg      3.24/1.59     2.71/1.33     1.78/0.73     0.70/0.00  
+    J5 R upper    2.50/1.43     2.30/1.20     1.16/0.49     0.00/0.00  
+    J6 L leg      3.25/1.60     2.74/1.33     1.80/0.75     0.70/0.00  
+    J7 L upper    2.47/1.40     2.27/1.17     1.14/0.47     0.00/0.00  
+    H5 (A)        5.73/2.77     4.98/2.21     2.70/1.08    10.02/0.00  
+    H6 (B)        5.71/2.75     4.96/2.18     2.69/1.07    10.38/0.00  
+    worst servo: upper R_shoulder 1.82 A, lower R_shoulder 1.23 A
+  prone_fwd  12V-refit  mu 0.45 (the measured sole): STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.78/4.18     8.35/3.25     4.69/1.75    12.54/0.00  
+    J4 R leg      2.75/1.19     2.71/1.17     1.60/0.61     0.00/0.00  
+    J5 R upper    2.25/1.16     2.03/0.92     0.97/0.36     0.00/0.00  
+    J6 L leg      2.80/1.26     2.75/1.23     1.64/0.65     0.00/0.00  
+    J7 L upper    2.22/1.13     2.00/0.90     0.94/0.34     0.00/0.00  
+    H5 (A)        4.90/2.11     4.19/1.64     2.34/0.87     6.54/0.00  
+    H6 (B)        4.88/2.08     4.16/1.61     2.35/0.88     6.52/0.00  
+    worst servo: upper R_shoulder 1.60 A, lower R_shoulder 0.97 A
+  prone_fwd  12V-refit  mu 1.0: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.14/6.15    10.49/4.79     5.47/2.19    21.58/0.92  
+    J4 R leg      3.58/1.88     2.99/1.58     1.84/0.75     2.52/0.00  
+    J5 R upper    2.51/1.40     2.29/1.17     1.14/0.48     0.00/0.00  
+    J6 L leg      3.59/1.94     2.98/1.57     1.87/0.78     2.38/0.00  
+    J7 L upper    2.48/1.39     2.26/1.14     1.11/0.46     0.00/0.00  
+    H5 (A)        6.08/3.09     5.26/2.41     2.73/1.10    12.12/0.22  
+    H6 (B)        6.06/3.06     5.23/2.38     2.73/1.09    11.80/0.18  
+    worst servo: upper L_hip_pitch 1.92 A, lower L_hip_pitch 1.41 A
+  prone_fwd  12V-refit  play 1: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.93/5.04     9.36/3.93     5.06/1.94    17.18/0.08  
+    J4 R leg      3.13/1.42     2.71/1.17     1.70/0.67     0.48/0.00  
+    J5 R upper    2.37/1.26     2.14/1.03     1.06/0.42     0.00/0.00  
+    J6 L leg      3.14/1.40     2.75/1.22     1.74/0.70     0.50/0.00  
+    J7 L upper    2.34/1.23     2.11/1.00     1.04/0.40     0.00/0.00  
+    H5 (A)        5.48/2.53     4.69/1.98     2.53/0.97     8.38/0.00  
+    H6 (B)        5.45/2.51     4.67/1.95     2.53/0.97     8.12/0.00  
+    worst servo: upper R_shoulder 1.69 A, lower R_shoulder 1.06 A
+  prone_fwd  12V-refit  servos 85 %: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.92/5.03     9.35/3.93     5.06/1.94    17.22/0.08  
+    J4 R leg      3.13/1.41     2.71/1.18     1.71/0.67     0.48/0.00  
+    J5 R upper    2.37/1.26     2.14/1.03     1.06/0.42     0.00/0.00  
+    J6 L leg      3.13/1.41     2.73/1.22     1.74/0.69     0.50/0.00  
+    J7 L upper    2.34/1.23     2.11/1.00     1.04/0.40     0.00/0.00  
+    H5 (A)        5.47/2.53     4.69/1.98     2.53/0.98     8.28/0.00  
+    H6 (B)        5.44/2.50     4.66/1.95     2.53/0.97     8.04/0.00  
+    worst servo: upper R_shoulder 1.68 A, lower R_shoulder 1.06 A
+  prone_fwd  12V-refit  mass 110 %: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.88/5.91    10.12/4.55     5.45/2.20    22.70/0.78  
+    J4 R leg      3.41/1.57     2.97/1.39     1.86/0.77     1.24/0.00  
+    J5 R upper    2.56/1.46     2.32/1.19     1.13/0.47     0.00/0.00  
+    J6 L leg      3.42/1.63     3.00/1.44     1.89/0.79     1.78/0.00  
+    J7 L upper    2.53/1.42     2.29/1.16     1.11/0.45     0.00/0.00  
+    H5 (A)        5.95/2.97     5.07/2.29     2.73/1.10    11.36/0.00  
+    H6 (B)        5.93/2.96     5.05/2.26     2.72/1.10    11.14/0.00  
+    worst servo: upper R_shoulder 1.82 A, lower R_shoulder 1.22 A
+  prone_fwd  12V-refit  servos 85 %, mass 110 %, mu 1.0: STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          13.17/7.23    11.39/5.60     5.88/2.49    25.00/1.32  
+    J4 R leg      3.89/2.19     3.25/1.82     1.99/0.86     4.06/0.00  
+    J5 R upper    2.73/1.68     2.48/1.36     1.22/0.54     0.00/0.00  
+    J6 L leg      3.89/2.21     3.25/1.81     2.03/0.89     5.10/0.00  
+    J7 L upper    2.68/1.62     2.45/1.33     1.19/0.52     0.00/0.00  
+    H5 (A)        6.61/3.66     5.71/2.81     2.94/1.24    15.44/0.84  
+    H6 (B)        6.57/3.58     5.68/2.79     2.94/1.25    15.34/0.80  
+    worst servo: upper L_hip_pitch 2.06 A, lower L_hip_pitch 1.62 A
+  prone_fwd  12V-refit  servos 65 % (09-29's weakest): STANDS (up at 39.6 s), 12.0 V, 2230 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.96/5.12     9.36/3.94     5.06/1.94    17.22/0.22  
+    J4 R leg      3.12/1.41     2.71/1.18     1.71/0.67     0.48/0.00  
+    J5 R upper    2.37/1.28     2.15/1.04     1.06/0.42     0.00/0.00  
+    J6 L leg      3.13/1.42     2.74/1.22     1.74/0.69     0.48/0.00  
+    J7 L upper    2.36/1.27     2.12/1.01     1.04/0.40     0.00/0.00  
+    H5 (A)        5.50/2.59     4.69/1.98     2.53/0.98     8.32/0.00  
+    H6 (B)        5.47/2.55     4.67/1.96     2.53/0.97     7.96/0.00  
+    worst servo: upper L_shoulder 1.70 A, lower L_shoulder 1.10 A
+  supine_fwd  12V-refit  nominal: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.09/4.37     8.66/3.45     5.11/1.83    23.16/0.00  
+    J4 R leg      4.61/1.72     3.08/1.20     1.73/0.64     0.92/0.00  
+    J5 R upper    2.65/1.61     2.06/0.95     1.05/0.40     0.00/0.00  
+    J6 L leg      5.76/2.66     3.78/1.32     1.88/0.69     1.76/0.00  
+    J7 L upper    2.24/1.12     2.03/0.93     0.97/0.34     0.00/0.00  
+    H5 (A)        5.65/2.41     4.30/1.72     2.54/0.93    10.44/0.00  
+    H6 (B)        6.59/2.91     4.43/1.74     2.61/0.92    11.64/0.00  
+    worst servo: upper R_shoulder 1.84 A, lower R_shoulder 1.30 A
+  supine_fwd  12V-refit  joint friction 0.05: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.69/4.09     7.85/2.89     4.44/1.51    14.22/0.00  
+    J4 R leg      4.05/1.61     2.73/1.20     1.62/0.56     0.80/0.00  
+    J5 R upper    2.17/1.18     1.84/0.72     0.85/0.29     0.00/0.00  
+    J6 L leg      5.58/2.18     3.21/1.20     1.71/0.59     1.08/0.00  
+    J7 L upper    2.04/0.86     1.81/0.69     0.77/0.24     0.00/0.00  
+    H5 (A)        4.86/2.08     3.92/1.45     2.24/0.78     8.24/0.00  
+    H6 (B)        6.20/2.36     3.93/1.44     2.24/0.75     6.64/0.00  
+    worst servo: upper R_shoulder 1.61 A, lower R_shoulder 1.00 A
+  supine_fwd  12V-refit  joint friction 0.5: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.13/4.86     9.21/3.86     5.52/2.06    26.78/0.00  
+    J4 R leg      5.17/2.09     3.35/1.26     1.85/0.71     1.24/0.00  
+    J5 R upper    2.91/1.87     2.21/1.10     1.16/0.47     0.00/0.00  
+    J6 L leg      5.95/2.99     4.09/1.53     1.98/0.75     2.32/0.00  
+    J7 L upper    2.37/1.30     2.18/1.08     1.07/0.41     0.00/0.00  
+    H5 (A)        6.43/2.92     4.57/1.92     2.76/1.05    13.46/0.00  
+    H6 (B)        6.97/3.33     4.97/1.94     2.81/1.03    14.78/0.12  
+    worst servo: upper R_shoulder 1.95 A, lower R_shoulder 1.47 A
+  supine_fwd  12V-refit  mu 0.45 (the measured sole): STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus           9.49/3.89     8.03/3.03     4.90/1.72    18.96/0.00  
+    J4 R leg      4.99/1.98     3.06/1.24     1.70/0.64     0.98/0.00  
+    J5 R upper    2.69/1.68     1.98/0.88     1.00/0.37     0.00/0.00  
+    J6 L leg      5.13/2.30     3.54/1.22     1.78/0.63     1.64/0.00  
+    J7 L upper    2.15/1.03     1.95/0.85     0.91/0.31     0.00/0.00  
+    H5 (A)        6.03/2.49     4.21/1.53     2.47/0.90     9.86/0.00  
+    H6 (B)        5.87/2.56     4.21/1.51     2.47/0.84    10.76/0.00  
+    worst servo: upper R_shoulder 1.90 A, lower R_shoulder 1.40 A
+  supine_fwd  12V-refit  mu 1.0: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.08/5.18     9.49/4.03     5.39/1.98    27.10/0.28  
+    J4 R leg      4.73/1.73     3.19/1.21     1.82/0.67     1.78/0.00  
+    J5 R upper    2.63/1.58     2.16/1.05     1.11/0.44     0.00/0.00  
+    J6 L leg      6.03/2.84     3.96/1.41     1.99/0.75     2.74/0.00  
+    J7 L upper    2.35/1.24     2.14/1.02     1.03/0.39     0.00/0.00  
+    H5 (A)        5.64/2.60     4.72/2.00     2.68/0.99    13.28/0.00  
+    H6 (B)        7.02/3.09     4.77/2.02     2.76/1.01    13.94/0.08  
+    worst servo: upper R_shoulder 1.80 A, lower R_shoulder 1.25 A
+  supine_fwd  12V-refit  play 1: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.06/4.36     8.66/3.45     5.10/1.83    21.40/0.00  
+    J4 R leg      4.65/1.74     3.13/1.20     1.72/0.63     1.00/0.00  
+    J5 R upper    2.66/1.63     2.06/0.95     1.06/0.40     0.00/0.00  
+    J6 L leg      6.23/3.01     4.05/1.42     1.88/0.70     2.22/0.02  
+    J7 L upper    2.24/1.15     2.03/0.93     0.97/0.34     0.00/0.00  
+    H5 (A)        5.68/2.43     4.31/1.72     2.53/0.93    10.52/0.00  
+    H6 (B)        6.77/3.12     4.66/1.73     2.61/0.92    11.82/0.04  
+    worst servo: upper R_shoulder 1.85 A, lower R_shoulder 1.31 A
+  supine_fwd  12V-refit  servos 85 %: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.09/4.37     8.66/3.45     5.11/1.83    23.08/0.00  
+    J4 R leg      4.60/1.71     3.09/1.20     1.73/0.64     0.94/0.00  
+    J5 R upper    2.65/1.61     2.06/0.95     1.05/0.40     0.00/0.00  
+    J6 L leg      5.76/2.67     3.79/1.32     1.88/0.69     1.74/0.00  
+    J7 L upper    2.24/1.12     2.03/0.93     0.97/0.34     0.00/0.00  
+    H5 (A)        5.65/2.41     4.30/1.72     2.54/0.93    10.40/0.00  
+    H6 (B)        6.60/2.91     4.43/1.74     2.61/0.92    11.64/0.00  
+    worst servo: upper R_shoulder 1.84 A, lower R_shoulder 1.30 A
+  supine_fwd  12V-refit  mass 110 %: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          11.00/5.13     9.37/3.98     5.45/2.04    26.50/0.24  
+    J4 R leg      4.96/1.97     3.30/1.41     1.87/0.72     1.96/0.00  
+    J5 R upper    2.79/1.79     2.22/1.10     1.11/0.44     0.00/0.00  
+    J6 L leg      6.07/2.89     3.99/1.46     2.03/0.78     2.80/0.00  
+    J7 L upper    2.43/1.31     2.20/1.07     1.03/0.38     0.00/0.00  
+    H5 (A)        6.01/2.67     4.65/1.98     2.71/1.03    12.62/0.00  
+    H6 (B)        7.05/3.25     4.72/2.01     2.78/1.03    14.04/0.12  
+    worst servo: upper R_shoulder 1.95 A, lower R_shoulder 1.47 A
+  supine_fwd  12V-refit  servos 85 %, mass 110 %, mu 1.0: STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.02/6.04    10.29/4.68     5.75/2.22    31.20/0.86  
+    J4 R leg      5.03/2.05     3.43/1.39     1.97/0.77     4.72/0.00  
+    J5 R upper    2.75/1.75     2.34/1.21     1.17/0.48     0.00/0.00  
+    J6 L leg      6.44/3.15     4.19/1.56     2.14/0.85     5.04/0.12  
+    J7 L upper    2.55/1.44     2.31/1.19     1.09/0.43     0.00/0.00  
+    H5 (A)        6.03/3.03     5.12/2.33     2.86/1.11    17.26/0.10  
+    H6 (B)        7.50/3.49     5.17/2.35     2.94/1.13    18.36/0.38  
+    worst servo: upper R_shoulder 1.92 A, lower R_shoulder 1.41 A
+  supine_fwd  12V-refit  servos 65 % (09-29's weakest): STANDS (up at 48.6 s), 12.0 V, 2678 ticks
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          10.11/4.41     8.67/3.46     5.11/1.83    23.14/0.00  
+    J4 R leg      4.60/1.71     3.09/1.20     1.73/0.64     0.96/0.00  
+    J5 R upper    2.51/1.37     2.06/0.95     1.06/0.40     0.00/0.00  
+    J6 L leg      5.77/2.67     3.79/1.33     1.89/0.69     1.78/0.00  
+    J7 L upper    2.24/1.15     2.03/0.93     0.97/0.34     0.00/0.00  
+    H5 (A)        5.65/2.23     4.30/1.72     2.54/0.93    10.40/0.00  
+    H6 (B)        6.60/2.92     4.44/1.74     2.61/0.92    11.74/0.00  
+    worst servo: upper R_shoulder 1.70 A, lower R_shoulder 1.08 A
+  prone_fwd 11.1V: the max of each figure over its 10 conditions
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          13.18/7.74    11.44/6.04     5.97/2.74    25.76/1.46  
+    J4 R leg      3.88/2.25     3.48/2.16     2.06/0.98     5.18/0.00  
+    J5 R upper    2.72/1.75     2.49/1.46     1.22/0.58     0.00/0.00  
+    J6 L leg      3.90/2.25     3.48/2.16     2.08/1.00     5.40/0.00  
+    J7 L upper    2.69/1.72     2.46/1.43     1.19/0.56     0.00/0.00  
+    H5 (A)        6.60/3.88     5.74/3.03     2.99/1.37    16.06/1.04  
+    H6 (B)        6.58/3.86     5.71/3.01     2.98/1.36    16.26/1.02  
+    worst servo: upper R_hip_pitch 2.01 A, lower R_hip_pitch 1.63 A
+  supine_fwd 11.1V: the max of each figure over its 10 conditions
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.03/6.49    10.30/5.02     5.78/2.38    31.24/1.04  
+    J4 R leg      5.20/2.24     3.44/1.53     1.98/0.82     4.82/0.00  
+    J5 R upper    2.92/2.02     2.34/1.30     1.17/0.52     0.00/0.00  
+    J6 L leg      6.51/3.46     4.23/1.71     2.15/0.92     5.22/0.32  
+    J7 L upper    2.55/1.55     2.31/1.27     1.09/0.46     0.00/0.00  
+    H5 (A)        6.48/3.26     5.13/2.50     2.88/1.19    17.62/0.50  
+    H6 (B)        7.65/3.90     5.17/2.52     2.95/1.22    18.68/0.98  
+    worst servo: upper R_shoulder 1.96 A, lower R_shoulder 1.59 A
+  prone_fwd 12V-refit: the max of each figure over its 10 conditions
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          13.17/7.23    11.39/5.60     5.88/2.49    25.00/1.32  
+    J4 R leg      3.89/2.19     3.25/1.82     1.99/0.86     4.06/0.00  
+    J5 R upper    2.73/1.68     2.48/1.36     1.22/0.54     0.00/0.00  
+    J6 L leg      3.89/2.21     3.25/1.81     2.03/0.89     5.10/0.00  
+    J7 L upper    2.68/1.62     2.45/1.33     1.19/0.52     0.00/0.00  
+    H5 (A)        6.61/3.66     5.71/2.81     2.94/1.24    15.44/0.84  
+    H6 (B)        6.57/3.58     5.68/2.79     2.94/1.25    15.34/0.80  
+    worst servo: upper L_hip_pitch 2.06 A, lower L_hip_pitch 1.62 A
+  supine_fwd 12V-refit: the max of each figure over its 10 conditions
+    lead               peak A   worst 2 s A         RMS A  s over limit   (upper / lower; limit 5 A bus, 3 A a lead)
+    bus          12.02/6.04    10.29/4.68     5.75/2.22    31.20/0.86  
+    J4 R leg      5.17/2.09     3.43/1.41     1.97/0.77     4.72/0.00  
+    J5 R upper    2.91/1.87     2.34/1.21     1.17/0.48     0.00/0.00  
+    J6 L leg      6.44/3.15     4.19/1.56     2.14/0.85     5.04/0.12  
+    J7 L upper    2.55/1.44     2.31/1.19     1.09/0.43     0.00/0.00  
+    H5 (A)        6.43/3.03     5.12/2.33     2.86/1.11    17.26/0.10  
+    H6 (B)        7.50/3.49     5.17/2.35     2.94/1.13    18.36/0.38  
+    worst servo: upper R_shoulder 1.95 A, lower R_shoulder 1.47 A
+saved -> sim/runs/current_budget_refs.json

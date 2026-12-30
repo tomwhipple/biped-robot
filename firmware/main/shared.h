@@ -72,6 +72,31 @@ extern std::atomic<uint32_t> g_link_home_edges;
 extern std::atomic<uint32_t> g_armed_falls;
 extern std::atomic<float> g_armed_fall_tilt_deg;
 
+// -- a get-up's milestones (getup::kFitted builds) --------------------------
+// ctrl stores a getup::Event, or kGetupRefused for an arm that did not find the robot lying as a
+// trained start does, then bumps the counter; housekeeping (cli.cpp fallTick) logs it.
+constexpr uint8_t kGetupRefused = 0xFF;
+extern std::atomic<uint32_t> g_getup_notes;
+extern std::atomic<uint8_t> g_getup_note;
+extern std::atomic<float> g_getup_off_deg;
+extern std::atomic<int> g_getup_joints_off;      // joints off their goals (getup::Player::track)
+
+// -- the walking reference (walkref::kFitted builds) ------------------------
+// ctrl stores what the reference did this tick; the CLI's `walkref` prints it. zero_action goes the other
+// way: the policy's correction left out, the reference alone (a bench check; off at boot).
+constexpr uint8_t kWalkRefShoulders = 1, kWalkRefLegs = 2, kWalkRefHolding = 4;
+struct WalkRefStatus {
+    std::atomic<uint16_t> flags{0};      // walkref::kFlag*
+    std::atomic<uint8_t> inputs{0};      // kWalkRef*: the shoulders and the legs were used; the start hold
+    std::atomic<float> h{0.0f};          // the wall reaction's level, 0..1
+    std::atomic<float> rock_hat{0.0f};   // rad, the stand calibration's estimate
+    std::atomic<float> rock{0.0f};       // rad, what it measured this tick
+    std::atomic<float> shoulder[2]{};    // rad, L and R off their slow baseline (a wall: 0.0061)
+    std::atomic<uint32_t> us{0};         // the tick's time
+    std::atomic<bool> zero_action{false};
+};
+extern WalkRefStatus g_walkref;
+
 // -- armed-loop HOLDS: the flail guard and the soft operator stop -----------
 // ctrl's flail guard (components/flailguard) -- or a soft operator stop
 // (linkproto::kFlagStop without kFlagEstop) -- stops the policy, freezes every

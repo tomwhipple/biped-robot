@@ -107,7 +107,9 @@ constexpr float kHoldGyroRadS = 0.35f;
 // whether pose trips. With a grace set, pose does not trip while that clock is still coasting,
 // for at most pose_grace_ms after the walk command ended; its hold then starts from zero. Rate,
 // tilt and chatter are judged on every one of those ticks as always. Only a stop opens it (never
-// the arm, nor a stand), and once closed it stays closed until the next walk command.
+// the arm, nor a stand), and once closed it stays closed until the next walk command. Grace spent
+// is paid back by walking, ms for ms: a stick that dithers between a tick of walk and the stand
+// runs out of it and is judged, while a walk of pose_grace_ms or more earns the whole of it.
 // A pose run that WOULD have tripped inside the grace is remembered (poseDeferred): without the
 // grace it would have used up the run's one WalkRecovery, so the caller lets a later tilt trip
 // hold at once, exactly as it would have. Evidence: experiments/policy/stop-pose-guard/.
@@ -191,7 +193,7 @@ class Detector {
     uint32_t pose_run_ms_ = 0, tilt_run_ms_ = 0;
     bool pose_cand_ = false, tilt_cand_ = false;
     bool stopping_ = false, pose_deferred_ = false;   // the stop grace: open; see poseDeferred
-    uint32_t stop_ms_ = 0;                            // since the walk command ended
+    uint32_t stop_ms_ = 0;                            // grace spent, less the walking since
     float rate_ema_ = 0.0f, chatter_ema_ = 0.0f;
     float prev_raw_[kMaxJoints] = {};
     bool have_prev_ = false;

@@ -464,3 +464,25 @@ def test_per_side_grade_terms_same_physics_as_the_flag():
     _, qb = _walker_roll(b, steps=40)
     assert np.abs(qa[-1] - qa[0]).max() > 1e-3
     np.testing.assert_allclose(qa, qb, atol=1e-9)
+
+
+def test_parity_counts_a_rounding_flip_and_gates_everything_else():
+    """sim/mjx/parity_test.py obs_diff: a value one encoder quantum apart is a rounding flip (the
+    engines agree on the state to 1e-8 and round it opposite ways at a boundary); any other
+    difference, half a quantum or two, is a difference."""
+    import subprocess
+    code = (
+        "import sys; sys.path.insert(0, %r); import numpy as np; import parity_test as P; import walker_env as W\n"
+        "q = W._TICK_RAD\n"
+        "a = np.array([-371 * q, 2.0, 0.25, 1.0], dtype=np.float32)\n"
+        "w, n = P.obs_diff(a, np.array([-372 * q, 2.0, 0.25, 1.0], dtype=np.float32), [q])\n"
+        "assert (n, w) == (1, 0.0), (n, w)\n"
+        "for k in (0.5, 2.0):\n"
+        "    w, n = P.obs_diff(a, a + np.array([k * q, 0, 0, 0], dtype=np.float32), [q])\n"
+        "    assert n == 0 and abs(w - k * q) < 1e-6, (k, n, w)\n"
+        "w, n = P.obs_diff(a, a + np.array([q, 0, 0, 0], dtype=np.float32), [])\n"
+        "assert n == 0 and w > 1e-3, 'an env that does not quantize has no flips'\n") % os.path.join(SIM, "mjx")
+    env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
+    p = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(SIM, "mjx"), env=env,
+                       capture_output=True, text=True, timeout=600)
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]

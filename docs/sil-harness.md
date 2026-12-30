@@ -38,6 +38,32 @@ harness: bus order back to joint order -> ticks to angles -> invert the
   unchanged, so referee results apply to the firmware stack directly.
 ```
 
+**One shaper.** A run trained with `--fw-shaper` has the firmware's shaper in
+the env too. The harness tells the env each tick that the firmware has shaped
+the goals (`walker_env.set_firmware_shaped`), so they pass one shaper, as on the
+robot, and `eval_precision.sil_setup` sets the library's pole to the run's
+trained one, as `shape` does at a deploy. With `sil_set_shaper(0)` the env's
+own shaper acts. `test_one_shaper_on_a_shaped_run` pins it (finding 5).
+
+**The direct path.** Inverting the targets into an action hides whatever the env
+adds to that action by itself, such as a recorded reference the firmware does not
+play. With `SilActAdapter(direct=True)` nothing is inverted: the firmware's goal
+ticks and goal speeds go to the plant's servos as written
+(`walker_env.set_firmware_goal`), and the env's action map, reference, shaper,
+trim, limiter and rounding are all skipped. A get-up build
+([firmware-design.md](firmware-design.md) §5.9) always runs this way. The
+library then also takes the fused attitude (`sil_set_attitude`, required every
+tick), runs the get-up's guards, and returns limp goals after a trip, on which
+the harness cuts the plant's torque. `sil_getup_state()` says how it ended,
+`sil_set_ramp(1)` adds the takeover ramp, and `sil_set_getup(0)` gives the plain
+action map for checks of the layers below.
+
+A walk around the walking reference (§5.10 there, profile `v6arwalk`) runs this way too. The library plays the
+reference and runs the fall and flail guards; the harness adds the shoulders and an `up` vector with the heading
+removed. `sil_walkref_state()` reports the reference and the guards, `sil_set_start_hold(s)` sets the start hold,
+`sil_set_heading(1)` adds the heading hold and `sil_set_walkref(0)` gives the plain action map. The env still
+computes the reference for itself, for comparison only.
+
 ## C ABI (`firmware/host/sil.h` → `libctrl_sil.{dylib,so}`)
 
 ```c
@@ -162,8 +188,8 @@ JSON with per-joint `{bus_id, zero_steps, dir}`, plus the same three as flat
 joint-indexed arrays: an entry for every servo the policy drives, and at
 most one per bus servo; each lands on its servo's slot. The harness writes a **nominal** file (every zero
 2048, every `dir` +1, `obs::Calibration`'s default -- except a joint whose
-policy range does not fit the encoder around 2048, the shoulders' −90 … +200°,
-whose range is centred: zero 1422) and a **perturbed** one (random zeros
+policy range does not fit the encoder around 2048, the shoulders' −20 … +270°,
+whose range is centred: zero 626, so tick 2048 is at +125°) and a **perturbed** one (random zeros
 within ± 350 of those); the tests also build one
 with flipped directions. None of them is the as-built calibration, and none
 is meant to be: they are round-trip fixtures for a robot whose servos agree
@@ -190,6 +216,11 @@ The item numbers are cited from code.
    is logged, and with the gait clocks pinned together it must be tick
    quantisation only. Any larger divergence is a bug with a name, not a
    tolerance.
+   `test_sil_getup.py` does the same for the `v6ar` get-up on the direct path,
+   from the back and the front, and checks that without the reference it does
+   not stand up. `test_sil_walk.py` does it for the `v6arwalk` walk, and also
+   compares every goal with the env's own; run by hand it gives the
+   referee's scenarios on the firmware and on the Python policy.
 4. **Timing and watchdog semantics**: a skipped `sil_tick` (a simulated
    overrun) holds the last target, and a three-tick dropout does not fell the
    standing robot.
@@ -261,6 +292,27 @@ Numbered because code cites them.
    part); an encoder reports where the joint *is*. MuJoCo joint limits are
    soft, so a joint leaning on its stop sits past it, and the sensor path
    (`angle_to_steps(..., clamp_joint_range=False)`) must pass that through.
+5. **SIL cards made before 2026-12-30 shape the goals of a `--fw-shaper` run
+   twice**: 10 Hz in the library, then the run's own pole in the env. On
+   `robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24`
+   (8 Hz) the servos got their goals 56 ms behind the policy's targets, not 32,
+   and up to 15° from what the firmware wrote. Six scenarios of its card,
+   measured both ways on the card's own plant, seed-passes of 8:
+
+   | | line_1m | backward_1m | sidestep_L | stand_10s | push_gauntlet | reversal |
+   |---|---|---|---|---|---|---|
+   | shaped twice (the same counts as its old card) | 1 | 1 | 3 | 8 | 0 | 0 |
+   | shaped once | 0 | 2 | 1 | 8 | 0 | 0 |
+   | its Python card | 0 | 2 | 1 | 8 | 0 | 0 |
+
+   Every `scorecard_sil` of a run whose config.json has `fw_shaper_hz` above 0
+   is affected, 1646 on mira from 2026-11-09 to 2026-12-29: 1582 of the runs
+   `robot_legs_prec25` to `prec136`, 52 of `robot_v9_walk_*`, and 12 of the
+   get-ups `robot_getup_x1k` to `x6k` (these last also hid the recording, see
+   "The direct path"). Do not compare those cards with later ones. The Python
+   cards, the SIL parity tests, `eval_stand_arm.py --sil` (library shaper off)
+   and the runs trained without the shaper, the deployed walk16 among them,
+   are not.
 
 ## The twin behind the link
 

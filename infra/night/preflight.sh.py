@@ -11,11 +11,20 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
   1. job file parses to an arg list (comments/BRANCH stripped like night_run.sh)
   2. --out unique across queue/, queue/done/ and sim/runs/
   3. --init-from checkpoint exists in sim/runs/, or is the --out of an EARLIER queued job
-  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>)
+  4. --rise-ref npz exists and resolves as the env resolves it (sim/<name>); the same for
+     --walk-ref ('analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = sim/walk_ref_v6ar_v2.npz,
+     'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz,
+     'analytic5' = sim/walk_ref_v6ar_v5.npz, 'analytic6' = sim/walk_ref_v6ar_v6.npz,
+     'analytic7' = sim/walk_ref_v6ar_v7.npz, 'analytic8' = sim/walk_ref_v6ar_v8.npz,
+     'analytic9' = sim/walk_ref_v6ar_v9.npz; #417; --range-sensor / --range-sensor-set / --obs-range:
+     section 28, analytic8 and analytic9 need --range-sensor)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
-A BRANCH= job is checked (4, 5) in a checkout of THAT branch with its plant
+  6. train_mjx.py's own argument parser and build_env_kw take the job's args, started from
+     sim/mjx without PYTHONPATH as the runner starts it (2026-12-29: --supply-sag-ohm
+     passed 1-5 and died at launch on an import only a script run hits)
+A BRANCH= job is checked (4, 5, 6) in a checkout of THAT branch with its plant
 built (night/preflight-tree), because that is the tree the runner trains on
 (2026-12-18: main lacked a reference that the job's branch carried).
 CMD= jobs (2026-10-30): a distill job (infra/night_distill.sh <teacher>
@@ -115,8 +124,27 @@ import paths
 kw_robot["xml_path"] = paths.resolve_plant(kw["xml"])
 from env_mjx import BimoMJXEnv
 env = BimoMJXEnv(**kw_robot)
-print("OK nq=%d rise_secs=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None)))
+print("OK nq=%d rise_secs=%s obs=%d range_sensor=%s" % (env.mj_model.nq, getattr(env, "rise_secs", None), env.obs_size,
+                                                    getattr(env, "range_sensor", None) is not None))
 """
+
+
+# check 6; run with cwd sim/mjx, which `-c` puts first on sys.path as a script run would
+TRAIN_ARGS_TEST = ("import sys, train_mjx as t; "
+                   "t.build_env_kw(t.make_parser().parse_args(sys.argv[1:])); print('OK args')")
+
+
+def check_train_args(tree, tm_src, args):
+    """-> error ("" = ok): the job's args through the tree's own train_mjx.py, no GPU."""
+    if "def build_env_kw" not in tm_src or "def make_parser" not in tm_src:
+        return ""                       # an old branch without the two functions
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update(JAX_PLATFORMS="cpu", CUDA_VISIBLE_DEVICES="")
+    r = subprocess.run([VENV, "-c", TRAIN_ARGS_TEST, *args], capture_output=True, text=True,
+                       cwd=os.path.join(tree, "sim", "mjx"), env=env, timeout=600)
+    if r.returncode == 0 and "OK args" in r.stdout:
+        return ""
+    return "train_mjx.py REFUSES the args: " + ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1]
 
 
 MJX = "/home/claw/code/robot-mjx"
@@ -316,10 +344,32 @@ def check_job(jf, seen_outs, queued=None):
     # extra flags the env would reject without their dependencies
     if "--rise-ref-hold" in args and not npz:
         e["errors"].append("--rise-ref-hold requires --rise-ref")
+    # the analytic walking reference (#417): the npz as walk_ref_analytic.resolve_walk_ref finds it
+    wref = getopt("--walk-ref", args)
+    if wref:
+        named = {"analytic": "walk_ref_v6ar.npz", "analytic2": "walk_ref_v6ar_v2.npz",
+                 "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
+                 "analytic5": "walk_ref_v6ar_v5.npz", "analytic6": "walk_ref_v6ar_v6.npz",
+                 "analytic7": "walk_ref_v6ar_v7.npz", "analytic8": "walk_ref_v6ar_v8.npz",
+                 "analytic9": "walk_ref_v6ar_v9.npz"}
+        p = (os.path.join(tree, "sim", named[wref]) if wref in named else
+             wref if os.path.isabs(wref) else os.path.join(tree, "sim", wref))
+        if not os.path.exists(p):
+            e["errors"].append(f"missing --walk-ref npz {p}")
     for flag, needs in (("--w-rise-root", "--rise-ref"),
                         ("--rise-ref-residual", "--rise-ref"),
                         ("--rise-ref-s2", "--rise-ref"),
-                        ("--rise-ref-et", "--rise-ref")):
+                        ("--rise-ref-et", "--rise-ref"),
+                        ("--walk-ref-residual", "--walk-ref"),
+                        ("--walk-ref-residual-pitch", "--walk-ref-residual"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-residual-pitch"),
+                        ("--walk-ref-residual-pitch-react", "--walk-ref-feedback"),
+                        ("--zero-offset-rock-deg", "--zero-offset-deg"),
+                        ("--range-sensor-set", "--range-sensor"),
+                        ("--obs-range", "--range-sensor"),
+                        ("--zero-offset-rock-deg", "--zero-offset-rock-prob"),
+                        ("--zero-offset-rock-prob", "--zero-offset-rock-deg"),
+                        ("--walk-ref-feedback", "--walk-ref")):
         if flag in args and needs not in args:
             e["errors"].append(f"{flag} requires {needs}")
     # the Warp OOM at the 16th eval (convex_narrowphase, 229M of 300M steps): hit 3 times by
@@ -333,6 +383,63 @@ def check_job(jf, seen_outs, queued=None):
     if mirror > 0 and n_evals >= 16:
         e["errors"].append(f"--w-mirror-loss with --num-evals {n_evals}: add --num-evals 12 "
                            "(the 16th-eval Warp OOM, fixer.log 2026-11-09/11)")
+    # the policy's initial distribution (#417; train_mjx.policy_init_check): a fresh policy only,
+    # and a std above brax's min_std
+    if "--policy-init-std" in args:
+        try:
+            s_ = float(getopt("--policy-init-std", args))
+        except (TypeError, ValueError):
+            s_ = None
+        if s_ is None or not s_ > 0.001:
+            e["errors"].append("--policy-init-std: expected a std > 0.001")
+    if init and ("--policy-zero-init" in args or "--policy-init-std" in args):
+        e["errors"].append("--policy-zero-init / --policy-init-std shape a fresh policy; "
+                           "--init-from replaces it")
+    try:
+        tm_src = open(os.path.join(tree, "sim", "mjx", "train_mjx.py")).read()
+    except OSError:
+        tm_src = ""
+    for flag in ("--policy-zero-init", "--policy-init-std", "--w-residual", "--walk-ref-residual-pitch",
+                 "--walk-ref-residual-pitch-react", "--zero-offset-rock-deg", "--zero-offset-rock-prob",
+                 "--range-sensor", "--range-sensor-set", "--obs-range"):
+        if flag in args and f'"{flag}"' not in tm_src:
+            e["errors"].append(f"{flag}: not a flag of {tree}'s train_mjx.py (branch too old?)")
+    # #417 R7 / R8: the sagittal chain's residual scale, and its scale while v3's wall reaction is
+    # engaged; rad >= 0 (0 = those channels do nothing)
+    for flag in ("--walk-ref-residual-pitch", "--walk-ref-residual-pitch-react"):
+        if flag in args:
+            try:
+                ok_ = float(getopt(flag, args)) >= 0.0
+            except (TypeError, ValueError):
+                ok_ = False
+            if not ok_:
+                e["errors"].append(f"{flag}: expected a scale >= 0 (rad)")
+    # #417 R11: the per-leg calibration tilt adds to the zero-offset draw: R > 0, P in (0, 1], and the
+    # zero-offset range within the per-joint clip (3 deg)
+    if "--zero-offset-rock-deg" in args:
+        try:
+            r_, p_, z_ = (float(getopt(f, args)) for f in ("--zero-offset-rock-deg", "--zero-offset-rock-prob",
+                                                           "--zero-offset-deg"))
+            ok_ = r_ > 0.0 and 0.0 < p_ <= 1.0 and 0.0 < z_ <= 3.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--zero-offset-rock-deg R --zero-offset-rock-prob P: expected R > 0, P in (0, 1] "
+                               "and --zero-offset-deg in (0, 3]")
+    if "--walk-ref-residual-pitch-react" in args and wref and wref not in (
+            "analytic3", "analytic4", "analytic5", "analytic6", "analytic7", "analytic8", "analytic9"):
+        e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
+                           "--walk-ref analytic3, analytic4, analytic5, analytic6, analytic7, analytic8 or analytic9")
+    if wref in ("analytic8", "analytic9") and "--range-sensor" not in args:
+        e["errors"].append(f"--walk-ref {wref} requires --range-sensor (its wall reaction's second trigger; "
+                           "sections 28-29)")
+    if "--w-residual" in args:
+        try:
+            ok_ = float(getopt("--w-residual", args)) >= 0.0
+        except (TypeError, ValueError):
+            ok_ = False
+        if not ok_:
+            e["errors"].append("--w-residual: expected a weight >= 0")
     if e["errors"]:
         return e
     # 5) THE REAL TEST — construct the env on CPU with the recipe's kw
@@ -346,6 +453,13 @@ def check_job(jf, seen_outs, queued=None):
         except (IndexError, ValueError):
             return None
 
+    if "--zero-offset-rock-deg" in args:
+        # #417 R11: the env checks the option against the zero-offset range (built with both)
+        for flag, key in (("--zero-offset-deg", "zero_offset_deg"), ("--zero-offset-rock-deg", "zero_offset_rock_deg"),
+                          ("--zero-offset-rock-prob", "zero_offset_rock_prob")):
+            v = fget(flag, float)
+            if v is not None:
+                env_kw[key] = v
     if "--rise-ref-hold" in args:
         env_kw["rise_ref_hold"] = True
     if "--rise-ref-et-hold" in args:
@@ -363,16 +477,59 @@ def check_job(jf, seen_outs, queued=None):
         v = fget(flag, conv)
         if v:
             env_kw[key] = v
+    # the RSI phase window (train_mjx --rise-ref-rsi-window lo,hi): the env rejects one
+    # outside [0, 1] -- check it here, not at 22:00 (issue #417)
+    w = fget("--rise-ref-rsi-window", str)
+    if w:
+        try:
+            env_kw["rise_ref_rsi_window"] = [float(x) for x in w.split(",")]
+        except ValueError:
+            e["errors"].append(f"--rise-ref-rsi-window {w!r}: expected lo,hi")
+            return e
     for flag, key in (("--w-rise-ref", "w_rise_ref"), ("--w-rise-root", "w_rise_root")):
         v = fget(flag, float)
         if v:
             env_kw[key] = v
+    if wref:
+        # the env takes the reference, its residual map and its feedback at construction (it
+        # needs the gait clock, which the loco family turns on)
+        env_kw["walk_ref"] = wref
+        env_kw["gait_clock"] = True
+        r_ = fget("--walk-ref-residual", float)
+        if r_:
+            env_kw["walk_ref_residual"] = r_
+        rp_ = fget("--walk-ref-residual-pitch", float)
+        if rp_ is not None:
+            env_kw["walk_ref_residual_pitch"] = rp_     # #417 R7 (0 is a value, not off)
+        rr_ = fget("--walk-ref-residual-pitch-react", float)
+        if rr_ is not None:
+            env_kw["walk_ref_residual_pitch_react"] = rr_   # #417 R8 (0 is a value, not off)
+        if "--walk-ref-feedback" in args:
+            env_kw["walk_ref_feedback"] = True
+    w_res = fget("--w-residual", float)
+    if w_res:
+        env_kw["w_residual"] = w_res      # #417: the env takes it (an old checkout's TypeError shows here)
+    if "--range-sensor" in args:
+        # #417 section 28: the env parses the parameters (range_sensor.parse), so a bad key fails here
+        env_kw["range_sensor"] = fget("--range-sensor-set", str) or True
+    if "--obs-range" in args:
+        env_kw["obs_range"] = True
     f = fget("--joint-frictionloss", float)
     if f:
         env_kw["joint_frictionloss"] = f
     rng = fget("--joint-frictionloss-range", str)
     if rng:
         env_kw["joint_frictionloss_range"] = tuple(float(x) for x in rng.split(","))
+    # the torso DR (train_mjx --torso-mass-range / --torso-com-y / -z / -x, #417): the env
+    # constructor takes them, so a typo'd or unsupported one fails here, not at 22:00
+    for flag, key in (("--torso-mass-range", "torso_mass_range"), ("--torso-com-y", "torso_com_y"),
+                      ("--torso-com-z", "torso_com_z"), ("--torso-com-x", "torso_com_x")):
+        if flag in args:
+            v = fget(flag, float)
+            if v is None or v < 0:
+                e["errors"].append(f"{flag}: expected a number >= 0")
+                return e
+            env_kw[key] = v
     w = fget("--world", str)
     if w:
         # the lab world (#419): the env builds its geoms and spawn set from sim/worlds/<name>.json
@@ -394,6 +551,9 @@ def check_job(jf, seen_outs, queued=None):
         e["env"] = r.stdout.strip().splitlines()[-1]
         if e.get("env_note"):
             e["env"] += "; " + e["env_note"]
+        err = check_train_args(tree, tm_src, args)      # 6)
+        if err:
+            e["errors"].append(err)
         e["ok"] = not e["errors"]
     else:
         e["errors"].append("env CONSTRUCTION FAILED: " +

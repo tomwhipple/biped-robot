@@ -663,6 +663,27 @@ def test_lib_obs_matches_python(lib, nominal_env, py_act):
     assert d["train_action_err_max"] < 0.02, d
 
 
+@pytest.mark.parametrize("fw_hz", [8.0, 0.0])
+def test_one_shaper_on_a_shaped_run(fw_hz, lib, cfg, xml, eval_mod):
+    """A run trained through the shaper (fw_shaper_hz) has it in the env as well. Its goals must reach
+    the servos through one: the firmware's when the library shapes, the env's when it does not."""
+    env = eval_mod.make_env(dict(cfg, fw_shaper_hz=8.0, quantize_ticks=True), 12.0, True, xml)
+    assert env.fw_shaper_hz == 8.0
+    lib.set_shaper(fw_hz)
+    ad = H.SilActAdapter(lib, env, skip_ticks=(30, 31))
+    env.reset(seed=3)
+    env.set_command(0.3, 0, 0, 1, 0)
+    pol, gap = env._pi, []
+    for k in range(60):
+        env.step(ad(env._obs()))
+        want = [r for r in ad.rows if not r["skipped"]][-1]["target_rad"]     # the last goal ticks written
+        gap.append(float(np.max(np.abs(env.data.ctrl[pol] - want))))
+    if fw_hz:
+        assert max(gap) <= QUANTUM, f"the servos got goals up to {math.degrees(max(gap)):.1f} deg from the firmware's"
+    else:
+        assert max(gap) > math.radians(2.0), "raw goals should still pass the env's shaper"
+
+
 def test_referee_driver_feeds_training_stacking(nominal_env):
     """FIXED 2026-07-30 (this harness's finding): eval_precision.Driver used
     to re-read env._obs() at the top of each tick, prepending a duplicate of

@@ -24,7 +24,7 @@ arms (IDs 13–17) not fitted.
 The 17-joint port is done on the bus side and verified on the host (issue
 #81), and a policy that drives the arms deploys and runs in the SIL (#370).
 A 17-servo `pose` on the bench, the arms' calibration in the plant's frame,
-and an arm policy trained at the robot's stiffness remain (§8).
+and an arm policy's first run on the robot remain (§8).
 
 ## 1. Job description
 
@@ -138,8 +138,8 @@ yaw from the quaternion before taking `up`
 yaw, where every sim episode starts.
 
 Calibration is stored in NVS (§5.4) and is specific to how the board is
-mounted; the values below were measured on the prototype, and the robot's
-board mount will need its own.
+mounted; the values below were measured on the prototype unless they say
+otherwise.
 
 - **Gyro bias is not optional.** The untrimmed zero-rate offset is
   ~0.45 rad/s on x; against the 0.5/s filter gain that settles at about 64°
@@ -154,6 +154,11 @@ board mount will need its own.
   flipped 180° about the vertical; check any mount with a deliberate tilt.
   Leaning the body forward must give `projgrav.x` negative and `up.x`
   positive (`imu` prints both).
+  On the robot's earlier torso it measured `0.5402 0.4686 -0.4945 -0.4940`.
+  Torso v9 turns the board half round about the chip's z axis, which
+  **predicts** `0.4940 -0.4945 -0.4686 0.5402` (nominal `0.5 -0.5 -0.5 0.5`:
+  chip +X left, +Y down, +Z aft); not yet measured
+  ([the bench script](design-v6/2026-12-29-v9-bench-bringup.md)).
 - **Gyro scale** (`imu gscale x y z`, its own NVS record, unity when absent).
   The sensor x gyro over-reads by 18 % against the accelerometer's tilt;
   y and z by 2–3 %.
@@ -273,6 +278,8 @@ graph LR
 | `components/gaitplay/` | the gait track behind `track`: rolling keyframe queue, interpolation, stop/rest, the phase → support-state map (§5.6) | yes, plus the SIL harness `host/sil_gait.cpp` |
 | `components/fallguard/` | the one fall detector + pick-up rule both paths run (armed: 45 deg / 200 ms; bench: 30 deg / 100 ms; §5.6 "Fall guard") | yes, incl. the armed-to-bench hand-over |
 | `components/flailguard/` | the armed loop's judge of the POLICY: pose / rate / tilt / chatter (§5.6 "Flail guard") | yes, incl. a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`) |
+| `components/getup/` | a get-up policy trained around a recorded reference: plays the reference, makes the phase, and guards it until the robot stands (§5.9). Used only by a profile with a generated `obs/rise_ref.h` | yes, plus the plant through the SIL (`sim/sil/test_sil_getup.py`) |
+| `components/walkref/` | the analytic walking controller a walk policy corrects, the twin of `sim/walk_ref_analytic.py`, and the player that runs it (§5.10). Used only by a profile with a generated `obs/walk_ref.h` | yes, on recorded episodes, plus the plant through the SIL (`sim/sil/test_sil_walk.py`) |
 | `components/legodom/` | the leg odometry: planar pose from joint angles, fused yaw and hip load, the twin of `link/leg_odom.py`. Run by both loops on the servo read they already make, in images built with `LEG_ODOM=1` only (`main/leg_odom.h`; [the record](design-v6/2026-12-20-leg-odometry-on-board.md)) | yes, incl. the firmware's input path (`main/leg_odom_feed.h`) and the SIL walks |
 | `main/` | everything that touches ESP-IDF: tasks, UART/WiFi/NVS/SNTP, the CLI (file list in [firmware/README.md](../firmware/README.md)) | the plain-data halves of `cal_store` and `obs_dump` |
 
@@ -456,7 +463,9 @@ p += v dt
   its arm rows in the arms' home frame) migrates exactly for the legs and the
   neck, with the arms kept but not fitted, re-saved as v4. A version-1 blob, which
   carries no map, is adopted only if it equals the compiled as-built table
-  exactly; `cal migrate` is the manual path.
+  exactly; `cal migrate` is the manual path. A migrated or restored row whose
+  range crosses the encoder's 0/4095 seam is kept, named in the boot log, and
+  makes `home` and `run` refuse (§5.5).
 - **`main/asbuilt_cal.h`** holds that as-built table as a reference for the
   migration check, not as a default. NVS is the runtime source of truth.
   Change it and [servo-map.md](servo-map.md) in the same commit.
@@ -486,8 +495,11 @@ p += v dt
   in both modes, so `batt reset` is a request it applies on its next tick.
 - **One decision point.** `cmdMode()`, on the housekeeping task, decides every
   mode request: a typed `run`/`bench` and a wireless ARM edge alike. It
-  refuses `run` without an as-built calibration from NVS, or unless every
-  driven servo's position-loop gains read back as expected (§5.7), and
+  refuses `run` without an as-built calibration from NVS, unless every
+  driven servo's position-loop gains read back as expected (§5.7), or while
+  the calibration does not fit the body: a leg or neck joint whose range
+  crosses the encoder's seam, or that reads farther from home than its travel
+  allows (`main/cal_guard.h`; typed `run force` skips this one). It
   records its verdict in `g_arm_result`, which the `BENCH` beacon carries.
 - **Arming over the radio.** `ctrl` runs `linkproto::ArmLatch` on every
   drained frame in both modes and publishes each edge; housekeeping applies it
@@ -505,8 +517,9 @@ p += v dt
   `prev_action` stays raw. It is not in the SIL library, which has no
   bench → run handover.
 - **Home** (the wireless `HOME` edge, or typed `home`). Housekeeping benches
-  the loop, waits for the handover, then — refused without calibration or
-  while the pack guard holds torque off — enables torque and streams a
+  the loop, waits for the handover, then — refused without calibration,
+  while the pack guard holds torque off, or while the calibration does not
+  fit the body (the check `run` makes; typed `home force` skips it) — enables torque and streams a
   minimum-jerk move of every fitted servo to its home angle (`main/home_pose.h`:
   the calibrated zero, plant 0, for the legs and the neck; the arms folded,
   the elbows at −100°), clamped to the mechanical envelope (duration from
@@ -834,7 +847,8 @@ the latch and which path it came from; `fall off` / `fall autohome off` turn
 the bench guard / its autohome off (the armed latch is not switchable). Every
 step is a flight-recorder `fall` event (code 10: a = motion, b = fell / picked
 up / cleared), next to the `out` lines that say the same in words. A get-up
-policy (which works lying down) will need its own rule when it is deployed.
+policy, which works lying down, has its own rule until it stands (§5.9); from
+then on this one applies.
 
 **Flail guard** (`components/flailguard`, `flail`). The fall guard only fires
 once the torso is going over. On 2026-11-01 the first armed policy stand
@@ -853,7 +867,8 @@ guard judges the policy itself, every acting tick; any criterion trips:
 `flail stopgrace <ms>` (tether; 0..1000, 0 = off at every boot) makes `pose`,
 and only `pose`, wait for the end of a stop: after a walk command ends it is
 not judged while `standclock coast` is still finishing the step, for at most
-that long. The closing step holds a target over 15 deg for 0.3–0.4 s, so without
+that long. Walking pays the time back, ms for ms, so a dithering stick cannot
+hold the guard off. The closing step holds a target over 15 deg for 0.3–0.4 s, so without
 it a stop trips or not by where in the gait it lands. Evidence and limits:
 [stop-pose-guard](../experiments/policy/stop-pose-guard/2026-12-28-stop-pose-guard.md).
 
@@ -883,7 +898,9 @@ any bench fall; limp is never the flail guard's answer. `bench`, `release`,
 it held for a typed `home`. `flail` prints the limits and the holds since
 boot; `flail off` stops judging (for deliberate experiments only). The
 operator's soft stop runs the same hold. The SIL library does not mirror the
-guard (it is a hardware stop, and the sim's columns must not move).
+guard (it is a hardware stop, and the sim's columns must not move), except in
+a get-up build, where it judges the stand at the end (§5.9), and a walk around
+the walking reference (§5.10).
 
 ### 5.7 Position-loop gains (Plan B)
 
@@ -953,6 +970,92 @@ first tick after a reset).
 `pose` takes either 17 targets in servo-ID order or the policy's joints in
 policy order (the other servos are left alone);
 targets for servos that are not fitted are ignored.
+
+### 5.9 A get-up around a recorded reference
+
+A get-up run trained with `rise_ref_residual` does not command joint angles. Its
+action is a small correction on a recorded get-up:
+
+```
+target(t) = clip(reference(t) + residual × clip(action, ±1), stops)
+```
+
+`tools/gen_obs_spec.py` writes the recording into the profile as
+`obs/rise_ref.h` (joint angles and torso attitude, one frame per control tick)
+and `components/getup` plays it. The rest of the tick, from the shaper on, is
+the ordinary one. A build without that header compiles none of this. What
+differs from the other policies:
+
+- **Start.** The get-up starts at the tick torque comes on: at frame 0 lying on
+  the back, or at the frame where the recording lies face down, lying on the
+  front. "Lying" is the chest within 30° of straight up or down. From any other
+  pose the arm is refused before torque (`GET-UP refused`, `DISARMED_STOP`). A
+  limp ends the get-up; the next engage starts one afresh.
+- **Phase.** The policy reads its progress in command channel 5. The firmware
+  makes it, frame / frames, and it goes to 1 once the robot stands. The link's
+  command is ignored.
+- **Heading.** The policy was trained on the torso's z axis in the world frame.
+  The usual yaw-stripped `up` (§3, "The IMU") equals that only within 90° of
+  upright, and a get-up goes past it. So the heading is measured once, at the
+  start, and `up` is the raw vector turned into the trained start's heading.
+- **Standing.** `up_z` > 0.9 for 25 ticks in a row, at a frame where the
+  recording's pelvis is at standing height (the robot cannot measure its own).
+
+**Its guard.** Until the robot stands, three rules replace the fall guard. Any
+one ends the run exactly as a fall does (limp, `DISARMED_FALL`, the bench
+guard's pick-up rule), and the console says which (`GET-UP: ...`):
+
+| rule | limit |
+|---|---|
+| off the reference | gravity's direction in the torso more than 45° from the recording's at this frame, for 1 s without a break |
+| not up | not standing 2 s after the last frame |
+| joints not following | 4 or more policy joints at once more than 30° from the goals written on the tick before, for 1 s without a break |
+
+The third is for a robot that has lost its torque while it lies as the
+recording does: its attitude then fits, but its joints no longer move with the
+goals. It uses the positions the tick has just read, so it costs no bus time. It
+needs several joints, so that one dead servo or one joint held by the floor
+does not end a get-up that may still stand. A joint that does not answer is
+judged on its last reading for 200 ms and counts as off its goal after that:
+lost feedback ends the get-up, it never hides a failure.
+
+Once it stands, the fall guard applies. The flail guard applies from the
+last frame on, and compares against the recording's last pose, not the walking
+stand. Evidence and margins:
+[the record](design-v6/2026-12-29-getup-firmware.md).
+
+### 5.10 A walk around the walking reference
+
+A walking run trained with `walk_ref_residual` corrects a walking controller:
+
+```
+target(t) = clip(controller(command, phase, sensors) + scale × clip(action, ±1), stops)
+```
+
+`components/walkref` is that controller (`analytic7`), and `walkref::Player` runs it for one policy. The scale is
+0.05 rad on hip pitch, knee and ankle, 0.15 rad on the other joints. The rest of the tick, from the shaper on, is
+the ordinary one. `tools/gen_obs_spec.py` writes `obs/walk_ref.h` into the profile of such a run; a build
+without that header compiles none of this. `make deploy` accepts a run only if every setting of its reference is
+the one played here (`WALK_REF` in `tools/policy_profile.py`).
+
+- **Clock.** The policy and the controller both get the phase from before this tick's advance, as in training. The
+  build boots with the run's shaper rate and with the clock coasting to rest at a stand.
+- **Inputs.** The command the policy observes, the IMU's `up` (heading removed) and gyro, both shoulder encoders
+  (an arm pushed off its rest is a wall), and the leg servos' goal less reading (the stand calibration). A
+  shoulder that has not answered for 10 ticks turns the wall reaction off; a missing leg reply holds the
+  calibration for that tick. The range reading is always "nothing near": no sensor is fitted.
+- **Start.** During the takeover ramp the controller stands, and shoulders and calibration are ignored. The
+  command then stays 0 for 1.2 s more. An arm or a limp starts everything afresh, ramp included.
+- **Stop.** Command 0: the controller finishes its step and centres the sway, within about 0.9 s.
+- **Wall reaction.** It backs off and turns away whatever the command says, and the heading hold lets go
+  meanwhile.
+- **Guards.** The fall and flail guards apply as for any walk. The flail guard's stand pose is the controller's own
+  stand, and the pose counts only once the controller is standing. An E-stop, a soft stop and `home` work as
+  before.
+
+`walkref` on the USB console prints the state, `walkref time` the tick time, and `walkref zero on` (from the bench)
+plays the controller without the policy's correction. Results and what the bench must check first:
+[the record](design-v6/2026-12-30-walk-firmware.md).
 
 ## 6. Fitting the network
 
@@ -1187,18 +1290,16 @@ joint all look the same from outside. `obsdump` measures them.
     build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
     the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
     measured) the worst tick comes to ~15.6 ms of the 20. The profile
-    carries an untrained test net. The arms' calibration and envelope rows
+    carries the forward get-up `robot_getup_x4k_s128r24an3` (§5.9), never run
+    on the robot. The arms' calibration and envelope rows
     are in the plant's frame, which the policy commands, and `home` folds
     the arms to their home angle (`main/home_pose.h`; #368), so
     `mech_envelope.h` accepts the arm policy range. What still keeps an arm
     policy off the robot:
-    - **the arms' stiffness** (`servo_gains.h`, compile time): every get-up
-      run so far trained the neck and arms at 1x; the robot's are STS3215s
-      at P 32, 2.8x. The `asbuilt` preset covers them since 2026-11-29;
     - **the shoulders' encoder** (the robot's calibration): the 290 deg
       shoulder policy range fits the encoder only with the zero off-centre,
       and the shoulders' home angle is an estimate (servo-map.md §3.2).
-    The w19k get-up student runs the SIL column through the firmware's
-    path all the same ([training.md](training.md) §9);
+    The forward get-up stands up in the SIL all the same
+    ([training.md](training.md) §9);
   - the Plan B gain values (#73) in `main/servo_gains.h`;
   - the bench tools in `tools/` that hard-code the prototype's calibration.

@@ -336,6 +336,10 @@ def main():
     if cfg.get("action_map") != "full":
         raise SystemExit("this exporter targets action_map='full' only "
                          f"(config says {cfg.get('action_map')!r})")
+    # --no-golden is the SIL referee's export (a .silw only); with the goldens
+    # it is `make policy` building a set for the firmware.
+    if not args.no_golden:
+        policy_profile.refuse_reference_residual(cfg, run_name)
     if not cfg.get("imu_obs"):
         raise SystemExit("config imu_obs is false; the firmware zeroes "
                          "linvel+height and would diverge")

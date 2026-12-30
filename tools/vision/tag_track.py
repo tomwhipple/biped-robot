@@ -63,7 +63,8 @@ class Tracker:
     def calibrate(self, frames_dets, f=None):
         """frames_dets: detection dicts of frames showing the board. Sets K and the board
         pose; returns a report dict (None if no frame shows >= 2 board tags)."""
-        good = [d for d in frames_dets if len([i for i in d if str(i) in self.cfg["board"]["tags"]]) >= 2]
+        need = self.cfg.get("min_board_tags", 2)       # 1 (one lab reference tag) only with a known camera.f_px
+        good = [d for d in frames_dets if len([i for i in d if str(i) in self.cfg["board"]["tags"]]) >= need]
         if not good:
             return None
         if self.cfg["board"].get("layout") == "auto_end":
@@ -270,7 +271,10 @@ class Tracker:
                 Rbt, tbt = self._to_board(R_ct, t_ct)
                 Rb = Rbt @ Rm.T
                 tb = tbt - Rb @ tm
-                if Rb[2, 2] < 0.2:              # robot is not upside down / on its side
+                if cfg.get("free_attitude"):
+                    if not -30.0 <= tb[2] <= 700.0:     # the torso origin is above the floor, whatever its attitude
+                        continue
+                elif Rb[2, 2] < 0.2:            # robot is not upside down / on its side
                     continue
                 opts.append((Rb, tb, err))
             if opts:
@@ -285,6 +289,8 @@ class Tracker:
             pose_out = dict(x_mm=float(tb[0]), y_mm=float(tb[1]), z_mm=float(tb[2]), heading_deg=float(hd),
                             pitch_deg=float(pt), roll_deg=float(rl * cfg["roll_sign"]),
                             used_tags=used, **sigma)
+            if cfg.get("free_attitude"):     # lying down, Euler angles are at their singularity: keep the matrix too
+                pose_out["R"] = [[round(float(v), 6) for v in row] for row in Rb]
             self._last, self._last_t = pose_out, t
             res.update(pose_out, stale=False, stale_s=0.0)
         elif self._last is not None and t is not None and self._last_t is not None:
@@ -324,15 +330,23 @@ class Tracker:
         import itertools
         from scipy.optimize import least_squares
         cfg = self.cfg
-        prior = cfg.get("tilt_prior_deg", 15.0)
+        free = bool(cfg.get("free_attitude"))
+        prior = 0.0 if free else cfg.get("tilt_prior_deg", 15.0)
         sig_px = cfg.get("corner_sigma_px", 0.5)
         tags = []
         for c in cands:
             e = cfg["robot"]["tags"][str(c["id"])]
             tags.append((G.tag_corners_local(e["size"]), *G.robot_tag_pose(e), c["corners"]))
 
+        R0 = [np.eye(3)]       # free attitude: p[3:] is a small rotation (deg) on top of R0, no singularity
+
+        def rot(p):
+            if free:
+                return R0[0] @ cv2.Rodrigues(np.radians(p[3:6]))[0]
+            return G.board_R_from_euler(p[3], p[4], p[5])
+
         def model(p):
-            Rb = G.board_R_from_euler(p[3], p[4], p[5])
+            Rb = rot(p)
             res = []
             for obj, Rm, tm, img in tags:
                 P = (obj @ (Rb @ Rm).T) + Rb @ tm + p[:3]
@@ -349,32 +363,37 @@ class Tracker:
             sel = [c["opts"][k] for c, k in zip(cands, combo)]
             R = G.rot_mean([s[0] for s in sel])
             t0 = np.mean([s[1] for s in sel], axis=0)
-            hd, pt, rl = G.euler_from_board_R(R)
-            sol = least_squares(resid, [*t0, hd, pt, rl], method="lm", x_scale=[10, 10, 10, 2, 2, 2])
+            R0[0] = R
+            a0 = (0.0, 0.0, 0.0) if free else G.euler_from_board_R(R)
+            sol = least_squares(resid, [*t0, *a0], method="lm", x_scale=[10, 10, 10, 2, 2, 2])
+            sol.R = rot(sol.x)
+            if free and not -30.0 <= sol.x[2] <= 700.0:
+                continue
             sols.append(sol)
             if best is None or sol.cost < best.cost:
                 best = sol
+        if best is None:
+            return None
         near = [s for s in sols if 2 * (s.cost - best.cost) < 9.0]       # fit about as well as the best
         resolved = False
         if len(near) > 1 and self._fresh:
             Rl = G.board_R_from_euler(self._last["heading_deg"], self._last["pitch_deg"],
                                       self._last["roll_deg"] * cfg["roll_sign"])
-            cont = min(near, key=lambda s: _angle(G.board_R_from_euler(*s.x[3:]), Rl))
-            resolved = cont is not best and _angle(G.board_R_from_euler(*cont.x[3:]),
-                                                   G.board_R_from_euler(*best.x[3:])) > 10
+            cont = min(near, key=lambda s: _angle(s.R, Rl))
+            resolved = cont is not best and _angle(cont.R, best.R) > 10
             best = cont
         p = best.x
         # a clearly different second solution that fits almost as well = ambiguous pose
-        Rbest = G.board_R_from_euler(*p[3:])
-        alts = [s for s in sols if _angle(G.board_R_from_euler(*s.x[3:]), Rbest) > 10]
+        alts = [s for s in sols if _angle(s.R, best.R) > 10]
         d_chi2 = float(2 * (min(s.cost for s in alts) - best.cost)) if alts else float("inf")
-        Rb = G.board_R_from_euler(p[3], p[4], p[5])
+        Rb = best.R
         # data-only uncertainty of the angles (what the corners alone say)
         J = best.jac[:-2] if prior else best.jac
         try:
             cov = np.linalg.pinv(J.T @ J)
             sd = np.sqrt(np.abs(np.diag(cov)))
-            sigma = dict(heading_sigma_deg=float(sd[3]), pitch_sigma_deg=float(sd[4]), roll_sigma_deg=float(sd[5]))
+            keys = ("rot_x", "rot_y", "rot_z") if free else ("heading", "pitch", "roll")
+            sigma = {f"{k}_sigma_deg": float(v) for k, v in zip(keys, sd[3:6])}
         except np.linalg.LinAlgError:
             sigma = {}
         sigma["alt_dchi2"] = None if np.isinf(d_chi2) else d_chi2

@@ -1,0 +1,94 @@
+# 2026-12-18 20:05, branch sim/walk-v9 at 0bb67f79 + working tree (worktree robot-walk-v9, mira, CPU only,
+# SIM_WORKERS=1). Driver: sim/walk_v9_study.py analytic
+# Body sensitivity of the open-loop walk, analytic (no dynamics): (a) the lateral sway and single-support
+# statics at the walk's first step, (b) the inverted-pendulum and torso-pitch time scales vs the RL recipe's
+# gait clock (0.7-0.8 Hz), (c) design_gates Gate A on the plant XMLs instead of the generator body.
+# Plants: legs /home/claw/code/robot-walk-v9/build/v6/sim/bimo_biped_v6legs_meas_sole.xml; v8 armed /home/claw/code/robot/build/v6/sim/bimo_biped_v6ar_meas.xml (main, 2026-11-30); v9 armed /home/claw/code/robot-walk-v9/build/v6/sim/bimo_biped_v6ar_meas.xml.
+== (a) lateral sway and single-support statics: the first step of static_gait.walk_timeline (stance L, the R foot
+   at mid-swing: lift 40 mm, step 60 mm, crouch 20 mm, bias_y -5 mm: solve_pelvis aims the CoM 5 mm inboard of the
+   stance ANKLE-ROLL line, y = 0 of the foot frame -- i.e. 23.5 mm inboard of the sole centreline);
+   'own' = pelvis shift solved on that plant (arms at rest), 'cmd' = the shift the walk commands (solved on the
+   generator's DesignParams() body, the same for every plant). CoM y from the sole centreline (+ outboard), and its
+   distance to the sole's inner / outer edge (sole 84 mm wide, centreline +18.5 mm outboard of the ankle); torques = gravity statics, |N*m|.
+   plant      shift   y mm  hroll  CoM y  inner  outer  margin st hroll  %3250  %3215 st aroll st hpitch  st knee st ankle sw hroll M_above h_above  +3deg
+   legs       own     56.4  -10.4  -23.5   18.5   65.5    18.5    0.788    17%    29%    0.095     0.081    0.367    0.137    0.162   1.108   -29.3 -0.017
+   legs       cmd     53.0   -9.8  -25.7   16.3   67.7    16.3    0.779    17%    29%    0.128     0.072    0.362    0.174    0.153   1.108   -29.4 -0.017
+   v8 armed   own     46.1   -8.5  -23.5   18.5   65.5    18.5    1.150    25%    42%    0.143     0.060    0.752    0.232    0.136   2.082    24.6  0.026
+   v8 armed   cmd     53.0   -9.8  -18.1   23.9   60.1    23.9    1.168    26%    43%    0.011     0.061    0.727    0.218    0.153   2.082    24.6  0.026
+   v9 armed   own     46.5   -8.6  -23.5   18.5   65.5    18.5    1.167    26%    43%    0.144     0.097    0.738    0.234    0.136   2.099    42.8  0.046
+   v9 armed   cmd     53.0   -9.8  -18.4   23.6   60.4    23.6    1.184    26%    44%    0.018     0.094    0.700    0.252    0.153   2.099    42.8  0.046
+   stall at 11.1 V: STS3250 4.53 N*m (the robot's hip rolls), STS3215 2.72 N*m.
+   +3deg = the extra stance hip-roll torque if the carried mass leans 3 deg (the roll play) about the hip-roll axis:
+   M_above * g * h_above * sin 3 deg -- where the CoM HEIGHT enters the hip-roll load (the static load at a level
+   torso is M_above * g * lever and does not depend on height).
+
+== (b) single-support inverted pendulum and the torso pitch mode
+   T_c = sqrt(h/g) (point mass at the CoM height over the sole); f_c = 1/(2 pi T_c); physical pendulum about the
+   sole: T_p = sqrt((Iyy_com + m h^2)/(m g h)). Gait clock 0.7-0.8 Hz: one step (half a cycle) 0.714-0.625 s;
+   e-folds per step = half-period / T_c (how far an uncorrected lean grows over one step: e^(that)).
+   torso pitch mode: the upper body (above the hip-pitch axis) on the hip-pitch servos' P stiffness, kp 12 N*m/rad
+   per STS3215 (walker_env, kp_scale 1 on the hip pitch in every set): f = sqrt((n kp - M g h)/I_hip) / 2 pi,
+   n = 2 servos (double support) or 1 (single support).
+   plant      pose       m kg   h mm  T_c s f_c Hz  T_p s  e/0.714  e/0.625 upP kg  hP mm  IP g m2  f2 Hz  f1 Hz
+   legs       straight  1.508  255.4  0.161   0.99  0.192     4.43     3.87  0.766   99.8     9.24   7.98   5.55
+   legs       crouch20  1.508  242.5  0.157   1.01  0.187     4.54     3.98  0.766   99.8     9.24   7.98   5.55
+   v8 armed   straight  2.482  324.9  0.182   0.87  0.203     3.92     3.43  1.740  120.1    32.96   4.11   2.77
+   v8 armed   crouch20  2.482  309.2  0.178   0.90  0.199     4.02     3.52  1.740  120.1    32.96   4.11   2.77
+   v9 armed   straight  2.499  340.5  0.186   0.85  0.209     3.83     3.35  1.757  141.4    44.85   3.49   2.32
+   v9 armed   crouch20  2.499  324.7  0.182   0.87  0.204     3.92     3.44  1.757  141.4    44.85   3.49   2.32
+
+== (c) design_gates Gate A evaluated on the plant XMLs (v6_kin.load swapped for the XML and v6_kin.set_pose for
+   pose_rest, which keeps the arms at their folded rest; design_gates itself and its pinned DesignParams() default
+   are untouched -- the first block is the pinned default exactly as `design_gates.py` runs it, for reference)
+-- generator default DesignParams() (the pinned gate)
+   == Gate A  hip_sep 84  thigh 110  shank 110  d_ankle 58  foot 130x84  knee fwd  torso v7 (Pi 4B + head)  yaw axis 391 mm, deck top 470 mm  mass 1.650 kg  CoM z 0.293
+     A1 shift (both soles flat): pelvis y*  60.2 mm  hip roll -11.1 deg  ankle roll  11.1  CoM margin in L sole  23.5 mm  double-support margin along the path >= 56.9 mm  limits ok  self-contacts 0
+     A2 lifted (pelvis y 60.0 mm):
+        lift       margin  23.4 mm  clearance 30.0 mm  hip roll -11.0  limits ok  contacts 0  q [0.0, -11.0, -20.7, -41.4, -20.7, 11.0, 0.0, -12.2, -36.7, -73.4, -36.7, 12.2]
+        mid_swing  margin  23.5 mm  clearance 30.0 mm  hip roll -11.0  limits ok  contacts 0  q [0.0, -11.0, -20.7, -41.4, -20.7, 11.0, 0.0, -12.2, -45.2, -71.1, -25.9, 12.2]
+        fore       margin  23.6 mm  clearance 30.0 mm  hip roll -11.0  limits ok  contacts 0  q [0.0, -11.0, -20.7, -41.4, -20.7, 11.0, 0.0, -12.2, -50.9, -64.2, -13.3, 12.2]
+        lift_5cm   margin  23.4 mm  clearance 50.0 mm  hip roll -11.0  limits VIOLATED  contacts 0  q [0.0, -11.0, -20.7, -41.4, -20.7, 11.0, 0.0, -13.1, -44.5, -89.0, -44.5, 13.1]
+     A3 best one-foot margin 38.6 mm at pelvis y 77.0 mm, drop 40 mm, swing h 40 dy +20 dx +60 (hip roll -15.0)
+     A4 split stance 6 cm: hull margin 63.7 mm  limits ok
+     A5 level-sole crouch depth 50 mm
+     => Gate A PASS
+   [summary] mass 1.650 kg, CoM z 293.5 mm, A1 y* 60.2 mm hip roll -11.1 deg, A2 y_lift 60.0 mm mid-swing margin 23.5 mm, A3 best 38.6 mm, A5 crouch 50 mm, A PASS
+-- legs: /home/claw/code/robot-walk-v9/build/v6/sim/bimo_biped_v6legs_meas_sole.xml
+   == Gate A  hip_sep 84  thigh 110  shank 110  d_ankle 58  foot 130x84  knee fwd  torso v7 (control board only: no pack, Pi, head)  yaw axis 391 mm, deck top 470 mm  mass 1.508 kg  CoM z 0.255
+     A1 shift (both soles flat): pelvis y*  64.2 mm  hip roll -11.8 deg  ankle roll  11.8  CoM margin in L sole  23.5 mm  double-support margin along the path >= 54.8 mm  limits ok  self-contacts 0
+     A2 lifted (pelvis y 64.0 mm):
+        lift       margin  23.4 mm  clearance 30.0 mm  hip roll -11.7  limits ok  contacts 0  q [0.0, -11.7, -20.1, -40.2, -20.1, 11.7, 0.0, -13.0, -36.3, -72.6, -36.3, 13.0]
+        mid_swing  margin  23.5 mm  clearance 30.0 mm  hip roll -11.7  limits ok  contacts 0  q [0.0, -11.7, -20.1, -40.2, -20.1, 11.7, 0.0, -13.0, -44.8, -70.4, -25.6, 13.0]
+        fore       margin  23.6 mm  clearance 30.0 mm  hip roll -11.7  limits ok  contacts 0  q [0.0, -11.7, -20.1, -40.2, -20.1, 11.7, 0.0, -13.0, -50.4, -63.4, -13.0, 13.0]
+        lift_5cm   margin  23.4 mm  clearance 50.0 mm  hip roll -11.7  limits ok  contacts 0  q [0.0, -11.7, -20.1, -40.2, -20.1, 11.7, 0.0, -13.9, -44.2, -88.3, -44.2, 13.9]
+     A3 best one-foot margin 35.7 mm at pelvis y 77.0 mm, drop 40 mm, swing h 40 dy +20 dx +60 (hip roll -15.0)
+     A4 split stance 6 cm: hull margin 66.3 mm  limits ok
+     A5 level-sole crouch depth 130 mm
+     => Gate A PASS
+   [summary] mass 1.508 kg, CoM z 255.4 mm, A1 y* 64.2 mm hip roll -11.8 deg, A2 y_lift 64.0 mm mid-swing margin 23.5 mm, A3 best 35.7 mm, A5 crouch 130 mm, A PASS
+-- v8 armed: /home/claw/code/robot/build/v6/sim/bimo_biped_v6ar_meas.xml
+   == Gate A  hip_sep 84  thigh 110  shank 110  d_ankle 58  foot 130x84  knee fwd  torso v7 (Pi 4B + head)  yaw axis 391 mm, deck top 470 mm  mass 2.482 kg  CoM z 0.325
+     A1 shift (both soles flat): pelvis y*  52.5 mm  hip roll  -9.7 deg  ankle roll   9.7  CoM margin in L sole  23.5 mm  double-support margin along the path >= 57.1 mm  limits ok  self-contacts 0
+     A2 lifted (pelvis y 52.4 mm):
+        lift       margin  23.4 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.7, -43.4, -21.7, 9.7, 0.0, -10.7, -37.3, -74.7, -37.3, 10.7]
+        mid_swing  margin  23.5 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.7, -43.4, -21.7, 9.7, 0.0, -10.7, -46.0, -72.5, -26.5, 10.7]
+        fore       margin  23.5 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.7, -43.4, -21.7, 9.7, 0.0, -10.7, -51.7, -65.6, -13.9, 10.7]
+        lift_5cm   margin  23.4 mm  clearance 50.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.7, -43.4, -21.7, 9.7, 0.0, -11.5, -45.1, -90.2, -45.1, 11.5]
+     A3 best one-foot margin 42.0 mm at pelvis y 77.0 mm, drop 40 mm, swing h 40 dy -10 dx +60 (hip roll -15.0)
+     A4 split stance 6 cm: hull margin 63.4 mm  limits ok
+     A5 level-sole crouch depth 130 mm
+     => Gate A PASS
+   [summary] mass 2.482 kg, CoM z 324.9 mm, A1 y* 52.5 mm hip roll -9.7 deg, A2 y_lift 52.4 mm mid-swing margin 23.5 mm, A3 best 42.0 mm, A5 crouch 130 mm, A PASS
+-- v9 armed: /home/claw/code/robot-walk-v9/build/v6/sim/bimo_biped_v6ar_meas.xml
+   == Gate A  hip_sep 84  thigh 110  shank 110  d_ankle 58  foot 130x84  knee fwd  torso v7 (Pi 4B + head)  yaw axis 391 mm, deck top 470 mm  mass 2.499 kg  CoM z 0.340
+     A1 shift (both soles flat): pelvis y*  52.8 mm  hip roll  -9.7 deg  ankle roll   9.7  CoM margin in L sole  23.5 mm  double-support margin along the path >= 58.5 mm  limits ok  self-contacts 0
+     A2 lifted (pelvis y 52.8 mm):
+        lift       margin  23.4 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.6, -43.3, -21.6, 9.7, 0.0, -10.7, -37.3, -74.6, -37.3, 10.7]
+        mid_swing  margin  23.5 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.6, -43.3, -21.6, 9.7, 0.0, -10.7, -45.9, -72.4, -26.5, 10.7]
+        fore       margin  23.5 mm  clearance 30.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.6, -43.3, -21.6, 9.7, 0.0, -10.7, -51.7, -65.6, -13.9, 10.7]
+        lift_5cm   margin  23.4 mm  clearance 50.0 mm  hip roll  -9.7  limits ok  contacts 0  q [0.0, -9.7, -21.6, -43.3, -21.6, 9.7, 0.0, -11.6, -45.1, -90.2, -45.1, 11.6]
+     A3 best one-foot margin 41.9 mm at pelvis y 74.5 mm, drop 40 mm, swing h 40 dy +10 dx +60 (hip roll -14.5)
+     A4 split stance 6 cm: hull margin 64.8 mm  limits ok
+     A5 level-sole crouch depth 130 mm
+     => Gate A PASS
+   [summary] mass 2.499 kg, CoM z 340.5 mm, A1 y* 52.8 mm hip roll -9.7 deg, A2 y_lift 52.8 mm mid-swing margin 23.5 mm, A3 best 41.9 mm, A5 crouch 130 mm, A PASS

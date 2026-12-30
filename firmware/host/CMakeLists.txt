@@ -58,9 +58,11 @@ include_directories(
     ${COMPONENTS}/battguard/include
     ${COMPONENTS}/fallguard/include
     ${COMPONENTS}/flailguard/include
+    ${COMPONENTS}/getup/include
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
     ${COMPONENTS}/legodom/include
+    ${COMPONENTS}/walkref/include
     ${COMPONENTS}/balance/include
     ${COMPONENTS}/gaitplay/include
     ${COMPONENTS}/flightrec/include
@@ -130,6 +132,8 @@ bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cp
 
 bimo_test(test_flailguard test_flailguard.cpp ${COMPONENTS}/flailguard/flailguard.cpp)
 
+bimo_test(test_getup test_getup.cpp ${COMPONENTS}/getup/getup.cpp ${COMPONENTS}/imu/imu.cpp)
+
 bimo_test(test_railguard test_railguard.cpp ${COMPONENTS}/railguard/railguard.cpp)
 
 bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
@@ -138,6 +142,14 @@ bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
 bimo_test(test_legodom test_legodom.cpp ${COMPONENTS}/obs/actuation.cpp
           ${COMPONENTS}/imu/imu.cpp ${COMPONENTS}/imu/fusion.cpp
           ${COMPONENTS}/linkproto/protocol.cpp ${COMPONENTS}/linkproto/leg_pose.cpp)
+
+# The analytic walking reference (analytic9; analytic7 without the range), replayed against the Python's
+# golden traces (vectors/walkref_golden.bin, vectors/walkref_golden_v9.bin, tools/gen_walkref_golden.py)
+bimo_test(test_walkref test_walkref.cpp walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp
+          ${COMPONENTS}/walkref/player.cpp)
+target_compile_definitions(test_walkref PRIVATE
+    WALKREF_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/vectors/walkref_golden.bin"
+    WALKREF_GOLDEN_V9="${CMAKE_CURRENT_SOURCE_DIR}/vectors/walkref_golden_v9.bin")
 
 # The flight recorder's wire format, against vectors from tools/flightrec.py.
 bimo_test(test_flightrec test_flightrec.cpp ${COMPONENTS}/flightrec/record.cpp)
@@ -172,7 +184,13 @@ set(SIL_DEPS ${COMPONENTS}/obs/assembler.cpp
              ${COMPONENTS}/gaitplay/track.cpp
              ${COMPONENTS}/gaitplay/lift_gate.cpp
              ${COMPONENTS}/linkproto/protocol.cpp
-             ${COMPONENTS}/linkproto/leg_pose.cpp)
+             ${COMPONENTS}/linkproto/leg_pose.cpp
+             ${COMPONENTS}/imu/imu.cpp
+             ${COMPONENTS}/getup/getup.cpp
+             ${COMPONENTS}/walkref/walkref.cpp
+             ${COMPONENTS}/walkref/player.cpp
+             ${COMPONENTS}/fallguard/fallguard.cpp
+             ${COMPONENTS}/flailguard/flailguard.cpp)
 
 bimo_test(test_sil test_sil.cpp ${SIL_SRC} ${SIL_DEPS})
 bimo_test(test_sil_golden test_sil_golden.cpp
@@ -197,6 +215,13 @@ set_target_properties(ctrl_sil PROPERTIES
                       POSITION_INDEPENDENT_CODE ON
                       OUTPUT_NAME ctrl_sil)
 add_custom_target(sil DEPENDS ctrl_sil)
+
+# The walking reference alone behind a C ABI (walkref_sil.cpp; tools/walkref_sil_compare.py runs the CPU
+# referee's walk_ref through it). No sanitizers, for the reason above.
+add_library(walkref_sil SHARED ${CMAKE_CURRENT_SOURCE_DIR}/walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp)
+set_target_properties(walkref_sil PROPERTIES
+                      POSITION_INDEPENDENT_CODE ON
+                      OUTPUT_NAME walkref_sil)
 
 # The operator's console (link/tui.cpp) -- the firmware's own linkproto plus
 # ncurses; a tool, so no sanitizers. Optional: skipped where curses is absent.

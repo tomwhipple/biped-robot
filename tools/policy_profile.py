@@ -17,6 +17,8 @@ What is committed is each set's INPUTS, never its generated files:
 `make policy` generates every set into build/policy/<set>/ (gitignored):
 
     obs/obs_spec.h                 tools/gen_obs_spec.py
+    obs/rise_ref.h                 (a run around a recorded get-up only)
+    obs/walk_ref.h                 (a run around the walking reference only)
     vectors/obs_vectors.h
     linkproto/cmd_envelope.{h,py}  tools/gen_envelope.py
     vectors/cmd_envelope_vectors.h
@@ -42,6 +44,7 @@ or the command envelope (link/protocol.py) follows $BIMO_POLICY.
                                        [--cmd-slew vx,vy,wz]
 """
 import argparse
+import json
 import os
 import re
 import shutil
@@ -93,13 +96,15 @@ def set_dir(profile=None):
 
 
 def files(profile=None):
-    """{spec_h, weights_h, obs_vectors_h, policy_vectors_h, golden_dir,
+    """{spec_h, weights_h, rise_ref_h, walk_ref_h, obs_vectors_h, policy_vectors_h, golden_dir,
     weights_dir, envelope_h, envelope_py, envelope_vectors_h}: where `make
     policy` writes the set (build/policy/<set>/)."""
     d = set_dir(profile)
     return dict(
         spec_h=os.path.join(d, "obs", "obs_spec.h"),
         weights_h=os.path.join(d, "policy", "weights.h"),
+        rise_ref_h=os.path.join(d, "obs", "rise_ref.h"),   # only a run around a recorded get-up
+        walk_ref_h=os.path.join(d, "obs", "walk_ref.h"),   # only a walk around the reference
         obs_vectors_h=os.path.join(d, "vectors", "obs_vectors.h"),
         policy_vectors_h=os.path.join(d, "vectors", "policy_vectors.h"),
         envelope_h=os.path.join(d, "linkproto", "cmd_envelope.h"),
@@ -187,6 +192,98 @@ def guard_lines(profile, what):
 
 
 # ---------------------------------------------------------------------
+#  runs the firmware cannot drive
+# ---------------------------------------------------------------------
+# A run with one of these trained as reference(t) + residual * action
+# (walker_env._action_to_ctrl). The firmware plays a get-up's reference
+# (components/getup) under the hold contract (rise_ref_hold: play once, hold the
+# last frame), and one walking reference (components/walkref) on exactly the
+# settings of WALK_REF. For any other it would apply the full-range map
+# (obs::actionToAngles): a different motion (#454). SIL does not show it for
+# those: its harness turns the firmware's angles back into an action and the env
+# adds the reference.
+REFERENCE_RESIDUALS = ("rise_ref_residual", "walk_ref_residual")
+SIL_ONLY_ENV = "BIMO_SIL_ONLY"
+
+# What components/walkref plays: controller analytic7 (with no range sensor
+# fitted, analytic9 is that; a run configured for analytic9 counts on one), its
+# IMU feedback on, and the residual map of walkref/params.h. A key a config
+# leaves out has the value the env gives it. walkref/deployed.h checks the
+# generated numbers against params.h again at compile time.
+WALK_REF = {
+    "walk_ref": "analytic7",
+    "walk_ref_residual": 0.15,
+    "walk_ref_residual_pitch": 0.05,
+    "walk_ref_residual_pitch_react": None,
+    "walk_ref_feedback": True,
+    "gait_clock": True,
+    "speed_clock": False,
+    "clock_stand_freeze": False,
+    "cmd_stand_band": 0.05,
+    "ext_cmd": True,
+    "stance_trim": False,
+    "fw_limit": None,
+}
+WALK_REF_UNSET = {"cmd_stand_band": 0.05}     # the env's value for a key set to None
+
+
+def walk_ref_mismatch(cfg):
+    """Why the firmware cannot play this walking run's reference: a list, empty if it can."""
+    bad = []
+    for k, want in WALK_REF.items():
+        got = cfg.get(k)
+        if got is None:
+            got = WALK_REF_UNSET.get(k, False if want is False else None)
+        same = (abs(got - want) < 1e-9 if isinstance(want, float) and isinstance(got, (int, float))
+                else got == want)
+        if not same:
+            bad.append("%s %s (the firmware plays %s)" % (k, got, want))
+    if cfg.get("clock_stand_coast") is None:
+        bad.append("no clock_stand_coast (the firmware's clock comes to rest at a stand)")
+    if not cfg.get("fw_shaper_hz"):
+        bad.append("no fw_shaper_hz (the firmware shapes every goal)")
+    return bad
+
+
+def reference_residual(cfg):
+    """The key of a reference residual the firmware cannot play in this run's
+    config, or None."""
+    played = {"rise_ref_residual": bool(cfg.get("rise_ref_hold")),
+              "walk_ref_residual": bool(cfg.get("walk_ref_residual")) and not walk_ref_mismatch(cfg)}
+    keys = [k for k in REFERENCE_RESIDUALS if cfg.get(k)]
+    if len(keys) > 1:
+        return keys[-1]                 # the firmware plays one reference
+    return next((k for k in keys if not played[k]), None)
+
+
+def sil_only():
+    return os.environ.get(SIL_ONLY_ENV) == "1"
+
+
+def refuse_reference_residual(cfg, run):
+    """Stop unless the firmware can drive this run. With BIMO_SIL_ONLY=1 a
+    residual run passes with a warning; gen_policy_weights.py then marks its net
+    a placeholder, which the firmware refuses to arm on. Returns the key."""
+    key = reference_residual(cfg)
+    if key is None:
+        return None
+    if not sil_only():
+        why = ("" if key != "walk_ref_residual" else " This run's: %s."
+               % ("; ".join(walk_ref_mismatch(cfg)) or "a get-up reference as well"))
+        raise SystemExit(
+            "refusing to deploy %s: it trained with %s %g, so its joint targets "
+            "are reference(t) + residual * action. The firmware plays only a "
+            "get-up reference trained with rise_ref_hold and the walking "
+            "reference %s on walkref/params.h's settings; here it would apply "
+            "the full-range action map: a different motion (#454).%s For a "
+            "SIL-only build that refuses to arm, set %s=1."
+            % (run, key, cfg[key], WALK_REF["walk_ref"], why, SIL_ONLY_ENV))
+    print("WARNING: %s trained with %s: a SIL-only set, the firmware refuses "
+          "to arm on it" % (run, key), file=sys.stderr)
+    return key
+
+
+# ---------------------------------------------------------------------
 #  generation (make policy) and deployment (make deploy)
 # ---------------------------------------------------------------------
 def _run(cmd):
@@ -208,6 +305,14 @@ def _tool(name):
 # fails instead of silently flashing something nobody deployed.
 PINNED = {"envelope": ("linkproto/cmd_envelope.h", "linkproto/cmd_envelope.py"),
           "net": ("obs/obs_spec.h", "policy/weights.h")}
+# ... and only for a run that has one (its obs_spec.h defines OBS_RISE_REF or OBS_WALK_REF).
+PINNED_OPTIONAL = {"net": ("obs/rise_ref.h", "obs/walk_ref.h")}
+
+
+def pinned(stage, set_):
+    """The files of a generated set's stage whose bytes are pinned."""
+    return PINNED[stage] + tuple(f for f in PINNED_OPTIONAL.get(stage, ())
+                                 if os.path.exists(os.path.join(BUILD, set_, f)))
 
 
 def _sha256(path):
@@ -240,8 +345,10 @@ def write_pins(pins, path=PINS):
 
 def pin_or_verify(stage, set_, pin):
     pins = read_pins()
-    names = ["%s/%s" % (set_, f) for f in PINNED[stage]]
+    names = ["%s/%s" % (set_, f) for f in pinned(stage, set_)]
     if pin:
+        for f in PINNED_OPTIONAL.get(stage, ()):
+            pins.pop("%s/%s" % (set_, f), None)     # the set's last run may have had one
         for n in names:
             pins[n] = _sha256(os.path.join(BUILD, n))
         write_pins(pins)
@@ -329,7 +436,6 @@ def write_manifest(sets, path=MANIFEST, slews=None):
 
 def check_slew(src, cmd_slew):
     """The slew override a deploy of the run directory `src` records ("vx,vy,wz"), or None."""
-    import json
     if not cmd_slew:
         return None
     import gen_envelope
@@ -367,6 +473,8 @@ def deploy(run, profile=None, quant=None, cmd_slew=None):
     for f in RUN_FILES:
         if not os.path.exists(os.path.join(src, f)):
             raise SystemExit(f"{os.path.join(src, f)} missing: nothing to deploy")
+    with open(os.path.join(src, "config.json")) as f:
+        refuse_reference_residual(json.load(f), name)   # before anything is written
     slew = check_slew(src, cmd_slew)     # refuses before anything is written
     slews = read_slew_overrides()
     old = slews.pop(set_, None)

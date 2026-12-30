@@ -141,7 +141,8 @@ const char* diagReason(uint8_t diag) {
             return (diag & kDiagRun) ? "armed -- the control loop is running"
                                      : "disarmed on request -- press arm to run";
         case ArmResult::kRefusedNoCal:
-            return "arm REFUSED -- no as-built calibration in NVS (run `cal`)";
+            return "arm REFUSED -- no as-built calibration in NVS, or it does "
+                   "not fit the body (the tether names the joint; run `cal`)";
         case ArmResult::kDisarmedFall:
             return "disarmed -- FALL latch tripped; re-arm deliberately (ARM "
                    "edge or run)";
@@ -149,8 +150,9 @@ const char* diagReason(uint8_t diag) {
             return "disarmed -- servos reset to the standing pose (hips rolled "
                    "out/back for play) and torque RELEASED; arm to walk";
         case ArmResult::kHomeNoCal:
-            return "servo reset REFUSED -- no as-built calibration in NVS, so "
-                   "\"zero\" is not a stand (run `cal`)";
+            return "servo reset REFUSED -- no as-built calibration in NVS, or "
+                   "it does not fit the body (the tether names the joint; run "
+                   "`cal`)";
         case ArmResult::kHomeLowBatt:
             return "servo reset REFUSED -- pack under-voltage latch; swap the "
                    "pack, then `batt reset`";

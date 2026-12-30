@@ -610,6 +610,36 @@ void testStopGrace() {
         for (int k = 1; k < 15; ++k) CHECK(d.update(i, kDt) == Trip::kNone);
         CHECK(d.update(i, kDt) == Trip::kPose);
     }
+    {   // a dithering stick: one tick of walk, 700 ms of stand, the clock always coasting and the leg
+        // off the stand throughout. The first stop spends the grace, one tick does not buy it back
+        Detector d;
+        Rig r;
+        r.target[3] = 50.0f * kDeg;
+        Input i = r.in();
+        i.pose_grace_ms = 600;
+        i.clock_coasting = true;
+        uint32_t at = 0;
+        for (uint32_t t = 0; t < 10000 && at == 0; t += kDt) {
+            i.stand_cmd = t % 720 != 0;
+            if (d.update(i, kDt) == Trip::kPose) at = t;
+        }
+        CHECK(at > 720u && at < 2 * 720u);
+    }
+    {   // stops after real walks each get the whole grace: 0.6 s of walk, a 500 ms closing step, ten times
+        Detector d;
+        Rig r;
+        for (uint32_t t = 0; t < 10 * 1200; t += kDt) {
+            const uint32_t u = t % 1200;
+            r.stand_cmd = u >= 600;
+            r.walking = u < 600;
+            r.target[3] = u >= 600 && u < 1100 ? 50.0f * kDeg : 0.0f;
+            Input i = r.in();
+            i.pose_grace_ms = 600;
+            i.clock_coasting = u >= 600 && u < 1100;
+            CHECK(d.update(i, kDt) == Trip::kNone);
+        }
+        CHECK(d.poseDeferred());
+    }
 }
 
 // HeadingHold (Tom 2026-11-06: "IMU feedback to keep the robot walking in a straight line"):

@@ -30,7 +30,7 @@ SERVO = "0.12 0.12 0.14 1"
 SOLE = "0.93 0.93 0.91 1"     # the white 2 mm silicone sheet
 
 # servo mock keys of build_v6_inertia._mock_stl, per body
-SERVOS = {"torso": ["yaw_L", "yaw_R", "neck", "shoulder_L", "shoulder_R"],
+SERVOS = {"torso": ["yaw_L", "yaw_R", "yaw9_L", "yaw9_R", "neck", "shoulder_L", "shoulder_R"],
           "L_hip_yaw": ["roll"], "R_hip_yaw": ["roll"],
           "L_thigh": ["pitch"], "R_thigh": ["pitch"], "L_shin": ["pitch"], "R_shin": ["pitch"],
           "L_ankle_blk": ["pitch"], "R_ankle_blk": ["pitch"],
@@ -44,22 +44,22 @@ def parts(arms=True, head=True):
     copy of a part: "name" for its geom, "flip_x" to turn it 180 deg about X
     (through the body origin, before the offset)."""
     zdeck = V.DECK_TOP_Z - V.HIP_YAW_Z
+    zg = zdeck + V.TORSO_TOP_Z                  # the deck the girdle and the neck stand on (torso_v9)
     z_foot = -V.ANKLE_ROLL_Z + V.TPU_SOLE_T
     # the shoulder cheek is one part: the right pod's is the left's turned
     # over about the shoulder axis (shoulder_girdle_v6.shoulder_cheek_v6)
-    cheeks = [("shoulder_cheek_v6", (0, 0, zdeck), PLA),
-              ("shoulder_cheek_v6", (0, 0, zdeck + 2 * V.ARM_AXIS_Z), PLA,
+    cheeks = [("shoulder_cheek_v6", (0, 0, zg), PLA),
+              ("shoulder_cheek_v6", (0, 0, zg + 2 * V.ARM_AXIS_Z), PLA,
                {"name": "shoulder_cheek_v6_R", "flip_x": True})]
-    out = {"torso": [("pelvis_v8", (0, 0, zdeck), PLA),
-                     ("torso_v8" + ("" if arms else "_armless"), (0, 0, zdeck), PLA),
-                     ("front_cover_v8", (0, 0, zdeck), PLA)]
-           + ([("power_cover_v8", (0, 0, zdeck), PLA), ("power_bracket_v8", (0, 0, zdeck), PLA),
-               ("balance_park_v8", (0, 0, zdeck), PLA), ("switch_pod_v8", (0, 0, zdeck), PLA),
-               ("battery_door_v8", (0, 0, zdeck), PLA)] if head else [])
-           + [("yaw_bearing_housing", (0, 0, zdeck), PLA)]
-           + ([("neck_floor", (0, 0, zdeck), PLA)] if head else [])
-           + ([("shoulder_girdle_v6", (0, 0, zdeck), PLA)] + cheeks if arms else
-              [("neck_collar", (0, 0, zdeck), PLA)] if head else [])}
+    if head or arms:   # the robot as designed: torso_v9
+        out = {"torso": [(n, (0, 0, zdeck), PLA) for n in B.V9_TORSO + ("roof_v9" + ("" if arms else "_armless"),
+                                                                       "yaw_bearing_housing")]
+               + ([("neck_floor", (0, 0, zg), PLA)] if head else [])
+               + ([("shoulder_girdle_v6", (0, 0, zg), PLA)] + cheeks if arms else
+                  [("neck_collar", (0, 0, zg), PLA)] if head else [])}
+    else:              # the legs-only body as built: torso_v8
+        out = {"torso": [("pelvis_v8", (0, 0, zdeck), PLA), ("torso_v8_armless", (0, 0, zdeck), PLA),
+                         ("front_cover_v8", (0, 0, zdeck), PLA), ("yaw_bearing_housing", (0, 0, zdeck), PLA)]}
     if head:
         out["head"] = [("head", (0, 0, 0), PLA)]
     for s in ("L", "R"):
@@ -118,6 +118,8 @@ def dress(src: str, xml_dir: str, arms=True, head=True) -> str:
             if k.startswith(("shoulder", "elbow")) and not arms:
                 continue
             if k == "neck" and not head:
+                continue
+            if k.startswith("yaw") and (k.startswith("yaw9") != bool(head or arms)):
                 continue
             f = os.path.join(SERVO_DIR, f"servo_{k}.stl")
             if not os.path.exists(f):

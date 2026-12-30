@@ -21,8 +21,10 @@
 #      that ends DISTILL_END (06:45, before the runner's 06:55 guard) minus
 #      the referee's reserve.  The student is saved after every round, so
 #      even a kill leaves one;
-#   3. referees the student on CPU on the walk gate -- walk_steps_L/R
-#      (clearance: min peak swing height) + stand_10s -- into
+#   3. referees the student on CPU on its family's gate (eval_precision.py
+#      distill_gate, from the teacher's config.json: walk_steps_L/R
+#      (clearance: min peak swing height) + stand_10s for a walk, the two
+#      start poses of its reference for a get-up) into
 #      sim/runs/<student>/scorecard_partial.md (the full family card is the
 #      morning collector's job, step 4);
 #   4. writes night/state.done.<student> so infra/night_collect_local.sh
@@ -32,7 +34,8 @@
 # Env overrides: DISTILL_ALLOW_LEGACY=1 (a legacy-map teacher: referee-only
 # student, not exportable), DISTILL_END=HH:MM, DISTILL_BUDGET_S=<s> (instead of the
 # deadline, e.g. a daytime CPU run), DISTILL_EVAL_RESERVE_S, DISTILL_GATE
-# (comma scenario list; "" skips step 3), DISTILL_NO_COLLECT=1 (skip step 4).
+# (comma scenario list instead of the family's; "" skips step 3),
+# DISTILL_NO_COLLECT=1 (skip step 4).
 set -uo pipefail
 [[ $# -ge 1 ]] || { sed -n '2,12p' "$0"; exit 2; }
 TEACHER=$1; shift
@@ -120,7 +123,14 @@ fi
 (( RC != 0 )) && say "!!! distill_student.py exited $RC; refereeing the last saved round"
 say "distilled in $(( $(date +%s) - T0 ))s"
 
-GATE=${DISTILL_GATE-walk_steps_L,walk_steps_R,stand_10s}
+if [[ -n ${DISTILL_GATE+x} ]]; then
+  GATE=$DISTILL_GATE
+else
+  GATE=$(cd "$ROOT/sim/mjx" && CUDA_VISIBLE_DEVICES= JAX_PLATFORMS=cpu "$PY" -c \
+    'import json, sys, eval_precision as e; print(",".join(e.distill_gate(json.load(open(sys.argv[1])))))' \
+    "$TD/config.json" | tail -1)
+  [[ -n $GATE ]] || say "!!! no gate for $TEACHER's family; the morning collector grades the student"
+fi
 if [[ -n $GATE ]]; then
   say "referee (CPU): $GATE"
   ( cd "$ROOT/sim/mjx" && CUDA_VISIBLE_DEVICES= JAX_PLATFORMS=cpu timeout "$RESERVE" \

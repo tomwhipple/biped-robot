@@ -773,6 +773,7 @@ void testPolicy() {
         {"fall autohome off", false, Verdict::kRefuseTether},
         {"flail off", false, Verdict::kRefuseTether},
         {"flail on", false, Verdict::kRefuseTether},
+        {"flail stopgrace 600", false, Verdict::kRefuseTether},
         {"flail", true, Verdict::kRefuseArmed},
         // bench identification experiments (#184 sweep, #188 stepresp)
         {"sweep stop", false, Verdict::kAllow},
@@ -922,7 +923,8 @@ void testBenchLoopGate() {
         "imu time", "imu raw 50", "imu ae", "imu bias", "imu bias online save",
         "imu scan", "imu reinit", "imu forget", "imu gscale 1 1 1", "imu mount 1 0 0 0",
         "help", "?", "scan", "ping", "trace", "cal", "cal show", "gains", "gains 3",
-        "servocfg", "volt", "run", "nettime", "bno", "sread 3", "stepresp 3 2048",
+        "servocfg", "volt", "run", "run force", "nettime", "walkref", "walkref time",
+        "walkref zero on", "bno", "sread 3", "stepresp 3 2048",
         "id 1 2", "middle 3", "regw 3 41 0", "stream 3", "stream dump",
         "sweep", "balance log", "batt reset", "rec 10.0.0.2", "rec on", "rec off",
         "rec idle 5", "obsdump on", "wifi ssid psk",

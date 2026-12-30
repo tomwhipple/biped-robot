@@ -1,6 +1,6 @@
 # Biped
 
-A ~46 cm (to the deck; 56 cm to the top of the head) 3D-printed **bipedal
+A ~52 cm (to the deck; 61 cm to the top of the head) 3D-printed **bipedal
 robot**: 17 serial-bus servos — six per leg, a neck, and two 2-DOF arms that
 push it back up after a fall — an ESP32 running the 50 Hz control loop, and a
 Raspberry Pi with a head camera. It is designed to walk by lifting a foot
@@ -79,6 +79,7 @@ wants an NVIDIA GPU; the referee, distillation and export run on a laptop.
 | [cad/README.md](cad/README.md) · [cad/PRINT_LIST.md](cad/PRINT_LIST.md) | the parametric CAD, and what to print and how |
 | [docs/bom.md](docs/bom.md) · [docs/assembly.md](docs/assembly.md) | what to buy, and how to put it together |
 | [docs/wiring.md](docs/wiring.md) · [docs/servo-map.md](docs/servo-map.md) · [docs/bringup.md](docs/bringup.md) | power and electrical, servo IDs and calibration, bare board to first arm |
+| [docs/session-plan.md](docs/session-plan.md) | the next robot sessions, in order: calibration on torso v9, the first march, the stall fix, the first get-up |
 | [firmware/README.md](firmware/README.md) · [docs/firmware-design.md](docs/firmware-design.md) | what runs on the ESP32 |
 | [docs/control-channel.md](docs/control-channel.md) | the wireless command protocol and its failsafe |
 | [docs/wifi-cli.md](docs/wifi-cli.md) | the bench CLI over Wi-Fi: provisioning, what is refused, the threat model |

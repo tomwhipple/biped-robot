@@ -93,12 +93,37 @@ _TICK_RAD = 2.0 * np.pi / _TICK_STEPS_PER_REV   # one quantum, rad
 _TICK_ZERO = 2048                                # zero_steps, nominal cal
 _TICK_MAX = 4095                                 # encoder full scale
 _TICK_VEL_MAX = 32767                            # reg-58 sign-magnitude |v|
+# obs::goalSpeedSteps (actuation.h): goal speed = headroom x gap / tick, steps/s (goal_speed_slew;
+# the same values as env_mjx's)
+_GOAL_SPEED_HEADROOM = 1.25
+_GOAL_SPEED_FLOOR = 50.0                         # steps/s (0 would mean UNLIMITED)
+_GOAL_SPEED_MAX = 3400.0                         # steps/s, scsbus::kMaxGoalSpeed
 # Per-joint direction signs. Cross-ref sim/sil/cal/cal_nominal.json ("dir":
 # [1]*10 for the v3yaw joint order L_hip_yaw..R_ankle) == obs::Calibration's
 # C++ default == harness.Calibration.nominal(): a correctly oriented, freshly
 # "Set Middle Position"-ed robot has dir +1 on every joint. Kept as an explicit
 # per-joint vector so a measured (dir=-1) calibration is a one-line change.
 _TICK_DIR = 1.0
+# Per-role tick-window centre, deg: the joint angle at the servo's mid tick
+# 2048. An STS servo in position mode cannot cross its 0/4095 seam, so it
+# reaches +-180 deg about this angle. 0 (every leg joint, the neck, the elbows)
+# is the nominal calibration above and the arithmetic of _quant_angle is the
+# old one bit for bit. The shoulder's range is -20..270 (issue #417, the
+# forward get-up needs 255): its horn is indexed so 2048 sits at 125 deg, the
+# middle of the range -- cad/v6/dimensions_v6.py ARM_SERVO_CENTER, and what the
+# firmware's nominal calibration does with a range too wide for 2048 +-180 deg
+# (sim/sil/harness.py nominal_zero_steps: zero_steps 626). Rounded to a whole
+# number of ticks per servo at env construction. MIRRORED in env_mjx.
+_TICK_CENTER_DEG = {"shoulder": 125.0}
+
+
+def tick_center_vector(names):
+    """Per-actuator tick-window centre, rad, rounded to whole ticks (0.0 where
+    _TICK_CENTER_DEG names no role of the joint). Mirror of env_mjx's."""
+    roles = {joint_role(n) for n in names} | set(names)
+    spec = {k: v for k, v in _TICK_CENTER_DEG.items() if k in roles}
+    deg = role_vector(names, spec, 0.0, "tick_center")
+    return np.rint(np.radians(deg) / _TICK_RAD) * _TICK_RAD
 
 
 def policy_range(m, physical=False, within_stops=False):
@@ -168,6 +193,14 @@ def joint_role(name):
 # The per-episode gait-clock draw, Hz, when a run does not set its own (--gait-freq).
 GAIT_FREQ_RANGE = (1.25, 1.75)
 GAIT_FREQ_MIN = 0.4       # Hz, the slowest clock a run may train at (both envs, train_mjx --gait-freq)
+
+
+def cmd_obs_slice(env):
+    """Where the command channels sit in the head (newest) observation frame, for the drivers that patch this
+    tick's command in place (eval_precision.Driver, sil_twin, eval_stand_arm). The frame ends with the command,
+    or, with obs_range (#417 section 28), with the command followed by the one range term."""
+    hi = env.obs_frame - (1 if getattr(env, "obs_range", False) else 0)
+    return slice(hi - env._ncmd, hi)
 
 
 def deploy_gait_hz(cfg=None):
@@ -701,6 +734,59 @@ def footoff_sag_layout(servo_names, ankle_share=None):
     return mask, side, sign, part
 
 
+# #417 R11 (docs/design-v6/2026-12-22-walk-ref-analytic.md section 24): the per-leg calibration tilt
+# ("rock") DR. With the sole flat a leg's sagittal zero offsets tilt the pelvis by
+# -(off_ankle - off_knee + off_hip_pitch) (leg_ik: q_ankle = sole_pitch + q_knee - q_hip; the ankle is
+# toe-down +). lean = the mean of the two legs' tilts, rock = half their difference (L - R).
+# On a share of the episodes zero_offset_rock_deg adds r ~ U(-R, R) to the rock with the lean kept: the
+# left leg's tilt +r, the right leg's -r, each split in thirds over hip pitch, knee and ankle pitch
+# (the minimum-norm split, every joint has a unit coefficient in the tilt), clipped per joint.
+ROCK_JOINTS = (("ankle", -1.0), ("knee", 1.0), ("hip_pitch", -1.0))   # dq per unit tilt change, / 3
+ROCK_CLIP_DEG = 3.0       # deg: no pitch-chain joint's total zero offset exceeds this with the option on
+
+
+def rock_layout(servo_names):
+    """(n_servo,) w: zero_off + r w moves the left leg's sole-flat tilt by +r and the right leg's by -r
+    (rad per rad): -/+1/3 on the ankle, +/-1/3 on the knee, -/+1/3 on the hip pitch, 0 elsewhere"""
+    w = np.zeros(len(servo_names))
+    for i, n in enumerate(servo_names):
+        for j, js in ROCK_JOINTS:
+            if n == f"L_{j}":
+                w[i] = js / 3.0
+            elif n == f"R_{j}":
+                w[i] = -js / 3.0
+    if np.count_nonzero(w) != 6:
+        raise ValueError(f"rock_layout: want L/R hip_pitch, knee, ankle in {servo_names}")
+    return w
+
+
+def rock_apply(zero_off, r, w, clip_rad, xp=np):
+    """zero_off + r w, the six pitch-chain joints clipped to +-clip_rad (the others as drawn). numpy or jax"""
+    return xp.where(w != 0.0, xp.clip(zero_off + r * w, -clip_rad, clip_rad), zero_off)
+
+
+def leg_tilts(servo_names, zero_off):
+    """(tilt_L, tilt_R, lean, rock), the units of zero_off: tilt = -(ankle - knee + hip_pitch) per leg,
+    lean their mean, rock half their difference (L - R). zero_off (..., n_servo), numpy"""
+    zo = np.asarray(zero_off)
+    ix = {n: i for i, n in enumerate(servo_names)}
+    t = [-(zo[..., ix[f"{s}_ankle"]] - zo[..., ix[f"{s}_knee"]] + zo[..., ix[f"{s}_hip_pitch"]]) for s in "LR"]
+    return t[0], t[1], 0.5 * (t[0] + t[1]), 0.5 * (t[0] - t[1])
+
+
+def check_rock(zero_offset_deg, rock_deg, rock_prob):
+    """the zero_offset_rock_* arguments' constraints (both envs); raises ValueError"""
+    if rock_deg < 0.0 or not 0.0 <= rock_prob <= 1.0:
+        raise ValueError(f"zero_offset_rock_deg {rock_deg} must be >= 0 and zero_offset_rock_prob "
+                         f"{rock_prob} in [0, 1]")
+    if rock_deg > 0.0:
+        if not rock_prob > 0.0:
+            raise ValueError("zero_offset_rock_deg needs zero_offset_rock_prob > 0")
+        if not 0.0 < zero_offset_deg <= ROCK_CLIP_DEG:
+            raise ValueError(f"zero_offset_rock_deg adds to the zero-offset draw: needs 0 < zero_offset_deg "
+                             f"<= {ROCK_CLIP_DEG:g} (the per-joint clip), got {zero_offset_deg}")
+
+
 def footoff_load_share(pad_z, pad_r, xp=np):
     """(2,) each foot's share of the floor load, from its sole pads' penetration: pad_z (2, P)
     pad-centre heights above the local ground, pad_r their radius. 0 for a foot off the floor;
@@ -1134,6 +1220,9 @@ class BimoWalkerEnv(gym.Env):
         w_height: float = 0.0,         # penalty on |height - nominal| (posture)
         w_energy: float = 0.002,       # penalty on actuator work
         w_action_rate: float = 0.05,   # penalty on action jitter
+        w_residual: float = 0.0,       # #417: -w mean(clip(a)^2) over the policy joints, every
+        # tick: under walk_ref_residual action 0 is the reference, so this prices leaving it.
+        # 0 = off (bit-exact). Mirror of env_mjx
         fall_cost: float = 1.0,        # one-off penalty on termination
         # -- gait-quality shaping (all default 0 -> old reward reproduces) ------
         w_feet_air: float = 0.0,       # reward per-foot swing time on touchdown
@@ -1176,6 +1265,13 @@ class BimoWalkerEnv(gym.Env):
         mimic_volume_ref: bool = False,  # #263: the imitation reference for the whole command volume -- lateral strides lead-foot-out / trail-foot-closes (the stance never narrows below home), and the stride saturates along the command's own direction (mimic_lead_out); False = the cardinal-band reference (bit-exact)
         mimic_turn_ref: bool = False,    # #263, needs mimic_volume_ref: a turn command yaws the soles (hip yaw) per step about the stance hip, lead foot out / trail foot closes, so the reference yaws the body wz/f per cycle (mimic_turn_out); False = hip yaws held at home (bit-exact)
         mimic_volume_cal: bool = False,  # #263, needs mimic_volume_ref: the stride amplitudes come from the plant's forward kinematics (mimic_travel_cal), so the reference's travel per cycle matches the command below saturation (the fixed gains 1.4 / 1.1 over-travel 1.2-1.44x); False = the fixed gains (bit-exact)
+        walk_ref: str | None = None,     # #417: the analytic walking reference (sim/walk_ref_analytic.py; "analytic" = sim/walk_ref_v6ar.npz, else an npz path): evaluated every tick at the command and the gait clock, it is the imitation reference (w_mimic) instead of _mimic_ref; None = off (bit-exact). Mirror of env_mjx
+        walk_ref_residual: float = 0.0,  # rad, needs walk_ref: >0 the leg targets are clip(reference + this x action) instead of the action map (the residual policy; action 0 = the reference open loop); 0 = the action map
+        walk_ref_feedback: bool = False,  # needs walk_ref: the reference runs its IMU feedback (walk_ref_analytic.fb_step: stance ankles and torso pitch from the tilt and the gyro, as a firmware could)
+        walk_ref_residual_pitch: float | None = None,  # rad, needs walk_ref_residual > 0 (#417 R7): the residual scale for both legs' hip pitch, knee and ankle pitch instead of walk_ref_residual (0 = those channels do nothing); None = walk_ref_residual on every joint (bit-exact). Mirror of env_mjx
+        range_sensor=None,               # #417 section 28: a forward range sensor on the torso front (sim/range_sensor.py: True = its DEFAULTS, a dict / "k=v,..." overrides them): VL53-class, 50 Hz, one tick late; analytic8 triggers its wall reaction from it. None = off (bit-exact; the sensor never draws from the env's generator). Mirror of env_mjx
+        obs_range: bool = False,         # #417 section 28, needs range_sensor: the observation frame gains one term, the nearest delivered range reading (m), after the command. False = the frame unchanged. Mirror of env_mjx
+        walk_ref_residual_pitch_react: float | None = None,  # rad, needs walk_ref_residual_pitch, walk_ref analytic3/analytic4/analytic5 and walk_ref_feedback (#417 R8): the sagittal chain's residual scale while v3's wall reaction is engaged, blended by its level h: walk_ref_residual_pitch + (this - walk_ref_residual_pitch) h; None = walk_ref_residual_pitch always (bit-exact). Mirror of env_mjx
         # from the joint axes (mirror of env_mjx)
         servo_range: float = 0.15,     # DR: stall/no-load speed scale +/- this
         servo_joint_damping: float = 0.1,  # sts3215: joint damping override --
@@ -1252,6 +1348,9 @@ class BimoWalkerEnv(gym.Env):
         # uniform(backlash_deg, max) -- backlash DR
         zero_offset_deg: float = 0.0,  # per-episode per-joint zero offset,
         # uniform(-z, +z) deg: calibration-error DR (mirror of env_mjx)
+        zero_offset_rock_deg: float = 0.0,   # #417 R11: on a share zero_offset_rock_prob of the
+        # episodes add a per-leg tilt r ~ U(-R, R) deg to the zero-offset draw (rock_layout; 0 = off)
+        zero_offset_rock_prob: float = 0.0,
         roll_lash_deg: float = 0.0,    # EXTRA deadzone width (peak-to-peak, deg)
         # on the four roll joints (hip_roll, ankle_roll) only, on top of
         # backlash_deg: the play downstream of the encoders (hw 2026-10-24,
@@ -1277,6 +1376,11 @@ class BimoWalkerEnv(gym.Env):
         # scale U(1-r, 1+r) INSTEAD of the generic mass_range for the torso body
         torso_com_y: float = 0.0,      # per-episode lateral torso CoM offset
         # U(-c, +c) m (body_ipos y of the torso) -- lateral-asymmetry DR
+        torso_com_z: float = 0.0,      # per-episode VERTICAL / SAGITTAL torso CoM offset,
+        torso_com_x: float = 0.0,      # U(-c, +c) m on body_ipos z / x of the torso (#417: the v9
+        # upper body is unweighed and the pack / Pi placement moves its CoM). Drawn after the y
+        # draw, each only when > 0, so 0 (default) leaves the random stream bit-identical.
+        # Mirror of env_mjx.domain_randomize.
         play_deg: float = 0.0,         # FREE TRAVEL between servo shaft and
         # link, peak-to-peak (hw 2026-09-02: L hip roll ~3 deg). Unlike
         # backlash_deg (a deadzone on the servo's error) this is mechanical
@@ -1568,6 +1672,24 @@ class BimoWalkerEnv(gym.Env):
         # pole ({actuator | role: x} or a ACT_LAG_SCALE_PRESETS name); mirror of env_mjx
         act_delay_extra=None,
         act_lag_scale=None,
+        # -- the training's servo chain, for a referee that asks for it (#417, 2026-12-22) --------
+        # Each is env_mjx's element under a name of its own, so a referee rebuilding from a run's
+        # config.json (eval_precision.make_env passes every key the signature knows) never
+        # inherits the training value; eval_precision --servo-chain sets them. Off = the old path
+        # bit for bit.
+        # act_delay_type_ticks: env_mjx act_delay_types. {servo type: (lo, hi)} control ticks of
+        # dead time per SERVO, drawn per episode uniform over the integers lo..hi (a servo's type:
+        # its servo_types name, else sts3215; a refit envelope pair stays an sts3215). On top of
+        # act_delay_ticks + act_delay_extra. lo == hi everywhere draws no RNG.
+        act_delay_type_ticks: dict | None = None,
+        # act_lag_stages: env_mjx act_lag_order. 3 = the cascade above; 1 = the servo's own
+        # first-order rise (pole 1/(2 pi tau)), for use with the firmware shaper (fw_shaper_hz)
+        act_lag_stages: int = 3,
+        # goal_speed_slew: env_mjx fw_goal_speed. The firmware's per-joint goal speed
+        # (obs::goalSpeedSteps, register 46): 1.25 x |goal - present| / 20 ms, 50..3400 steps/s
+        # (under fw_limit the limited velocity x 1.25); within the tick the PD set point slews
+        # from the last one at that speed instead of stepping. Needs fw_shaper_hz or fw_limit.
+        goal_speed_slew: bool = False,
         # -- explicit squat reference (2026-09-11, mirror of env_mjx) -----------
         crouch_pose_ref: bool = False,
         crouch_theta_max_deg: float = 39.0,   # 1 deg inside the +-40 ankle limit (bench max was 40)
@@ -1610,6 +1732,9 @@ class BimoWalkerEnv(gym.Env):
         self.w_height = w_height
         self.w_energy = w_energy
         self.w_action_rate = w_action_rate
+        if not float(w_residual) >= 0.0:
+            raise ValueError(f"w_residual {w_residual!r}: want >= 0")
+        self.w_residual = float(w_residual)
         self.fall_cost = fall_cost
         self.w_feet_air = w_feet_air
         self.air_time_target = air_time_target
@@ -1659,8 +1784,14 @@ class BimoWalkerEnv(gym.Env):
                              "roll_play_deg and roll_series_k are: set one")
         self.torso_mass_range = torso_mass_range
         self.torso_com_y = float(torso_com_y)
+        self.torso_com_z = float(torso_com_z)
+        self.torso_com_x = float(torso_com_x)
         self.zero_offset_deg = float(zero_offset_deg)
         self._zero_off = None            # (n_servo,) rad, drawn at reset
+        check_rock(self.zero_offset_deg, float(zero_offset_rock_deg), float(zero_offset_rock_prob))
+        self.zero_offset_rock_deg = float(zero_offset_rock_deg)
+        self.zero_offset_rock_prob = float(zero_offset_rock_prob)
+        self._rock_r = 0.0               # deg: the rock added this episode (0 when off or not drawn)
         self.play_deg = float(play_deg)
         self.play_joints = tuple(play_joints) if play_joints else None
         self._play_rad = np.deg2rad(self.play_deg)
@@ -1817,6 +1948,13 @@ class BimoWalkerEnv(gym.Env):
             act_lag_scale = ACT_LAG_SCALE_PRESETS[act_lag_scale]
         self._act_delay_extra_spec, self._act_lag_scale_spec = act_delay_extra, act_lag_scale
         self._act_hist = None    # target ring for the dead-time delay
+        assert act_lag_stages in (1, 3), "act_lag_stages: 1 or 3 stages"
+        self.act_lag_stages = int(act_lag_stages)
+        self.act_delay_type_ticks = ({k: (int(v[0]), int(v[1])) for k, v in act_delay_type_ticks.items()}
+                                     if act_delay_type_ticks else None)
+        self.goal_speed_slew = bool(goal_speed_slew)
+        assert not self.goal_speed_slew or self.fw_shaper_hz > 0.0 or self.fw_limit is not None, \
+            "goal_speed_slew needs fw_shaper_hz or fw_limit (the firmware writes it with shaped targets)"
         self.cmd_crouch_range = tuple(cmd_crouch_range)
         # feature flag: (1,1) draws no RNG at all, so runs with the default
         # consume the identical random stream as before
@@ -2028,6 +2166,9 @@ class BimoWalkerEnv(gym.Env):
         # per servo for goal ticks, per policy joint for the observation
         self._tick_dir = np.full(self._n_servo, _TICK_DIR, dtype=np.float64)
         self._tick_dir_p = np.full(self._nq_act, _TICK_DIR, dtype=np.float64)
+        # per-joint tick-window centre (see _TICK_CENTER_DEG), the same two levels
+        self._tick_ctr = tick_center_vector(self._servo_names)
+        self._tick_ctr_p = self._p(self._tick_ctr).copy()
 
         # Realistic actuator model: torque is computed here (PD on the commanded
         # angle) and clamped to the DC-motor torque-speed envelope -- available
@@ -2057,6 +2198,26 @@ class BimoWalkerEnv(gym.Env):
         self.servo_types = dict(servo_types) if servo_types else None
         self._stall_prof, self._w0_prof = servo_envelope_vectors(
             self._servo_names, self.servo_types)
+        # per-servo-type dead time (act_delay_type_ticks; env_mjx act_delay_types): each servo's
+        # (lo, hi) ticks by its type, the same type rule as env_mjx
+        self._adt_lo = self._adt_hi = None
+        self._act_delay_type = np.zeros(self._n_servo, dtype=int)   # this episode's draw
+        if self.act_delay_type_ticks:
+            types = {n: "sts3215" for n in self._servo_names}
+            for k, v in (self.servo_types or {}).items():
+                for n in self._servo_names:
+                    # an explicit (stall, no-load) envelope pair is a refit STS3215: its dead
+                    # time stays the 3215's
+                    if (n == k or joint_role(n) == k) and isinstance(v, str):
+                        types[n] = v
+            self._adt_lo = np.array([self.act_delay_type_ticks.get(types[n], (0, 0))[0]
+                                     for n in self._servo_names], dtype=int)
+            self._adt_hi = np.array([self.act_delay_type_ticks.get(types[n], (0, 0))[1]
+                                     for n in self._servo_names], dtype=int)
+            assert np.all((0 <= self._adt_lo) & (self._adt_lo <= self._adt_hi)), \
+                "act_delay_type_ticks wants 0 <= lo <= hi ticks"
+            assert (self._act_delay_vec + self._adt_hi).max() <= 12, "dead time ring holds 12 ticks"
+            self._act_delay_type = self._adt_lo.copy()
         self._kd_prof = kd_prof * self.servo_kp_scale
         if actuator_model == "sts3215":
             v = supply_voltage / 12.0
@@ -2287,6 +2448,58 @@ class BimoWalkerEnv(gym.Env):
             self._cal_a, self._cal_ta, self._cal_b, self._cal_tb = _a, _ta, _b, _tb
             self._cal_ka = np.array([(_a[-1] - _a[-2]) / (t[-1] - t[-2]) for t in _ta])
             self._cal_kb = float((_b[-1] - _b[-2]) / (_tb[-1] - _tb[-2]))
+        # the analytic walking reference (#417; mirror of env_mjx walk_ref)
+        self.walk_ref = walk_ref or None
+        self.walk_ref_residual = float(walk_ref_residual)
+        self.walk_ref_feedback = bool(walk_ref_feedback)
+        self._wr_K = self._wr_idx = None
+        self._wref = self._wr_q = None
+        if self.walk_ref is None:
+            if self.walk_ref_residual or self.walk_ref_feedback:
+                raise ValueError("walk_ref_residual / walk_ref_feedback need walk_ref")
+        else:
+            import walk_ref_analytic as _wra
+            self._wr_K, self._wr_idx = _wra.env_setup(self.walk_ref, self._act_names, gait_clock,
+                                                      self.cmd_stand_band)
+            if self.walk_ref_residual < 0.0:
+                raise ValueError("walk_ref_residual must be >= 0")
+        # the residual map's per-joint scale (#417 R7): the scalar walk_ref_residual unless
+        # walk_ref_residual_pitch is set (walk_ref_analytic.residual_scale; mirror of env_mjx)
+        self.walk_ref_residual_pitch = (None if walk_ref_residual_pitch is None
+                                        else float(walk_ref_residual_pitch))
+        self._wr_scale = self.walk_ref_residual
+        if self.walk_ref_residual_pitch is not None:
+            import walk_ref_analytic as _wra
+            self._wr_scale = _wra.residual_scale(self._act_names, self.walk_ref_residual,
+                                                 self.walk_ref_residual_pitch)
+        # the reaction-gated pitch authority (#417 R8): the scale's increment at a full gate; the
+        # gate is v3's reaction level h in the reference state (walk_ref_analytic.react_gate)
+        self.walk_ref_residual_pitch_react = (None if walk_ref_residual_pitch_react is None
+                                              else float(walk_ref_residual_pitch_react))
+        self._wr_react_d = None
+        if self.walk_ref_residual_pitch_react is not None:
+            import walk_ref_analytic as _wra
+            if not (self._wr_K is not None and self._wr_K.get("v3") and self.walk_ref_feedback):
+                raise ValueError("walk_ref_residual_pitch_react needs walk_ref analytic3/analytic4/analytic5 "
+                                 "(v3, v4 or v5) with walk_ref_feedback: the wall reaction runs in their "
+                                 "feedback controller")
+            self._wr_react_d = _wra.residual_react_delta(self._act_names, self.walk_ref_residual,
+                                                         self.walk_ref_residual_pitch,
+                                                         self.walk_ref_residual_pitch_react)
+        # the forward range sensor (#417 section 28; sim/range_sensor.py; mirror of env_mjx): its own random stream
+        # (never the env's np_random), the world's static geoms gathered once
+        import range_sensor as _rs
+        self._rs = _rs.parse(range_sensor)
+        self.range_sensor = None if self._rs is None else dict(self._rs)
+        self.obs_range = bool(obs_range)
+        self._rs_tab = self._rs_s = self._rs_deliv = None
+        if self.obs_range and self._rs is None:
+            raise ValueError("obs_range needs range_sensor")
+        if self._wr_K is not None and self._wr_K.get("v8") and self._rs is None:
+            raise ValueError("walk_ref analytic8 / analytic9 needs range_sensor (its wall reaction's second trigger)")
+        if self._rs is not None:
+            self._rs_tab = _rs.world_table(self.model)
+            self._rs_rng = np.random.default_rng(_rs.SALT)
 
         self._up_id = self.model.sensor("torso_up").adr[0]
         self._nominal_h = float(self.model.body("torso").pos[2])  # 0.28 m
@@ -2346,6 +2559,8 @@ class BimoWalkerEnv(gym.Env):
         # count; the rest is fixed. 8-DOF: 36 + ncmd; 10-DOF hip-yaw: 42 + ncmd
         self.obs_frame = (3 * self._nq_act + 3 + 3 + 3 + 1 + 2
                           + (self._ncmd if command_mode else 0))
+        if self.obs_range:
+            self.obs_frame += 1                # the nearest range reading (#417 section 28)
         obs_dim = self.obs_frame * self.obs_hist_len
         self.observation_space = spaces.Box(
             -np.inf, np.inf, shape=(obs_dim,), dtype=np.float32
@@ -2385,6 +2600,16 @@ class BimoWalkerEnv(gym.Env):
             t_rr = self._rise_t0 + self._step_i * self.control_dt
             return np.clip(self._rise_ref(t_rr) + self.rise_ref_residual * action,
                            self._lo, self._hi)
+        if self.walk_ref_residual > 0.0:
+            # residual walk (walk_ref; mirror of env_mjx step): the reference + a correction
+            s = self._wr_scale
+            if self._wr_react_d is not None:
+                # reaction-gated pitch authority (#417 R8): this tick's gate from the reference state
+                import walk_ref_analytic as _wra
+                s = _wra.residual_react_scale(s, self._wr_react_d, float(_wra.react_gate(self._wref)))
+            if self.walk_ref_residual_pitch is not None:
+                s = s.astype(action.dtype, copy=False)   # as the scalar promotes: in the action's precision
+            return np.clip(self._wr_q + s * action, self._lo, self._hi)
         if self.action_map == "full":
             # piecewise-linear: full range on both sides, action 0 = stand
             span = np.where(action >= 0.0, self._hi - self._default,
@@ -2393,7 +2618,7 @@ class BimoWalkerEnv(gym.Env):
         return np.clip(self._default + self._scale * action, self._lo, self._hi)
 
     # -- servo tick quantization (mirrored in sim/mjx/env_mjx.py) -----------
-    def _quant_angle(self, rad, tick_dir=None):
+    def _quant_angle(self, rad, tick_dir=None, tick_ctr=None):
         """rad -> encoder tick (round-half-to-even, clipped to 0..4095) -> rad.
 
         obs::angleToSteps followed by obs::stepsToAngle under the nominal
@@ -2403,12 +2628,26 @@ class BimoWalkerEnv(gym.Env):
         parity gate bit-identical). No joint-range clamp here: the harness
         clamps because the firmware does, but every angle this env feeds
         through is already inside [lo, hi] (the physics enforce it for
-        observations, _action_to_ctrl for targets)."""
+        observations, _action_to_ctrl for targets).
+
+        tick_dir / tick_ctr: per servo by default (goal ticks); the
+        observation passes the policy joints' (_tick_dir_p, _tick_ctr_p). A
+        joint whose tick-window centre c is not 0 (the shoulders,
+        _TICK_CENTER_DEG) quantizes c + quant(rad - c), clipped the same way
+        about c; every joint with c == 0 gets the old expression bit for bit
+        (np.where picks it, so not even a +0.0 touches its value)."""
         dr = self._tick_dir if tick_dir is None else tick_dir
-        ticks = np.clip(_TICK_ZERO + np.rint(np.asarray(rad, dtype=np.float64)
+        c = self._tick_ctr if tick_ctr is None else tick_ctr
+        if not np.any(c):
+            ticks = np.clip(_TICK_ZERO + np.rint(np.asarray(rad, dtype=np.float64)
+                                                 / _TICK_RAD * dr),
+                            0.0, float(_TICK_MAX))
+            return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        ticks = np.clip(_TICK_ZERO + np.rint((np.asarray(rad, dtype=np.float64) - c)
                                              / _TICK_RAD * dr),
                         0.0, float(_TICK_MAX))
-        return (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        out = (ticks - _TICK_ZERO) * _TICK_RAD * dr
+        return np.where(c != 0.0, c + out, out)
 
     def set_dq_obs(self, window=None, quantum=0.0):
         """(Re)configure the robot-like dq obs (takes effect at the next reset).
@@ -2596,10 +2835,18 @@ class BimoWalkerEnv(gym.Env):
                                               1 + self.torso_mass_range)
         m.body_mass[:] = self._nom_mass * mf
         m.body_inertia[:] = self._nom_inertia * mf[:, None]
-        if self.torso_com_y > 0.0:
+        if self.torso_com_y > 0.0 or self.torso_com_z > 0.0 or self.torso_com_x > 0.0:
             m.body_ipos[:] = self._nom_ipos
+        if self.torso_com_y > 0.0:
             m.body_ipos[self._torso_bid, 1] += rng.uniform(-self.torso_com_y,
                                                            self.torso_com_y)
+        # vertical then sagittal (#417); each draws only when on (mirror of env_mjx)
+        if self.torso_com_z > 0.0:
+            m.body_ipos[self._torso_bid, 2] += rng.uniform(-self.torso_com_z,
+                                                           self.torso_com_z)
+        if self.torso_com_x > 0.0:
+            m.body_ipos[self._torso_bid, 0] += rng.uniform(-self.torso_com_x,
+                                                           self.torso_com_x)
         ff = rng.uniform(1 - self.friction_range, 1 + self.friction_range)
         m.geom_friction[self._floor_gid, 0] = self._nom_friction[self._floor_gid, 0] * ff
         gf = rng.uniform(1 - self.gain_range, 1 + self.gain_range)
@@ -2666,7 +2913,7 @@ class BimoWalkerEnv(gym.Env):
         if self.quantize_ticks:
             # servo-side view: what a SYNC READ can actually report (encoder
             # ticks + reg-58 steps/s). The physics state is untouched.
-            q_j = self._quant_angle(q_j, self._tick_dir_p)
+            q_j = self._quant_angle(q_j, self._tick_dir_p, self._tick_ctr_p)
             if self.dq_obs_quantum <= 0.0:
                 dq_j = self._quant_vel(dq_j, self._tick_dir_p)
         if self.dq_obs_quantum > 0.0:
@@ -2685,6 +2932,10 @@ class BimoWalkerEnv(gym.Env):
         ]
         if self.command_mode:
             parts.append(self._cmd)            # 2 commanded (vx, yaw rate)
+        if self.obs_range:
+            # the nearest range reading available for the next tick (#417 section 28; mirror of env_mjx)
+            import range_sensor as _rs
+            parts.append([_rs.nearest(self._rs_s[:_rs.n_rays(self._rs)])])
         frame = np.concatenate(parts).astype(np.float32)
         if self.obs_hist_len > 1:
             # pure read: history is updated explicitly in reset()/step()
@@ -3139,6 +3390,9 @@ class BimoWalkerEnv(gym.Env):
                     if self.domain_rand else self._room_nom)
             for a, v in zip(self._room_fields(), vals):
                 a[self._room.gids] = v.reshape((-1,) + a.shape[1:])
+            if self._rs is not None:
+                import range_sensor as _rs
+                self._rs_tab = _rs.world_table(self.model)       # the ray sees this episode's room
         if self.terrain_amplitude > 0 and self._mosaic is None:
             self._generate_terrain()   # before mj_resetData; CPU collisions read it live
         mujoco.mj_resetData(self.model, self.data)
@@ -3304,6 +3558,15 @@ class BimoWalkerEnv(gym.Env):
             # (gen_obs_spec, DR off) stay a pure function of scripted inputs
             self._zero_off = np.deg2rad(self.np_random.uniform(
                 -self.zero_offset_deg, self.zero_offset_deg, self._n_servo))
+            if self.zero_offset_rock_deg > 0.0:
+                # #417 R11: the per-leg tilt on a share of the episodes (both numbers drawn every
+                # episode, so the stream after it does not depend on the outcome; only drawn when on)
+                u = float(self.np_random.uniform())
+                r = float(self.np_random.uniform(-self.zero_offset_rock_deg, self.zero_offset_rock_deg))
+                self._rock_r = r if u < self.zero_offset_rock_prob else 0.0
+                if u < self.zero_offset_rock_prob:
+                    self._zero_off = rock_apply(self._zero_off, np.deg2rad(r), rock_layout(self._servo_names),
+                                                np.deg2rad(ROCK_CLIP_DEG))
         else:
             self._zero_off = None
         if self._crouch_dr:
@@ -3350,6 +3613,19 @@ class BimoWalkerEnv(gym.Env):
             self._imu_R = np.eye(3) + np.sin(ang) * k + (1 - np.cos(ang)) * k @ k
             self._imu_gyro_bias = (self.np_random.uniform(-0.03, 0.03, 3)
                                    * self.imu_noise)
+        if self._wr_K is not None:
+            import walk_ref_analytic as _wra
+            self._wref = _wra.wref_init(n=_wra.wref_n(self._wr_K))   # stand, the command filter at 0, feedback unseeded
+            self._wr_q = None
+        if self._rs is not None:
+            # the range sensor's episode (#417 section 28): its own stream, reseeded from the reset's seed (a reset
+            # without one continues it); the tilt error and bias drawn under domain_rand; nothing delivered yet
+            import range_sensor as _rs
+            if seed is not None:
+                self._rs_rng = np.random.default_rng((int(seed), _rs.SALT))
+            u = self._rs_rng.random(2)
+            self._rs_s = _rs.init_state(self._rs, float(u[0]), float(u[1]), self.domain_rand)
+            self._rs_deliv = self._rs_s[:_rs.n_rays(self._rs)].copy()
         self._step_i = 0
         if self.command_mode:
             self._slew_begin()
@@ -3440,6 +3716,14 @@ class BimoWalkerEnv(gym.Env):
             lo, hi = self.servo_thermal
             self._th_start(np.full(self._n_servo, lo) if lo == hi
                            else self.np_random.uniform(lo, hi, self._n_servo))
+        if self._adt_lo is not None:
+            # per-servo-type dead time: each servo's ticks uniform over lo..hi (env_mjx
+            # _draw_act_delay); a fixed range draws nothing. After every other draw, so they
+            # keep their streams.
+            d = self._adt_lo.copy()
+            for i in np.flatnonzero(self._adt_hi > self._adt_lo):
+                d[i] = int(self.np_random.integers(self._adt_lo[i], self._adt_hi[i] + 1))
+            self._act_delay_type = d
         self._dq_qhist_seed()
         if self.obs_hist_len > 1:
             self._obs_hist = []
@@ -3473,8 +3757,104 @@ class BimoWalkerEnv(gym.Env):
         target[self._sname2i["R_hip_roll"]] += float(hr)
         return target
 
+    def _walk_ref_tick(self):
+        """the analytic walking reference's tick (walk_ref; mirror of env_mjx _walk_ref_tick): its
+        state advanced at the command and the clock as they stand before this tick's action, the
+        12 targets in policy order into _wr_q"""
+        import trim_kernel as _tk
+        import walk_ref_analytic as _wra
+        up = _tk.up_from_quat(self.data.qpos[3:7])
+        gyro = np.asarray(self.data.qvel[3:6], dtype=np.float64)
+        if self.imu_obs:
+            up = self._imu_R @ up
+            gyro = gyro + self._imu_gyro_bias
+        arm = self._wref_arm(self._wref_arm_idx()) if self._wr_K.get("v3") else None
+        if self._wr_K.get("v8"):
+            # v8: + the range readings delivered this tick (#417 section 28)
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm, legerr=self._wref_legerr(),
+                                           rng=np.asarray(self._rs_deliv, dtype=np.float64))
+        elif self._wr_K.get("v6"):
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm, legerr=self._wref_legerr())
+        else:
+            self._wref, q = _wra.wref_step(self._wr_K, self._wref, np.asarray(self._cmd[:3], dtype=np.float64),
+                                           self._gait_phase, self._gait_freq, up, gyro, self.control_dt,
+                                           self.walk_ref_feedback, arm=arm)
+        self._wr_q = q[self._wr_idx]
+
+    def _wref_legerr(self):
+        """v6's stand calibration input (#417 section 24): the six pitch-chain servos' (CAL_LEG_JOINTS) goal less
+        their reading, in the firmware's frame -- the goal in force (the served set point less the calibration
+        offset) less the encoder reading (_wref_arm's law). Mirror of env_mjx _wref_legerr"""
+        import walk_ref_analytic as _wra
+        idx = np.array([self._sname2i[n] for n in _wra.CAL_LEG_JOINTS])
+        goal = np.asarray(self._last_target[idx], dtype=np.float64)
+        if self._zero_off is not None:
+            goal = goal - self._zero_off[idx]
+        return goal - self._wref_arm(idx)
+
+    def _wref_arm_idx(self):
+        """the servo indices of the arm servos (L shoulder, R shoulder, L elbow, R elbow): the analytic
+        reference v3's wall signal"""
+        import walk_ref_analytic as _wra
+        try:
+            return np.array([self._sname2i[n] for n in _wra.WREF_ARM_SERVOS])
+        except KeyError:
+            raise ValueError(f"walk_ref analytic3 reads the arm servos {_wra.WREF_ARM_SERVOS}: this plant "
+                             "lacks some") from None
+
+    def _wref_arm(self, idx):
+        """the servos idx's angles as the firmware reads them: the joint less the calibration offset,
+        at encoder ticks (the observation's law for the policy joints; mirror of env_mjx _wref_arm)"""
+        q = np.asarray(self.data.qpos[self._jq0 + idx], dtype=np.float64)
+        if self._zero_off is not None:
+            q = q - self._zero_off[idx]
+        if self.quantize_ticks:
+            q = self._quant_angle(q, self._tick_dir[idx], self._tick_ctr[idx])
+        return q
+
+    def _range_tick(self):
+        """the forward range sensor's tick (#417 section 28; mirror of env_mjx _range_tick): a reading measured at
+        the tick's start pose into the state, the previous one delivered (_rs_deliv)"""
+        import range_sensor as _rs
+        nr = _rs.n_rays(self._rs)
+        n01 = self._rs_rng.standard_normal(nr)
+        u01 = self._rs_rng.random(nr)
+        self._rs_s, self._rs_deliv = _rs.step(self._rs, self._rs_tab, self._rs_s,
+                                              np.asarray(self.data.qpos[:7], dtype=np.float64), n01, u01)
+
+    # one step's servo goals from the firmware itself (set_firmware_goal), else None
+    _fw_goal = None
+
+    def set_firmware_goal(self, goal_rad, speed_rad_s):
+        """The next step() serves these goals -- one per actuated servo (_servo_names order), as the
+        firmware wrote them on the bus -- in place of everything this env does between the action and
+        the bus: the action map, a reference, the shaper, the trim, the limiter and the tick rounding.
+        speed_rad_s: the goal speeds of the same write, used where the env models them
+        (goal_speed_slew). The SIL's direct path (sim/sil/harness.py)."""
+        self._fw_goal = (np.array(goal_rad, dtype=np.float64), np.array(speed_rad_s, dtype=np.float64))
+
+    # the next step()'s action carries targets the firmware's own shaper made (set_firmware_shaped)
+    _fw_shaped = False
+
+    def set_firmware_shaped(self):
+        """The next step() leaves out this env's model of the firmware shaper (fw_shaper_hz): its action
+        is the firmware's shaped goal turned back into an action, and the robot has one shaper. All the
+        rest (trim, limiter, goal ticks, goal speed) acts as it does. The SIL's action path
+        (sim/sil/harness.py)."""
+        self._fw_shaped = True
+
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)
+        fw_goal, self._fw_goal = self._fw_goal, None
+        fw_shaped, self._fw_shaped = self._fw_shaped, False
+        if self._rs is not None:
+            self._range_tick()
+        if self._wr_K is not None:
+            self._walk_ref_tick()
         # policy targets onto the servo vector (held joints at their hold);
         # everything downstream is per servo
         target = self._to_servo(self._action_to_ctrl(action))
@@ -3486,7 +3866,7 @@ class BimoWalkerEnv(gym.Env):
                 self._last_target = self._chain0.copy()
             else:
                 self._chain0 = np.asarray(self._sdefault, dtype=np.float64)
-        if self.fw_shaper_hz > 0.0:
+        if self.fw_shaper_hz > 0.0 and not fw_shaped:
             # the firmware shaper, then the goal ticks (mirror of env_mjx step)
             if self._shp_y is None:
                 self._shp_y = np.stack([self._chain0] * 3)
@@ -3506,15 +3886,21 @@ class BimoWalkerEnv(gym.Env):
             target, self._lim_vel = self._lim(target)
         if (self.fw_shaper_hz > 0.0 or self.fw_limit is not None) and self.quantize_ticks:
             target = self._quant_angle(target)
-        nd = int(self._act_delay_vec.max())
+        if fw_goal is not None:
+            target = fw_goal[0]
+        goal_written = target          # what the SYNC WRITE carries (goal_speed_slew's goal)
+        dvec = (self._act_delay_vec if self._adt_lo is None
+                else self._act_delay_vec + self._act_delay_type)
+        nd = int(dvec.max())
         if nd > 0:
             # servo dead time: serve the target from act_delay_ticks (+ the actuator's
-            # act_delay_extra) ago, BEFORE the lag cascade -- matching env_mjx's act_hist order
+            # act_delay_extra, + its per-type draw) ago, BEFORE the lag cascade -- matching
+            # env_mjx's act_hist order
             if self._act_hist is None:
                 self._act_hist = [self._chain0.copy()] * nd
             self._act_hist.append(target.astype(np.float64))
             hist = np.stack(self._act_hist)              # oldest first, newest (this tick) last
-            target = hist[nd - self._act_delay_vec, np.arange(hist.shape[1])]
+            target = hist[nd - dvec, np.arange(hist.shape[1])]
             self._act_hist.pop(0)
         if self._act_lag_ep > 0.0:
             # action-chain lag (3 cascaded first-order stages, the firmware C2
@@ -3526,10 +3912,17 @@ class BimoWalkerEnv(gym.Env):
                     [self._chain0] * 3)
             k = 1.0 - np.exp(-2.0 * np.pi * self._act_lag_ep * self._act_lag_scale * self.control_dt)
             self._lag_y[0] += k * (target - self._lag_y[0])
-            self._lag_y[1] += k * (self._lag_y[0] - self._lag_y[1])
-            self._lag_y[2] += k * (self._lag_y[1] - self._lag_y[2])
+            if self.act_lag_stages == 1:
+                # the servo's own first-order rise (env_mjx act_lag_order 1; the shaper is
+                # modelled above); all three rows carry it, as env_mjx's lag_y
+                self._lag_y[1] = self._lag_y[0]
+                self._lag_y[2] = self._lag_y[0]
+            else:
+                self._lag_y[1] += k * (self._lag_y[0] - self._lag_y[1])
+                self._lag_y[2] += k * (self._lag_y[1] - self._lag_y[2])
             target = self._lag_y[2].copy()
-        if self.quantize_ticks and not (self.fw_shaper_hz > 0.0 or self.fw_limit is not None):
+        if (self.quantize_ticks and fw_goal is None
+                and not (self.fw_shaper_hz > 0.0 or self.fw_limit is not None)):
             # the firmware writes INTEGER goal ticks (SYNC WRITE), so the
             # servo never sees the float target -- quantize before the
             # actuator path (latency buffer, PD, backlash) touches it
@@ -3567,6 +3960,37 @@ class BimoWalkerEnv(gym.Env):
 
         if self._zero_off is not None:
             target = target + self._zero_off  # the servo serves the PHYSICAL target (env_mjx parity)
+        v_goal = None
+        if self.goal_speed_slew:
+            # obs::goalSpeedSteps from the written goal and the PRESENT position (the firmware's
+            # last feedback = the joint at the start of this tick, as the encoder reads it), rad/s
+            # (mirror of env_mjx fw_goal_speed)
+            q_now = np.asarray(self.data.qpos[self._sqpos], dtype=np.float64).copy()
+            if self._ser_c is not None:
+                q_now = q_now + self._ser_defl      # the feedback is the shaft's
+            if self._rp_h is not None:
+                q_now = q_now + self._rp_off        # the feedback is the shaft's
+            if self._fs_theta is not None:
+                q_now = q_now + self._fs_defl       # the feedback is the shaft's
+            zo = 0.0 if self._zero_off is None else self._zero_off
+            gap = np.abs(goal_written + zo - q_now)
+            v_goal = np.clip(_GOAL_SPEED_HEADROOM * gap / self.control_dt,
+                             _GOAL_SPEED_FLOOR * _TICK_RAD, _GOAL_SPEED_MAX * _TICK_RAD)
+            if self.fw_limit is not None:
+                # obs::limitGoalSpeedSteps: the policy joints' goal speed is the LIMITED velocity
+                # x 1.25 (integer steps/s); held servos keep the gap law
+                import fw_limit as _fwl
+                v_lim = _fwl.goal_speed_steps(np.asarray(self._lim_vel)) * _TICK_RAD
+                if self._all_pol:
+                    v_goal = v_lim
+                else:
+                    v_goal[self._pi] = v_lim[self._pi]
+            if fw_goal is not None:
+                v_goal = fw_goal[1]
+            # where the slewed set point ends this tick (the next tick ramps on from there)
+            t_end = (self.n_substeps - lat_k) * self.sim_dt
+            served_end = self._last_target + np.clip(target - self._last_target,
+                                                     -v_goal * t_end, v_goal * t_end)
         x_before = float(self.data.qpos[0])
         if self._rp_h is not None:
             rp_off0 = self._rp_off.copy()
@@ -3580,7 +4004,13 @@ class BimoWalkerEnv(gym.Env):
             fr[zf.pads, 0], fr[self._floor_gid, 0] = zf.slides(
                 self._zone_mu, self.data.geom_xpos[zf.pads, :2], self._zone_out)
         for i in range(self.n_substeps):
-            cur = self._last_target if i < lat_k else target
+            if v_goal is not None:
+                # the set point slews from the last one at the goal speed (latency: held first)
+                t_i = max(i - lat_k + 1, 0) * self.sim_dt
+                cur = self._last_target + np.clip(target - self._last_target,
+                                                  -v_goal * t_i, v_goal * t_i)
+            else:
+                cur = self._last_target if i < lat_k else target
             if self._servo is not None:
                 # PD on the commanded angle, clamped each substep to the
                 # DC-motor torque-speed envelope (linear stall -> no-load).
@@ -3665,9 +4095,9 @@ class BimoWalkerEnv(gym.Env):
                         self._servo_tau, qd, self._sag_s, self._sag_r, self.supply_voltage,
                         self._sag_elec)
                 self.data.qfrc_applied[self._sqvel] = self._servo_tau
-            elif lat_k:
+            elif lat_k or v_goal is not None:
                 # ideal position actuators read data.ctrl -- hold the previous
-                # target for the first lat_k substeps, then switch
+                # target for the first lat_k substeps, then switch (or slew)
                 self.data.ctrl[:] = cur
             mujoco.mj_step(self.model, self.data)
             if self._servo is not None and self._rp_h is not None:
@@ -3675,7 +4105,7 @@ class BimoWalkerEnv(gym.Env):
                 # where the link reaches the band edge
                 self._rp_off = np.where(rp, np.clip(shaft - self.data.qpos[self._sqpos],
                                                     -self._rp_h, self._rp_h), 0.0)
-        self._last_target = target
+        self._last_target = target if v_goal is None else served_end
         if self._th_t is not None:
             # servo temperature: one tick at the substeps' mean heat; the cutoff latches
             p = self._th_q / self.n_substeps
@@ -3945,6 +4375,9 @@ class BimoWalkerEnv(gym.Env):
             - self.w_power * power_w                      # battery-life cost
             - reward_time_stop                            # post-cross urgency
         )
+        if self.w_residual:
+            # the price of leaving the reference (mirror of env_mjx; the clipped action as there)
+            reward -= self.w_residual * float(np.mean(np.clip(action, -1.0, 1.0) ** 2))
 
         # -- gait-quality shaping (all weights default 0 -> no-op) -----------
         con_l, con_r = self._foot_contacts()
@@ -4136,7 +4569,9 @@ class BimoWalkerEnv(gym.Env):
             reward -= self.w_dof_limits * float(np.sum(out))
         if self.w_mimic:
             on_march = self.mimic_march != 0.0 and self._traj_on == 4.0 and bool(lifted)
-            if self.mimic_march != 0.0:
+            if self._wr_K is not None:
+                q_ref = self._wr_q          # the analytic reference of this tick (walk_ref)
+            elif self.mimic_march != 0.0:
                 q_ref = self._mimic_ref(self._cmd, self._gait_phase, freq, march=on_march)
             else:
                 q_ref = self._mimic_ref(self._cmd, self._gait_phase, freq)

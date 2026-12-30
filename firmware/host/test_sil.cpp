@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "getup/deployed.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
 #include "obs/obs_spec.h"
@@ -30,6 +31,7 @@
 #include "sil_json.h"
 #include "sil_net.h"
 #include "test_util.h"
+#include "walkref/deployed.h"
 
 namespace {
 
@@ -1063,6 +1065,145 @@ void testErrors() {
     CHECK(sil_tick(&in, nullptr) != 0);
 }
 
+// -- 8. a get-up build: the reference plays, and what does not lie down is refused -------------
+void testGetup() {
+    const std::string nom = g_tmp_prefix + "cal_nominal.json";
+    CHECK_EQ(sil_init(nullptr, nom.c_str(), 0.0f), 0);
+    sil_set_shaper(0.0f);
+    sil_set_getup(1);
+    SilSensors in{};
+    for (int s = 0; s < obs::kNumBusJoints; ++s) in.pos_ticks[s] = 2048;
+    in.cmd[0] = 0.4f;                                  // the link's command: a get-up ignores it
+    SilTargets out{};
+    float st[4];
+    CHECK(sil_set_attitude(nullptr) != 0);
+    if (!getup::kFitted) {
+        CHECK_EQ(sil_tick(&in, &out), 0);              // no reference: nothing changes
+        sil_getup_state(st);
+        CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_IDLE);
+        sil_set_shaper(obs::kShaperPoleHz);
+        return;
+    }
+    const obs::Calibration cal = nominalCal();
+    const float back[4] = {sqrtf(0.5f), 0.0f, -sqrtf(0.5f), 0.0f};
+    const float upright[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    CHECK(sil_tick(&in, &out) != 0);                   // no attitude: an error, not the plain map
+    const getup::Reference& r = getup::kReference;
+    for (int k = 0; k < 40; ++k) {
+        CHECK_EQ(sil_set_attitude(back), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        CHECK_NEAR(out.obs[obs::kOffCmd], policy::isFrozen(obs::kOffCmd) ? policy::kNormMean[obs::kOffCmd] : 0.0f, 0.0);
+        CHECK_NEAR(out.obs[obs::kOffCmd + getup::kPhaseCmd],
+                   static_cast<float>(k) / static_cast<float>(r.frames), 1e-6);
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            float want = r.q[k * r.joints + j] + r.residual * out.action[j];
+            want = fminf(fmaxf(want, obs::kJointLo[j]), obs::kJointHi[j]);
+            CHECK_EQ(out.goal_ticks[slotOf(j)], obs::angleToSteps(j, want, cal));
+        }
+    }
+    sil_getup_state(st);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_RUNNING);
+    // the servos stay where they are while the goals move on, the torso as the reference has it: limp
+    int trip = 0;
+    for (int k = 40; k < 1000 && !trip; ++k) {
+        CHECK_EQ(sil_set_attitude(back), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        sil_getup_state(st);
+        if (static_cast<int>(st[0]) != SIL_GETUP_RUNNING) trip = k;
+    }
+    CHECK(trip > 0);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_NOT_FOLLOWING);
+    for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(out.goal_ticks[b], 2048);    // limp
+    sil_reset();
+    for (int k = 0; k < 3; ++k) {
+        CHECK_EQ(sil_set_attitude(upright), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(out.goal_ticks[b], 2048);
+    }
+    sil_getup_state(st);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_REFUSED);
+    sil_set_shaper(obs::kShaperPoleHz);
+}
+
+// -- 9. a build around the walking reference: the goals are the reference plus the residual, on the clock
+//       and settings the run was trained with; the start hold, and what the guards do ---------------------
+void testWalkref() {
+    const std::string nom = g_tmp_prefix + "cal_nominal.json";
+    sil_set_walkref(1);
+    CHECK_EQ(sil_init(nullptr, nom.c_str(), 0.0f), 0);
+    SilSensors in{};
+    float pose[walkref::kNumLeg];
+    walkref::standPose(pose);
+    for (int b = 0; b < obs::kNumBusJoints; ++b) in.pos_ticks[b] = 2048;
+    in.up[2] = 1.0f;
+    in.cmd[0] = 0.12f;
+    if (obs::kNumCmd > 3) in.cmd[3] = 1.0f;
+    SilTargets out{};
+    float st[20];
+    if constexpr (walkref::kFitted) {
+        const obs::Calibration cal = nominalCal();
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            in.pos_ticks[slotOf(j)] = static_cast<uint16_t>(obs::angleToSteps(j, pose[j], cal));
+        }
+        siljson::Value v;
+        std::string err;
+        CHECK(siljson::parse(sil_spec(), v, err));
+        CHECK_NEAR(v.get("shaper")->get("pole_hz")->num, walkref::kBootShaperHz, 1e-6);
+        CHECK(v.get("walkref") && v.get("walkref")->get("on")->b);
+        sil_set_shaper(0.0f);
+        const float w = 6.2831853f * obs::kControlDt * obs::kGaitFreqHz;
+        for (int k = 0; k < 150; ++k) {
+            CHECK_EQ(sil_tick(&in, &out), 0);
+            sil_walkref_state(st);
+            // the stand command for 1.2 s, then the operator's
+            CHECK_NEAR(out.obs[obs::kOffCmd], k < 60 ? 0.0f : 0.12f, 1e-6);
+            // the phase from before the tick's advance: 0 on the first tick; coasting to pi/2 at the stand
+            float phase = fminf(static_cast<float>(k) * w, walkref::kBootStandPhase);
+            if (k > 60) phase = walkref::kBootStandPhase + static_cast<float>(k - 60) * w;
+            CHECK_NEAR(out.obs[obs::kOffPhase], sinf(phase), 1e-4);
+            for (int j = 0; j < obs::kNumJoints; ++j) {
+                float want;
+                want = st[8 + j] + walkref::gen::kResScale[j] * fminf(fmaxf(out.action[j], -1.0f), 1.0f);
+                want = fminf(fmaxf(want, obs::kJointLo[j]), obs::kJointHi[j]);
+                CHECK_EQ(out.goal_ticks[slotOf(j)], obs::angleToSteps(j, want, cal));
+            }
+        }
+        CHECK_EQ(static_cast<int>(st[0]), SIL_WALKREF_RUNNING);
+        CHECK(static_cast<int>(st[3]) & walkref::kFlagStepping);
+        // lying: the fall guard ends the run after 200 ms, every goal the present position
+        in.up[0] = 1.0f;
+        in.up[2] = 0.0f;
+        for (int k = 0; k < 20; ++k) CHECK_EQ(sil_tick(&in, &out), 0);
+        sil_walkref_state(st);
+        CHECK_EQ(static_cast<int>(st[0]), SIL_WALKREF_FELL);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(out.goal_ticks[b], in.pos_ticks[b]);
+        // a reset begins with the hold again
+        in.up[0] = 0.0f;
+        in.up[2] = 1.0f;
+        sil_reset();
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        CHECK_NEAR(out.obs[obs::kOffCmd], 0.0f, 1e-6);
+        // spinning hard at a stand: the flail guard holds the pose it saw, whatever the servos then read
+        in.cmd[0] = 0.0f;
+        in.gyro[2] = 8.0f;
+        int k = 0;
+        do {
+            CHECK_EQ(sil_tick(&in, &out), 0);
+            sil_walkref_state(st);
+        } while (static_cast<int>(st[0]) == SIL_WALKREF_RUNNING && ++k < 100);
+        CHECK_EQ(static_cast<int>(st[0]), SIL_WALKREF_FLAIL);
+        const uint16_t held = in.pos_ticks[slotOf(0)];
+        in.pos_ticks[slotOf(0)] = static_cast<uint16_t>(held + 50);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        CHECK_EQ(out.goal_ticks[slotOf(0)], held);
+    } else {
+        CHECK_EQ(sil_tick(&in, &out), 0);              // no reference: nothing changes
+        sil_walkref_state(st);
+        CHECK_EQ(static_cast<int>(st[3]), 0);
+    }
+    sil_set_walkref(0);
+}
+
 void cleanup() {
     const char* names[] = {"cal_nominal.json", "cal_perturbed.json",
                            "cal_bad.json",     "cal_bus.json", "net.silw",
@@ -1079,6 +1220,10 @@ int main(int argc, char** argv) {
     // way the fixtures land beside the binary's working directory.
     if (argc > 1) g_tmp_prefix = std::string(argv[1]) + "/" + g_tmp_prefix;
 
+    // These pin the layers under a get-up's reference; the get-up itself: testGetup, and on the
+    // plant sim/sil/test_sil_getup.py. The same for a walk's: testWalkref, sim/sil/test_sil_walk.py.
+    sil_set_getup(0);
+    sil_set_walkref(0);
     testTickRoundTrip();
     testServoPermutationEndToEnd();
     testExportedWeights();
@@ -1090,6 +1235,9 @@ int main(int argc, char** argv) {
     testSpec();
     testBusSlots();
     testErrors();
+    testGetup();
+    sil_set_getup(0);
+    testWalkref();
     cleanup();
     return testutil::report("sil");
 }

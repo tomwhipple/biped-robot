@@ -187,7 +187,7 @@ Decision classify(const char* line, bool armed) {
     }
     if (is(c, "flail")) {
         if (argc == 1) return allow();
-        return tether("`flail on|off` switches the armed loop's flail guard (a "
+        return tether("`flail on|off|stopgrace` switches the armed loop's flail guard (a "
                       "safety latch)");
     }
     if (is(c, "sweep")) {
@@ -319,6 +319,7 @@ const char* benchLoopRefusal(const char* line) {
     if (is(c, "volt")) return "`volt` reads the INA219 and every servo's voltage";
     if (is(c, "run")) return "arming re-reads every servo's gains and settles";
     if (is(c, "nettime")) return "`nettime` runs the policy forward pass n times";
+    if (is(c, "walkref")) return "`walkref time` runs 200 reference ticks, the status prints ~0.6 KB";
     if (is(c, "bno")) return "`bno` waits on the BNO085 (5-25 ms polls)";
     if (is(c, "sread") || is(c, "stepresp")) return "a servo identification run (tens of ms to seconds)";
     if (is(c, "id") || is(c, "middle") || is(c, "regw")) return "it writes servo EEPROM (2 s commit wait)";
