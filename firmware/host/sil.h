@@ -174,7 +174,8 @@ enum SilGetup {
     SIL_GETUP_OFF_REFERENCE = 4,
     SIL_GETUP_NOT_UP = 5,
     SIL_GETUP_FELL = 6,            // after standing: the fall guard
-    SIL_GETUP_FLAIL = 7            // after the reference's end: the flail guard
+    SIL_GETUP_FLAIL = 7,           // after the reference's end: the flail guard
+    SIL_GETUP_NOT_FOLLOWING = 8    // joints off their goals
 };
 int sil_set_attitude(const float* quat);
 void sil_set_getup(int on);

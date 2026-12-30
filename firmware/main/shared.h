@@ -79,6 +79,7 @@ constexpr uint8_t kGetupRefused = 0xFF;
 extern std::atomic<uint32_t> g_getup_notes;
 extern std::atomic<uint8_t> g_getup_note;
 extern std::atomic<float> g_getup_off_deg;
+extern std::atomic<int> g_getup_joints_off;      // joints off their goals (getup::Player::track)
 
 // -- armed-loop HOLDS: the flail guard and the soft operator stop -----------
 // ctrl's flail guard (components/flailguard) -- or a soft operator stop

@@ -22,14 +22,24 @@
 // axis points (level, when lying), and is fed the raw vector turned into the trained start's heading.
 //
 // THE GUARD. The normal fall guard (45 deg from upright, 200 ms) would stop every get-up at once, so
-// until the robot stands it is replaced by two rules, and it is back on the tick the robot stands:
+// until the robot stands it is replaced by three rules, and it is back on the tick the robot stands:
 //
 //   off the reference   the direction of gravity in the torso is more than kGuard.off_deg from the
 //                       reference's at this frame, for kGuard.off_ms without a break
 //   not up              kGuard.late_ms after the reference's last frame, still not standing
+//   not following       kGuard.joints or more joints at once are off their goals, for
+//                       kGuard.joints_ms without a break (track())
 //
-// It compares gravity in the body frame, which has no heading in it. Numbers and evidence:
-// experiments/policy/getup-guard/. The caller limps and latches a fall, as for any other fall.
+// The first compares gravity in the body frame, which has no heading in it. It cannot see a limp robot
+// that lies as the reference does, which on the front is most of the get-up; the third can, because the
+// reference moves the goals on and limp joints stay where they are. It wants several joints, so that
+// one dead servo or one joint held by the floor does not end a get-up that may still stand.
+// A joint is off its goal when it is more than kGuard.joint_deg from it. One that does not answer is
+// judged on its last reading, and counts as off once it has been silent for kGuard.silent_ms: a
+// dropped reply decides nothing, but servos that stay silent have lost their supply or their bus, and
+// nothing then says that the robot follows. So lost feedback ends the get-up; it never hides a failure.
+// Numbers and evidence: experiments/policy/getup-guard/. The caller limps and latches a fall, as for
+// any other fall.
 //
 // Pure: no hardware, no clock, no globals; the reference is the caller's (getup/deployed.h).
 #pragma once
@@ -58,8 +68,13 @@ struct GuardLimits {
     float off_deg;
     uint32_t off_ms;
     uint32_t late_ms;
+    float joint_deg;
+    int joints;
+    uint32_t joints_ms;
+    uint32_t silent_ms;
 };
-inline constexpr GuardLimits kGuard = {45.0f, 1000u, 2000u};
+inline constexpr GuardLimits kGuard = {45.0f, 1000u, 2000u, 30.0f, 4, 1000u, 200u};
+inline constexpr int kMaxJoints = 17;         // the bus; a reference with more is refused
 
 inline constexpr float kStandUpZ = 0.9f;      // walker_env's `recovered` line (25.8 deg)
 inline constexpr int kStandTicks = 25;        // walker_env _stand_hold_n
@@ -73,7 +88,12 @@ enum class Event : uint8_t {
     kStood = 1,       // counts as standing from this tick on: the normal guards apply
     kOffReference = 2,
     kNotUp = 3,
+    kNotFollowing = 4,
 };
+// The event ends the get-up: the caller limps.
+constexpr bool failed(Event e) {
+    return e == Event::kOffReference || e == Event::kNotUp || e == Event::kNotFollowing;
+}
 const char* eventName(Event e);
 
 // Which way up a robot with gravity direction g (world up in the torso frame) is lying.
@@ -96,6 +116,11 @@ class Player {
     // target(). An invalid sample decides nothing and breaks a run, as in fallguard. kStood is
     // reported once; from then on this guard is silent.
     Event sense(bool valid, const float quat[4], uint32_t dt_ms);
+    // Once per tick after sense(): the goals written on the tick before and the positions read on this
+    // one (rad, the reference's joints), the last good reading where fresh[j] is false. kNotFollowing or
+    // kNone; silent once standing.
+    Event track(const float* goal, const float* q, const bool* fresh, uint32_t dt_ms);
+    int jointsOff() const { return joints_off_; }             // of the last track()
     float phase() const;                                      // command channel 5
     void up(const float quat[4], float out[3]) const;         // the observation's up vector
     // The joint targets for this tick's action. `out` may alias `action`.
@@ -110,6 +135,9 @@ class Player {
     float turn_c_ = 1.0f, turn_s_ = 0.0f;
     float off_deg_ = 0.0f;
     uint32_t off_ms_ = 0, late_ms_ = 0;
+    int joints_off_ = 0;
+    uint32_t joints_ms_ = 0;
+    uint32_t silent_ms_[kMaxJoints] = {};
 };
 
 }  // namespace getup

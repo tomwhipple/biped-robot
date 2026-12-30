@@ -1944,6 +1944,10 @@ static void getupTick(Sink out) {
     char msg[112];
     if (what == robot::kGetupRefused) {
         snprintf(msg, sizeof msg, "GET-UP refused: not lying on its back or front (or no IMU); disarmed, no torque");
+    } else if (what == static_cast<uint8_t>(getup::Event::kNotFollowing)) {
+        snprintf(msg, sizeof msg, "GET-UP: %s (%d of %d more than %.0f deg off, or silent); limp",
+                 getup::eventName(getup::Event::kNotFollowing), robot::g_getup_joints_off.load(),
+                 obs::kNumJoints, static_cast<double>(getup::kGuard.joint_deg));
     } else {
         snprintf(msg, sizeof msg, "GET-UP: %s (%.0f deg from the reference)",
                  getup::eventName(static_cast<getup::Event>(what)),
