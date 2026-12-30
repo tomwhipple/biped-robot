@@ -998,14 +998,23 @@ differs from the other policies:
 - **Standing.** `up_z` > 0.9 for 25 ticks in a row, at a frame where the
   recording's pelvis is at standing height (the robot cannot measure its own).
 
-**Its guard.** Until the robot stands, two rules replace the fall guard. Either
+**Its guard.** Until the robot stands, three rules replace the fall guard. Any
 one ends the run exactly as a fall does (limp, `DISARMED_FALL`, the bench
-guard's pick-up rule):
+guard's pick-up rule), and the console says which (`GET-UP: ...`):
 
 | rule | limit |
 |---|---|
 | off the reference | gravity's direction in the torso more than 45° from the recording's at this frame, for 1 s without a break |
 | not up | not standing 2 s after the last frame |
+| joints not following | 4 or more policy joints at once more than 30° from the goals written on the tick before, for 1 s without a break |
+
+The third is for a robot that has lost its torque while it lies as the
+recording does: its attitude then fits, but its joints no longer move with the
+goals. It uses the positions the tick has just read, so it costs no bus time. It
+needs several joints, so that one dead servo or one joint held by the floor
+does not end a get-up that may still stand. A joint that does not answer is
+judged on its last reading for 200 ms and counts as off its goal after that:
+lost feedback ends the get-up, it never hides a failure.
 
 Once it stands, the fall guard applies. The flail guard applies from the
 last frame on, and compares against the recording's last pose, not the walking
