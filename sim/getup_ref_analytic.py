@@ -395,6 +395,27 @@ def fwd_getup():
     ]
 
 
+def fwd_getup_kneel():
+    """fwd_getup with less time at the servos' limit (2026-12-30, #365 / #417). Replayed with no
+    policy at 0.23 ohm of supply resistance, fwd_getup holds a hip pitch over 80 % load for 2 s
+    (the STS3215's overload cutoff) in 7 of 16 starts, always in "headpike 2": the hips lift the
+    body with the legs straight. Here the hips fold over bent knees first ("headpike 1" and
+    "kneel", knees -90, half the lever), the knees then straighten, and the press takes 1.7 s
+    instead of 4. The rest is fwd_getup."""
+    out = []
+    for label, off, move, hold in fwd_getup():
+        if label == "headpike 1":
+            out.append((label, dict(off, knee=-90), 2.0, 0.3))
+            out.append(("kneel", dict(hip_pitch=-110, knee=-90, ankle=30, shoulder=100), 2.0, 0.3))
+        elif label == "headpike 2":
+            out.append((label, off, 2.5, 0.5))
+        elif label == "press":
+            out.append((label, off, 1.5, 0.2))
+        else:
+            out.append((label, off, move, hold))
+    return out
+
+
 def fwd_roll():
     """supine_fwd's supine -> prone roll (FWD_ROLL_JSON), or None"""
     if not os.path.exists(FWD_ROLL_JSON):
@@ -508,6 +529,13 @@ def sequences():
     froll = fwd_roll()
     if froll:
         seqs["supine_fwd"] = ("supine", froll + fwd_getup()[1:])
+    # ... and with the hips folding over bent knees. The roll then starts with the arms along the
+    # body for 0.2 s (it held them pressed on the floor at 15 deg, and the right shoulder tripped)
+    seqs["prone_fwdk"] = ("prone", fwd_getup_kneel())
+    if froll:
+        (label, off, move, _), rest = froll[0], froll[1:]
+        seqs["supine_fwdk"] = ("supine", [(label, dict(off, shoulder=0), move, 0.2)] + rest
+                               + fwd_getup_kneel()[1:])
     return seqs
 
 

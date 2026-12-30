@@ -87,6 +87,29 @@ def test_family_dispatch_follows_the_reference():
     assert reg["recover_supine_ph"][0] == 32.0 and reg["recover_prone_fall"][0] == 45.0
 
 
+def test_the_kneel_references_are_forward_and_match_their_sequences():
+    """The low-load forward references (2026-12-30, #365): the referee treats them as forward ones,
+    and the recordings are the sequences in getup_ref_analytic.py."""
+    import eval_precision as ep
+    import getup_ref_analytic as A
+    seqs = A.sequences()
+    for start in ("supine", "prone"):
+        npz = f"getup_ref_v6ar_fwdk_{start}.npz"
+        assert ep.ref_is_forward(npz)
+        z = np.load(os.path.join(SIM, npz))
+        lab = [str(x) for x in z["label"]]
+        seq = seqs[f"{start}_fwdk"][1]
+        assert list(dict.fromkeys(lab)) == [k[0] for k in seq]
+        assert abs(len(lab) - sum(k[2] + k[3] for k in seq) / float(z["control_dt"])) <= len(seq) * 2
+        assert float(z["final_up"]) > 0.99
+        j = [str(x) for x in z["joint_names"]].index("L_knee")
+        k = len(lab) - 1 - lab[::-1].index("kneel")
+        assert abs(np.degrees(z["q"][k][j]) + 90) < 1.0
+    assert ep.ref_prone_phase("getup_ref_v6ar_fwdk_prone.npz") == 0.0
+    t_end, _ = _end_of_flatten("getup_ref_v6ar_fwdk_supine.npz")
+    assert abs(ep.ref_prone_phase("getup_ref_v6ar_fwdk_supine.npz") - t_end) <= 0.5
+
+
 def test_distill_gate_follows_the_teachers_family():
     """infra/night_distill.sh referees a student on distill_gate() (#454)."""
     import eval_precision as ep
