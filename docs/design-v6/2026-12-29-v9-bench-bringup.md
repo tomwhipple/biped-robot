@@ -30,29 +30,39 @@ None of these has been measured on the rebuilt robot. The bench decides.
 
 1. Robot on the stand, feet free, pack out, someone at the E-stop.
 2. Have the old calibration at hand: [servo-map.md §3.2](../servo-map.md#32-direction-signs).
+3. **The power board is checked before any servo is on it:** the J4–J8 meter check and the pack bring-up, session 0 of
+   [the session plan](../session-plan.md). Step 4 puts the pack in.
+4. **After every boot in this session, type `fall autohome off` on the tether before anything else**; `fall` must then
+   say `autohome OFF`. The switch is lost at a reboot, and opening the serial port reboots the board. Without it the robot
+   moves by itself: with the old IMU mount it reads as fallen while it stands upright, and once step 3 corrects the mount,
+   one second held upright and still counts as picked up. The firmware then powers the servos and homes the legs on the old
+   zeros, with your hands on them.
 
 ## The steps
 
 **1. Save what is stored.** Log the terminal to a file for the whole session. Run `cal show`, `imu`, `imu gscale` and
 `stat`, and keep the output: `cal zero` and `imu mount` overwrite it.
 
-**2. Flash** `main`, as in [bringup.md §1](../bringup.md#1-flash-and-first-power), then `imu reinit` and `imu scan`.
+**2. Flash** `main` built with `make firmware POWER_LITE=1` (`build/firmware-powerlite`), as in
+[bringup.md §1](../bringup.md#1-flash-and-first-power); the default image has no `rail` command and never powers the servos.
+Then `fall autohome off`, `imu reinit` and `imu scan`.
 `cal show` must list the same leg zeros as before. The boot log says `cal: migrated v3 -> v4 (arms not fitted ...)` if
 the old image was a v3 build. A joint that the boot log, `cal show` or `stat` names as crossing the encoder's 0/4095 seam
 has a zero that step 4 must replace; until then `home` and `run` refuse.
 
 **3. IMU, torque off.**
 
-1. `release`.
+1. `release`. Then `fall`: it must say `autohome OFF`. If it does not, stop and type `fall autohome off`.
 2. `imu mount 0.4940 -0.4945 -0.4686 0.5402`.
-3. Hold the robot upright: `imu` must show `up` near `0 0 1`.
+3. Hold the robot upright: `imu` must show `up` near `0 0 1`. Then `fall clear`: the old mount had latched a fall, and
+   `move` is refused until it is cleared.
 4. Lean it forward about 20° by hand: `projgrav.x` must be **negative** and `up.x` **positive**. Lean it to its left:
    `up.y` must be **positive**. Upright alone proves nothing: the same mount turned 180° about the vertical also reads
    level.
 5. If a sign is wrong, stop and find the chip's axes with `imu raw` ([bringup.md §3](../bringup.md#imu-in-the-standing-pose)).
 6. Hold the robot still in the standing pose: `imu bias`. Repeat it if `spread` is flagged.
 
-**4. Leg zeros, torque off.** Power the servos: pack in, `rail on`, then `scan`. It must find the 12 leg servos and the arms' 14–17.
+**4. Leg zeros, torque off.** Check once more that `fall` says `autohome OFF`. Power the servos: pack in, `rail on`, then `scan`. It must find the 12 leg servos and the arms' 14–17.
 
 1. Take the arms out of it: `cal fit 14 0`, `cal fit 15 0`, `cal fit 16 0`, `cal fit 17 0`. An old shoulder row would
    send the arm to the wrong place, and `home` does not check the arms.
