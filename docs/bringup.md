@@ -245,7 +245,7 @@ reads 1 when torque is on.
    - E-stop latches, and clears only on a frame with `ENABLE` off.
 6. **Disarm does not lower the robot.** A disarm releases torque, friction holds the joints, and a rigid body tips. End every probe with RESET SERVOS **while still armed**.
 7. **Guards.**
-   - `FALLEN`: `up_z` below 0.4 for 200 ms releases torque and benches the loop. Re-arming takes a fresh arm.
+   - `FALLEN`: a tilt past 45° for 200 ms releases torque and benches the loop. Re-arming takes a fresh arm.
    - The pack guard: `batt` shows its level. `batt reset` is for after a pack swap only.
    - After any fall or guard trip, RESET SERVOS.
 

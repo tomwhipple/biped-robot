@@ -361,12 +361,12 @@ isolation:
 
   The shoulder rows 1877 and 2219 belong to the horn position of 2026-11-16. The robot on torso v9 needs the shoulders re-indexed (below), and then neither is right; about 3470 and 626 are computed, not measured, so type in the ticks read on the bench ([the bench script](design-v6/2026-12-29-v9-bench-bringup.md)).
 
-  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them (the shoulders' as they stood on 2026-11-16):
+  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them. `<R>` and `<L>` are the ticks read with each arm hanging plumb after the re-indexing:
 
   ```
-  cal set 14 1877 -1
+  cal set 14 <R> -1
   cal set 15 3186 1
-  cal set 16 2219 1
+  cal set 16 <L> 1
   cal set 17 910 -1
   cal save
   ```

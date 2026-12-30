@@ -19,11 +19,9 @@ numbers do not apply to it. Its bring-up is
 | sim evidence | `sim/mjx/eval_stand_arm.py` (below) |
 
 The mechanics described here are the code as of this branch: `ctrl_task.cpp`,
-`cli.cpp`, `linkproto/watchdog.cpp`, `link/arm_script.py`. Another branch is
-unifying the armed fall latch with the bench fall guard. The procedure assumes
-the result (tilt past ~45 deg for 200 ms → limp and disarm, then autohome once
-the robot is picked up and held still). Today's latch trips at up_z < 0.4
-(66 deg) for 200 ms; the steps below work with either.
+`cli.cpp`, `linkproto/watchdog.cpp`, `link/arm_script.py`. A fall while armed is
+a tilt past 45 deg for 200 ms: limp and disarm, then autohome once the robot is
+picked up and held still.
 
 ## 1. What the robot will do
 
