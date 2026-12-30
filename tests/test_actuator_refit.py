@@ -99,3 +99,33 @@ def test_joint_speed_cost_is_off_by_default_and_charges_only_above_the_soft_spee
     assert reward(w_joint_speed=0.0, joint_speed_soft_dps=1.0) == pytest.approx(r0)    # weight 0: no change
     assert reward(w_joint_speed=1.0, joint_speed_soft_dps=1e5) == pytest.approx(r0)    # nothing above the soft speed
     assert reward(w_joint_speed=1.0, joint_speed_soft_dps=1.0) < r0                    # moving above it costs
+
+
+def test_overload_cost_is_off_by_default_and_charges_only_above_the_soft_load():
+    import jax
+    import jax.numpy as jp
+    import train_mjx
+    from env_mjx import BimoMJXEnv
+    args = ["--robot", "--xml", "bimo_biped_v6legs_meas.xml", "--servo-kp-scale", "asbuilt",
+            "--precision", "--mjx-impl", "jax"]
+    p = train_mjx.make_parser()
+    kw = train_mjx.build_env_kw(p.parse_args(args))
+    assert "w_overload" not in kw and "overload_soft" not in kw
+    k2 = train_mjx.build_env_kw(p.parse_args(args + ["--w-overload", "2", "--overload-soft", "0.6"]))
+    assert k2["w_overload"] == 2.0 and k2["overload_soft"] == 0.6
+    act = 0.8 * jp.ones(BimoMJXEnv(**kw).action_size)
+
+    def run(**over):
+        e = BimoMJXEnv(**dict(kw, **over))
+        st = e.reset(jax.random.PRNGKey(1))
+        for _ in range(5):
+            st = e.step(st, act)
+        return float(st.reward), st.data.qpos
+
+    r0, q0 = run()
+    assert run(w_overload=0.0, overload_soft=0.0)[0] == pytest.approx(r0)    # weight 0: no change
+    r1, q1 = run(w_overload=1.0, overload_soft=0.0)
+    assert r1 < r0                                                           # any load above 0 costs
+    assert jp.array_equal(q0, q1)                                            # a reward term only
+    with pytest.raises(ValueError):
+        BimoMJXEnv(**dict(kw, overload_soft=1.0))

@@ -823,20 +823,28 @@ def test_closed_loop_matches_python_referee(scenario, lib, cfg, xml, eval_mod,
 
     lib.set_shaper(0.0)
     sil = H.SilActAdapter(lib, env, log=False)
-    py_pass, sil_pass = 0, 0
-    for seed in SEEDS:
-        r = eval_mod.run_one(py_env, py_act, factory, seed, False, nominal_h,
-                             mass)
-        py_pass += bool(r["success"])
-        r = eval_mod.run_one(env, sil, factory, seed, False, nominal_h, mass)
-        sil_pass += bool(r["success"])
-    print(f"{scenario}: python {py_pass}/{len(SEEDS)}  "
-          f"SIL {sil_pass}/{len(SEEDS)}")
-    # budget: one seed. The per-tick net_err stays below 1e-6, so a seed
-    # flip is the tick quantiser compounding over a marginal episode. A SYSTEMATIC gap shows up as a one-direction miss
-    # across scenarios, which item-2 boundary tests and the referee's paired
-    # scorecards would surface.
-    budget = 1
+
+    def passes(seeds):
+        py = sum(bool(eval_mod.run_one(py_env, py_act, factory, s, False,
+                                       nominal_h, mass)["success"])
+                 for s in seeds)
+        fw = sum(bool(eval_mod.run_one(env, sil, factory, s, False,
+                                       nominal_h, mass)["success"])
+                 for s in seeds)
+        print(f"{scenario}: python {py}/{len(seeds)}  SIL {fw}/{len(seeds)}")
+        return py, fw
+    # The per-tick net_err stays below 1e-6, so a seed flip is the tick
+    # quantiser compounding over a marginal episode, and it goes either way:
+    # stand_10s over 32 seeds is 29 against 29 with four flips, but both that
+    # favour the SIL fall in the first eight (6 against 8, 2026-12-30). So one
+    # seed of eight passes, and a wider gap is judged on 32 seeds in all. A
+    # systematic gap stays and grows there.
+    py_pass, sil_pass = passes(SEEDS)
+    n, budget = len(SEEDS), 1
+    if abs(py_pass - sil_pass) > budget and n < 32:
+        more = [100 * i + 7 for i in range(n, 32)]
+        py_more, sil_more = passes(more)
+        py_pass, sil_pass, n, budget = py_pass + py_more, sil_pass + sil_more, 32, 3
     assert abs(py_pass - sil_pass) <= budget, (
-        f"{scenario}: python {py_pass}/{len(SEEDS)} vs SIL "
-        f"{sil_pass}/{len(SEEDS)} -- exceeds the {budget}-seed budget")
+        f"{scenario}: python {py_pass}/{n} vs SIL {sil_pass}/{n} "
+        f"-- exceeds the {budget}-seed budget")

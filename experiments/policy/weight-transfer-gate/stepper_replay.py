@@ -259,14 +259,15 @@ def parse_plant(spec):
     return (label or body), name, GC.parse_terms(terms)
 
 
-def build(spec, ep_s):
+def build(spec, ep_s, xml=None):
     """The plant, as gate_common builds it: reset (seed 0, no DR), grade's own zero error, then the
-    terms (so `zoff_La=` and the play are live). No second reset: it would undo `zoff_La`."""
+    terms (so `zoff_La=` and the play are live). No second reset: it would undo `zoff_La`.
+    xml: this plant file instead of the run's own (an armed one gets its neck and arms held)."""
     label, name, terms = parse_plant(spec)
     if name == "grade":
-        env = GC.grade_env(terms=terms, ep_s=ep_s)[0]
+        env = GC.grade_env(xml=xml, terms=terms, ep_s=ep_s)[0]
     else:
-        env = GC.make_plant(name, terms=terms, ep_s=ep_s)
+        env = GC.make_plant(name, terms=terms, xml=xml, ep_s=ep_s)
     env.domain_rand = False
     env.push_prob = 0.0
     return label, env
