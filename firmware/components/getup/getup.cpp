@@ -32,6 +32,7 @@ const char* eventName(Event e) {
         case Event::kStood: return "standing";
         case Event::kOffReference: return "off the reference";
         case Event::kNotUp: return "not up at the end of the reference";
+        case Event::kNotFollowing: return "joints not following their goals";
     }
     return "?";
 }
@@ -44,7 +45,9 @@ Start startPose(const float g[3]) {
 
 Start Player::begin(const Reference& ref, const float quat[4]) {
     stop();
-    if (ref.frames <= 0 || !ref.q || !ref.gravity || !finite4(quat)) return Start::kNone;
+    if (ref.frames <= 0 || ref.joints > kMaxJoints || !ref.q || !ref.gravity || !finite4(quat)) {
+        return Start::kNone;
+    }
     float g[3];
     imu::projectedGravityFromQuaternion(quat[0], quat[1], quat[2], quat[3], g);
     const Start s = startPose(g);
@@ -81,6 +84,19 @@ Event Player::sense(bool valid, const float quat[4], uint32_t dt_ms) {
         off_ms_ = 0;
     }
     return late && late_ms_ >= kGuard.late_ms ? Event::kNotUp : Event::kNone;
+}
+
+Event Player::track(const float* goal, const float* q, const bool* fresh, uint32_t dt_ms) {
+    if (!ref_ || stood_) return Event::kNone;
+    joints_off_ = 0;
+    for (int j = 0; j < ref_->joints; ++j) {
+        silent_ms_[j] = fresh[j] ? 0 : silent_ms_[j] + dt_ms;
+        // written so that a NaN counts as off
+        const bool near_goal = fabsf(goal[j] - q[j]) * kRadToDeg <= kGuard.joint_deg;
+        if (!near_goal || silent_ms_[j] >= kGuard.silent_ms) ++joints_off_;
+    }
+    joints_ms_ = joints_off_ >= kGuard.joints ? joints_ms_ + dt_ms : 0;
+    return joints_ms_ >= kGuard.joints_ms ? Event::kNotFollowing : Event::kNone;
 }
 
 float Player::phase() const {

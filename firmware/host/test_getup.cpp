@@ -8,6 +8,8 @@
 //   * standing needs the reference's pelvis up and 25 ticks upright in a row
 //   * the guard trips on 1 s off the reference or 2 s past its end without standing, not on less, not
 //     on a gap in the attitude, and never after standing
+//   * the joint rule trips on enough joints off their goals for the hold, not on one fewer, not on a
+//     broken run; a short gap in the replies is judged on the last reading, a long silence counts as off
 // On a build that carries a reference: the generated table's own properties.
 // The policy itself, on the plant: sim/sil/test_sil_getup.py.
 #include "getup/deployed.h"
@@ -165,6 +167,107 @@ void testGuard(const getup::Reference& ref) {
     }
 }
 
+// The joint rule, on a reference of 6 joints (track() reads only the count).
+constexpr int kJ = 6;
+static_assert(getup::kGuard.joints >= 3 && getup::kGuard.joints <= kJ, "the cases below");
+
+struct Joints {
+    float goal[kJ] = {};
+    float q[kJ] = {};
+    bool fresh[kJ] = {true, true, true, true, true, true};
+};
+
+// `ticks` ticks of the same joints; the first event's tick (1-based), 0 for none.
+int hold(Player& p, const Joints& s, int ticks) {
+    for (int i = 1; i <= ticks; ++i) {
+        if (p.track(s.goal, s.q, s.fresh, kDt) == Event::kNotFollowing) return i;
+    }
+    return 0;
+}
+
+void testFollowing(const getup::Reference& two) {
+    static const float q6[kJ] = {}, lo6[kJ] = {-3, -3, -3, -3, -3, -3}, hi6[kJ] = {3, 3, 3, 3, 3, 3};
+    getup::Reference ref = two;
+    ref.joints = kJ;
+    ref.q = q6;
+    ref.lo = lo6;
+    ref.hi = hi6;
+    const float* back = &g_g[0][0];
+    CHECK(getup::startPose(back) == Start::kSupine);
+    const float off = (getup::kGuard.joint_deg + 1.0f) * kPi / 180.0f;
+    const float near_goal = (getup::kGuard.joint_deg - 1.0f) * kPi / 180.0f;
+    const int trip_ticks = static_cast<int>(getup::kGuard.joints_ms / kDt);
+    const int silent_ticks = static_cast<int>(getup::kGuard.silent_ms / kDt);
+    const int n = getup::kGuard.joints;
+    Player p;
+    Joints s;
+    CHECK_EQ(hold(p, s, 10), 0);                              // not running: nothing to judge
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+
+    // every joint just inside the limit, for ever
+    for (float& g : s.goal) g = near_goal;
+    CHECK_EQ(hold(p, s, 500), 0);
+    CHECK_EQ(p.jointsOff(), 0);
+    // one joint fewer than the rule wants, however far off: a dead servo, a joint the floor holds
+    for (int j = 0; j < n - 1; ++j) s.goal[j] = 2.0f;
+    CHECK_EQ(hold(p, s, 500), 0);
+    CHECK_EQ(p.jointsOff(), n - 1);
+    // one more: exactly the hold, either sign
+    s.goal[n - 1] = -off;
+    CHECK_EQ(hold(p, s, 500), trip_ticks);
+    CHECK_EQ(p.jointsOff(), n);
+
+    // almost the hold, one good tick, again: no trip
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    Joints good;
+    for (int round = 0; round < 5; ++round) {
+        CHECK_EQ(hold(p, s, trip_ticks - 1), 0);
+        CHECK_EQ(hold(p, good, 1), 0);
+    }
+
+    // missing replies. A gap shorter than silent_ms is judged on the last reading: it neither starts a
+    // run nor breaks one.
+    Joints lost;
+    for (bool& f : lost.fresh) f = false;
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    for (int round = 0; round < 20; ++round) {
+        CHECK_EQ(hold(p, lost, silent_ticks - 1), 0);
+        CHECK_EQ(p.jointsOff(), 0);
+        CHECK_EQ(hold(p, good, 1), 0);
+    }
+    Joints lost_off = s;
+    for (bool& f : lost_off.fresh) f = false;
+    CHECK_EQ(hold(p, s, trip_ticks - 5), 0);
+    CHECK_EQ(hold(p, lost_off, 5), 5);                        // off before the gap, off in it
+    // servos that stay silent count as off, though the last reading was good: silent_ms, then the hold
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    CHECK_EQ(hold(p, lost, 500), silent_ticks + trip_ticks - 1);
+    // ... but too few of them do not end the get-up
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    Joints few;
+    for (int j = 0; j < n - 1; ++j) few.fresh[j] = false;
+    CHECK_EQ(hold(p, few, 500), 0);
+    CHECK_EQ(p.jointsOff(), n - 1);
+    // a reading that is no number is not a joint at its goal
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    Joints nan;
+    for (float& v : nan.q) v = NAN;
+    CHECK_EQ(hold(p, nan, 500), trip_ticks);
+
+    // a fresh start forgets the run; once standing the rule is silent
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    CHECK_EQ(hold(p, s, trip_ticks - 1), 0);
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kSupine);
+    CHECK_EQ(hold(p, s, trip_ticks - 1), 0);
+    int at = 0;
+    CHECK(follow(p, ref, 0.0f, 400, &at) == Event::kStood);
+    CHECK_EQ(hold(p, s, 500), 0);
+
+    // more joints than the player can watch: refused
+    ref.joints = getup::kMaxJoints + 1;
+    CHECK(p.begin(ref, lying(-90.0f).v) == Start::kNone);
+}
+
 void testDeployed() {
     const getup::Reference& r = getup::kReference;
 #ifdef OBS_RISE_REF
@@ -198,7 +301,11 @@ int main() {
     testHeading(ref);
     testStanding(ref);
     testGuard(ref);
+    testFollowing(ref);
     testDeployed();
     CHECK(getup::eventName(Event::kNotUp)[0] == 'n');
+    CHECK(getup::eventName(Event::kNotFollowing)[0] == 'j');
+    CHECK(getup::failed(Event::kOffReference) && getup::failed(Event::kNotUp) && getup::failed(Event::kNotFollowing));
+    CHECK(!getup::failed(Event::kNone) && !getup::failed(Event::kStood));
     return testutil::report("getup");
 }

@@ -42,6 +42,7 @@ std::atomic<float> g_armed_fall_tilt_deg{0.0f};
 std::atomic<uint32_t> g_getup_notes{0};
 std::atomic<uint8_t> g_getup_note{0};
 std::atomic<float> g_getup_off_deg{0.0f};
+std::atomic<int> g_getup_joints_off{0};
 std::atomic<uint32_t> g_armed_holds{0};
 std::atomic<uint32_t> g_flail_walk_recovers{0};
 std::atomic<uint8_t> g_flail_walk_trip{0};

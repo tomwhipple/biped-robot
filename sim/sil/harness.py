@@ -538,7 +538,8 @@ def default_weights(run=DEFAULT_RUN):
 
 
 # sil.h SilGetup, in order; the ones after "stood" are limp
-GETUP_STATES = ("idle", "running", "stood", "refused", "off_reference", "not_up", "fell", "flail")
+GETUP_STATES = ("idle", "running", "stood", "refused", "off_reference", "not_up", "fell", "flail",
+                "not_following")
 GETUP_LIMP = GETUP_STATES[3:]
 
 

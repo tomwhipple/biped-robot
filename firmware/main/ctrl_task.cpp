@@ -157,7 +157,21 @@ getup::Player g_getup;
 void getupNote(uint8_t what) {
     g_getup_note.store(what);
     g_getup_off_deg.store(g_getup.offDeg());
+    g_getup_joints_off.store(g_getup.jointsOff());
     g_getup_notes.fetch_add(1);      // housekeeping says it
+}
+// This tick's get-up guard: the attitude, then the joints just read against the goals written on the
+// last tick (g_target_steps, what went on the bus). All of it is in RAM already.
+getup::Event getupGuard(const imu::Sample& s, uint32_t dt_ms) {
+    getup::Event e = g_getup.sense(s.valid, s.quat, dt_ms);
+    if (e != getup::Event::kNone) return e;
+    float goal[obs::kNumJoints];
+    bool fresh[obs::kNumJoints];
+    for (int i = 0; i < obs::kNumJoints; ++i) {
+        goal[i] = obs::stepsToAngle(i, g_target_steps[i], g_cal);
+        fresh[i] = g_fb_ok[obs::policyToBus(i)];
+    }
+    return g_getup.track(goal, g_q, fresh, dt_ms);
 }
 
 // Flail guard (loop-owned; components/flailguard has the criteria, the
@@ -654,9 +668,9 @@ void ctrlTask(void*) {
             const uint32_t now_ms32 = static_cast<uint32_t>(t0 / 1000);
             bool fell = false;
             if constexpr (getup::kFitted) {
-                const getup::Event ge = g_getup.sense(s.valid, s.quat, static_cast<uint32_t>(kTickUs / 1000));
+                const getup::Event ge = getupGuard(s, static_cast<uint32_t>(kTickUs / 1000));
                 if (ge != getup::Event::kNone) getupNote(static_cast<uint8_t>(ge));
-                if (ge == getup::Event::kOffReference || ge == getup::Event::kNotUp) {
+                if (getup::failed(ge)) {
                     g_fall.latch(fallguard::Motion::kPolicy, fallguard::tiltDeg(s.up));
                     fell = true;
                 }
