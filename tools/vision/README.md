@@ -62,6 +62,88 @@ Host tool, not wired in yet: before the track starts, `track_host.py` would call
 `subprocess.run([sys.executable, "tools/vision/where.py", "--direction", "forward", "--min-margin", "300"])`
 and stop on a return code other than 0 (2 = tags not visible: unknown, not safe).
 
+## Get-up and walk scoring (torso v9)
+
+`getup_score.py` reads the robot's tag pose over time, from a lab logger session or a tracker log,
+and says: start posture, stood or not, time to stand, held 3 s, peak and final torso tilt, final
+height against the 391.5 mm standing height, the last get-up phase seen and the one not reached,
+falls, and for an upright start the walk's distance and heading drift. Frames without a pose are
+counted and reported; where they leave the question open the answer is `unknown`, not a guess.
+
+| file | what |
+| --- | --- |
+| `getup_score.py` | the scorer (CLI) |
+| `posedata.py`, `lab_pose_export.py` | pose series from a tracker log or a lab session |
+| `tag_visibility.py` | which tags a camera sees during the recorded get-up (ray casts, no images) |
+| `getup_synth.py`, `getup_render.py` | simulated attempts and drawn tag images, for `tests/test_vision_getup.py` |
+
+### Once, before the first session
+
+1. Print the tags: `tools/vision/make_tags.py --body v9 -o /tmp/tags`, print `apriltags_v9.pdf` at
+   100 %, check the 50 mm bar with a ruler.
+2. Stick them on as page 3 of that sheet says (left and right are the robot's):
+
+   | id | size | where | nominal centre in the torso frame (x, y, z mm) |
+   |---|---|---|---|
+   | 10 | 60 | front cover, on two 5 mm foam strips (it covers vent slots) | 41.5, 0, 74 |
+   | 11 | 40 | rear door, below its slots | -62, 0, 30 |
+   | 12 | 40 | head top, arrow to the face | 1.5, 0, 229 |
+   | 15 / 16 | 40 | head left / right side | 0, +-32, 198 |
+   | 17 / 18 | 40 | torso left / right side wall, low and aft | -25, +-62, 35 |
+
+   The torso frame is the plant's torso body: origin on the hip-yaw axis line at the height the
+   plant gives it (391.5 mm over the floor standing), x forward, y left, z up.
+3. **Measure** (all of these are nominal or missing until you do):
+   - each tag's centre: distance forward / left of the robot's centre line and above the side
+     wall's bottom edge (that edge is z = 2 mm); and its printed black-square size;
+   - the standing height of the hip-yaw line over the floor, if it differs (`--stand-height`);
+   - the camera: calibrate the eMeet once with robo-control's ChArUco board
+     (`make lab-calibrate ARGS="--camera emeet"` in robo-control; docs/lab-tags.md there);
+   - the board tags (next section), or put the lab reference tag 20 flat **on the surface the
+     robot lies on**, where the camera sees it throughout.
+4. Put the measured mounts in `vision.json` (`{"body": "v9", "robot": {"tags": {...}}}`, one whole
+   entry per tag, as in `vgeom.V9_ROBOT_TAGS`; for a head tag keep its `body` and `body_origin`) and
+   pass `--config vision.json`. For the live `lab/pose/biped` stream, merge the same entries into
+   `~/.config/robo-control/lab-tags.json` on mira (start from `lab-tags-v9.json` here). Until then
+   that stream is solved with the v8 mounts and is wrong for v9.
+
+### Each attempt
+
+1. Camera: the eMeet on its high mount (or a tripod at about 0.5 m), about 1 m away, **beyond the
+   robot's head as it lies**, within 45 degrees of its long axis. That holds for a face-up and a
+   face-down start, and is where the robot faces when it stands. Seen from behind (the feet's end)
+   the tags are hidden for half of the get-up. Leave 0.5 m free beside the robot: it moves about
+   0.4 m sideways getting up from its back.
+2. Neck at its centre (the head tags turn with it).
+3. Make sure the lab logger records: add a note in the console (`attempt 1`) before you start; it
+   opens a segment, and with it the bench video. It closes after 3 minutes without activity.
+4. Run the attempt; leave the robot in view for 5 s after it ends.
+5. Score it on mira:
+
+   ```
+   ls -t ~/lab-sessions/robo | head -3
+   .venv/bin/python tools/vision/getup_score.py ~/lab-sessions/robo/<session> --config vision.json \
+       --start 20 --end 90          # seconds from the first video frame: one attempt
+   ```
+
+   Exit 0 = stood, held 3 s and stayed up; 1 = not; 3 = cannot tell; 2 = no usable data.
+   `--from video` (the default when the session has eMeet video) re-tracks the recorded frames
+   with the mounts above; `--from pose` takes the published `lab/pose/biped`, which leans toward
+   upright when one tag's pose is ambiguous. From a video file of your own:
+   `tag_track.py clip.mp4 --config vision.json -o track.jsonl` (with `"body": "v9"` in the config),
+   then `getup_score.py track.jsonl`. A walk is scored the same way, starting standing.
+
+### What the camera can see
+
+`tag_visibility.py` over the forward get-up references: camera assumed 650 mm high at 0.8 m or
+475 mm high at 0.9 m, f = 1000 px, a tag counted when its face is within 65 degrees of the view
+line, at least 16 px, and unobstructed. With the camera within 45 degrees of the standing robot's
+front, at least one tag is visible in every sampled instant of both get-ups. At 90 degrees it is
+84-98 % for the high camera; from behind, 52-61 %. The rover's camera (114 mm high) manages
+94-100 % within 45 degrees of the front. These are CAD mounts and assumed cameras, not a
+measurement: the report of a real attempt says what was actually seen. The rover's camera video is
+not read by the scorer; use it only as a second view.
+
 ## Tags as placed (2026-11-16): provisional layout, and the fallback
 
 **Default layout = the placement guide** (`board.measured: false`): tag centres 60 mm from both edges

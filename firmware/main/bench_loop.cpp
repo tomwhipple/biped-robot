@@ -62,7 +62,7 @@ using TextRing = benchloop::TextRing<kTextBytes>;
 StaticSemaphore_t g_mu_buf;
 SemaphoreHandle_t g_mu = nullptr;
 
-StaticTask_t g_tcb;
+StaticTask_t* g_tcb = nullptr;        // heap, internal RAM (as FreeRTOS needs)
 StackType_t* g_stack = nullptr;       // heap, kStackBytes
 TaskHandle_t g_task = nullptr;
 
@@ -151,11 +151,12 @@ void* internal(size_t n) {
 void init() {
     g_mu = xSemaphoreCreateMutexStatic(&g_mu_buf);
     g_stack = static_cast<StackType_t*>(internal(kStackBytes));
+    g_tcb = static_cast<StaticTask_t*>(internal(sizeof(StaticTask_t)));
     void* text = internal(sizeof(TextRing));
     char* held = static_cast<char*>(internal(kHeldBytes));
-    if (g_mu == nullptr || g_stack == nullptr || text == nullptr || held == nullptr) {
+    if (g_mu == nullptr || g_stack == nullptr || g_tcb == nullptr || text == nullptr || held == nullptr) {
         ESP_LOGE(kTag, "no heap for the bench loop (%u B): stopping",
-                 static_cast<unsigned>(kStackBytes + sizeof(TextRing) + kHeldBytes));
+                 static_cast<unsigned>(kStackBytes + sizeof(StaticTask_t) + sizeof(TextRing) + kHeldBytes));
         abort();
     }
     g_text = new (text) TextRing();
@@ -164,7 +165,7 @@ void init() {
 
 void startTask() {
     g_task = xTaskCreateStaticPinnedToCore(benchTask, "benchloop", kStackBytes, nullptr,
-                                           kPriority, g_stack, &g_tcb, kCore);
+                                           kPriority, g_stack, g_tcb, kCore);
 }
 
 bool runLine(const char* line, cli::Sink out, bool remote, cli::Sink out_nowait) {

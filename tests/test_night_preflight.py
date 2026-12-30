@@ -89,6 +89,22 @@ def test_new_branch_tip_is_picked_up_by_the_kept_tree(pf):
     assert pf.check_job(job(pf, "1-b", "feat"), set())["env"] == "OK nq=feat2"
 
 
+def test_branch_job_finds_its_walk_reference_and_flags_in_its_own_tree(pf):
+    """#417: a walking job on a branch names a reference and trainer flags main does not have yet."""
+    git(pf.work, "checkout", "-q", "feat")
+    (pf.work / "sim" / "mjx").mkdir()
+    (pf.work / "sim" / "mjx" / "train_mjx.py").write_text('p.add_argument("--policy-zero-init")\n')
+    git(pf.work, "add", "-A")
+    git(pf.work, "commit", "-qm", "walk")
+    git(pf.work, "push", "-q", "origin", "feat")
+    ref = "--walk-ref ref.npz --policy-zero-init"
+    r = pf.check_job(job(pf, "1-a", "feat", ref), set())
+    assert r["ok"], r["errors"]
+    r = pf.check_job(job(pf, "1-b", None, ref), set())
+    assert any("missing --walk-ref npz" in x for x in r["errors"])
+    assert any("not a flag of" in x for x in r["errors"])
+
+
 def test_main_job_still_fails_on_a_reference_main_lacks(pf):
     r = pf.check_job(job(pf, "1-a", None), set())
     assert not r["ok"] and "missing --rise-ref npz" in r["errors"][0]
@@ -145,3 +161,30 @@ def test_init_from_a_failed_earlier_job_fails(pf):
 def test_init_from_missing_and_not_queued_fails(pf):
     r = pf.check_job(init_job(pf, "02-stage2", "nowhere_run"), set(), {})
     assert not r["ok"] and "missing --init-from checkpoint" in r["errors"][0]
+
+
+def test_the_trainers_own_parser_sees_the_args(pf):
+    """#454: --supply-sag-ohm built its env here and died at launch on an import inside build_env_kw."""
+    git(pf.work, "checkout", "-q", "feat")
+    (pf.work / "sim" / "mjx").mkdir()
+    (pf.work / "sim" / "kernels.py").write_text("")
+    (pf.work / "sim" / "mjx" / "train_mjx.py").write_text(
+        "import argparse, os\n"
+        "def make_parser():\n"
+        "    p = argparse.ArgumentParser()\n"
+        "    for f in (\"--out\", \"--rise-ref\", \"--sag\"):\n"
+        "        p.add_argument(f)\n"
+        "    return p\n"
+        "def build_env_kw(a):\n"
+        "    assert os.environ[\"CUDA_VISIBLE_DEVICES\"] == \"\"\n"
+        "    if a.sag:\n"
+        "        import kernels\n")
+    git(pf.work, "add", "-A")
+    git(pf.work, "commit", "-qm", "trainer")
+    git(pf.work, "push", "-q", "origin", "feat")
+    r = pf.check_job(job(pf, "1-a", "feat"), set())
+    assert r["ok"], r["errors"]
+    r = pf.check_job(job(pf, "1-b", "feat", "--sag 1"), set())
+    assert not r["ok"] and "No module named 'kernels'" in r["errors"][0]
+    r = pf.check_job(job(pf, "1-c", "feat", "--typo 1"), set())
+    assert not r["ok"] and "unrecognized arguments: --typo" in r["errors"][0]

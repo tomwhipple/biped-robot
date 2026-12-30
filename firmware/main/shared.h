@@ -67,18 +67,43 @@ extern std::atomic<uint32_t> g_link_home_edges;
 // ctrl's fall latch (fallguard::Detector, Motion::kPolicy) disarms the loop to
 // bench; the pick-up recovery is the BENCH Detector's (cli.cpp fallTick), so
 // the fall is handed over here: ctrl stores the tilt it latched at, then bumps
-// the counter; housekeeping latches its own Detector on a new count and the
+// the counter; the bench loop latches its own Detector on a new count and the
 // same pick-up rule homes the robot. One writer each side, like the edges above.
 extern std::atomic<uint32_t> g_armed_falls;
 extern std::atomic<float> g_armed_fall_tilt_deg;
+
+// -- a get-up's milestones (getup::kFitted builds) --------------------------
+// ctrl stores a getup::Event, or kGetupRefused for an arm that did not find the robot lying as a
+// trained start does, then bumps the counter; the bench loop (cli.cpp fallTick) logs it.
+constexpr uint8_t kGetupRefused = 0xFF;
+extern std::atomic<uint32_t> g_getup_notes;
+extern std::atomic<uint8_t> g_getup_note;
+extern std::atomic<float> g_getup_off_deg;
+extern std::atomic<int> g_getup_joints_off;      // joints off their goals (getup::Player::track)
+
+// -- the walking reference (walkref::kFitted builds) ------------------------
+// ctrl stores what the reference did this tick; the CLI's `walkref` prints it. zero_action goes the other
+// way: the policy's correction left out, the reference alone (a bench check; off at boot).
+constexpr uint8_t kWalkRefShoulders = 1, kWalkRefLegs = 2, kWalkRefHolding = 4;
+struct WalkRefStatus {
+    std::atomic<uint16_t> flags{0};      // walkref::kFlag*
+    std::atomic<uint8_t> inputs{0};      // kWalkRef*: the shoulders and the legs were used; the start hold
+    std::atomic<float> h{0.0f};          // the wall reaction's level, 0..1
+    std::atomic<float> rock_hat{0.0f};   // rad, the stand calibration's estimate
+    std::atomic<float> rock{0.0f};       // rad, what it measured this tick
+    std::atomic<float> shoulder[2]{};    // rad, L and R off their slow baseline (a wall: 0.0061)
+    std::atomic<uint32_t> us{0};         // the tick's time
+    std::atomic<bool> zero_action{false};
+};
+extern WalkRefStatus g_walkref;
 
 // -- armed-loop HOLDS: the flail guard and the soft operator stop -----------
 // ctrl's flail guard (components/flailguard) -- or a soft operator stop
 // (linkproto::kFlagStop without kFlagEstop) -- stops the policy, freezes every
 // fitted servo at its present position with torque ON, and disarms the loop to
 // bench WITHOUT the usual torque release (ctrl_task.cpp g_hold_on_bench). The
-// hold is handed to housekeeping here, the same way a fall is: ctrl stores what
-// tripped, then bumps the counter; housekeeping (cli.cpp flailTick) logs it
+// hold is handed to the bench loop here, the same way a fall is: ctrl stores what
+// tripped, then bumps the counter; the bench loop (cli.cpp flailTick) logs it
 // and, once the robot is upright and still, homes it (ends released).
 // g_armed_hold_trip is a flailguard::Trip, or kHoldTripOperator for a soft
 // stop; g_armed_hold_joint is the policy joint for a pose trip, else -1;
@@ -92,7 +117,7 @@ extern std::atomic<int> g_armed_hold_joint;
 extern std::atomic<bool> g_armed_hold_torque;
 // A flail trip during a walk that was RECOVERED instead of held (flailguard.h
 // WalkRecovery): ctrl stores the criterion and its value, then bumps the
-// counter; housekeeping (cli.cpp flailTick) logs it. The run goes on.
+// counter; the bench loop (cli.cpp flailTick) logs it. The run goes on.
 extern std::atomic<uint32_t> g_flail_walk_recovers;
 extern std::atomic<uint8_t> g_flail_walk_trip;
 extern std::atomic<float> g_flail_walk_value;

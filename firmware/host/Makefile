@@ -75,10 +75,12 @@ CXXFLAGS  = -std=c++17 -O1 -g -ffp-contract=off \
             -I$(COMPONENTS)/gaitplay/include \
             -I$(COMPONENTS)/fallguard/include \
             -I$(COMPONENTS)/flailguard/include \
+            -I$(COMPONENTS)/getup/include \
             -I$(COMPONENTS)/railguard/include \
             -I$(COMPONENTS)/cmdslew/include \
             -I$(COMPONENTS)/benchloop/include \
             -I$(COMPONENTS)/legodom/include \
+            -I$(COMPONENTS)/walkref/include \
             -I$(COMPONENTS)/flightrec/include \
             -I$(COMPONENTS)/wcli/include
 
@@ -115,16 +117,18 @@ SRC_GAIT  = $(COMPONENTS)/gaitplay/track.cpp
 SRC_GATE  = $(COMPONENTS)/gaitplay/lift_gate.cpp
 SRC_FALL  = $(COMPONENTS)/fallguard/fallguard.cpp
 SRC_FLAIL = $(COMPONENTS)/flailguard/flailguard.cpp
+SRC_GETUP = $(COMPONENTS)/getup/getup.cpp
 SRC_RAIL  = $(COMPONENTS)/railguard/railguard.cpp
 SRC_SLEW  = $(COMPONENTS)/cmdslew/cmdslew.cpp
 SRC_BLOOP = $(COMPONENTS)/benchloop/benchloop.cpp
+SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp $(COMPONENTS)/walkref/player.cpp
 SRC_FREC  = $(COMPONENTS)/flightrec/record.cpp
 SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
             $(COMPONENTS)/wcli/policy.cpp
 
 SRC_FUSION= $(COMPONENTS)/imu/imu.cpp $(COMPONENTS)/imu/fusion.cpp
 
-TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew test_legodom \
+TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_getup test_railguard test_cmdslew test_legodom test_walkref \
         test_fusion test_obsdump test_sil test_sil_golden test_client test_flightrec \
         test_wcli test_benchloop
 BINS  = $(addprefix $(BUILD)/,$(TESTS))
@@ -140,9 +144,10 @@ SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/policy/mlp.cpp $(COMPONENTS)/policy/q8.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
             $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp \
-            $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp
+            $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp \
+            $(COMPONENTS)/imu/imu.cpp $(SRC_GETUP) $(SRC_WREF) $(SRC_FALL) $(SRC_FLAIL)
 
-.PHONY: all test test-profiles clean sil tui gui deps check check-gui
+.PHONY: all test test-profiles clean sil walkref-sil tui gui deps check check-gui
 all: $(BINS) $(SIL_LIB) $(WCLI_TWIN)
 
 # The two operator clients share one core (link/client.cpp): the sockets, the
@@ -311,7 +316,7 @@ $(BUILD)/test_scsbus: test_scsbus.cpp $(SRC_SCS) ../main/servo_gains.h $(SPEC_H)
 # calibration blob is covered by the hardware-free gate like everything else.
 $(BUILD)/test_obs: test_obs.cpp $(SRC_OBS) ../main/cal_store.cpp \
                    ../main/cal_store.h ../main/asbuilt_cal.h \
-                   ../main/home_pose.h ../main/mech_envelope.h $(SPEC_H) \
+                   ../main/cal_guard.h ../main/home_pose.h ../main/mech_envelope.h $(SPEC_H) \
                    $(OBS_VEC_H) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
@@ -337,6 +342,9 @@ $(BUILD)/test_lift_gate: test_lift_gate.cpp $(SRC_GATE) test_util.h $(COMP_HDRS)
 $(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
+$(BUILD)/test_getup: test_getup.cpp $(SRC_GETUP) $(COMPONENTS)/imu/imu.cpp test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
 $(BUILD)/test_railguard: test_railguard.cpp $(SRC_RAIL) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
@@ -350,6 +358,18 @@ $(BUILD)/test_legodom: test_legodom.cpp $(COMPONENTS)/obs/actuation.cpp $(SRC_FU
                        $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp \
                        $(ODOM_HDRS) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
+# The analytic walking reference analytic9 (analytic7 without the range) and the rules ctrl_task runs it by
+# (walkref/player.h), replayed against the Python controller's golden traces (vectors/walkref_golden.bin: v7,
+# vectors/walkref_golden_v9.bin: v9 with the range sensor; tools/gen_walkref_golden.py; its constants:
+# walkref/params.h, tools/gen_walkref_params.py). The files are read at run time, so they are
+# prerequisites only to rerun the build when they change.
+WALKREF_GOLDEN = $(abspath vectors/walkref_golden.bin)
+WALKREF_GOLDEN_V9 = $(abspath vectors/walkref_golden_v9.bin)
+$(BUILD)/test_walkref: test_walkref.cpp walkref_sil.cpp $(SRC_WREF) vectors/walkref_golden.bin \
+                       vectors/walkref_golden_v9.bin test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) -DWALKREF_GOLDEN='"$(WALKREF_GOLDEN)"' -DWALKREF_GOLDEN_V9='"$(WALKREF_GOLDEN_V9)"' \
+	    $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 # The flail guard, replayed against the 2026-11-01 policy-stand failure
 # (vectors/flail_vectors.h, tools/gen_flail_vectors.py).
@@ -436,6 +456,13 @@ sil: $(SIL_LIB)
 
 $(SIL_LIB): $(SRC_SIL) $(SRC_SILDEP) $(SIL_HDRS) $(SPEC_H) $(WEIGHTS_H) \
             $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(SILFLAGS) $(SIL_SHARED) $(filter %.cpp,$^) -o $@
+
+# The walking reference alone behind a C ABI (walkref_sil.cpp): tools/walkref_sil_compare.py runs the
+# CPU referee's walk_ref through it. Not part of `test`; no sanitizers, for the reason above.
+WALKREF_SIL = $(BUILD)/libwalkref_sil.$(SIL_EXT)
+walkref-sil: $(WALKREF_SIL)
+$(WALKREF_SIL): walkref_sil.cpp $(SRC_WREF) $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(SILFLAGS) $(SIL_SHARED) $(filter %.cpp,$^) -o $@
 
 $(BUILD):

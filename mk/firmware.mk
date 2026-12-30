@@ -22,7 +22,7 @@ define policy_set
 build/policy/$(1)/.envelope: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json $$(PYDEPS_tools/gen_envelope.py) $$(PYDEPS_$(POLICY_PY))
 	$$(PY) $(POLICY_PY) gen envelope $(1)
 	@touch $$@
-build/policy/$(1)/.net: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json firmware/deployed/runs/$(2)/params.pkl $(if $(filter int8,$(3)),firmware/deployed/q8/$(1).npz) $$(PYDEPS_tools/gen_obs_spec.py) $$(PYDEPS_tools/export_policy_weights.py) $$(PYDEPS_tools/gen_policy_weights.py) $$(PYDEPS_$(POLICY_PY)) $$(POLICY_PLANTS)
+build/policy/$(1)/.net: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json firmware/deployed/runs/$(2)/params.pkl $(if $(filter int8,$(3)),firmware/deployed/q8/$(1).npz) $$(PYDEPS_tools/gen_obs_spec.py) $$(PYDEPS_tools/export_policy_weights.py) $$(PYDEPS_tools/gen_policy_weights.py) $$(PYDEPS_$(POLICY_PY)) $$(POLICY_PLANTS) $(wildcard sim/getup_ref_v6ar_fwd_*.npz sim/walk_ref_v6ar_v7.npz)
 	$$(PY) $(POLICY_PY) gen net $(1)
 	@touch $$@
 endef

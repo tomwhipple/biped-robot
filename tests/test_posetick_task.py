@@ -73,7 +73,7 @@ def test_every_call_into_the_cli_from_another_file_holds_the_lock_or_runs_before
     allowed = {
         "bench_loop.cpp": {"execute", "linkMode", "linkHome", "benchHoldsReplies", "railTick", "fallTick",
                            "servoRamTick", "benchVbatTick", "flailTick", "homeVerify", "poseTick", "recorderTick"},
-        "app_main.cpp": {"bootGainCheck"},          # boot, before any task runs
+        "app_main.cpp": {"bootGainCheck", "bootCalCheck"},   # boot, before any task runs (asserted below)
         "link_task.cpp": {"banner"},                 # out() only, no state
     }
     for name in sorted(os.listdir(MAIN)):
@@ -83,6 +83,9 @@ def test_every_call_into_the_cli_from_another_file_holds_the_lock_or_runs_before
         calls.discard("Sink")
         extra = calls - allowed.get(name, set())
         assert not extra, f"{name} calls cli::{sorted(extra)} outside the bench lock's entry points"
+    boot = _code(APP)
+    assert max(boot.rindex("cli::bootGainCheck("), boot.rindex("cli::bootCalCheck(")) < boot.index(
+        "startHousekeepingTask();")
     # the bodies the lock wraps
     for fn, call in (("runLine", "cli::execute(line, &heldSay, remote)"),
                      ("runLinkMode", "cli::linkMode(run, &heldSay)"),
@@ -123,8 +126,12 @@ def test_the_leg_odometry_ticks_inside_the_lock_and_the_cli_only_asks():
 
 def test_the_stream_task_takes_the_lock_around_its_bus_transactions():
     task = _code(_body(CLI, "void streamTask(void*) {"))
-    lock, unlock = task.index("robot::bench::lock();"), task.index("robot::bench::unlock();")
-    assert lock < task.index("bus->readFeedback(") < task.index("bus->syncWritePositions(") < unlock
+    lock, unlock = task.index("robot::bench::lock();"), task.rindex("robot::bench::unlock();")
+    # ctrl takes no lock: once the robot is armed the stream ends, asked inside the lock (arming holds it)
+    armed = task.index("if (robot::g_mode_request.load() != robot::Mode::kBench || robot::g_ctrl_owns_bus.load()) {")
+    left = task.index("robot::bench::unlock();")
+    assert lock < armed < left < task.index("break;", left) < task.index("bus->readFeedback(")
+    assert task.index("bus->readFeedback(") < task.index("bus->syncWritePositions(") < unlock
     assert task.index("vTaskDelayUntil(") > unlock, "the stream sleeps holding the bench lock"
 
 

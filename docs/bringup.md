@@ -129,7 +129,9 @@ For each servo:
 
 ## 3. Calibrate: zeros, directions, IMU, clock
 
-Do this on the assembled robot, on the stand.
+Do this on the assembled robot, on the stand. After the rebuild on torso v9,
+follow [the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md), which
+orders these steps for it.
 
 ### Zeros
 
@@ -144,8 +146,10 @@ There are two mechanisms, and they are not interchangeable (`cli.cpp`, "calibrat
 4. `cal save`. Reboot, and check the boot log says `cal: restored from NVS, N of 17 bus servos fitted`.
 
 `run` and `home` refuse while the calibration is missing, or was measured under
-another servo map; `run` also refuses while a joint the policy drives is not
-fitted. A board calibrated before the 17-servo port boots with
+another servo map, and while a leg or neck joint's range crosses the encoder's
+wrap or the joint reads farther from home than its travel allows (they name the
+joint; `run force` and `home force`, on the tether, skip that check). `run` also
+refuses while a joint the policy drives is not fitted. A board calibrated before the 17-servo port boots with
 `cal: migrated v2 -> v4`: its values carry over, IDs 1–10 fitted. A board
 saved by a v3 build (before the arms moved to the plant's frame, #368) boots
 with `cal: migrated v3 -> v4 (arms not fitted ...)`: the legs and the neck
@@ -227,7 +231,7 @@ reads 1 when torque is on.
    5. **Releases torque**. Gear friction holds the stand.
 
    About the verdict:
-   - `home` refuses without calibration, or with the pack guard latched.
+   - `home` refuses without calibration, or with the pack guard latched. It also refuses, before torque goes on, while a leg or neck joint reads farther from home than its travel allows, and names the joint: a servo was turned or a horn refitted since it was zeroed. Re-run `middle` and `cal zero` on it ([§3](#3-calibrate-zeros-directions-imu-clock)); `home force` moves anyway.
    - RESET SERVOS on the link runs the same sequence. Its `DISARMED_HOME` verdict means the joints were read back at their zeros, not merely written.
 3. **Passive stand.** Stand the robot up, release torque, and watch.
    - If it holds, joint friction is enough, and idle torque-off is feasible.
@@ -241,7 +245,7 @@ reads 1 when torque is on.
    - E-stop latches, and clears only on a frame with `ENABLE` off.
 6. **Disarm does not lower the robot.** A disarm releases torque, friction holds the joints, and a rigid body tips. End every probe with RESET SERVOS **while still armed**.
 7. **Guards.**
-   - `FALLEN`: `up_z` below 0.4 for 200 ms releases torque and benches the loop. Re-arming takes a fresh arm.
+   - `FALLEN`: a tilt past 45° for 200 ms releases torque and benches the loop. Re-arming takes a fresh arm.
    - The pack guard: `batt` shows its level. `batt reset` is for after a pack swap only.
    - After any fall or guard trip, RESET SERVOS.
 

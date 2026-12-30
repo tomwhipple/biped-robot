@@ -19,6 +19,10 @@ import os
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import paths  # noqa: E402
+# sim/ too: build_env_kw imports its jax-free kernels (supply_sag, servo_thermal,
+# ...) before the env, which is what used to put sim/ on the path. Run as a
+# script, only sim/mjx/ is there.
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pickle
 import subprocess
 import time
@@ -106,6 +110,7 @@ class BatchedEnv(brax_base.Env):
                     nom_frictionloss=e._nom_frictionloss, jv=(e._jv0, e._jv1),
                     torso_bid=e._torso_bid, torso_mass_range=e.torso_mass_range,
                     torso_com_y=e.torso_com_y, nom_ipos=e._nom_ipos,
+                    torso_com_z=e.torso_com_z, torso_com_x=e.torso_com_x,
                     floor_contact_range=e.floor_contact_range,
                     contact_gids=e._contact_gids, nom_solref=e._nom_solref,
                     contact_mu_range=e.contact_mu_range,
@@ -263,6 +268,87 @@ def reseat_march_norm(restore, env):
             idx.append(i)
     norm = norm.replace(mean=jp.asarray(mean), std=jp.asarray(std), summed_variance=jp.asarray(sv))
     return (norm,) + tuple(restore[1:]), idx
+
+
+# -- the policy's initial distribution (#417, --policy-zero-init / --policy-init-std) -----------
+# brax's tanh_normal policy is ONE MLP whose last layer (hidden_<n>, the highest index) emits
+# 2 x act values: the Gaussian's loc (first half) and its raw scale (second half), squashed as
+# scale = (softplus(raw) + min_std) x var_scale (distribution.NormalTanhDistribution; min_std 0.001,
+# var_scale 1 in make_ppo_networks). Actions are tanh(loc + scale x N(0, 1)); the deterministic
+# action is tanh(loc). brax's own init: every layer lecun-uniform, biases 0, so loc and raw are
+# obs-dependent and non-zero at step 0. These options rewrite only that last layer's two halves;
+# the shapes, the param tree and the exported format are unchanged.
+def policy_init_check(args):
+    """SystemExit on a bad --policy-zero-init / --policy-init-std combination."""
+    zero = bool(getattr(args, "policy_zero_init", False))
+    std = getattr(args, "policy_init_std", None)
+    if std is not None and not std > 0.001:
+        raise SystemExit("--policy-init-std wants a std > 0.001 (brax's min_std)")
+    if (zero or std is not None) and getattr(args, "init_from", None):
+        raise SystemExit("--policy-zero-init / --policy-init-std shape a FRESH policy's init; "
+                         "--init-from replaces it with the checkpoint")
+
+
+def softplus_inv(y):
+    """raw with softplus(raw) = y (y > 0), in float64"""
+    import numpy as _np
+    y = float(y)
+    return float(y + _np.log(-_np.expm1(-y)))
+
+
+def shape_policy_init(policy_params, action_size, zero_mean=False, init_std=None,
+                      min_std=0.001, var_scale=1.0):
+    """The policy's init params with the output layer's loc half zeroed (zero_mean) and/or its
+    raw-scale half set to the constant whose squashed scale is init_std (weights 0, bias
+    softplus_inv(init_std / var_scale - min_std)). Everything else is returned as is."""
+    layers = dict(policy_params["params"])
+    last = max((k for k in layers if k.startswith("hidden_")), key=lambda k: int(k.split("_")[1]))
+    kern, bias = layers[last]["kernel"], layers[last]["bias"]
+    n = int(action_size)
+    if kern.shape[-1] != 2 * n:
+        raise ValueError(f"policy output is {kern.shape[-1]} wide, expected 2 x {n} (tanh_normal)")
+    if zero_mean:
+        kern = kern.at[:, :n].set(0.0)
+        bias = bias.at[:n].set(0.0)
+    if init_std is not None:
+        raw = softplus_inv(float(init_std) / float(var_scale) - float(min_std))
+        kern = kern.at[:, n:].set(0.0)
+        bias = bias.at[n:].set(raw)
+    layers[last] = dict(layers[last], kernel=kern, bias=bias)
+    return dict(policy_params, params=layers)
+
+
+def make_network_factory(args):
+    """brax's make_ppo_networks with the run's sizes. Off (no --policy-zero-init, no
+    --policy-init-std): that partial itself, so brax's init is untouched bit for bit. On: the same
+    networks with the policy's init() wrapped by shape_policy_init."""
+    factory = functools.partial(
+        ppo_networks.make_ppo_networks,
+        # plan-v2: Playground's proven biped sizes for precision runs
+        policy_hidden_layer_sizes=(
+            tuple(int(x) for x in args.policy_hidden.split(","))
+            if args.policy_hidden else
+            (512, 256, 128) if args.precision else (128, 128)),
+        value_hidden_layer_sizes=((512, 256, 128) if args.precision
+                                  else (256, 256)))
+    zero = bool(getattr(args, "policy_zero_init", False))
+    std = getattr(args, "policy_init_std", None)
+    if not zero and std is None:
+        return factory
+    import dataclasses
+
+    def shaped_factory(observation_size, action_size, **kw):
+        nets = factory(observation_size, action_size, **kw)
+        dist = nets.parametric_action_distribution
+        pn = nets.policy_network
+        min_std = float(getattr(dist, "_min_std", 0.001))
+        var_scale = float(getattr(dist, "_var_scale", 1.0))
+
+        def init(key):
+            return shape_policy_init(pn.init(key), action_size, zero_mean=zero, init_std=std,
+                                     min_std=min_std, var_scale=var_scale)
+        return nets.replace(policy_network=dataclasses.replace(pn, init=init))
+    return shaped_factory
 
 
 def make_parser():
@@ -462,6 +548,10 @@ def make_parser():
     p.add_argument("--w-action-acc", type=float, default=None,
                    help="weight on the action's second difference sum (a_t - 2a_t-1 + a_t-2)^2 "
                         "(smooth starts and stops; default 0)")
+    p.add_argument("--w-residual", type=float, default=None,
+                   help="#417: weight on mean(action^2) over the policy joints, every tick (the "
+                        "clipped policy action, before loop-gain DR). Under --walk-ref-residual "
+                        "action 0 is the reference, so this prices leaving it. Default 0 = off")
     p.add_argument("--w-gyro-hinge", type=float, default=None,
                    help="weight on max(|torso angular velocity| - --gyro-hinge, 0)^2: the "
                         "firmware flail guard's quantity (EMA(|gyro|) > 1.5 rad/s trips it); "
@@ -573,6 +663,64 @@ def make_parser():
     p.add_argument("--w-rise-root", type=float, default=None,
                    help="DeepMimic root tracking while down: kernel on pelvis height + torso up-z vs "
                         "the recorded reference (needs --rise-ref)")
+    p.add_argument("--walk-ref", default=None,
+                   help="#417: the analytic walking reference (sim/walk_ref_analytic.py): "
+                        "'analytic' = sim/walk_ref_v6ar.npz, 'analytic2' = version 2 "
+                        "sim/walk_ref_v6ar_v2.npz, 'analytic3' = version 3 (the arm servos "
+                        "as the wall signal) sim/walk_ref_v6ar_v3.npz, 'analytic4' = version 4 (v3 + "
+                        "a forward lean at the wall) sim/walk_ref_v6ar_v4.npz, 'analytic5' = version 5 "
+                        "(v4 + a 0.08 s wall ramp-in and walk-onset terms) sim/walk_ref_v6ar_v5.npz, 'analytic6' = "
+                        "version 6 (v5 + the stand's per-leg calibration estimate from the leg servos' error, "
+                        "#417 section 24) sim/walk_ref_v6ar_v6.npz, 'analytic7' = version 7 (v6 + section 26's "
+                        "changes) sim/walk_ref_v6ar_v7.npz, 'analytic8' = version 8 (v7 + the forward range "
+                        "sensor as a second wall trigger; needs --range-sensor; section 28) sim/walk_ref_v6ar_v8.npz, "
+                        "'analytic9' = version 9 (v8 with the range trigger's own reaction: a turn without the "
+                        "back-off; needs --range-sensor; section 29) sim/walk_ref_v6ar_v9.npz, or an "
+                        "npz path (absolute or under "
+                        "sim/). Evaluated every tick at the command and the gait clock; the "
+                        "imitation reference (--w-mimic) tracks it instead of the joint "
+                        "sinusoid. Loco family, needs the gait clock (--gait-freq)")
+    p.add_argument("--walk-ref-residual", type=float, default=None,
+                   help="rad, needs --walk-ref: residual walk -- the leg targets are "
+                        "clip(reference + this x action); action 0 walks the reference open "
+                        "loop. Train a FRESH policy (no --init-from: a free policy's actions "
+                        "mean something else here)")
+    p.add_argument("--walk-ref-residual-pitch", type=float, default=None,
+                   help="rad, needs --walk-ref-residual (#417 R7): the residual scale for the sagittal "
+                        "chain (both legs' hip pitch, knee and ankle pitch) instead of "
+                        "--walk-ref-residual; every other joint keeps --walk-ref-residual. 0 = those "
+                        "channels do nothing. The policy still has 12 actions. Default off "
+                        "(bit-identical); config.json records walk_ref_residual_pitch, the referee "
+                        "and the distil inherit it")
+    p.add_argument("--walk-ref-residual-pitch-react", type=float, default=None,
+                   help="rad, needs --walk-ref-residual-pitch, --walk-ref analytic3/analytic4/analytic5 and "
+                        "--walk-ref-feedback (#417 R8): the sagittal chain's residual scale while "
+                        "v3's wall reaction is engaged, blended with --walk-ref-residual-pitch by the "
+                        "reaction's own level h (0.2 s ramp in at a shoulder trigger, held through "
+                        "the 2.5 s back-off and turn, 0.5 s out): pitch + (this - pitch) h. The "
+                        "policy still has 12 actions and the same 165 observations. Default off "
+                        "(bit-identical); config.json records walk_ref_residual_pitch_react, the "
+                        "referee and the distil inherit it")
+    p.add_argument("--range-sensor", action="store_true",
+                   help="#417 section 28: a simulated forward range sensor on the torso front (sim/range_sensor.py: "
+                        "a VL53-class time-of-flight ray, by default from (0.10, 0, 0.07) m in the torso frame "
+                        "tilted 15 deg down, 2 m max, 50 Hz, one tick late, noise 5 mm + 1 %%, 1 mm steps; mount "
+                        "tilt +-2 deg and bias +-10 mm per episode under DR) -- it sees the floor and the lab "
+                        "world's static geoms, never the robot. --walk-ref analytic8 / analytic9 trigger "
+                        "their wall reaction "
+                        "from it; --obs-range puts it in the observation. Default off (bit-identical); config.json "
+                        "records range_sensor (the resolved parameters), the referee and the distil inherit it")
+    p.add_argument("--range-sensor-set", default=None, metavar="K=V[,K=V]",
+                   help="needs --range-sensor: override its parameters (range_sensor.DEFAULTS: mount_x/y/z, "
+                        "tilt_deg, fan_deg, max_range, noise_mm, noise_frac, quant_mm, dropout, tilt_dr_deg, "
+                        "bias_dr_mm, tilt_off_deg, bias_mm)")
+    p.add_argument("--obs-range", action="store_true",
+                   help="needs --range-sensor (#417 section 28): the observation frame gains the nearest delivered "
+                        "range reading (m) after the command (165 -> 168 with the 3-frame history; the mirror "
+                        "loss keeps it). Default off; config.json records obs_range, the distil inherits it")
+    p.add_argument("--walk-ref-feedback", action="store_true",
+                   help="needs --walk-ref: the reference runs its IMU feedback (stance ankles and "
+                        "torso pitch from the tilt and the gyro; walk_ref_analytic.fb_step)")
     p.add_argument("--ctrl-physical", action="store_true",
                    help="the policy commands the joints' whole mechanical stops (the CAD "
                         "envelope) instead of the plant's ctrlrange training range (get-up)")
@@ -802,6 +950,18 @@ def make_parser():
                         "512,256,128 with --precision, else 128,128); "
                         "128,128 trains the firmware-sized net directly, no "
                         "distill (the value net keeps its size)")
+    p.add_argument("--policy-zero-init", action="store_true",
+                   help="#417: zero the policy's output layer for the action MEAN (weights and "
+                        "bias), so the initial policy's mean action is exactly 0 for every "
+                        "observation (under --walk-ref-residual: the reference). The value net "
+                        "and the hidden layers keep brax's init. Fresh policies only")
+    p.add_argument("--policy-init-std", type=float, default=None,
+                   help="#417: the initial exploration std S of the action distribution, the "
+                        "same for every observation and action: the Gaussian's scale BEFORE "
+                        "brax's tanh squash (scale = softplus(raw) + min_std 0.001; set through "
+                        "the output bias of the scale half, its weights zeroed). Still learned. "
+                        "brax's default init leaves the raw scale a lecun-uniform function of "
+                        "the obs (scale ~0.7 at a zero raw). Fresh policies only")
     p.add_argument("--hip-flex", type=float, default=None,
                    help="widen hip flexion to this many degrees (study: >=95)")
     p.add_argument("--getup-mix", default="1,0,0",
@@ -929,6 +1089,13 @@ def make_parser():
     p.add_argument("--torso-com-y", type=float, default=None,
                    help="lateral torso CoM offset DR +-m (the same weight shift "
                         "balanced ~3 deg better on one stance, hw 2026-10-24)")
+    p.add_argument("--torso-com-z", type=float, default=None,
+                   help="vertical torso CoM offset DR +-m (additive on the torso body_ipos z, per "
+                        "env/episode; #417: the v9 upper body is unweighed and the pack / Pi placement "
+                        "moves its CoM). Default off (bit-identical); config.json records torso_com_z")
+    p.add_argument("--torso-com-x", type=float, default=None,
+                   help="sagittal (fore-aft) torso CoM offset DR +-m (additive on the torso body_ipos "
+                        "x; #417). Default off (bit-identical); config.json records torso_com_x")
     p.add_argument("--stale-subtree-mass", action="store_true",
                    help="repeat a Warp run from before 2026-12-22: the CoM (data.subtree_com) keeps the "
                         "compiled masses under mass DR, scaled about the world origin. It moves w_feet_slip, "
@@ -943,6 +1110,16 @@ def make_parser():
     p.add_argument("--zero-offset-deg", type=float, default=None,
                    help="per-episode per-joint zero-offset DR, +-deg (the "
                         "hardware zero is set by eye; moved 1-4.7 deg 2026-09-03)")
+    p.add_argument("--zero-offset-rock-deg", type=float, default=None,
+                   help="deg, needs --zero-offset-deg (<= 3) and --zero-offset-rock-prob (#417 R11): on that "
+                        "share of the episodes add a per-leg calibration tilt r ~ U(-this, this) to the "
+                        "zero-offset draw -- the left leg's sole-flat torso tilt +r, the right's -r (the "
+                        "lean kept), split in thirds over hip pitch, knee and ankle pitch, each joint's "
+                        "total clipped to +-3 deg (walker_env.rock_layout). Default off (bit-identical); "
+                        "config.json records zero_offset_rock_deg/_prob; the distil inherits it, the "
+                        "referee drops it (its draws stay the plain ones)")
+    p.add_argument("--zero-offset-rock-prob", type=float, default=None,
+                   help="the share of episodes for --zero-offset-rock-deg, in (0, 1]")
     p.add_argument("--gyro-gain-range", default=None,
                    help="per-episode gyro OBS gain DR 'lo,hi' (2026-09-03: the "
                         "robot stands with the gyro obs at 0.5x, falls at 1x)")
@@ -1026,6 +1203,7 @@ def build_env_kw(args):
     them). Mutates args.entropy for the --precision preset, as before."""
     if args.precision and args.entropy == 1e-2:
         args.entropy = 0.005          # Playground's biped setting (plan v2)
+    policy_init_check(args)
 
     # env config: the exp_walk reward shape (the day-5 tuned set), full-length
     # episodes, hardened from step 0 (imu_obs + latency/backlash/push DR)
@@ -1312,6 +1490,9 @@ def build_env_kw(args):
         env_kw["torso_mass_range"] = args.torso_mass_range
     if args.torso_com_y is not None:
         env_kw["torso_com_y"] = args.torso_com_y
+    for key in ("torso_com_z", "torso_com_x"):
+        if getattr(args, key, None) is not None:
+            env_kw[key] = getattr(args, key)
     if args.stale_subtree_mass:
         env_kw["dr_subtree_mass"] = False
     if args.slip_at_sole:
@@ -1323,6 +1504,20 @@ def build_env_kw(args):
         env_kw.update(backlash_deg=lo, backlash_deg_max=hi)
     if args.zero_offset_deg is not None:
         env_kw["zero_offset_deg"] = float(args.zero_offset_deg)
+    if getattr(args, "zero_offset_rock_deg", None) is not None:
+        # #417 R11: the per-leg calibration tilt on a share of the episodes
+        from walker_env import ROCK_CLIP_DEG
+        if args.zero_offset_rock_prob is None:
+            raise SystemExit("--zero-offset-rock-deg needs --zero-offset-rock-prob")
+        if not args.zero_offset_rock_deg > 0.0 or not 0.0 < args.zero_offset_rock_prob <= 1.0:
+            raise SystemExit("--zero-offset-rock-deg must be > 0 and --zero-offset-rock-prob in (0, 1]")
+        if not 0.0 < (args.zero_offset_deg or 0.0) <= ROCK_CLIP_DEG:
+            raise SystemExit(f"--zero-offset-rock-deg adds to the zero-offset draw: needs --zero-offset-deg "
+                             f"in (0, {ROCK_CLIP_DEG:g}] (the per-joint clip)")
+        env_kw["zero_offset_rock_deg"] = float(args.zero_offset_rock_deg)
+        env_kw["zero_offset_rock_prob"] = float(args.zero_offset_rock_prob)
+    elif getattr(args, "zero_offset_rock_prob", None) is not None:
+        raise SystemExit("--zero-offset-rock-prob needs --zero-offset-rock-deg")
     if args.gyro_gain_range is not None:
         env_kw["gyro_gain_range"] = tuple(
             float(x) for x in args.gyro_gain_range.split(","))
@@ -1368,6 +1563,10 @@ def build_env_kw(args):
         env_kw["w_action_rate"] = args.w_action_rate
     if getattr(args, "w_action_acc", None) is not None:
         env_kw["w_action_acc"] = args.w_action_acc
+    if getattr(args, "w_residual", None) is not None:
+        if args.w_residual < 0:
+            raise SystemExit("--w-residual wants a weight >= 0")
+        env_kw["w_residual"] = args.w_residual
     if getattr(args, "w_qacc", None) is not None:
         env_kw["w_qacc"] = args.w_qacc
     if getattr(args, "w_joint_speed", None) is not None:
@@ -1418,6 +1617,50 @@ def build_env_kw(args):
         env_kw["rise_ref_hold"] = True
     if args.rise_ref_et_hold:
         env_kw["rise_ref_et_hold"] = True
+    if getattr(args, "walk_ref", None):
+        if args.family != "loco":
+            raise SystemExit("--walk-ref is for the loco family")
+        env_kw["walk_ref"] = args.walk_ref
+    if getattr(args, "walk_ref_residual", None) is not None:
+        if not getattr(args, "walk_ref", None):
+            raise SystemExit("--walk-ref-residual needs --walk-ref")
+        env_kw["walk_ref_residual"] = args.walk_ref_residual
+    if getattr(args, "walk_ref_residual_pitch", None) is not None:
+        if not (getattr(args, "walk_ref_residual", None) or 0.0) > 0.0:
+            raise SystemExit("--walk-ref-residual-pitch needs --walk-ref-residual > 0")
+        if args.walk_ref_residual_pitch < 0.0:
+            raise SystemExit("--walk-ref-residual-pitch must be >= 0")
+        env_kw["walk_ref_residual_pitch"] = args.walk_ref_residual_pitch
+    if getattr(args, "walk_ref_residual_pitch_react", None) is not None:
+        if getattr(args, "walk_ref_residual_pitch", None) is None:
+            raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-residual-pitch")
+        if not getattr(args, "walk_ref_feedback", False):
+            raise SystemExit("--walk-ref-residual-pitch-react needs --walk-ref-feedback (the wall "
+                             "reaction runs in the analytic3/4/5 feedback controller)")
+        if args.walk_ref_residual_pitch_react < 0.0:
+            raise SystemExit("--walk-ref-residual-pitch-react must be >= 0")
+        env_kw["walk_ref_residual_pitch_react"] = args.walk_ref_residual_pitch_react
+    if getattr(args, "walk_ref_feedback", False):
+        if not getattr(args, "walk_ref", None):
+            raise SystemExit("--walk-ref-feedback needs --walk-ref")
+        env_kw["walk_ref_feedback"] = True
+    if getattr(args, "range_sensor_set", None) and not getattr(args, "range_sensor", False):
+        raise SystemExit("--range-sensor-set needs --range-sensor")
+    if getattr(args, "obs_range", False) and not getattr(args, "range_sensor", False):
+        raise SystemExit("--obs-range needs --range-sensor")
+    if getattr(args, "walk_ref", None) in ("analytic8", "analytic9") and not getattr(args, "range_sensor", False):
+        raise SystemExit(f"--walk-ref {args.walk_ref} needs --range-sensor (its wall reaction's second trigger)")
+    if getattr(args, "range_sensor", False):
+        _sim = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _sim not in sys.path:
+            sys.path.insert(0, _sim)
+        import range_sensor as _rs
+        try:
+            env_kw["range_sensor"] = _rs.parse(args.range_sensor_set or True)
+        except ValueError as e:
+            raise SystemExit(f"--range-sensor-set: {e}")
+    if getattr(args, "obs_range", False):
+        env_kw["obs_range"] = True
     if args.ctrl_physical:
         env_kw["ctrl_physical"] = True
     if args.ctrl_within_stops:
@@ -1623,7 +1866,8 @@ def main():
         # over the POLICY joints (held ones are neither observed nor acted)
         operm, osign = mirror_mod.obs_perm_signs(
             env.mj_model, ncmd=(7 if env.ext_cmd else 2),
-            hist_len=env.obs_hist_len, joints=env._act_names)
+            hist_len=env.obs_hist_len, joints=env._act_names,
+            extra=(1 if getattr(env, "obs_range", False) else 0))
         aperm, asign = mirror_mod.action_perm_signs(env.mj_model,
                                                     joints=env._act_names)
         operm_j = jp.asarray(operm); osign_j = jp.asarray(osign)
@@ -1679,15 +1923,7 @@ def main():
         discounting=args.discounting,
         normalize_observations=True,
         reward_scaling=1.0,
-        network_factory=functools.partial(
-            ppo_networks.make_ppo_networks,
-            # plan-v2: Playground's proven biped sizes for precision runs
-            policy_hidden_layer_sizes=(
-                tuple(int(x) for x in args.policy_hidden.split(","))
-                if args.policy_hidden else
-                (512, 256, 128) if args.precision else (128, 128)),
-            value_hidden_layer_sizes=((512, 256, 128) if args.precision
-                                      else (256, 256))),
+        network_factory=make_network_factory(args),
         seed=args.seed,
         wrap_env=False,
         policy_params_fn=save_ckpt,

@@ -109,14 +109,18 @@ struct Scratch {
     char line[flightrec::kMaxText + 1];
 };
 Scratch g_scratch_house;
-Scratch g_scratch_bench;
+// The bench loop's half, one heap block (start()).
+struct BenchMem {
+    HouseRing ring;
+    Scratch scratch;
+};
 struct Producer {
     HouseRing* ring;
     uint8_t src;                               // flightrec::Event::src
     Scratch* scratch;
 };
 Producer g_prod_house{&g_ring_house, 0, &g_scratch_house};
-Producer g_prod_bench{nullptr, 2, &g_scratch_bench};
+Producer g_prod_bench{nullptr, 2, nullptr};
 
 constexpr int kSenderStackWords = 3072;
 StackType_t g_sender_stack[kSenderStackWords];
@@ -336,9 +340,13 @@ void start() {
     loadConfig();
     // Without it the bench loop's records and events are dropped and counted
     // (drop_task), and everything else records as before.
-    void* mem = heap_caps_malloc(sizeof(HouseRing), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (mem != nullptr) g_ring_bench = new (mem) HouseRing();
-    g_prod_bench.ring = g_ring_bench;
+    void* mem = heap_caps_malloc(sizeof(BenchMem), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (mem != nullptr) {
+        BenchMem* m = new (mem) BenchMem();
+        g_ring_bench = &m->ring;
+        g_prod_bench.scratch = &m->scratch;
+        g_prod_bench.ring = g_ring_bench;
+    }
     // Below the IMU sampler (4) and the link tasks (5), above housekeeping (2):
     // the rings drain promptly while the CLI is busy, and nothing that keeps
     // the robot safe ever waits on a send.

@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-29 card: night 69 -- a low-step penalty that starts above 3 cm does not lift the lower foot; the step-height line is parked, tonight fresh candidate seeds.
+fig_1229 = "\n    ".join(f for f in [
+    video_figure('robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s1_s128r24_line_1m',
+                 'penalty from 3.5 cm (seed 161): every step reaches 3 cm in the trained speed range, about half of it from the body moving; this clip asks for more speed than that'),
+    video_figure('robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24', ['line_1m'],
+                 'robot_legs_prec136_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c35_s3_s128r24_line_1m',
+                 'penalty from 3.5 cm (seed 163): the same recipe, 25 % of the steps reach 3 cm'),
+    video_figure('robot_legs_prec135_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c40_s1_s128r24', ['line_1m'],
+                 'robot_legs_prec135_walk_sagdr_vol_i86s2_lg145_l4_f055_ls10c40_s1_s128r24_line_1m',
+                 'penalty from 4 cm (seed 161): the right foot always reaches 3 cm, the left never'),
+] if f)
 # 2026-12-28 card: night 68 -- the slower clock does not lift the lower foot and loses the left sidestep; tonight the low-step penalty starts above 3 cm.
 fig_1228 = "\n    ".join(f for f in [
     video_figure('robot_legs_prec134_walk_sagdr_vol_i86s2_lg145_l4_f045_ls10_s3_s128r24d1', ['line_1m'],
@@ -1637,6 +1649,16 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·29 · night 69: the 3 cm step is a matter of the training seed; this line is parked</span></p>
+    <p><b>Starting the penalty on low steps higher does not help.</b> With it starting at 3.5 or 4 cm, about 60 % of the steps reach 3 cm, the same as when it started at 3. One of eight full training seeds meets the rule, with every step above 3 cm.</p>
+    <p><b>The extra height is not from the leg.</b> In the eight policies checked, the leg folds 13&ndash;22 mm of the 40 mm asked for, and the rest of the foot&rsquo;s rise comes from the body moving. The one seed that meets the rule falls in 64 of 96 long walks on the harder simulated robot.</p>
+    <p><b>Tonight: no new variable.</b> Fresh seeds of the two usual recipes, to look for a better candidate for the robot&rsquo;s return. About one policy in ten is worth comparing with the current lead.
+    Simulation only; the robot is waiting on the power board. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1229}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·28 · night 68: a slower rhythm does not raise the step, and costs a direction</span></p>
     <p><b>None of six training seeds gets every step to 3 cm.</b> With the slower rhythm 16&ndash;58 % of the steps reach it. In four of the six, one foot clears 3 cm and the other stays at 2.6&ndash;2.9 cm; which foot it is changes with the seed.</p>

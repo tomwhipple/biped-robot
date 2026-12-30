@@ -299,6 +299,7 @@ into a 6.4 KB ring (`wcli.h` `kRing`). It waits only when the client's window is
 | `id`, `middle`, `regw` | an EEPROM write and its commit wait | 2 s | refused |
 | `sread`, `stepresp` | servo identification runs | tens of ms to s | refused |
 | `nettime` | n policy forward passes per backend | hundreds of ms | refused |
+| `walkref ...` (images with a walking reference, added 2026-12-30) | `time`: 200 reference ticks back to back; the status is ~0.6 KB of text | not measured | refused |
 | `bno` | 5-25 ms polls of the BNO085 | ≥ 25 ms | refused |
 | `help`, `?` | ~4.4 KB of text | ~340 ms on the tether | refused |
 | `trace` | up to 400 lines (~8 KB) | ~0.7 s on the tether | refused |

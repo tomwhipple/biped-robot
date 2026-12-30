@@ -30,13 +30,18 @@
 
 #include "balance/roll_pi.h"
 #include "balance/stance_trim.h"
+#include "fallguard/fallguard.h"
+#include "flailguard/flailguard.h"
+#include "flailguard/heading_hold.h"
 #include "gaitplay/track.h"
+#include "getup/deployed.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
 #include "obs/obs_spec.h"
 #include "policy/mlp.h"
 #include "scsbus/registers.h"
 #include "sil_net.h"
+#include "walkref/deployed.h"
 
 namespace {
 
@@ -105,6 +110,160 @@ std::string g_spec;
 
 void setError(const std::string& s) { g_error = s; }
 
+// -- a get-up around a recorded reference (sil.h SilGetup), ctrl_task's g_getup and its guards --
+constexpr uint32_t kTickMs = 20;
+constexpr int kRampTicks = 50;            // ctrl_task kArmRampMs
+getup::Player g_getup;
+fallguard::Detector g_fall;
+flailguard::Detector g_flail;
+bool g_getup_on = getup::kFitted;     // never true in a build without a reference
+int g_getup_state = SIL_GETUP_IDLE;
+int32_t g_goal_steps[obs::kNumJoints];    // the last tick's goals (ctrl_task g_target_steps)
+bool g_att_set = false;
+float g_att[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+bool g_ramp_on = false;
+int g_ramp_ticks = 0;
+float g_ramp_hold[obs::kNumJoints];
+
+// This tick's start, get-up guard and fall guard. false: limp.
+bool getupTick(const SilSensors* in) {
+    if (g_getup_state > SIL_GETUP_STOOD) return false;
+    if (!g_getup.running()) {
+        g_getup_state = g_getup.begin(getup::kReference, g_att) == getup::Start::kNone
+                            ? SIL_GETUP_REFUSED : SIL_GETUP_RUNNING;
+        return g_getup_state == SIL_GETUP_RUNNING;
+    }
+    getup::Event e = g_getup.sense(true, g_att, kTickMs);
+    if (e == getup::Event::kNone) {
+        float goal[obs::kNumJoints], q[obs::kNumJoints];
+        bool fresh[obs::kNumJoints];
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            goal[j] = obs::stepsToAngle(j, g_goal_steps[j], g_cal);
+            q[j] = obs::stepsToAngle(j, scsbus::signMag(in->pos_ticks[slotOf(j)], 15), g_cal);
+            fresh[j] = true;
+        }
+        e = g_getup.track(goal, q, fresh, kTickMs);
+    }
+    if (e == getup::Event::kNotFollowing) g_getup_state = SIL_GETUP_NOT_FOLLOWING;
+    if (e == getup::Event::kStood) g_getup_state = SIL_GETUP_STOOD;
+    if (e == getup::Event::kOffReference) g_getup_state = SIL_GETUP_OFF_REFERENCE;
+    if (e == getup::Event::kNotUp) g_getup_state = SIL_GETUP_NOT_UP;
+    if (g_getup.stood()) {
+        float up[3];
+        g_getup.up(g_att, up);
+        static uint32_t now_ms = 0;
+        now_ms += kTickMs;
+        if (g_fall.update(fallguard::Motion::kPolicy, true, up, in->gyro, now_ms) ==
+            fallguard::Event::kFell) {
+            g_getup_state = SIL_GETUP_FELL;
+        }
+    }
+    return g_getup_state <= SIL_GETUP_STOOD;
+}
+
+// -- a walk around the walking reference (sil.h SilWalkref), ctrl_task's g_walk and its guards --
+walkref::Player g_walk;
+bool g_walk_on = walkref::kFitted;    // never true in a build without the reference
+int g_walk_state = SIL_WALKREF_RUNNING;
+int g_walk_recovers = 0;
+uint32_t g_walk_ms = 0;
+uint16_t g_frozen[obs::kNumBusJoints];     // the pose a flail trip holds
+flailguard::WalkRecovery g_walkrec;
+flailguard::Detector g_flail_grace(flailguard::kGraceLimits);
+flailguard::HeadingHold g_heading;
+bool g_heading_on = false;
+
+// ctrl_task walkCmd
+bool walkCmd(const float* cmd) {
+    const auto at = [cmd](int i, float dflt) { return i < obs::kNumCmd ? cmd[i] : dflt; };
+    return fabsf(at(0, 0.0f)) > obs::kStandBand || fabsf(at(1, 0.0f)) > obs::kStandBand ||
+           fabsf(at(2, 0.0f)) > obs::kStandBand || fabsf(at(4, 0.0f)) >= 0.5f ||
+           fabsf(at(5, 0.0f)) > 0.005f || fabsf(at(6, 0.0f)) > 0.005f;
+}
+
+// The command the policy sees: the start hold, the flail guard's recovery, the heading hold.
+void walkCommand(float* cmd) {
+    g_walk.gate(!g_ramp_on || g_ramp_ticks >= kRampTicks, cmd);
+    g_walkrec.tick(walkCmd(cmd), kTickMs);
+    if (g_walkrec.standOverride()) {
+        const float keep = 1.0f - g_walkrec.overrideFrac();
+        for (const int k : {0, 1, 2, 4, 5, 6}) {
+            if (k < obs::kNumCmd) cmd[k] *= keep;
+        }
+        policy::pinFrozenNet(g_net.net(), obs::kOffCmd, obs::kNumCmd, cmd);
+    }
+    if (g_heading_on) {
+        const bool walking = walkCmd(cmd) && !g_walkrec.standOverride() && !g_walk.reacting();
+        const float corr = g_heading.update(flailguard::HeadingHold::yawOf(g_att), cmd[2], walking,
+                                            obs::kControlDt);
+        cmd[2] = fmaxf(-1.0f, fminf(1.0f, cmd[2] + corr));
+    }
+}
+
+void walkReference(const SilSensors* in, const obs::Inputs& inp) {
+    walkref::Sensed w;
+    memcpy(w.up, inp.up, sizeof w.up);
+    memcpy(w.gyro, inp.gyro, sizeof w.gyro);
+    memcpy(w.leg_pos, inp.q, sizeof w.leg_pos);
+    w.legs_ok = true;
+    for (int i = 0; i < 2; ++i) {
+        const int b = walkref::kShoulderBus[i];
+        w.shoulder[i] = obs::busStepsToAngle(b, scsbus::signMag(in->pos_ticks[b], 15), g_cal);
+        w.shoulder_ok[i] = true;
+    }
+    g_walk.tick(inp.cmd, inp.phase, g_gait_hz, w);
+}
+
+// ctrl_task's flail guard on what this tick is about to write. true: it holds, the run is over.
+bool walkFlail(const obs::Inputs& inp, const float* angle, const float* raw, bool clock_moved) {
+    if (g_walkrec.graceJustEnded()) g_flail.reset();
+    float limit[obs::kNumJoints], stand[walkref::kNumLeg];
+    for (int j = 0; j < obs::kNumJoints; ++j) {
+        limit[j] = flailguard::poseLimitDeg(obs::kJointNames[j]) * obs::kDegToRad;
+    }
+    walkref::standPose(stand);
+    flailguard::Input fin;
+    fin.n = obs::kNumJoints;
+    fin.target = angle;
+    fin.raw = raw;
+    fin.stand = stand;
+    fin.pose_limit = limit;
+    fin.stand_cmd = !walkCmd(inp.cmd) && g_walk.standing();
+    fin.pose_armed = !g_ramp_on || g_ramp_ticks >= kRampTicks;
+    fin.clock_coasting = clock_moved && g_stand_clock == obs::StandClock::kCoast;
+    fin.walking = g_walkrec.walkingRecent();
+    fin.imu_valid = true;
+    fin.up = inp.up;
+    fin.gyro = inp.gyro;
+    const bool full = g_walkrec.judging();
+    flailguard::Detector& det = full ? g_flail : g_flail_grace;
+    const flailguard::Trip trip = det.update(fin, kTickMs);
+    if (trip == flailguard::Trip::kNone) return false;
+    const bool second = trip == flailguard::Trip::kTilt && g_flail.poseDeferred();
+    if (full && !second && g_walkrec.onTrip()) {
+        g_flail_grace.reset();
+        ++g_walk_recovers;
+        return false;
+    }
+    g_walk_state = SIL_WALKREF_FLAIL;
+    return true;
+}
+
+void walkReset() {
+    g_walk.stop();
+    g_walk_state = SIL_WALKREF_RUNNING;
+    g_walk_recovers = 0;
+    g_walkrec.reset();
+    g_flail_grace.reset();
+    g_heading.reset();
+}
+
+void limpTargets(const SilSensors* in, SilTargets* out) {
+    *out = SilTargets{};
+    for (int b = 0; b < obs::kNumBusJoints; ++b) out->goal_ticks[b] = in->pos_ticks[b];
+    memcpy(out->obs, g_obs, sizeof g_obs);
+}
+
 // FNV-1a over a canonical rendering of the generated spec. Any layout drift
 // (a reordered frame, a different joint count, a renamed joint, a new command
 // channel) changes it, so the python side can pin one number.
@@ -156,6 +315,24 @@ void buildSpec() {
              static_cast<int>(obs::kGoalSpeedFloor),
              static_cast<int>(obs::kGoalSpeedMax));
     g_spec += buf;
+    if (getup::kFitted) {
+        snprintf(buf, sizeof buf,
+                 "\"getup\":{\"on\":%s,\"frames\":%d,\"residual\":%.9g,\"prone_start\":%d},",
+                 g_getup_on ? "true" : "false", getup::kReference.frames,
+                 static_cast<double>(getup::kReference.residual), getup::kReference.prone_start);
+        g_spec += buf;
+    }
+    if (walkref::kFitted) {
+        const float unit[obs::kNumJoints] = {1.0f, 1.0f, 1.0f};      // the residual scales, read off the map
+        float zero[walkref::kNumLeg] = {}, r[walkref::kNumLeg];
+        walkref::residual(zero, unit, r);
+        snprintf(buf, sizeof buf,
+                 "\"walkref\":{\"on\":%s,\"residual\":%.9g,\"residual_pitch\":%.9g,\"start_hold_s\":%.9g,"
+                 "\"coast_phase\":%.9g},",
+                 g_walk_on ? "true" : "false", static_cast<double>(r[0]), static_cast<double>(r[2]),
+                 static_cast<double>(walkref::kStartHoldS), static_cast<double>(walkref::kBootStandPhase));
+        g_spec += buf;
+    }
     // sil_abi 4: the motion limiter's CURRENT config (sil_set_limiter; deg
     // units as the CLI takes them; vmax 0 = off) and its boxcar length.
     snprintf(buf, sizeof buf,
@@ -280,9 +457,17 @@ int sil_init(const char* weights_path, const char* cal_path,
     g_gait_hz = (gait_freq_hz > 0.0f) ? gait_freq_hz : obs::kGaitFreqHz;
     g_clock.setFrequency(g_gait_hz);
     // init == boot: shaping back to the firmware default (see sil.h).
-    sil_set_shaper(obs::kShaperPoleHz);
+    // A build around the walking reference boots as it was trained (walkref/deployed.h kBoot*).
+    sil_set_shaper(g_walk_on ? walkref::kBootShaperHz : obs::kShaperPoleHz);
     sil_set_limiter(0.0f, obs::kLimitAmaxDeg, obs::kLimitJmaxDeg);   // boot: off
-    sil_set_stand_clock(0, 3.14159265f);      // boot: as trained (ctrl_task g_stand_clock)
+    if (g_walk_on) {
+        sil_set_stand_clock(static_cast<int>(walkref::kBootStandClock), walkref::kBootStandPhase);
+    } else {
+        sil_set_stand_clock(0, 3.14159265f);  // boot: as trained (ctrl_task g_stand_clock)
+    }
+    g_walk.setStartHold(walkref::kStartHoldS);
+    g_heading_on = false;
+    g_ramp_on = false;
     g_ready = true;
     sil_reset();
     return 0;
@@ -384,6 +569,59 @@ void sil_reset(void) {
     g_limiter.invalidate();
     g_trim.stop();                 // the learned T stays (sil_set_trim sets it per episode)
     g_trim_drv.reset();
+    g_getup.stop();
+    g_fall.clear();
+    g_flail.reset();
+    g_getup_state = SIL_GETUP_IDLE;
+    g_att_set = false;
+    g_ramp_ticks = 0;
+    walkReset();
+}
+
+int sil_set_attitude(const float* quat) {
+    if (!quat) {
+        setError("sil_set_attitude called with a null argument");
+        return -1;
+    }
+    memcpy(g_att, quat, sizeof g_att);
+    g_att_set = true;
+    return 0;
+}
+
+void sil_set_getup(int on) {
+    g_getup_on = getup::kFitted && on != 0;
+    sil_reset();
+}
+
+void sil_set_ramp(int on) { g_ramp_on = on != 0; }
+
+void sil_getup_state(float* out4) {
+    out4[0] = static_cast<float>(g_getup_state);
+    out4[1] = g_getup.offDeg();
+    out4[2] = static_cast<float>(g_getup.frame());
+    out4[3] = static_cast<float>(g_flail.trip());
+}
+
+void sil_set_walkref(int on) {
+    g_walk_on = walkref::kFitted && on != 0;
+    sil_reset();
+}
+
+void sil_set_start_hold(float seconds) { g_walk.setStartHold(seconds); }
+
+void sil_set_heading(int on) { g_heading_on = on != 0; }
+
+void sil_walkref_state(float* out20) {
+    const walkref::Output& o = g_walk.output();
+    out20[0] = static_cast<float>(g_walk_state);
+    out20[1] = static_cast<float>(g_flail.tripped() ? g_flail.trip() : g_flail_grace.trip());
+    out20[2] = static_cast<float>(g_walk_recovers);
+    out20[3] = static_cast<float>(o.flags);
+    out20[4] = o.h;
+    out20[5] = o.rock_hat;
+    out20[6] = g_walk.holding() ? 1.0f : 0.0f;
+    out20[7] = g_flail.peakPoseDeg();
+    memcpy(out20 + 8, o.q, sizeof o.q);
 }
 
 int sil_tick(const SilSensors* in, SilTargets* out) {
@@ -395,8 +633,38 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
         setError("sil_tick called with a null argument");
         return -2;
     }
+    const bool getting_up = g_getup_on;
+    if (getting_up) {
+        if (!g_att_set) {
+            setError("this build's policy corrects a recorded get-up: sil_set_attitude before every tick");
+            return -3;
+        }
+        g_att_set = false;
+        if (!getupTick(in)) {
+            limpTargets(in, out);
+            return 0;
+        }
+    }
+    const bool walking = g_walk_on;
+    if (walking) {
+        if (g_heading_on && !g_att_set) {
+            setError("the heading hold needs sil_set_attitude before every tick");
+            return -3;
+        }
+        g_att_set = false;
+        g_walk_ms += kTickMs;
+        if (g_walk_state == SIL_WALKREF_RUNNING &&
+            g_fall.update(fallguard::Motion::kPolicy, true, in->up, in->gyro, g_walk_ms) == fallguard::Event::kFell) {
+            g_walk_state = SIL_WALKREF_FELL;
+        }
+        if (g_walk_state != SIL_WALKREF_RUNNING) {
+            limpTargets(in, out);
+            if (g_walk_state == SIL_WALKREF_FLAIL) memcpy(out->goal_ticks, g_frozen, sizeof g_frozen);
+            return 0;
+        }
+    }
 
-    // -- sense: the bus's view -> the sim's joint order ---------------------
+    // -- sense:the bus's view -> the sim's joint order ---------------------
     // Byte-for-byte what readJoints() does, minus the transport: the servo's
     // sign-magnitude words go through scsbus::signMag (NOT two's complement --
     // that is the vendor-UI byte-order bug this harness exists to catch), then
@@ -426,7 +694,12 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
     // the LOADED net's normaliser, so a .silw of another run pins its own.
     float cmd[obs::kNumCmd];
     memcpy(cmd, in->cmd, sizeof cmd);
+    if (getting_up) {      // the link's command is not used: the stand, as trained
+        for (int i = 0; i < obs::kNumCmd; ++i) cmd[i] = i == 3 ? 1.0f : 0.0f;
+    }
     policy::pinFrozenNet(g_net.net(), obs::kOffCmd, obs::kNumCmd, cmd);
+    if (walking) walkCommand(cmd);
+    const float phase_was = g_clock.phase();
     // THE clock rule, shared with ctrl_task.cpp (obs::tickGaitClock): speed
     // clock under a command; at a plain stand a freeze-trained run holds and
     // any other follows the stand-clock option (sil_set_stand_clock).
@@ -438,8 +711,12 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
     memcpy(inp.up, in->up, sizeof inp.up);
     memcpy(inp.gyro, in->gyro, sizeof inp.gyro);
     memcpy(inp.prev_action, g_prev_action, sizeof g_prev_action);
-    inp.phase = g_clock.phase();
+    inp.phase = walking ? phase_was : g_clock.phase();     // ctrl_task: the trained env's clock order
     memcpy(inp.cmd, cmd, sizeof cmd);
+    if (getting_up) {
+        g_getup.up(g_att, inp.up);
+        inp.cmd[getup::kPhaseCmd] = g_getup.phase();
+    }
 
     obs::assembleFrame(inp, g_frame);
     if (!g_primed) {
@@ -464,14 +741,30 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
     memcpy(g_prev_action, g_action, sizeof g_prev_action);
 
     float angle[obs::kNumJoints];
-    obs::actionToAngles(g_action, angle);
+    if (walking) {
+        walkReference(in, inp);
+        g_walk.target(g_action, angle);
+    } else if (getting_up) {
+        g_getup.target(g_action, angle);
+    } else {
+        obs::actionToAngles(g_action, angle);
+    }
+    float raw_angle[obs::kNumJoints];
+    memcpy(raw_angle, angle, sizeof raw_angle);
 
     // -- shape: the mirror of ctrl_task's act path --------------------------
     if (g_shape_hz > 0.0f) {
         if (!g_shaper.primed()) g_shaper.reset(q);   // sensed == measured
         g_shaper.update(angle, angle);
     }
-    // -- stance trim on the clock: the mirror of ctrl_task's (no takeover ramp here) --
+    // -- takeover ramp (sil_set_ramp): the mirror of ctrl_task's --
+    if (g_ramp_on && g_ramp_ticks < kRampTicks) {
+        if (g_ramp_ticks == 0) memcpy(g_ramp_hold, q, sizeof g_ramp_hold);
+        ++g_ramp_ticks;
+        const float r = static_cast<float>(g_ramp_ticks) / static_cast<float>(kRampTicks);
+        for (int j = 0; j < obs::kNumJoints; ++j) angle[j] = g_ramp_hold[j] + r * (angle[j] - g_ramp_hold[j]);
+    }
+    // -- stance trim on the clock: the mirror of ctrl_task's --
     if (g_trim_on && g_trim_il >= 0 && g_trim_ir >= 0) {
         const gaitplay::Support sup = gaitplay::supportFromPhase(inp.phase, gaitplay::clockWalking(cmd, obs::kNumCmd, obs::kStandBand));
         balance::SupportIn sin_;
@@ -496,6 +789,38 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
     }
     const bool speeds = g_shape_hz > 0.0f || limiting;
 
+    if (getting_up) {
+        // -- flail guard: ctrl_task judges a get-up only once it is up and the reference is over --
+        if (g_getup.stood() && g_getup.ended()) {
+            float limit[obs::kNumJoints];
+            for (int j = 0; j < obs::kNumJoints; ++j) {
+                limit[j] = flailguard::poseLimitDeg(obs::kJointNames[j]) * obs::kDegToRad;
+            }
+            flailguard::Input fin;
+            fin.n = obs::kNumJoints;
+            fin.target = angle;
+            fin.raw = raw_angle;
+            fin.stand = getup::kStand;
+            fin.pose_limit = limit;
+            fin.stand_cmd = true;
+            fin.pose_armed = true;
+            fin.imu_valid = true;
+            fin.up = inp.up;
+            fin.gyro = inp.gyro;
+            if (g_flail.update(fin, kTickMs) != flailguard::Trip::kNone) {
+                g_getup_state = SIL_GETUP_FLAIL;
+                limpTargets(in, out);
+                return 0;
+            }
+        }
+        g_getup.advance();
+    }
+    if (walking && walkFlail(inp, angle, raw_angle, g_clock.phase() != phase_was)) {
+        limpTargets(in, out);              // ctrl_task writeHoldHere: stay where you are, torque on
+        memcpy(g_frozen, out->goal_ticks, sizeof g_frozen);
+        return 0;
+    }
+
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
         if (obs::busToPolicy(b) >= 0) continue;
         out->goal_ticks[b] = g_hold[b];
@@ -505,8 +830,11 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
                                       scsbus::signMag(in->pos_ticks[b], 15))
                 : 0;
     }
+    float written[obs::kNumJoints];
     for (int j = 0; j < obs::kNumJoints; ++j) {
         const int32_t steps = obs::angleToSteps(j, angle[j], g_cal);
+        g_goal_steps[j] = steps;
+        written[j] = obs::stepsToAngle(j, steps, g_cal);
         // angleToSteps already clamps to the encoder's 0..4095; the cast is
         // the SYNC WRITE's 16-bit field.
         out->goal_ticks[slotOf(j)] = static_cast<uint16_t>(steps);
@@ -519,6 +847,7 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
                       steps, scsbus::signMag(in->pos_ticks[slotOf(j)], 15))
                 : 0;
     }
+    if (walking) g_walk.wrote(written);
     memcpy(out->action, g_action, sizeof g_action);
     memcpy(out->obs, g_obs, sizeof g_obs);
     return 0;

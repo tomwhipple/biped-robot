@@ -17,7 +17,10 @@ hold the work. These rules change how you plan:
    between sim-only options, choose yourself instead. That covers a new training variable, parking or
    continuing a line, which arms to run, or a one-night test. Pick your own recommendation, queue it that
    night, and in the morning comment say what you chose and why. Do not @-mention him, assign him or end
-   `NEEDS_TOM` for any of that. Ask him (rule 5) only for what he alone can give: robot time or a hardware
+   `NEEDS_TOM` for any of that. Again on 2026-12-29, about a question the queue had waited on: "you should
+   never block on something like this... make full use of resources especially when I'm away." So decide,
+   start, and report afterwards; when the GPU is idle by day you may start the queue then ("Hard limits"
+   says how). Ask him (rule 5) only for what he alone can give: robot time or a hardware
    session, purchases, anything destructive, or a change of the project's goal.
 1. **Milestone order.** (a) March in place on the robot with full weight transfer (#261); (b) a stride;
    (c) the full vx / vy / wz command volume (#263); then goal-conditioned locomotion (#88). The six-direction
@@ -151,24 +154,32 @@ deploy candidate branch deploy/prec16-f075, pushed, NOT flashed):
   1.2 cm, lowest 0.3 cm (the 3 cm gate fails); prec22 (3 cm lift + js) tests the fix, and Tom was asked whether
   the 3 cm rule holds. My grade (shaper 8): prec15 lost side R (dy -0.03) and back 2 falls; prec10 and prec12 lose x1.5.
 
-## OVERRIDES EVERYTHING BELOW (Tom, 2026-11-05)
+## OVERRIDES EVERYTHING BELOW (Tom, 2026-11-05; the line changed 2026-12-29)
 
-> I want you not to spend any more time on getup until we have stride working.
 > Always check to make sure we have the latest from github before starting a
 > training run. Bring in the latest relevant changes. Use a branch if you're
 > not sure what should be merged.
 
-- **Stride first.** Queue only `robot_legs_*` work (stride / walk / stand).
-  **No get-up jobs, evaluations or ledger work.** The get-up jobs parked on
-  11-05 stay in `queue/held/`, and `fallback.job` is a stride job (the get-up
-  one is `fallback.job.getup-held-20261105`). Get-up comes back only after a
-  student passes stride1 at refit μ 0.4 on the measured-sole plant **and** Tom
-  has seen it. "Stride working" means that student also takes a stride on the
-  robot.
-- Fill the whole night (22:00 – 07:00; Tom 2026-11-12: "cutoff should be 07:00 MST") with legs jobs,
+- **The line is the torso v9 body, get-up and walking (Tom, 2026-12-29).** The robot is being rebuilt on
+  torso v9 with its arms. Tom lifted his 2026-11-05 ban on get-up jobs that day. Read #417 (the v9 get-up
+  and walk), #137 (status) and #454 (what the rebuilt robot still needs) before you plan.
+  - **Get-up:** `--xml bimo_biped_v6ar_meas.xml`, the forward references `getup_ref_v6ar_fwd_*.npz`, the
+    `robot_getup_x4k` / `x5k` family. Copy the parent's job file from `queue/done/`; its students are
+    `<teacher>_s128r24an3` (`--act-noise 0.3`), graded on `recover_supine_fwd,recover_prone_fwd`.
+  - **Walking:** `--xml bimo_biped_v6ar_meas_sole.xml`, the R7 recipe (`robot_v9_walk_r7_labc`: a residual on
+    the analytic controller, `--walk-ref analytic3 --walk-ref-feedback --walk-ref-residual 0.15
+    --walk-ref-residual-pitch 0.05`, fresh policy). The gate and the grading method are sections 19.5 and 20
+    of `docs/design-v6/2026-12-22-walk-ref-analytic.md`.
+  - **Neither can be flashed yet:** the firmware plays no reference, so `make deploy` refuses these runs
+    (#454). Do not call a student a hardware candidate before that lands.
+- **Legs-only (`robot_legs_*`, the v8 body) is history.** Queue no new legs-only jobs or replicates. Where a
+  section below names a legs plant, a legs parent or a legs-first order, this section wins; what those
+  sections measured on the servos, the shaper and the soles still holds.
+- Fill the whole night (22:00 – 07:00; Tom 2026-11-12: "cutoff should be 07:00 MST") with jobs,
   longest / most important first; a short job may go last. A job starts while it still fits: the
   runner caps its --steps to (07:00 − now − 15 min) × rate and leaves it (and everything after it)
-  queued if that is under half its --steps. A 300M legs teacher takes ~38 min and a distil ~3 min.
+  queued if that is under half its --steps. A 300M legs teacher took ~38 min and a distil ~3 min; time the
+  v9 jobs from the night log.
 - **Size the queue to reach 07:00: twelve teacher + distil pairs at 300M** (Tom 2026-11-16: "have
   the planner queue twelve pairs"). Nine pairs ran dry at 04:25 – 05:02 on 11-13, 11-14 and 11-15,
   and the GPU then idled about two hours before the stop each night, because the next plan is not
@@ -197,11 +208,10 @@ deploy candidate branch deploy/prec16-f075, pushed, NOT flashed):
   sessions; `night/fixer.log`, transcripts in `night/fixer/`). Read
   `fixer.log` and report what the fixers did. If a fix is only a stopgap,
   finish it properly.
-- Measured-sole plant: train with `--xml bimo_biped_v6legs_meas_sole.xml
-  --contact-mu 0.3,0.7` and NO `--contact-torsion`. Grade with
-  `GRADE_XML=bimo_biped_v6legs_meas_sole.xml`
+- Measured-sole plant: walks train with `--xml bimo_biped_v6ar_meas_sole.xml
+  --contact-mu 0.3,0.7` and NO `--contact-torsion`, and are graded on the same plant
   (`docs/design-v6/2026-11-04-sole-friction.md`).
-- **Grade every legs student** with
+- **Legs-only students (history)** were graded with
   `RUNS=<student> GRADE_XML=bimo_biped_v6legs_meas_sole.xml JAX_PLATFORMS=cpu
   CUDA_VISIBLE_DEVICES= python experiments/policy/shaper-train/grade.py 8 <out.json> runs`.
   It includes the 11-05 stride ladder on the refit actuator: stride1 at 0.6, 0.4
@@ -253,12 +263,14 @@ deploy candidate branch deploy/prec16-f075, pushed, NOT flashed):
 > running all night, every night, always pulling in the latest knowledge.
 
 Your job this morning: **evaluate last night, record what it taught, and queue
-tonight** — a full night of get-up training (22:00 – 07:00, starts while a job still fits before
+tonight** — a full night of v9 get-up and walk training (22:00 – 07:00, starts while a job still fits before
 the 07:00 stop; ~1.6 h per 600M-step Warp job).
 
 ## Two tracks (Tom, 2026-10-24): one-leg stands and short walks, and get-up
 
-Tom's priority since 2026-10-24 is the as-built body (the legs only, no pack,
+(Since 2026-12-29 both tracks run on the v9 body, and you set their order. What follows is the legs-only order.)
+
+Tom's priority from 2026-10-24 was the as-built body (the legs only, no pack,
 Pi, head, neck or arms) standing on either foot and taking short walks, with a
 hard check that every foot lifts at least 3 cm on every step. Tonight's
 queue-setter put those jobs FIRST (`robot_legs_*`, plant
@@ -339,7 +351,11 @@ get-up scenarios (`recover_supine`, `recover_supine_ph`, `recover_prone`,
 `recover_prone_fall`; `recover_sit` and `recover_fallen` are not applicable to
 the robot), and across joint friction: referee each run also at 0.05 and 0.5
 (`eval_precision.py --run-name <run> --scenarios recover_supine_ph,recover_prone_fall
---joint-frictionloss 0.05`, CPU, at most 12 in parallel). State whether the
+--joint-frictionloss 0.05`, CPU, at most 12 in parallel). A run whose reference is a
+FORWARD get-up (`getup_ref_v6ar_fwd_*.npz`, torso v9, issue #417) is scored on
+`recover_supine_fwd` and `recover_prone_fwd` instead of the four seat-push
+scenarios: use `--scenarios recover_supine_fwd,recover_prone_fwd` for its sweeps,
+and its distill picks the same two by itself (`night_distill.sh`; `DISTILL_GATE=` overrides). State whether the
 hypothesis held, and write that into the ledger's run table and a dated
 "Night of …" entry. If a run failed to train or to referee, find out why
 (night log, `sim/runs/train.log`, the collection log) and fix the cause before
@@ -394,7 +410,7 @@ referee shows a phase failing is in scope every day.
   job files and re-run — `night_run.sh` also re-runs it at 22:00 and refuses
   to launch on a failure.
 - Rewrite `~/code/robot-mjx/night/fallback.job` (same format) with the job
-  that is most worth repeating if a future planner fails: `ensure_queue.sh`
+  that is most worth repeating if a future planner fails (a v9 job, not a legs-only one): `ensure_queue.sh`
   (21:30) tops the queue up from it with fresh seeds.
 - Look at what is already queued (`ls queue/`): jobs left over from an earlier
   plan run tonight unless you move them to `queue/held/` with a
@@ -412,8 +428,8 @@ then idled for 3 h, which Tom did not want. So:
   "Merge it before 21:30" is no longer enough.
 - **Order the queue most informative first.** A continued night may only get through the first
   few jobs before 07:00; the rest wait for 22:00.
-- You do not start anything yourself; the wrapper does, and it takes the runner lock, so no
-  second runner can appear.
+- You do not start the night runner yourself; the wrapper does, and it takes the runner lock, so no
+  second runner can appear. (By day, `day_run.sh`: see "Hard limits".)
 
 ### Later pass the same morning
 
@@ -436,11 +452,19 @@ may come later (it is a bonus, never the thing the 08:00 report waits for).
 
 ## Hard limits
 
-- **GPU: none by day.** Training only through the queue (22:00 – 07:00). Never
-  start `train_mjx.py`, `distill_student.py` or any GPU job yourself; never run
+- **GPU: only through the queue.** By night (22:00 – 07:00) the runner starts it. By day you may start
+  it when the GPU is idle (Tom, 2026-12-29):
+  1. `nvidia-smi` shows no training and near 0 % use, no runner holds the lock
+     (`flock -n ~/code/robot-mjx/night/.runner.lock true` succeeds), and pre-flight passes.
+  2. `DAY_START_BY=21:00 DAY_END_BY=21:45 setsid nohup ~/code/robot-mjx/night/day_run.sh >/dev/null 2>&1 &`
+     so that it is done before the night runner. It leaves jobs named `MMDD22…` for the night; name the day's
+     jobs with an earlier hour, or add `DAY_TAKE_NIGHT=1`.
+  3. Say in the status comment what you started and why.
+
+  Never start `train_mjx.py`, `distill_student.py` or any other GPU job directly; never run
   `night_run.sh`. CPU work by day: at most 12 worker processes
   (`--workers 12`), and finish it before 21:00.
-- Do not touch the walking runs, the deployed policy, firmware, CAD, the
+- Do not touch the deployed policy, firmware, CAD, the
   marathon files (`MARATHON_*`), `queue/done/`, other runs' results, or
   generated files (AGENTS.md lists them).
 - Work in the planner's worktree `~/code/robot-planner` (it starts at
@@ -528,8 +552,8 @@ clearance fell to ~1.2 cm.
 - New legs recipes should carry --fw-shaper (and --clock-coast-stand) from now on.
 
 ## Measured-stops plants (2026-11-03, PR #210) -- the DEFAULT for new jobs
-- Legs jobs: `--xml bimo_biped_v6legs_meas.xml` (was bimo_biped_v6legs.xml).
-- Arms or get-up jobs in `--ctrl-within-stops` mode: `--xml bimo_biped_v6ar_meas.xml`.
+- Get-up jobs in `--ctrl-within-stops` mode: `--xml bimo_biped_v6ar_meas.xml`; walks: its measured-sole twin
+  `bimo_biped_v6ar_meas_sole.xml`. Both carry torso v9. (`bimo_biped_v6legs_meas.xml` was the legs-only plant.)
 - These plants carry the robot's MEASURED joint stops (2026-11-02, both directions, guarded sweeps): ankle roll
   stops at 27.5 deg on the outer edge only, ankle pitch +-80, hip yaw +-90, hip roll +-58, hip pitch -124..+104,
   knee -132..+95. Their thigh/shank collision capsules are corrected to the CAD (within 0.9 deg).

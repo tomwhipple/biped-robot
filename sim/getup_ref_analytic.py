@@ -39,6 +39,22 @@ So it builds references from kinematics and scores them by their WORST case:
 prone_ikc / supine_ikc are prone_ik / supine_ik with the centred crouch hold
 (seat_push_ik centred=True). Grade a recorded reference through the CPU
 referee with no RL: eval_precision.py --ref-replay <npz>.
+
+The forward get-up (2026-12-18, issue #417). The v9 torso put the shoulders
+50.6 mm higher with the arms unchanged, and the seat push no longer stands on
+the design plant: the hands no longer reach. prone_fwd (fwd_getup) goes the
+other way, from prone: pike up onto head and feet (hips -120, legs straight),
+plant the hands ahead of the head, press to a down-dog, rock back with the
+hands planted until the CoM is over the flat soles, lift the hands and swing
+the arms back over the top, and rise by hip extension. It needs the shoulder
+at 255 deg, so the shoulder range became -20..270 (dimensions_v6.ARM_ROM) and
+the servo's tick window is centred on 125 deg (ARM_SERVO_CENTER; walker_env /
+env_mjx _TICK_CENTER_DEG), since an STS servo reaches only +-180 deg about its
+mid tick. supine_fwd rolls onto the front first (keys from FWD_ROLL_JSON,
+registered only when that file exists), then runs fwd_getup.
+
+    .venv/bin/python sim/getup_ref_analytic.py verify --seq prone_fwd
+    .venv/bin/python sim/getup_ref_analytic.py record --seq prone_fwd --out sim/getup_ref_v6ar_fwd_prone.npz
 """
 from __future__ import annotations
 
@@ -63,6 +79,10 @@ import getup_v6_shoulder as S  # noqa: E402
 
 XML = paths.v6_plant("bimo_biped_v6ar.xml")
 ROLL_JSON = os.path.join(HERE, "getup_ref_analytic_roll.json")   # search-roll's winner
+# supine -> prone roll for supine_fwd: {"keys": [[label, offsets, move_s, hold_s], ...]}, full
+# per-side joint names wherever the two sides differ (q_from_offsets gives a role key the SAME
+# value on both sides). Optional: supine_fwd is registered only when it exists.
+FWD_ROLL_JSON = os.path.join(HERE, "getup_ref_fwd_roll.json")
 H_STOP, K_STOP = -120.0, -130.0         # the hip's real stop; the knee's (dimensions_v6.ROM)
 REC_FRIC = 0.35                         # references record at the training plant's --joint-frictionloss
 IDLE = dict(shoulder=15, elbow=0)       # the walk's arm pose: where a real fall leaves the arms
@@ -72,6 +92,8 @@ REST = dict(shoulder=60, elbow=0)       # the seat push's arms from the crouch o
 # its arms straight back coming out of the crouch? ... moving the CG aft"). REST
 # arms hold the crouch's CoM 25-34 mm further back than forward arms; the rise is
 # re-planned for each arm pose so its CoM stays centred.
+# (2026-12-18, #417: the shoulder range is now -20..270, so "f"'s -45 lies outside it --
+# its command clips to -20; kept registered for the record, the v9 plant runs fwd_getup)
 RISE_ARMS = {"": REST, "h": dict(shoulder=0, elbow=0), "f": dict(shoulder=-45, elbow=0)}
 # ... and the CoM band each rise is planned in, (target, half-width) in m. With
 # the default (0, 12 mm) the torque-minimising DP parks the new arms' rises at
@@ -327,14 +349,67 @@ def seat_push_ik(path=None, centred=False, arms=REST):
     return sp[:i] + [hold] + rise_keys(path, arms=arms) + [("straight", dict(**arms), 1.0, 0.8)]
 
 
+def fwd_getup():
+    """the forward get-up from prone (2026-12-18, #417; 216/216 of the
+    robustness grid on the v9 plant): pike up onto head and feet (hips -120,
+    legs straight) -> plant the hands ahead of the head (shoulder 145) ->
+    press to a down-dog (shoulder 180) -> rock back with the hands planted
+    (shoulder to 255, ankles to +36) until the CoM is over the flat soles ->
+    lift the hands by the elbows alone (shoulder held at 255), swing the arms
+    over the top and back to lie along the body -> rise by hip extension, legs
+    straight. Roles apply to both sides.
+
+    The rock's end (2026-12-18 rework): the first version lifted the hands
+    at ankle 30 and swung the arms straight to shoulder 200 / elbow -100.
+    During the rock the planted hands push the body back over the heels, so
+    when they let go the body sprang forward (ankles back off their push,
+    the arms swing ahead of the head): the CoM went from 6 mm behind the
+    sole centre to +28 mm, and on the measured plant (hip stop at -124 deg,
+    not the design's -120, so the hips sag 2-4 deg under the folded trunk)
+    it went past the toes and the body pitched onto its head (the CPU
+    referee's --ref-replay stood 2-6/8 per cell, --nominal 0/1). Now the
+    ankles finish the rock (+36, then +38, inside the policy's +-40) while
+    the hands are still down, the hands come up by the elbows with the
+    shoulder held, and only then do the arms swing over: on the measured
+    plant the CoM peaks at +16 mm (the sole is +-66 mm), and every referee
+    cell stands 8/8
+    (docs/design-v6/getup_fwd_refreplay_2026-12-18/)."""
+    return [
+        ("lie",        dict(shoulder=15, elbow=0), 0.5, 1.0),
+        ("arms up",    dict(shoulder=90, elbow=0), 1.0, 0.3),
+        ("headpike 1", dict(hip_pitch=-60, ankle=20, shoulder=90), 2.0, 0.5),
+        ("headpike 2", dict(hip_pitch=-120, ankle=35, shoulder=110), 2.5, 0.8),
+        ("plant",      dict(hip_pitch=-120, ankle=35, shoulder=145), 1.5, 0.5),
+        ("press",      dict(hip_pitch=-120, ankle=20, shoulder=180), 3.0, 1.0),
+        ("flat",       dict(hip_pitch=-120, ankle=0, shoulder=180), 1.5, 1.0),
+        ("rock 1",     dict(hip_pitch=-120, ankle=12, shoulder=210), 2.0, 0.5),
+        ("rock 2",     dict(hip_pitch=-120, ankle=24, shoulder=245), 2.5, 0.5),
+        ("rock 3",     dict(hip_pitch=-120, ankle=36, shoulder=255, elbow=0), 2.5, 1.0),
+        ("unload",     dict(hip_pitch=-120, ankle=38, shoulder=255, elbow=-60), 1.5, 0.8),
+        ("arms over",  dict(hip_pitch=-120, ankle=38, shoulder=180, elbow=-100), 1.5, 0.5),
+        ("arms back",  dict(hip_pitch=-120, ankle=38, shoulder=30, elbow=0), 2.0, 0.5),
+        ("rise 1",     dict(hip_pitch=-90, ankle=28, shoulder=30, elbow=0), 2.5, 0.4),
+        ("rise 2",     dict(hip_pitch=-60, ankle=18, shoulder=30, elbow=0), 2.0, 0.4),
+        ("rise 3",     dict(hip_pitch=-30, ankle=9, shoulder=20, elbow=0), 1.5, 0.4),
+        ("straight",   dict(shoulder=15, elbow=0), 1.5, 1.0),
+    ]
+
+
+def fwd_roll():
+    """supine_fwd's supine -> prone roll (FWD_ROLL_JSON), or None"""
+    if not os.path.exists(FWD_ROLL_JSON):
+        return None
+    return [(k[0], dict(k[1]), float(k[2]), float(k[3])) for k in json.load(open(FWD_ROLL_JSON))["keys"]]
+
+
 NK = 5
-KJ = [f"{s}_{j}" for s in "LR" for j in ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle")]
+KJ =[f"{s}_{j}" for s in "LR" for j in ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle")]
 ARMS = ("L_shoulder", "L_elbow", "R_shoulder", "R_elbow")
 RANGE = {}
 for _s in "LR":
     RANGE.update({f"{_s}_hip_yaw": (-45, 45), f"{_s}_hip_roll": (-30, 45) if _s == "L" else (-45, 30),
                   f"{_s}_hip_pitch": (-120, 90), f"{_s}_knee": (-130, 0), f"{_s}_ankle": (-40, 40),
-                  f"{_s}_shoulder": (-90, 200), f"{_s}_elbow": (-100, 10)})
+                  f"{_s}_shoulder": (-20, 270), f"{_s}_elbow": (-100, 10)})   # dimensions_v6.ARM_ROM
 # the 09-29 search's recommended stow_fold roll (branch sims-overload-prone-current,
 # getup_v6_prone.py ROLL_STOW_FOLD): the CEM seed
 ROLL_SEED = {"stow_L_shoulder": 194.57, "stow_L_elbow": -22.98, "stow_R_shoulder": 140.4,
@@ -428,6 +503,11 @@ def sequences():
         seqs[f"supine_ik{sfx}"] = ("supine", seq)
         if roll:
             seqs[f"prone_ik{sfx}"] = ("prone", roll + seq[1:])
+    # the forward get-up (v9 torso, #417): from prone, and from supine via a roll onto the front
+    seqs["prone_fwd"] = ("prone", fwd_getup())
+    froll = fwd_roll()
+    if froll:
+        seqs["supine_fwd"] = ("supine", froll + fwd_getup()[1:])
     return seqs
 
 

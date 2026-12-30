@@ -140,7 +140,7 @@ into the task whose overruns disarm the robot.
   housekeeping had for the same calls, a margin for what the graph cannot see. `stat` now prints the high-water mark
   for both tasks.
 - **Memory.** Static DRAM is 98.5 % used (2.8 KB left; it was 3.9 KB), so the loop's stack and buffers come from the
-  heap once at boot, before the policy's heap placement: stack 8 KB, the recorder's third ring 9.3 KB, the text ring
+  heap once at boot, before the policy's heap placement: stack 8 KB and its task block, the recorder's third ring and its scratch 9.7 KB, the text ring
   2 KB, the hold 2 KB, about 21 KB of the ~105 KB free with Wi-Fi up. `stat` prints the free heap and its minimum.
   The deployed float net takes no heap. An int8 profile (`v6legs256`) places ~21 KB fewer bytes of its layers in RAM.
 - **Cadence unchanged.** The loop sleeps 10 ms less the recorder's bus time, as housekeeping did, and `poseTick`
@@ -160,7 +160,7 @@ Every piece of state the bench loop touches, who else touches it, and what makes
 
 | state | writers / readers | protection |
 |---|---|---|
-| the servo bus (UART1) while benched | CLI commands; the loop: pose stream writes, the home's moves and readback, the recorder's SYNC READ, `servoRamTick`, `benchVbatTick`, the fall/flail autohome; the `stream` task | the bench lock. `streamTask` takes it around each tick's read and write (before, it could collide with the recorder's idle read). Armed: `ctrl` alone, by the mode handover (`g_mode_request` / `g_ctrl_owns_bus`, `shared.h`), unchanged |
+| the servo bus (UART1) while benched | CLI commands; the loop: pose stream writes, the home's moves and readback, the recorder's SYNC READ, `servoRamTick`, `benchVbatTick`, the fall/flail autohome; the `stream` task | the bench lock. `streamTask` takes it around each tick's read and write (before, it could collide with the recorder's idle read), and ends once the robot is armed. Armed: `ctrl` alone, by the mode handover (`g_mode_request` / `g_ctrl_owns_bus`, `shared.h`), unchanged |
 | the pose stream (`s_traj_*`, `s_sw`, the trace) | `pose`, `move`, `home`, `sweep`, `release`, `trace` / `poseTick` | bench lock |
 | the track (`s_track_*`, the lift gate, the step log) | `track ...`, `liftgate` / `trackTick` | bench lock |
 | stance trim and roll balance (`s_trim_*`, `s_bal_*`, configs, logs) | `trim`, `balance`, `pose ... S/B` / `trimTick`, `balTick` | bench lock |
@@ -193,6 +193,24 @@ Added 2026-12-20, for what `main` gained since:
 | its timing (`stat odom time`) | housekeeping, on an estimator of its own on the stack | no shared state. It computes for some ms with the bench lock held, so the gate refuses it while the loop plays |
 | its 10 Hz `odom` events | the loop through `flight::event`, ctrl through `flight::ctrlEvent` | each into its own task's ring: the bench ring (`src` 2), ctrl's ring (`src` 1) |
 
+Added 2026-12-30, for the calibration guards, the get-up and the walking reference (#454, #417):
+
+| what | runs on | why it is safe |
+|---|---|---|
+| `run`'s check that the calibration fits the body (`armRefused`, `cal_guard.h`), typed or from the link's arm edge | housekeeping, in the lock | the check, the position reads and the store of `kRun` are one hold of the lock. No tick of the loop drives a servo in between, and nothing changes the calibration that was checked: `cal` writes on housekeeping too, and only while benched |
+| `home`'s check (`homeAll`), typed or from the link | housekeeping, in the lock | the reads, the refusal and torque-on are one hold. A refusal has already ended a playing track, `balance` and `trim`; a pose stream goes on to its target. Both as on `main` |
+| the same check in the autohome after a fall or a hold | the loop, in the lock | `force` is false there: only a typed `home force` skips the check, and only on the tether (`g_remote` is set and cleared inside the lock). A refusal leaves a fall latched and limp, or a hold stiff, and is tried again after 1 s |
+| that refusal's text | the loop, through its text ring and its recorder ring | at most one line of ~90 B for each of the 13 leg and neck joints, and ~400 B around them: ~1.6 KB, inside the 2 KB text ring if housekeeping has drained it. The recorder's ring holds 16 lines; the seam check prints at most 13 before the position reads begin, and those give the sender time |
+| the power-lite rail while an autohome is refused | the loop, in the lock | `homePowered` closes K1 for the reads and opens it again, so K1 cycles once per try for as long as the robot is held upright, and CLI lines wait for up to ~1.2 s per try. As on `main`: `fall autohome off` ends it. A hard stop from the link still drops the rail during the wait: `ctrl` does it, without the lock |
+| `cal show`, `stat`, `cal zero/dir/set/load` and their seam check | housekeeping, in the lock | the loop and the recorder read the calibration in the lock. `ctrl` reads it only while it owns the bus, when `cal` refuses to write |
+| the boot check (`bootCalCheck`) | app_main | before either task exists. Memory only |
+| the get-up's notes (`g_getup_notes`, `g_getup_note`, `g_getup_off_deg`, `g_getup_joints_off`) | `ctrl` writes / the loop prints them (`getupTick`, at the top of `fallTick`) | atomics with one writer; `ctrl` bumps the counter last. The "last seen" count is a static that only the loop touches. Two notes inside one iteration print as the later one, as on `main` |
+| a get-up refused before torque | `ctrl` | it asks for bench and gives the bus up at its next tick, like a fall. The loop drives the bus only when both say so |
+| the walking reference's status (`g_walkref`) | `ctrl` writes / `walkref` on housekeeping | atomics; fields may tear against each other. `zero_action` has one writer, housekeeping |
+| `walkref time` | housekeeping, in the lock, on a state of its own on the stack | shares nothing with the reference `ctrl` runs. 200 ticks of arithmetic: refused while the loop plays, as every `walkref` form is |
+| `flail stopgrace` | housekeeping writes / `ctrl` reads | an atomic |
+| the `stream` task when the robot is armed | `stream` | it went on writing its servo's goal on a bus that was `ctrl`'s, since `ctrl` takes no lock. It now asks for the mode inside the lock, each tick, and ends |
+
 Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. The house task's banner prints only.
 
 ## Tests and builds
@@ -211,7 +229,7 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
   - housekeeping runs none of them, and every line and edge goes through the lock;
   - no file outside `cli.cpp` calls into the CLI any other way;
   - the loop never touches the UART or the Wi-Fi CLI;
-  - the stream task locks around its bus I/O;
+  - the stream task locks around its bus I/O, and ends once the robot is armed;
   - each recorder producer has its own ring;
   - the core, priority and stack match this record and the task table;
   - the hold is larger than `track steps`' reply;
@@ -232,6 +250,12 @@ Before either task runs, `bootGainCheck` (app_main) uses the bus with no lock. T
   | `make firmware` | `0x11cd90`, 2 888 B | `0x11d790`, 1 728 B (99.0 % used) |
   | `POWER_LITE=1` | `0x120920`, 2 712 B | `0x121300`, 1 552 B (99.1 %) |
   | `LEG_ODOM=1` | `0x11e2b0`, 2 728 B | `0x11eca0`, 1 568 B (99.1 %) |
+
+- With the calibration guards and the get-up (2026-12-30), `POWER_LITE=1`: PR #355 `0x121e70` B, 2 592 B of static DRAM
+  left; this branch `0x122e10` B, 2 144 B left (98.8 % used). The get-up image (`POLICY=v6ar POWER_LITE=1`) is the
+  tightest, and no gate builds it: on this branch it overflowed static DRAM by 96 B. The loop's task block and its
+  recorder scratch (720 B) now come from the heap, which leaves it 624 B. The compiled frames of the loop's autohome with its refusal
+  (`flailTick` → `homeAll` → `sayTooFar` → `say` → the recorder) add up to ~0.7 KB, inside the stack estimate above.
 
 ## Bench check (next robot session, after PR #355's own step; one change per run)
 

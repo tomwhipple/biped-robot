@@ -231,7 +231,7 @@ def test_the_referee_uses_the_zones_only_when_asked():
 
 
 def test_cpu_mjx_parity():
-    """sim/mjx/parity_test.py R30, in a subprocess (parity_test turns jax_enable_x64 on)."""
+    """sim/mjx/parity_test.py R37, in a subprocess (parity_test turns jax_enable_x64 on)."""
     env = dict(os.environ, JAX_PLATFORMS="cpu", MUJOCO_GL="disabled")
     p = subprocess.run([sys.executable, "parity_test.py", "--floor-zones"], cwd=os.path.join(SIM, "mjx"),
                        env=env, capture_output=True, text=True, timeout=1800)

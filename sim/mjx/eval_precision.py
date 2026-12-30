@@ -94,7 +94,7 @@ from brax.training.acme import running_statistics
 from video_annot import caption
 from brax.training.agents.ppo import networks as ppo_networks
 
-from walker_env import BimoWalkerEnv, deploy_gait_hz
+from walker_env import BimoWalkerEnv, cmd_obs_slice, deploy_gait_hz
 
 G = 9.81
 MOV_FPS = 20          # referee reel playback rate (see reel_index.json)
@@ -289,8 +289,128 @@ def _rise_ref_secs(p):
     return float(len(z["t"]) * float(z["control_dt"]))
 
 
+# -- --servo-chain: the servo response the referee leaves out by default (#417, 2026-12-22) -------
+# The default referee (make_env) serves each target with no servo dead time and no act-lag (the
+# pole is pinned to 0), and without the firmware's goal speed: a run's act_delay_types,
+# act_lag_hz[_max] / act_lag_order and fw_goal_speed are training keys the CPU env does not take.
+# The firmware shaper and the tick quantisation ARE inherited (they are the robot's firmware). A
+# servo chain adds, through walker_env's act_delay_type_ticks / act_lag_hz / act_lag_stages /
+# act_lag_scale / goal_speed_slew (env_mjx's law for each, parity: tests/test_servo_chain.py):
+#   measured    the robot as it runs now: the fast servo setting the firmware applies at every
+#               arm (`servocfg fast`, reg 85 = 0 / reg 81 = 1; firmware/main/cli.cpp, #195).
+#               Loaded +30-tick steps 2026-11-02 (experiments/policy/stand-still/
+#               stepresp_fast_fit.json): STS3215 dead 18-27 ms, tau 30-60 ms (median 37.5);
+#               STS3250 hip rolls dead 12 ms, tau 18-21 ms. As the env takes it: STS3215 1 tick
+#               (20 ms, plus the referee's 4 ms latency) and a first-order pole 4.24 Hz
+#               (tau 37.5 ms); STS3250 0 ticks and 8 Hz (tau 20 ms); goal speed on.
+#   factory     the STS3215 factory setting (`servocfg factory`, reg 85 = 50 / reg 81 = 20),
+#               2026-11-01 loaded steps (experiments/one-leg-stand/2026-11-01-floors-fit.md):
+#               STS3215 dead 66-87 ms, t63 117-159 ms -> 4 ticks (80 ms + 4) and 2.9 Hz
+#               (tau ~55 ms); the STS3250s as in `measured` (servocfg does not touch them).
+#   train-fast  the run's own training chain (config.json) at its fast end: each servo type's
+#               lowest dead time, the highest act-lag pole, its order, scale and goal speed
+#   train-slow  ... at its slow end: the highest dead time, the lowest pole
+#   train       ... as trained: dead time and pole drawn per episode over the run's ranges
+# Taus are the step response's t63 less its dead time, as the training recipe took them (--act-lag
+# 2.65,8 = tau 20-60 ms "around the measured 30-60 ms"): they include the loaded joint's own rise,
+# which the plant's PD adds again, so the measured lag is on the slow side.
+SERVO_CHAINS = ("off", "measured", "factory", "train-fast", "train-slow", "train")
+_MEASURED_CHAIN = {
+    "measured": dict(act_delay_type_ticks={"sts3215": (1, 1), "sts3250": (0, 0)},
+                     act_lag_hz=4.24, act_lag_stages=1, act_lag_scale={"hip_roll": 8.0 / 4.24}),
+    "factory": dict(act_delay_type_ticks={"sts3215": (4, 4), "sts3250": (0, 0)},
+                    act_lag_hz=2.9, act_lag_stages=1, act_lag_scale={"hip_roll": 8.0 / 2.9}),
+}
+
+
+def servo_chain_kwargs(name, cfg):
+    """walker_env kwargs for --servo-chain NAME on a run's config.json ({} for off; see
+    SERVO_CHAINS). The goal speed needs the firmware shaper (or limiter) in the run's config: a run
+    without one gets the chain without it."""
+    if name in (None, "", "off"):
+        return {}
+    if name not in SERVO_CHAINS:
+        raise ValueError(f"--servo-chain {name!r}: one of {SERVO_CHAINS}")
+    shaped = bool(cfg.get("fw_shaper_hz") or cfg.get("fw_shaper_hz_max") or cfg.get("fw_limit"))
+    if name in _MEASURED_CHAIN:
+        kw = {k: (dict(v) if isinstance(v, dict) else v) for k, v in _MEASURED_CHAIN[name].items()}
+        kw["goal_speed_slew"] = shaped
+        return kw
+    types = cfg.get("act_delay_types")
+    lo_hz = float(cfg.get("act_lag_hz") or 0.0)
+    hi_hz = cfg.get("act_lag_hz_max")
+    hi_hz = lo_hz if hi_hz is None else float(hi_hz)
+    if not types and not int(cfg.get("act_delay_max") or 0) and hi_hz <= 0.0:
+        raise ValueError(f"--servo-chain {name}: the run's config.json has no servo chain "
+                         "(act_delay_types / act_delay_max / act_lag_hz)")
+    kw = dict(act_lag_stages=int(cfg.get("act_lag_order") or 3),
+              act_lag_scale=cfg.get("act_lag_scale"),
+              goal_speed_slew=bool(cfg.get("fw_goal_speed")) and shaped)
+    if types:
+        rng = {k: (int(v[0]), int(v[1])) for k, v in types.items()}
+        kw["act_delay_type_ticks"] = {
+            "train-fast": {k: (a, a) for k, (a, b) in rng.items()},
+            "train-slow": {k: (b, b) for k, (a, b) in rng.items()},
+            "train": rng}[name]
+    elif int(cfg.get("act_delay_max") or 0):
+        # the scalar per-episode draw 0..act_delay_max: its ends as a fixed dead time (the CPU env
+        # has no scalar draw; 'train' takes the slow end)
+        kw["act_delay_ticks"] = 0 if name == "train-fast" else int(cfg["act_delay_max"])
+    if name == "train":
+        kw.update(act_lag_hz=lo_hz, act_lag_dr_max=(hi_hz if hi_hz > lo_hz else None))
+    else:
+        kw["act_lag_hz"] = hi_hz if name == "train-fast" else lo_hz
+    return kw
+
+
+def servo_chain_note(name, cfg):
+    """the scorecard's conditions clause for --servo-chain NAME"""
+    kw = servo_chain_kwargs(name, cfg)
+    if not kw:
+        return ""
+    d = kw.get("act_delay_type_ticks")
+    dead = (", ".join(f"{k} {20 * a}" + (f"-{20 * b}" if b != a else "") + " ms"
+                      for k, (a, b) in sorted(d.items())) if d
+            else f"{20 * kw.get('act_delay_ticks', 0)} ms")
+    hz = (f"{kw['act_lag_hz']:g}-{kw['act_lag_dr_max']:g} Hz" if kw.get("act_lag_dr_max")
+          else f"{kw.get('act_lag_hz', 0.0):g} Hz")
+    sc = kw.get("act_lag_scale")
+    sc = (f" x {sc}" if isinstance(sc, str) else
+          " x " + ", ".join(f"{k} {v:.2f}" for k, v in sc.items()) if sc else "")
+    return (f"; SERVO CHAIN {name}: dead time {dead}, act-lag {hz} order {kw['act_lag_stages']}{sc}, "
+            f"goal speed {'on' if kw['goal_speed_slew'] else 'off'}")
+
+
+def apply_walk_ref_replay(cfg, ref="analytic", feedback=False):
+    """--walk-ref-replay: cfg (a run's config.json) set up to grade the analytic walking reference
+    at a zero action -- walk_ref -> ref, the residual map on (the run's own scale, else 0.15; at a
+    zero action the scale does not matter), the reference's feedback as asked. In place; returns
+    cfg"""
+    cfg["walk_ref"] = ref
+    cfg["walk_ref_residual"] = float(cfg.get("walk_ref_residual") or 0.15)
+    cfg["walk_ref_feedback"] = bool(feedback)
+    with_range_sensor(cfg)
+    return cfg
+
+
+def with_range_sensor(cfg):
+    """#417 sections 28-29: v8 / v9 (walk_ref 'analytic8', 'analytic9' or their npz) need the forward range sensor:
+    a config without one gets the sensor's defaults (range_sensor.DEFAULTS). In place; returns cfg"""
+    ref = cfg.get("walk_ref")
+    if ref and not cfg.get("range_sensor"):
+        import walk_ref_analytic as WRA
+        try:
+            v8 = bool(WRA.load_consts(WRA.resolve_walk_ref(ref)).get("v8"))
+        except (OSError, ValueError, KeyError):
+            v8 = False
+        if v8:
+            import range_sensor
+            cfg["range_sensor"] = dict(range_sensor.DEFAULTS)
+    return cfg
+
+
 def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
-             act_delay_ticks=0):
+             act_delay_ticks=0, servo_chain=None):
     """Eval env: ext_cmd precision plant mirroring config.json construction,
     but pinned to the hardware-claim conditions (or --nominal clean plant).
     extra: per-scenario env overrides (e.g. recover_mix=1.0).
@@ -298,8 +418,15 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
     run's own training DR -- the referee models the measured servo, not the
     training distribution). The plant's own settings in config.json (held
     joints, per-servo stiffness, hip range) ARE inherited: they are the
-    robot, not training conditions."""
+    robot, not training conditions.
+    servo_chain: one of SERVO_CHAINS (None / 'off' = the default referee, unchanged):
+    the servo dead time, act-lag and goal speed of servo_chain_kwargs, over act_lag_hz."""
     kw = {k: v for k, v in cfg.items() if k in _ENV_PARAMS}
+    # #417 R11: the rock oversampling is a training distribution, not the robot: the referee grades every
+    # run on the plain zero-offset draw (its seeds' draws do not change). Grading under a forced rock is
+    # sim/walk_v9_onset.py's rock probe.
+    kw.pop("zero_offset_rock_deg", None)
+    kw.pop("zero_offset_rock_prob", None)
     kw.update(
         floor_contacts="all",       # a training-only setting: grade the plant as drawn
         xml_path=xml, command_mode=True, ext_cmd=True,
@@ -308,6 +435,8 @@ def make_env(cfg, episode_seconds, nominal, xml, extra=None, act_lag_hz=0.0,
         episode_seconds=episode_seconds, render_mode="rgb_array",
         act_lag_hz=act_lag_hz, act_delay_ticks=act_delay_ticks,
     )
+    # --servo-chain (off: nothing changes; the inherited act_lag_scale stays inert at pole 0)
+    kw.update(servo_chain_kwargs(servo_chain, cfg))
     # eval-time default: recovery machinery off unless a scenario asks;
     # training-time recover_mix in the config must not leak into e.g.
     # the balance scenarios (fallen resets would break every script)
@@ -489,10 +618,30 @@ def sil_check_spec(H, env):
         m = re.search(key + r"\s*=\s*(true|false)", txt)
         if m and (m.group(1) == "true") != bool(getattr(env, attr, False)):
             soft.append(key)
+    # a residual on a recorded get-up is the run's own: the library must play that reference
+    rise = os.path.join(os.path.dirname(H.SPEC_H), "rise_ref.h")
+    want = float(getattr(env, "rise_ref_residual", 0.0) or 0.0)
+    text = open(rise).read() if "#define OBS_RISE_REF" in txt else ""
+    m = re.search(r"kRiseResidual = ([^;f]+)f;", text)
+    got = float(m.group(1)) if m else 0.0
+    if abs(got - want) > 1e-6 or (want and f"(sim/{os.path.basename(env.rise_ref_npz)})" not in text):
+        raise SystemExit(f"[sil] the compiled policy plays a get-up reference with residual {got:g} rad, "
+                         f"this run {want:g} rad ({env.rise_ref_npz}): deploy the run to a profile first")
+    # so is a residual on the walking reference (walkref/deployed.h has checked its numbers)
+    if ("#define OBS_WALK_REF" in txt) != (float(getattr(env, "walk_ref_residual", 0.0) or 0.0) > 0.0):
+        raise SystemExit("[sil] one of the compiled policy and this run corrects the walking reference and "
+                         "the other does not: deploy the run to a profile first")
     if soft:
         print(f"[sil] WARNING: {', '.join(soft)} in "
               f"{os.path.relpath(H.SPEC_H, ROOT)} differ from this run's: "
               "the SIL column runs the compiled spec's", file=sys.stderr)
+
+
+def sil_shaper_hz(cfg):
+    """The shaper pole a run's config.json was trained at, Hz (the middle of a drawn band, as
+    walker_env takes it); 0 for a run trained without the shaper."""
+    lo, hi = float(cfg.get("fw_shaper_hz") or 0.0), cfg.get("fw_shaper_hz_max")
+    return lo if hi is None else 0.5 * (lo + float(hi))
 
 
 def sil_setup(run_name, run_dir, verbose=True, profile=None):
@@ -562,8 +711,14 @@ def sil_setup(run_name, run_dir, verbose=True, profile=None):
 
     # the run's own clock, whichever header the library was compiled from
     with open(os.path.join(run_dir, "config.json")) as f:
-        gait_hz = deploy_gait_hz(json.load(f))
+        cfg = json.load(f)
+    gait_hz = deploy_gait_hz(cfg)
     lib = H.SilLib(lib_path, weights, cal_path, gait_hz=gait_hz)
+    # a run trained through the shaper deploys with `shape` at its trained pole (docs/training.md): the
+    # one walker_env grades at. Any other run keeps the firmware's boot value.
+    pole = sil_shaper_hz(cfg)
+    if pole:
+        lib.set_shaper(pole)
     info = dict(lib=os.path.relpath(lib_path, ROOT),
                 weights=os.path.relpath(weights, ROOT),
                 cal=os.path.relpath(cal_path, ROOT),
@@ -642,8 +797,8 @@ class Driver:
         obs = self.obs.copy()
         nc = getattr(env, "_ncmd", 0)
         if nc:
-            fw = env.obs_frame
-            obs[fw - nc:fw] = env._cmd
+            # the command channels, before the range term of an obs_range run (#417 section 30)
+            obs[cmd_obs_slice(env)] = env._cmd
         self.obs_fed = obs             # exposed for the SIL parity tests
         a = self.act(obs)
         self.obs, _, term, _, info = env.step(a)
@@ -1264,6 +1419,98 @@ def ref_back_phase(npz):
     return max(0.0, t_run - t_sup)
 
 
+FWD_SUPINE_NPZ = "getup_ref_v6ar_fwd_supine.npz"
+FWD_PRONE_NPZ = "getup_ref_v6ar_fwd_prone.npz"
+
+
+def _ref_labels(npz):
+    z = np.load(_rise_ref_path(npz))
+    return [str(x) for x in z["label"]] if "label" in z.files else []
+
+
+def ref_is_forward(npz):
+    """True for a FORWARD get-up reference (issue #417, getup_ref_analytic.py
+    fwd_getup: pike onto head and feet, hands planted ahead): it has a
+    "headpike 1" keyframe. The seat-push references have "sit up" instead."""
+    return bool(npz) and "headpike 1" in _ref_labels(npz)
+
+
+def _torso_x_up(qpos):
+    """World z of the torso's x axis per frame (root quaternion w, x, y, z):
+    +1 lying on the back, -1 lying face down (the forward references)."""
+    q = np.asarray(qpos)[:, 3:7]
+    w, x, y, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
+    return 2.0 * (x * z - w * y)
+
+
+def ref_prone_phase(npz):
+    """Seconds into reference `npz` at which it lies face down the way the
+    recover_prone_fwd start does (getup_ref_v6ar_fwd_prone.npz frame 0): 0 for
+    a reference that starts prone (the prone-only forward reference, the old
+    prone_ik ones) or for none; for one that rolls there first
+    (getup_ref_v6ar_fwd_supine.npz) the end of its roll -- the end of its
+    "flatten" keyframe, else the start of its "arms up", ~10.9 s. Without
+    those labels, the start of the first 1 s the torso lies face down (torso
+    x axis world z < -0.9), low (pelvis < 8 cm) and still (root speed < 0.05,
+    every joint < 0.1 rad/s); 0 if it never does. The forward references'
+    later stages stay face down too (the down-dog), so a bare orientation
+    test would not do. At the phase the supine-first reference has its
+    shoulders at 90 deg (its roll raised them over the head) where the prone
+    start has them at the idle 15 deg: the first ~1 s commands that swing."""
+    if not npz:
+        return 0.0
+    z = np.load(_rise_ref_path(npz))
+    xz = _torso_x_up(z["qpos"])
+    if xz[0] < -0.9:
+        return 0.0
+    t = np.asarray(z["t"], dtype=float)
+    lab = [str(x) for x in z["label"]] if "label" in z.files else []
+    if "flatten" in lab:
+        k = len(lab) - 1 - lab[::-1].index("flatten")
+        return float(t[min(k + 1, len(t) - 1)])
+    if "arms up" in lab:
+        return float(t[lab.index("arms up")])
+    dt = float(z["control_dt"])
+    n = max(1, int(round(1.0 / dt)))
+    qv = np.asarray(z["qvel"])
+    ok = ((xz < -0.9) & (np.asarray(z["qpos"])[:, 2] < 0.08)
+          & (np.linalg.norm(qv[:, :6], axis=1) < 0.05)
+          & (np.abs(qv[:, 6:]).max(axis=1) < 0.1))
+    run = 0
+    for k, good in enumerate(ok):
+        run = run + 1 if good else 0
+        if run >= n:
+            return float(t[k - n + 1])
+    return 0.0
+
+
+def ref_track_break(npz, res, tol=0.1):
+    """--ref-replay diagnostic for one episode (run_one's result): the first
+    tick the pelvis height is more than `tol` m off the reference's at the
+    same phase (rise_t0 + t), with the reference keyframe label there."""
+    z = np.load(_rise_ref_path(npz))
+    lab = [str(x) for x in z["label"]] if "label" in z.files else None
+    dt, T = float(z["control_dt"]), len(z["t"])
+    t0 = float(res.get("rise_t0", 0.0))
+    for t, h in res.get("heights", []):
+        k = int(np.clip(round((t0 + t) / dt), 0, T - 1))
+        err = h - float(z["qpos"][k][2])
+        if abs(err) > tol:
+            where = f'"{lab[k]}"' if lab else f"ref t {k * dt:.2f} s"
+            return (f"pelvis {err * 100:+.0f} cm off the reference at t {t:.2f} s "
+                    f"(reference t {t0 + t:.2f} s, {where})")
+    return f"pelvis within {tol * 100:.0f} cm of the reference throughout"
+
+
+def _prone_fwd_setup(env, drv):
+    """recover_prone_fwd start: the prone forward reference's first frame
+    (face down, arms at the walk's idle pose), the policy's reference phase
+    set to where ITS reference lies face down (ref_prone_phase): 0 for the
+    prone-only reference, the end of the roll for the supine-first one."""
+    _ref_setup(env, drv, FWD_PRONE_NPZ,
+               t0=ref_prone_phase(getattr(env, "rise_ref_npz", None)))
+
+
 def _supine_phase_setup(env, drv):
     """recover_supine_ph start: the supine start, with the policy's reference
     phase set to where ITS reference lies on its back (ref_back_phase). A
@@ -1333,7 +1580,8 @@ def scen_recover_supine(deadline=28.0, phase=False):
     return build, evaluate
 
 
-def scen_recover_prone(deadline=41.0, secs=45.0, npz="getup_ref_v6ar_prone.npz"):
+def scen_recover_prone(deadline=41.0, secs=45.0, npz="getup_ref_v6ar_prone.npz",
+                       setup=None):
     """Get up from lying FACE DOWN: a recorded prone get-up's first frame.
     recover_prone: getup_ref_v6ar_prone.npz (arms folded up before the fall;
     legs roll the body onto its back, then the elbow-arm seat push; the
@@ -1341,9 +1589,14 @@ def scen_recover_prone(deadline=41.0, secs=45.0, npz="getup_ref_v6ar_prone.npz")
     (arms at the walk's idle pose, where a forward fall leaves them;
     getup_ref_analytic.py's searched roll + analytic seat push; get-up
     campaign 2026-10-21). Stand command; success = first stand within the
-    deadline AND still tall over the last 3 s of the 45 s episode."""
+    deadline AND still tall over the last 3 s of the `secs` episode.
+    The forward get-up (issue #417) uses the same grade with its own start:
+    recover_supine_fwd (getup_ref_v6ar_fwd_supine.npz frame 0, on the back,
+    phase 0; 62 s, deadline 56 s) and recover_prone_fwd (setup
+    _prone_fwd_setup; 52 s, deadline 46 s). setup: a start-state hook that
+    replaces the plain first-frame start of `npz`."""
     def build():
-        ev = {"_setup": _ref_start_setup(npz)}
+        ev = {"_setup": setup or _ref_start_setup(npz)}
 
         def ctrl(t, gt, ev):
             return (0, 0, 0, 1, 0)
@@ -2555,6 +2808,15 @@ def _registry(gait_hz=1.5):
     reg["recover_supine_ph"] = (32.0, scen_recover_supine(phase=True), False)
     reg["recover_prone"] = (45.0, scen_recover_prone(), False)
     reg["recover_prone_fall"] = (45.0, scen_recover_prone(npz="getup_ref_v6ar_prone_ik.npz"), False)
+    # the forward get-up (issue #417): its references are 48.5 s (supine
+    # first) and 42.6 s (prone, the reworked rock end; was 39.1 s), so the
+    # episodes and deadlines are longer. The prone replay stands at 39.8 s;
+    # a supine reference re-recorded with the same keys grows by ~3.5 s
+    # (stands ~49 s, still inside 56 s)
+    reg["recover_supine_fwd"] = (62.0, scen_recover_prone(deadline=56.0, secs=62.0,
+                                                          npz=FWD_SUPINE_NPZ), False)
+    reg["recover_prone_fwd"] = (52.0, scen_recover_prone(deadline=46.0, secs=52.0,
+                                                         setup=_prone_fwd_setup), False)
     reg["stand_10s"] = (11.0, scen_stand_10s(), False)
     # torque-off idle: 1.5 s powered settle + 8 s released (user 2026-07-23)
     reg["stand_off"] = (9.5, scen_stand_off(), False)
@@ -2602,6 +2864,10 @@ ENV_EXTRA = {
                           recover_start_mix=(1.0, 0.0, 0.0, 0.0)),
     "recover_prone_fall": dict(recover_mix=1.0,
                                recover_start_mix=(1.0, 0.0, 0.0, 0.0)),
+    "recover_supine_fwd": dict(recover_mix=1.0,
+                               recover_start_mix=(1.0, 0.0, 0.0, 0.0)),
+    "recover_prone_fwd": dict(recover_mix=1.0,
+                              recover_start_mix=(1.0, 0.0, 0.0, 0.0)),
     # rough-ground claim (loco_v7knee): the line walk on the 0-20 mm tiled
     # mosaic; the spawn draw puts each seed on a different tile
     "line_rough": dict(terrain_mosaic=True),
@@ -2637,6 +2903,33 @@ FAMILY_SCENARIOS = {
               "recover_prone", "recover_prone_fall"],
 }
 
+# the get-up family of a run whose reference is a FORWARD one (issue #417;
+# ref_is_forward): its two start states replace the four seat-push ones,
+# which start from the old references' poses and phases. A run with an old
+# reference, or none, keeps FAMILY_SCENARIOS["getup"] (its cards reproduce).
+GETUP_FWD_SCENARIOS = ["recover_sit", "recover_fallen", "recover_supine_fwd",
+                       "recover_prone_fwd"]
+
+
+def family_scenarios(fam, rise_ref_npz=None):
+    """The scenario list a run of family `fam` is scored on by default
+    (None: not a specialist family). The get-up family depends on the run's
+    reference (config.json rise_ref_npz, or --ref-replay's)."""
+    if fam == "getup" and ref_is_forward(rise_ref_npz):
+        return list(GETUP_FWD_SCENARIOS)
+    return list(FAMILY_SCENARIOS[fam]) if fam in FAMILY_SCENARIOS else None
+
+
+def distill_gate(cfg):
+    """The short scenario list infra/night_distill.sh referees a fresh student
+    on, from its teacher's config.json: the get-up run's own two starts, else
+    the walk gate."""
+    if (cfg.get("train") or {}).get("family") != "getup":
+        return ["walk_steps_L", "walk_steps_R", "stand_10s"]
+    if ref_is_forward(cfg.get("rise_ref_npz")):
+        return ["recover_supine_fwd", "recover_prone_fwd"]
+    return ["recover_supine_ph", "recover_prone_fall"]
+
 ORDER = ["balance_L", "balance_R", "circle_air_L", "circle_air_R",
          "march_in_place", "march_10s", "hip_sway",
          "line_1m", "backward_1m", "sidestep_L", "sidestep_R",
@@ -2651,7 +2944,8 @@ ORDER = ["balance_L", "balance_R", "circle_air_L", "circle_air_R",
 # recover_supine: the get-up family scores it (FAMILY_SCENARIOS), nothing else
 # runs it -- it needs the robot plant (it starts from getup_ref_v6ar.npz)
 EXTRA_SCENARIOS = ["handover_stand", "recover_supine", "recover_supine_ph", "recover_prone",
-                   "recover_prone_fall", "walk_steps_L", "walk_steps_R", "kick_gauntlet"] + LAB_SCENARIOS
+                  "recover_prone_fall", "recover_supine_fwd", "recover_prone_fwd",
+                  "walk_steps_L", "walk_steps_R", "kick_gauntlet"] + LAB_SCENARIOS
 
 # base-name -> (metric key, formatter) for the md headline column, formatted
 # from the across-seed MEAN of that metric
@@ -2674,6 +2968,8 @@ HEADLINE = {
     "recover_supine_ph": ("time_to_stand", lambda v: f"up in {v:.1f}s"),
     "recover_prone": ("time_to_stand", lambda v: f"up in {v:.1f}s"),
     "recover_prone_fall": ("time_to_stand", lambda v: f"up in {v:.1f}s"),
+    "recover_supine_fwd": ("time_to_stand", lambda v: f"up in {v:.1f}s"),
+    "recover_prone_fwd": ("time_to_stand", lambda v: f"up in {v:.1f}s"),
     "line_1m": ("time_to_1m", lambda v: f"t={v:.1f}s"),
     "line_rough": ("time_to_1m", lambda v: f"t={v:.1f}s"),
     "backward_1m": ("time", lambda v: f"t={v:.1f}s"),
@@ -2741,6 +3037,10 @@ def run_one(env, act, factory, seed, record, N, mass):
     shared = drv.shared_metrics(mass)
     res = evaluate(drv.rows, ev, drv.fell, N, shared)
     res.update(fell=drv.fell, shared=shared, frames=drv.frames)
+    # the reference phase the episode started at, and its pelvis heights
+    # (--ref-replay's failure diagnostic, ref_track_break)
+    res.update(rise_t0=float(getattr(env, "_rise_t0", 0.0)),
+               heights=[(row["t"], row["height"]) for row in drv.rows])
     if meter is not None:
         res["overload"] = meter.report()
     if getattr(env, "_th_t", None) is not None:
@@ -2792,6 +3092,15 @@ def main():
                         "2026-08-31 bench measurement). Writes "
                         "scorecard_lag.{md,json} -- the lag-less columns "
                         "stay untouched for historical comparability")
+    p.add_argument("--servo-chain", choices=SERVO_CHAINS, default="off",
+                   help="grade with the servo response the default referee leaves out (#417): "
+                        "per-servo-type dead time, the act-lag (its order and per-servo scale) "
+                        "and the firmware goal speed, as env_mjx trains them. 'measured' = the "
+                        "robot's fast servo setting as stepped on 2026-11-02, 'factory' = the "
+                        "factory setting (2026-11-01), 'train-fast' / 'train-slow' / 'train' = "
+                        "the run's own training chain at its fast end, its slow end, or drawn "
+                        "per episode. Default off = the referee unchanged. Writes "
+                        "scorecard_chain-<name>.{md,json}")
     p.add_argument("--trace", metavar="DIR", default=None,
                    help="trace capture: write one "
                         "traces/<scenario>_s<seed>.npz per episode under DIR "
@@ -2838,12 +3147,40 @@ def main():
                    help="grade a get-up REFERENCE, not the policy: the run's plant and "
                         "obs, rise_ref_npz -> NPZ, rise_ref_hold on, every action 0 "
                         "(the reference replayed through the residual map, no RL). "
-                        "The baseline a fine-tune must beat. Writes "
+                        "The baseline a fine-tune must beat. The get-up family's "
+                        "scenarios follow NPZ (a forward reference: recover_supine_fwd, "
+                        "recover_prone_fwd), and each failed seed's departure from the "
+                        "reference is listed. Writes "
                         "scorecard_replay-<npz stem>.{md,json}")
+    p.add_argument("--walk-ref-replay", metavar="REF", nargs="?", const="analytic", default=None,
+                   help="grade a WALKING reference, not the policy (#417): the run's plant and obs, "
+                        "walk_ref -> REF ('analytic' = sim/walk_ref_v6ar.npz, the default; "
+                        "'analytic2' = the controller v2, sim/walk_ref_v6ar_v2.npz; 'analytic3' = "
+                        "v3, sim/walk_ref_v6ar_v3.npz; 'analytic4' = v4, sim/walk_ref_v6ar_v4.npz; 'analytic5' = v5, "
+                        "sim/walk_ref_v6ar_v5.npz; 'analytic6' = v6, sim/walk_ref_v6ar_v6.npz; 'analytic7' = v7, "
+                        "sim/walk_ref_v6ar_v7.npz; 'analytic8' = v8, sim/walk_ref_v6ar_v8.npz, and 'analytic9' = v9, "
+                        "sim/walk_ref_v6ar_v9.npz, with the range sensor at "
+                        "its defaults when the run has none; or an "
+                        "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
+                        "action 0 -- the analytic gait open loop through the deploy chain. The "
+                        "baseline a --walk-ref residual run must beat. Writes "
+                        "scorecard_wref-<REF stem>[_fb].{md,json}")
+    p.add_argument("--walk-ref-feedback", action="store_true",
+                   help="with --walk-ref-replay: the reference's IMU feedback on "
+                        "(walk_ref_analytic.fb_step)")
     args = p.parse_args()
+    if args.walk_ref_feedback and not args.walk_ref_replay:
+        raise SystemExit("--walk-ref-feedback needs --walk-ref-replay")
+    if args.walk_ref_replay and args.ref_replay:
+        raise SystemExit("--walk-ref-replay and --ref-replay grade different references")
+    if args.servo_chain != "off" and (args.act_lag_hz > 0.0 or args.act_delay_ticks > 0):
+        raise SystemExit("--servo-chain sets the dead time and the act-lag: drop --act-lag-hz / "
+                         "--act-delay-ticks")
     suffix = "_sil" if args.sil else ""
     if args.act_lag_hz > 0.0 or args.act_delay_ticks > 0:
         suffix = f"{suffix}_lag"
+    if args.servo_chain != "off":
+        suffix = f"{suffix}_chain-{args.servo_chain}"
     if args.joint_frictionloss is not None:
         suffix = f"{suffix}_fl{args.joint_frictionloss:g}"
     if args.push_force is not None or args.push_prob is not None:
@@ -2863,6 +3200,9 @@ def main():
         _overload["on"] = True
     if args.ref_replay:
         suffix = f"{suffix}_replay-{os.path.splitext(os.path.basename(args.ref_replay))[0]}"
+    if args.walk_ref_replay:
+        suffix = (f"{suffix}_wref-{os.path.splitext(os.path.basename(args.walk_ref_replay))[0]}"
+                  f"{'_fb' if args.walk_ref_feedback else ''}")
     # a --scenarios subset must not clobber the run's full reel either --
     # the scorecard learned this 2026-08-03 (guard below), but the movie
     # path didn't and a stand-only render overwrote two full reels
@@ -2870,7 +3210,7 @@ def main():
     if args.scenarios:
         suffix = f"{suffix}_partial"
     stack = ("SIL (firmware stack)" if args.sil else
-             "reference replay" if args.ref_replay else "python policy")
+             "reference replay" if (args.ref_replay or args.walk_ref_replay) else "python policy")
 
     run_dir = os.path.join(RUNS, args.run_name)
     if args.trace:
@@ -2903,14 +3243,28 @@ def main():
             raise SystemExit("--ref-replay grades a reference, not a firmware stack")
         cfg["rise_ref_npz"] = args.ref_replay
         cfg["rise_ref_hold"] = True
+    if args.walk_ref_replay:
+        apply_walk_ref_replay(cfg, args.walk_ref_replay, args.walk_ref_feedback)
+    if args.sil and cfg.get("walk_ref"):
+        # the firmware plays one walking reference, on fixed settings (tools/policy_profile.py WALK_REF);
+        # sil_check_spec then asks for a library built around it
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import policy_profile
+        bad = policy_profile.walk_ref_mismatch(cfg)
+        if args.walk_ref_replay or bad:
+            raise SystemExit("--sil: the firmware does not play this run's walking reference: "
+                             + ("--walk-ref-replay grades the Python's" if args.walk_ref_replay
+                                else "; ".join(bad)))
     xml = args.xml or cfg.get("xml_path") or DEFAULT_XML
     xml = paths.resolve_plant(xml)
 
     reg = _registry(deploy_gait_hz(cfg))
     names = ORDER
     fam = (cfg.get("train", {}) or {}).get("family", "all")
-    if not args.scenarios and fam in FAMILY_SCENARIOS:
-        names = [n for n in ORDER + EXTRA_SCENARIOS if n in FAMILY_SCENARIOS[fam]]
+    fam_list = family_scenarios(fam, cfg.get("rise_ref_npz"))
+    if not args.scenarios and fam_list is not None:
+        # the get-up family follows the run's reference (forward: issue #417)
+        names = [n for n in ORDER + EXTRA_SCENARIOS if n in fam_list]
         print(f"[family={fam}] scoring {len(names)} scenarios")
     extra_eval = [w.strip() for w in ((cfg.get("train", {}) or {}).get("eval_scenarios") or "").split(",")
                   if w.strip()]
@@ -2956,7 +3310,8 @@ def main():
             env_cache[key] = make_env(cfg, secs, args.nominal, xml,
                                       extra=ENV_EXTRA.get(key[1]),
                                       act_lag_hz=args.act_lag_hz,
-                                      act_delay_ticks=args.act_delay_ticks)
+                                      act_delay_ticks=args.act_delay_ticks,
+                                      servo_chain=args.servo_chain)
         return env_cache[key]
 
     global CROUCH_H_TARGET
@@ -2981,7 +3336,7 @@ def main():
             # one adapter per episode: it owns the library's history ring and
             # gait clock, and resets both in begin_episode()
             return H.SilActAdapter(sil_lib, env, log=False)
-    elif args.ref_replay:
+    elif args.ref_replay or args.walk_ref_replay:
         def act(obs):
             return np.zeros(act_size, dtype=np.float32)
 
@@ -3009,9 +3364,14 @@ def main():
         cond += "; lab scenarios: sliding friction per floor zone (ranges assumed, not measured)"
     if args.ref_replay:
         cond += f"; REFERENCE REPLAY {os.path.basename(args.ref_replay)} (zero action, hold)"
+    if args.walk_ref_replay:
+        cond += (f"; WALK REFERENCE REPLAY {os.path.basename(cfg['walk_ref'])} (zero action, "
+                 f"residual {cfg['walk_ref_residual']:g}, feedback "
+                 f"{'on' if cfg.get('walk_ref_feedback') else 'off'})")
     if args.act_delay_ticks > 0:
         cond += (f"; servo dead time {20 * args.act_delay_ticks} ms "
                  f"({args.act_delay_ticks} ticks)")
+    cond += servo_chain_note(args.servo_chain, cfg)
     print(f"CPU precision referee: {args.run_name}  [{stack}]  [{cond}]  "
           f"{args.episodes} seeds/scenario, plant {os.path.basename(xml)}\n")
 
@@ -3028,6 +3388,7 @@ def main():
     # (and anyone slicing a clip out of it) needs to know where each
     # scenario starts. Written next to the movie as reel_index<suffix>.json.
     reel_index, reel_frames = [], 0
+    replay_breaks = []          # --ref-replay: where each failed seed left the reference
 
     for name in names:
         secs, factory, is_loco = reg[name]
@@ -3045,6 +3406,19 @@ def main():
         tot_fall += falls
         if succ == args.episodes:
             scen_all_pass += 1
+        if args.ref_replay:
+            # where a replayed reference fails: per failed seed, the reference
+            # keyframe at the first tick the pelvis is > 0.1 m off the
+            # reference's (the training early-termination distance)
+            for i, r in enumerate(results):
+                if not r["success"]:
+                    tm = r["metrics"].get("time_to_stand", float("nan"))
+                    note = (f"{name} seed {100 * i + 7} "
+                            f"({'up at %.1f s, ' % tm if tm == tm else 'no stand, '}"
+                            f"end height {r['metrics'].get('end_height', float('nan')):.3f} m): "
+                            f"{ref_track_break(args.ref_replay, r)}")
+                    replay_breaks.append(note)
+                    print(f"  [replay] {note}")
 
         # per-metric mean/worst across seeds. A seed that falls before a
         # metric exists (e.g. speed_mae with zero completed rungs) simply
@@ -3159,6 +3533,8 @@ def main():
     )
     if sil_info:
         summary["sil"] = sil_info
+    if args.ref_replay:
+        summary["replay_breaks"] = replay_breaks
     scorecard["summary"] = summary
 
     json_path = os.path.join(run_dir, f"scorecard{suffix}.json")
@@ -3218,6 +3594,11 @@ def main():
                              f"{r['would_trip']} |")
             if not shown:
                 lines.append(f"| {nm} | (every joint < 60 %) | | | | | 0/{scorecard[nm]['n']} |")
+    if replay_breaks:
+        lines += ["", "## Reference replay: where the failed seeds left the reference", "",
+                  "_first tick the pelvis is > 10 cm off the reference's height at the same "
+                  "phase, and the reference keyframe there_", ""]
+        lines += [f"- {b}" for b in replay_breaks]
     md = "\n".join(lines) + "\n"
     md_path = os.path.join(run_dir, f"scorecard{suffix}.md")
     with open(md_path, "w") as f:

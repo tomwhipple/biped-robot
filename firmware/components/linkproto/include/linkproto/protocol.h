@@ -240,7 +240,8 @@ constexpr uint8_t kDiagArmMask = 0xF0;
 enum class ArmResult : uint8_t {
     kNone = 0,           // nothing has asked for a mode change yet
     kAccepted = 1,       // the last request was honoured (arm or disarm)
-    kRefusedNoCal = 2,   // arm refused: no as-built calibration in NVS
+    kRefusedNoCal = 2,   // arm refused: no as-built calibration in NVS, or it
+                         // does not fit the body (main/cal_guard.h)
     kDisarmedFall = 3,   // the FALL latch tripped: run over, robot disarmed
     kDisarmedHome = 4,   // a kFlagHome request benched the loop and homed it
     // ... and the three ways that request can fail. They exist for the same
@@ -248,7 +249,7 @@ enum class ArmResult : uint8_t {
     // operator to look for a broken button, a dead radio or a seized servo,
     // when the robot knew the answer all along (docs/control-channel.md,
     // "Saying WHY, over the radio").
-    kHomeNoCal = 5,      // reset REFUSED: no as-built calibration in NVS
+    kHomeNoCal = 5,      // reset REFUSED: the same two reasons
     kHomeLowBatt = 6,    // reset REFUSED: the pack guard has torque latched off
     kHomeBusFailed = 7,  // reset FAILED: the servo bus did not accept it
     // (2026-09-03) A reset that "succeeded" once moved nothing: the goal

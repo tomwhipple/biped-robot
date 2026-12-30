@@ -16,19 +16,31 @@ import lead_lengths as LL  # noqa: E402
 
 def test_table_shape():
     rows = LL.rows()
-    # 16 leg-branch hops (8 per side) + 7 upper-branch hops (4 on A incl.
-    # the neck, 3 on B):
-    assert len(rows) == 23
+    # 12 leg-branch hops (6 per side, J4 / J6 first) + 5 upper-branch hops
+    # (J5 -> neck -> R shoulder -> R elbow, J7 -> L shoulder -> L elbow):
+    assert len(rows) == 17
     assert sum(1 for r in rows if r["b"] in ("R elbow", "L elbow")) == 2
 
 
-def test_no_hop_exceeds_stock_but_the_arm():
+# hops longer than a stock lead: the arm's, and three of the four runs from
+# power lite's headers through the torso (docs/wiring.md, Servo bus)
+LONG = {("R shoulder", "R elbow"), ("L shoulder", "L elbow"), ("J4", "hip yaw"), ("J7", "L shoulder")}
+
+
+def test_no_hop_exceeds_stock_but_the_known_ones():
     for r in LL.rows():
         need = r["span"] + r["loop"]
-        if r["b"] in ("R elbow", "L elbow"):
-            assert need > LL.STOCK_LEAD, "the arm hop is the known long one"
+        if (r["a"], r["b"]) in LONG:
+            assert need > LL.STOCK_LEAD, f"{r['a']} -> {r['b']} is a known long one"
         else:
             assert need <= LL.STOCK_LEAD, f"{r['a']} -> {r['b']} needs {need:.0f} > 150"
+
+
+def test_torso_hops_fit_a_200_mm_lead():
+    """The leads on hand are 200 mm: every run inside the torso fits one, the
+    right leg's with 5 mm to spare."""
+    for (a, b), span in LL.torso_routes().items():
+        assert span <= 200.0, f"{a} -> {b}: {span:.0f}"
 
 
 def test_arm_hop_is_the_measured_span():
@@ -43,9 +55,9 @@ def test_arm_hop_is_the_measured_span():
 def test_spans_stable():
     # pin a few spans to their current derived values (mm, +-1):
     want = {("hip pitch", "knee"): 110.0, ("knee", "ankle"): 110.0,
-            ("port", "wall window"): 56.9, ("wall window", "battery floor"): 34.3,
-            ("battery floor", "hip yaw"): 25.6, ("port", "deck slot"): 49.8,
-            ("hip yaw", "hip roll"): 61.3, ("hip roll", "hip pitch"): 55.3}
+            ("J4", "hip yaw"): 195.2, ("J6", "hip yaw"): 122.1, ("J5", "neck"): 147.6,
+            ("neck", "R shoulder"): 94.3, ("J7", "L shoulder"): 159.6,
+            ("hip yaw", "hip roll"): 68.6, ("hip roll", "hip pitch"): 55.3}
     for r in LL.rows():
         if (r["a"], r["b"]) in want:
             assert abs(r["span"] - want[(r["a"], r["b"])]) < 1.0, \

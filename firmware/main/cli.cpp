@@ -15,6 +15,7 @@
 #include "flailguard/heading_hold.h"
 #include "gaitplay/lift_gate.h"
 #include "gaitplay/track.h"
+#include "getup/deployed.h"
 #include "linkproto/framing.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
@@ -23,9 +24,11 @@
 #include "railguard/railguard.h"
 #include "scsbus/bus.h"
 #include "scsbus/gains.h"
+#include "walkref/deployed.h"
 #include "wcli/wcli.h"
 #include "bench_loop.h"
 #include "board.h"
+#include "cal_guard.h"
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
@@ -1613,9 +1616,15 @@ void cmdPose(Sink out, int argc, char** argv) {
 // most useful in -- E-stopped, fallen, benched after a run -- are exactly the
 // states where torque is off and a plain `pose` would be refused.
 //
-// So the safety is bought elsewhere, three ways:
+// So the safety is bought elsewhere, four ways:
 //   * NO CALIBRATION, NO HOME. Default zeros are 2048 everywhere, the
 //     raw-middle pose that broke the feet. Same gate as `run` (cmdMode).
+//   * A CALIBRATION THAT FITS THE BODY. A leg or the neck whose range crosses
+//     the encoder's seam, or that reads farther from home than its travel
+//     allows (cal_guard.h: a servo turned half round since it was zeroed,
+//     #454), refuses the move and names the joint, before torque goes on.
+//     `home force` (tether only) skips this check. `run` asks the same
+//     (armRefused).
 //   * The targets are clamped to the measured mechanical envelope, like
 //     every other bench write (clampToJointRange).
 //   * It slews SLOWLY -- 300 steps/s, ~0.45 rad/s, half of `pose`'s already
@@ -1658,7 +1667,44 @@ constexpr int kBusLRoll = obs::busIndexOfName("L_hip_roll"),
               kBusRRoll = obs::busIndexOfName("R_hip_roll");
 static_assert(kBusLRoll >= 0 && kBusRRoll >= 0, "hip rolls must be on the bus");
 
-linkproto::ArmResult homeAll(Sink out, long spd) {
+// Print every joint whose stored zero puts its range across the encoder's seam
+// (cal_guard.h), and return how many there are.
+static int saySeamFaults(Sink out, const obs::Calibration& cal) {
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (!robot::calAcrossSeam(b, cal)) continue;
+        int32_t lo = 0, hi = 0;
+        robot::envelopeOnEncoder(b, cal.zero_steps[b], cal.dir[b], lo, hi);
+        say(out, "  %s (id %d) zero %ld: range %ld..%ld crosses the encoder's 0/4095 seam\r\n",
+            obs::kBusJointNames[b], obs::kBusServoId[b],
+            static_cast<long>(cal.zero_steps[b]), static_cast<long>(lo), static_cast<long>(hi));
+    }
+    return robot::calSeamFaults(cal);
+}
+
+// True, and said, if joint b's reading is too far from home for the calibration.
+static bool sayTooFar(Sink out, int b, const obs::Calibration& cal, int32_t cur) {
+    if (robot::calReadingFits(b, cal, cur)) return false;
+    const int32_t home = robot::homeSteps(b, cal);
+    const int32_t d = cur > home ? cur - home : home - cur;
+    say(out, "  %s (id %d) reads %ld, %.0f deg from home at %ld "
+        "(at most %.0f is plausible)\r\n",
+        obs::kBusJointNames[b], obs::kBusServoId[b],
+        static_cast<long>(cur), static_cast<double>(d) * 360.0 / 4096.0,
+        static_cast<long>(home),
+        static_cast<double>(robot::homeMoveLimitTicks(b)) * 360.0 / 4096.0);
+    return true;
+}
+
+// `home` and `run` refused for the joints printed above.
+static void sayMisfit(Sink out, int n, const char* forced) {
+    say(out, "REFUSED: the calibration does not fit %d joint(s)\r\n", n);
+    out("  A servo turned, or a horn refitted? Hold the robot at the stand, "
+        "torque off; `middle <id>` and `cal zero <joint>` for each joint above, "
+        "then `cal save`. ");
+    say(out, "`%s` skips this check\r\n", forced);
+}
+
+linkproto::ArmResult homeAll(Sink out, long spd, bool force = false) {
     s_home_pending = false;
     s_hold_pending = false;          // a home IS the way out of a hold
     balStop(out, "home"); trimStop(out, "home");
@@ -1682,6 +1728,7 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
     // Every FITTED bus joint to its home angle -- the legs, and on the robot
     // the ankle rolls and the neck, at their calibrated zero; the arms folded.
     const obs::Calibration& cal = robot::calibration();
+    int misfits = force ? 0 : saySeamFaults(out, cal);
     int32_t tgt[obs::kNumBusJoints] = {};
     int n = 0;
     for (int b = 0; b < obs::kNumBusJoints; ++b) {
@@ -1689,6 +1736,27 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
         if (!s_home_on[b]) continue;
         tgt[b] = clampToJointRange(obs::kBusServoId[b], robot::homeSteps(b, cal), out);
         ++n;
+    }
+    // How far is the longest move? Sets the readback deadline: the write is
+    // a broadcast with no reply, and on 2026-09-02 one "ok" moved nothing,
+    // so the verdict now waits for the joints to actually get there. Read
+    // before torque goes on: a joint too far from home refuses the move.
+    int32_t worst = 0;
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (!s_home_on[b]) continue;
+        int32_t cur = 0;
+        if (bus->readPosition(obs::kBusServoId[b], cur) != scsbus::Status::kOk) {
+            worst = 4096;             // unknown start: allow the full slew
+            continue;
+        }
+        const int32_t d = cur > tgt[b] ? cur - tgt[b] : tgt[b] - cur;
+        if (d > worst) worst = d;
+        // A joint across the seam is already counted: one fault per joint.
+        if (!force && !robot::calAcrossSeam(b, cal) && sayTooFar(out, b, cal, cur)) ++misfits;
+    }
+    if (misfits > 0) {
+        sayMisfit(out, misfits, "home force");
+        return linkproto::ArmResult::kHomeNoCal;
     }
     // Torque first, then the goal -- the explicit two-step, just with both
     // halves on one line because that is what was asked for. Broadcast, so
@@ -1698,20 +1766,6 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
         say(out, "torque enable failed (%s) -- not writing goals\r\n",
             statusName(ts));
         return linkproto::ArmResult::kHomeBusFailed;
-    }
-    // How far is the longest move? Sets the readback deadline: the write is
-    // a broadcast with no reply, and on 2026-09-02 one "ok" moved nothing,
-    // so the verdict now waits for the joints to actually get there.
-    int32_t worst = 0;
-    for (int b = 0; b < obs::kNumBusJoints; ++b) {
-        if (!s_home_on[b]) continue;
-        int32_t cur = 0;
-        if (bus->readPosition(obs::kBusServoId[b], cur) == scsbus::Status::kOk) {
-            const int32_t d = cur > tgt[b] ? cur - tgt[b] : tgt[b] - cur;
-            if (d > worst) worst = d;
-        } else {
-            worst = 4096;             // unknown start: allow the full slew
-        }
     }
     // The move itself is the smooth streamer (poseTick): a minimum-jerk
     // profile no faster than the old constant `spd` on the longest joint,
@@ -1824,15 +1878,17 @@ static void railBenchDone() {
 // that may power the rail, since each is the way back from a fall and ends
 // released. A hold's autohome calls homeAll directly: the arm it came from
 // powered the rail, and a hold that has lost it has nothing to home.
-linkproto::ArmResult homePowered(Sink out, long spd) {
+linkproto::ArmResult homePowered(Sink out, long spd, bool force = false) {
     bool powered = false;
     if (!railEnsureUp(out, powered)) return linkproto::ArmResult::kRailDown;
-    const linkproto::ArmResult r = homeAll(out, spd);
+    const linkproto::ArmResult r = homeAll(out, spd, force);
     if (powered && r != linkproto::ArmResult::kHomePending) railBenchDone();
     return r;
 }
 #else
-static inline linkproto::ArmResult homePowered(Sink out, long spd) { return homeAll(out, spd); }
+static inline linkproto::ArmResult homePowered(Sink out, long spd, bool force = false) {
+    return homeAll(out, spd, force);
+}
 #endif
 
 // -- fall guard, bench half (fallguard.h; ctrl_task runs the armed half) ----
@@ -1884,7 +1940,31 @@ static void fallClear(const char* why) {
     fallEvent(m, fallguard::Event::kCleared, why);
 }
 
+// What the armed loop's get-up did (shared.h g_getup_notes).
+static void getupTick(Sink out) {
+    static uint32_t s_seen = 0;
+    const uint32_t n = robot::g_getup_notes.load();
+    if (n == s_seen) return;
+    s_seen = n;
+    const uint8_t what = robot::g_getup_note.load();
+    char msg[112];
+    if (what == robot::kGetupRefused) {
+        snprintf(msg, sizeof msg, "GET-UP refused: not lying on its back or front (or no IMU); disarmed, no torque");
+    } else if (what == static_cast<uint8_t>(getup::Event::kNotFollowing)) {
+        snprintf(msg, sizeof msg, "GET-UP: %s (%d of %d more than %.0f deg off, or silent); limp",
+                 getup::eventName(getup::Event::kNotFollowing), robot::g_getup_joints_off.load(),
+                 obs::kNumJoints, static_cast<double>(getup::kGuard.joint_deg));
+    } else {
+        snprintf(msg, sizeof msg, "GET-UP: %s (%.0f deg from the reference)",
+                 getup::eventName(static_cast<getup::Event>(what)),
+                 static_cast<double>(robot::g_getup_off_deg.load()));
+    }
+    fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kNone, msg);
+    say(out, "%s\r\n", msg);
+}
+
 void fallTickImpl(Sink out) {
+    if constexpr (getup::kFitted) getupTick(out);
     // The armed loop's falls first: they arrive while ctrl may still own the
     // bus, so this only LATCHES (ctrl has already released torque) -- the
     // pick-up below runs once the loop is benched.
@@ -2211,18 +2291,21 @@ void cmdFall(Sink out, int argc, char** argv) {
 
 // The tethered `home`. 0 steps/s asks for the servo's maximum, same
 // convention as `move` and `pose`. It also clears a fall latch (a deliberate
-// `home` after a fall is the manual form of autohome).
+// `home` after a fall is the manual form of autohome). `home force [steps/s]`
+// skips the plausibility check on the joints' start (homeAll).
 void cmdHome(Sink out, int argc, char** argv) {
+    const bool force = argc >= 2 && !strcmp(argv[1], "force");
+    if (force && tetherOnly(out, "`home force` skips the calibration check")) return;
+    const int at = force ? 2 : 1;
+    const long spd = argc > at ? num(argv[at], kHomeStepsPerSec) : kHomeStepsPerSec;
 #if BIMO_POWER_LITE
     // A home the rail refused has not recovered anything: the latch stands.
-    if (homePowered(out, argc >= 2 ? num(argv[1], kHomeStepsPerSec) : kHomeStepsPerSec) ==
-        linkproto::ArmResult::kHomePending) {
+    if (homePowered(out, spd, force) == linkproto::ArmResult::kHomePending) {
         fallClear("typed home");
     }
 #else
     fallClear("typed home");
-    homePowered(out, argc >= 2 ? num(argv[1], kHomeStepsPerSec)
-                               : kHomeStepsPerSec);
+    homePowered(out, spd, force);
 #endif
 }
 
@@ -2365,8 +2448,63 @@ void cmdStandClock(Sink out, int argc, char** argv) {
     } else if (m == obs::StandClock::kFreeze) {
         out("standclock: freeze -- at a plain stand the clock holds where it is\r\n");
     } else {
-        out("standclock: run -- the clock runs at a stand, as trained (default)\r\n");
+        out(walkref::kFitted
+                ? "standclock: run -- the clock runs at a stand (this policy was trained with coast)\r\n"
+                : "standclock: run -- the clock runs at a stand, as trained (default)\r\n");
     }
+}
+
+// `walkref` status | time | zero on|off: the walking reference the policy corrects (walkref/player.h).
+// Only in a build that has one, and not on the Wi-Fi allowlist (wcli/policy.cpp): USB.
+void cmdWalkref(Sink out, int argc, char** argv) {
+    constexpr double kDegPerRad = 57.29578;
+    robot::WalkRefStatus& w = robot::g_walkref;
+    if (argc >= 3 && !strcmp(argv[1], "zero")) {
+        if (robot::g_ctrl_owns_bus.load()) {
+            out("walkref zero: bench first (it changes every goal at once)\r\n");
+            return;
+        }
+        w.zero_action.store(!strcmp(argv[2], "on"));
+    } else if (argc >= 2 && !strcmp(argv[1], "time")) {
+        // What a tick costs, off the loop: 200 ticks of a walk on a scratch state, nothing written.
+        walkref::State s;
+        walkref::Input in;
+        walkref::Output o;
+        in.cmd[0] = 0.12f;
+        uint32_t sum = 0, worst = 0;
+        for (int i = 0; i < 200; ++i) {
+            in.phase = 0.0942478f * static_cast<float>(i % 67) - 3.14159f;
+            const int64_t t0 = esp_timer_get_time();
+            walkref::tick(s, in, o);
+            const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+            sum += us;
+            if (us > worst) worst = us;
+        }
+        say(out, "walkref time: %lu us mean, %lu us worst of 200 ticks (budget 20000)\r\n",
+            static_cast<unsigned long>(sum / 200), static_cast<unsigned long>(worst));
+    }
+    const uint16_t f = w.flags.load();
+    const uint8_t used = w.inputs.load();
+    say(out, "walkref: %s; last tick %lu us%s%s%s%s%s\r\n",
+        w.zero_action.load() ? "reference ALONE (the policy's correction is off)" : "reference + policy",
+        static_cast<unsigned long>(w.us.load()), (used & robot::kWalkRefHolding) ? ", start hold" : "",
+        (f & walkref::kFlagStanding) ? ", standing" : "", (f & walkref::kFlagStepping) ? ", stepping" : "",
+        (f & walkref::kFlagReacting) ? ", WALL REACTION" : "",
+        (f & walkref::kFlagCalActive) ? ", stand calibration" : "");
+    say(out, "  rock: measured %+.2f, estimate %+.2f deg (legs %s)\r\n",
+        static_cast<double>(w.rock.load()) * kDegPerRad, static_cast<double>(w.rock_hat.load()) * kDegPerRad,
+        (used & robot::kWalkRefLegs) ? "read" : "NOT used");
+    say(out, "  shoulders off their baseline: L %+.4f, R %+.4f rad (a wall: %.4f; %s)\r\n",
+        static_cast<double>(w.shoulder[0].load()), static_cast<double>(w.shoulder[1].load()),
+        static_cast<double>(walkref::gen::kAdThr),
+        (used & robot::kWalkRefShoulders) ? "read" : "NOT used");
+    float q[walkref::kNumLeg];
+    walkref::standPose(q);
+    out("  stand pose, deg:");
+    for (int i = 0; i < walkref::kNumLeg; ++i) {
+        say(out, " %s %.1f", obs::kJointNames[i], static_cast<double>(q[i]) * kDegPerRad);
+    }
+    out("\r\n");
 }
 
 void cmdTorque(Sink out, int argc, char** argv, bool on) {
@@ -2804,10 +2942,10 @@ void cmdGains(Sink out, int argc, char** argv) {
     }
 }
 
-// The two arm gates after the calibration one, for a loop not yet running
+// The arm gates after "is there a calibration", for a loop not yet running
 // (re-arming a running loop re-reads nothing: the bus is ctrl's). Stores the
 // verdict and returns true when the arm is refused.
-bool armRefused(Sink out) {
+bool armRefused(Sink out, bool force) {
     // The compiled-in net must be a policy. A policy profile (BIMO_POLICY,
     // tools/policy_profile.py) may carry an untrained test net while its plant has
     // no deployable one -- it exists to golden-test this path, and it drives
@@ -2847,6 +2985,13 @@ bool armRefused(Sink out) {
             obs::kJointNames[j]);
         return true;
     }
+    const int seam = force ? 0 : saySeamFaults(out, cal);
+    if (seam > 0) {
+        robot::g_arm_result.store(
+            static_cast<uint8_t>(linkproto::ArmResult::kRefusedNoCal));
+        sayMisfit(out, seam, "run force");
+        return true;
+    }
 #if BIMO_POWER_LITE
     // The gates that need no servo have passed; now they need power.
     bool rail_powered = false;
@@ -2868,10 +3013,43 @@ bool armRefused(Sink out) {
             "`gains` for the table)\r\n");
         return true;
     }
+    // Does the calibration fit the body (`home`'s check, #454)? A joint half a
+    // turn from its zero would be driven that half turn. The arms are not
+    // judged, so not read. A servo that answered the gain check and is silent
+    // now cannot be judged, and counts as a misfit.
+    if (!force) {
+        int misfits = 0;
+        for (int b = 0; b < obs::kNumBusJoints; ++b) {
+            if (!cal.fitted[b] || robot::isArmBusJoint(b)) continue;
+            int32_t cur = 0;
+            scsbus::Status st = scsbus::Status::kTimeout;
+            for (int i = 0; i < 3 && st != scsbus::Status::kOk; ++i) {
+                st = bus->readPosition(obs::kBusServoId[b], cur);
+            }
+            if (st != scsbus::Status::kOk) {
+                say(out, "  %s (id %d): no position (%s)\r\n", obs::kBusJointNames[b],
+                    obs::kBusServoId[b], statusName(st));
+                ++misfits;
+            } else if (sayTooFar(out, b, cal, cur)) {
+                ++misfits;
+            }
+        }
+        if (misfits > 0) {
+#if BIMO_POWER_LITE
+            if (rail_powered) railBenchDone();
+#endif
+            robot::g_arm_result.store(
+                static_cast<uint8_t>(linkproto::ArmResult::kRefusedNoCal));
+            sayMisfit(out, misfits, "run force");
+            return true;
+        }
+    }
     return false;
 }
 
-void cmdMode(Sink out, bool run) {
+// `force` (typed `run force`, so the tether only) skips the check that the
+// calibration fits the body, as `home force` does. It skips no other gate.
+void cmdMode(Sink out, bool run, bool force = false) {
     if (run && tetherOnly(out, "arming is the commander's ARM edge")) return;
     if (run) { balStop(out, "arming"); trimStop(out, "arming"); }
     // A typed or wireless `bench` while HOLDING after a flail/soft stop means
@@ -2900,7 +3078,7 @@ void cmdMode(Sink out, bool run) {
         return;
     }
     if (run && robot::g_mode_request.load() != robot::Mode::kRun &&
-        armRefused(out)) {
+        armRefused(out, force)) {
         return;
     }
     robot::g_arm_result.store(
@@ -2936,6 +3114,22 @@ void cmdMode(Sink out, bool run) {
 // plant's frame (zero_steps = the tick at plant 0); `cal zero` latches the
 // HOME pose (home_pose.h), which is plant 0 for the legs and the neck and
 // the fold for the arms, so it stores zero = pos - dir x home angle.
+
+// Refuse a leg or neck zero whose envelope crosses the encoder's 0/4095 seam
+// (cal_guard.h): the clamp would cut the joint's range there, and past the seam
+// its reading jumps a turn. True when refused; `force` accepts it, and says so.
+static bool zeroAcrossSeam(Sink out, int b, int32_t zero, int dir, bool force) {
+    int32_t lo = 0, hi = 0;
+    if (robot::envelopeOnEncoder(b, zero, dir, lo, hi)) return false;
+    say(out, "  %-12s zero %ld puts its range at %ld..%ld, across the encoder's "
+        "0/4095 seam -- %s\r\n", obs::kBusJointNames[b], static_cast<long>(zero),
+        static_cast<long>(lo), static_cast<long>(hi), force ? "FORCED" : "REFUSED");
+    if (force) return false;
+    out("    left unchanged: at the stand, `middle <id>`, then `cal zero` (or add "
+        "`force`)\r\n");
+    return true;
+}
+
 void cmdCal(Sink out, int argc, char** argv) {
     // Joints are named by joint name (`L_knee`) or servo ID (`7`); rows are
     // bus joints, bus order (obs/bus_map.h).
@@ -2947,6 +3141,7 @@ void cmdCal(Sink out, int argc, char** argv) {
                 static_cast<long>(cal.zero_steps[b]), cal.dir[b],
                 cal.fitted[b] ? "fitted" : "NOT FITTED");
         }
+        if (saySeamFaults(out, cal) > 0) out("  `home` and `run` refuse until that is fixed\r\n");
         say(out, "%s\r\n", robot::g_cal_from_nvs
                                 ? "loaded from NVS at boot"
                                 : "DEFAULTS -- nothing stored (cal save)");
@@ -2966,8 +3161,9 @@ void cmdCal(Sink out, int argc, char** argv) {
         // An arm that is NOT FITTED is skipped: its row is not known to be in
         // the plant's frame (a v3 blob, the defaults, `cal reset`; #368), and
         // only `cal set` fits an arm. A fitted arm is re-trimmed in place.
+        const bool force = argc >= 3 && !strcmp(argv[argc - 1], "force");
         int only = -1;
-        if (argc >= 3) {
+        if (argc >= (force ? 4 : 3)) {
             only = parseBusJoint(argv[2]);
             if (only < 0) {
                 say(out, "cal zero: no joint '%s' (a joint name or a servo "
@@ -3008,6 +3204,7 @@ void cmdCal(Sink out, int argc, char** argv) {
                     static_cast<long>(zero));
                 continue;
             }
+            if (zeroAcrossSeam(out, b, zero, cal.dir[b], force)) continue;
             cal.zero_steps[b] = zero;
             cal.fitted[b] = 1;
             ++done;
@@ -3030,9 +3227,11 @@ void cmdCal(Sink out, int argc, char** argv) {
         const int b = parseBusJoint(argv[2]);
         const long d = num(argv[3], 0);
         if (b < 0 || (d != 1 && d != -1)) {
-            out("usage: cal dir <joint name|servo id> <1|-1>\r\n");
+            out("usage: cal dir <joint name|servo id> <1|-1> [force]\r\n");
             return;
         }
+        const bool force = argc >= 5 && !strcmp(argv[4], "force");
+        if (zeroAcrossSeam(out, b, cal.zero_steps[b], static_cast<int>(d), force)) return;
         cal.dir[b] = static_cast<int8_t>(d);
         say(out, "%s dir <- %+ld -- run `cal save`\r\n",
             obs::kBusJointNames[b], d);
@@ -3046,9 +3245,11 @@ void cmdCal(Sink out, int argc, char** argv) {
         const long z = num(argv[3], -1);
         const long d = num(argv[4], 0);
         if (b < 0 || z < 0 || z > 4095 || (d != 1 && d != -1)) {
-            out("usage: cal set <joint name|servo id> <zero 0-4095> <1|-1>\r\n");
+            out("usage: cal set <joint name|servo id> <zero 0-4095> <1|-1> [force]\r\n");
             return;
         }
+        const bool force = argc >= 6 && !strcmp(argv[5], "force");
+        if (zeroAcrossSeam(out, b, static_cast<int32_t>(z), static_cast<int>(d), force)) return;
         cal.zero_steps[b] = static_cast<int32_t>(z);
         cal.dir[b] = static_cast<int8_t>(d);
         cal.fitted[b] = 1;
@@ -3106,6 +3307,12 @@ void cmdCal(Sink out, int argc, char** argv) {
                 obs::kBusJointNames[b], obs::kBusServoId[b],
                 static_cast<long>(cal.zero_steps[b]), cal.dir[b]);
         }
+        // Loaded all the same, for the human to correct: `home` and `run`
+        // refuse for these joints, saved or not.
+        if (saySeamFaults(out, cal) > 0) {
+            out("  re-zero the joint(s) above (`middle <id>`, `cal zero <joint>`): "
+                "`home` and `run` refuse for them\r\n");
+        }
         out("v1 blob does NOT match asbuilt_cal.h -- loaded into the LIVE\r\n"
             "cal only. Verify against docs/servo-map.md, then `cal save`,\r\n"
             "or recalibrate.\r\n");
@@ -3121,6 +3328,12 @@ void cmdCal(Sink out, int argc, char** argv) {
         if (!claimBus(out)) return;
         obs::Calibration fresh;
         const bool ok = robot::calLoad(fresh);
+        const bool force = argc >= 3 && !strcmp(argv[2], "force");
+        if (ok && saySeamFaults(out, fresh) > 0 && !force) {
+            out("cal load: REFUSED, the live calibration is unchanged (`cal load force` "
+                "loads it anyway)\r\n");
+            return;
+        }
         if (ok) { cal = fresh; robot::g_cal_from_nvs = true; }
         say(out, "cal load: %s\r\n", ok ? "ok" : "nothing stored");
         return;
@@ -3136,7 +3349,8 @@ void cmdCal(Sink out, int argc, char** argv) {
         return;
     }
     out("usage: cal [show] | zero [joint] | dir <joint> <1|-1> | set <joint> <zero> <1|-1>\r\n"
-        "       | fit <joint> <0|1> | migrate | save | load | reset   (joint = name or servo id)\r\n");
+        "       | fit <joint> <0|1> | migrate | save | load | reset   (joint = name or servo id)\r\n"
+        "       zero, dir, set and load take a last `force`: accept a range across the encoder's seam\r\n");
 }
 
 #if BIMO_POWER_LITE
@@ -3379,6 +3593,7 @@ void cmdStat(Sink out) {
     say(out, "bus: %d of %d servos fitted (cal)\r\n",
         robot::fittedBusJoints(robot::calibration(), nullptr, nullptr),
         obs::kNumBusJoints);
+    saySeamFaults(out, robot::calibration());
     // The bench loop's own task (bench_loop.h, #297): the maxima are since the
     // last `stat`, which resets them -- `stat`, walk, `stat` measures the walk.
     {
@@ -4733,6 +4948,12 @@ void streamTask(void*) {
         // (bench_loop.h). Per tick, so the bench loop (the recorder's idle
         // read, the guards) still runs between this task's transactions.
         robot::bench::lock();
+        // Armed since the last tick: the bus is ctrl's, and ctrl takes no lock.
+        // Arming holds the lock, so it cannot happen inside this tick.
+        if (robot::g_mode_request.load() != robot::Mode::kBench || robot::g_ctrl_owns_bus.load()) {
+            robot::bench::unlock();
+            break;
+        }
         const float t = (esp_timer_get_time() - t0) / 1e6f;
         scsbus::Feedback fb{};
         const bool ok = bus->readFeedback(c.id, fb) == scsbus::Status::kOk;
@@ -5092,8 +5313,9 @@ void cmdImu(Sink out, int argc, char** argv) {
                 static_cast<double>(m.w), static_cast<double>(m.x),
                 static_cast<double>(m.y), static_cast<double>(m.z));
             out("usage: imu mount <w> <x> <y> <z>   (sensor -> body)\r\n");
-            out("  the board stands vertical/transverse in the pelvis recess,\r\n");
-            out("  so the nominal from CAD is ~90 deg about y: 0.7071 0 0.7071 0\r\n");
+            out("  the board stands upright across the torso, so this is no small trim.\r\n");
+            out("  Torso v9, from CAD: 0.5 -0.5 -0.5 0.5 (a prediction). Check it: lean\r\n");
+            out("  the robot forward; projgrav.x must go negative and up.x positive\r\n");
             return;
         }
         if (tetherOnly(out, "`imu mount` saves to NVS")) return;
@@ -5569,8 +5791,9 @@ void banner(Sink out) {
     out("  reg <id> <addr> [1|2]  READ a servo register (PID 21-23, deadzone 26/27, acc 41)\r\n");
     out("  gains [id [P D]]     position-loop P/D (21/22): check all vs expected,\r\n"
         "                       read one, or write one (torque OFF, EEPROM, verified)\r\n");
-    out("  home [steps/s]       every joint to the home pose (the stand, arms folded),\r\n");
-    out("                       then torque RELEASED (friction holds) -- works after a fall\r\n");
+    out("  home [force] [steps/s]   every joint to the home pose (the stand, arms folded),\r\n");
+    out("                       then torque RELEASED (friction holds) -- works after a fall;\r\n"
+        "                       refused if a leg reads too far from home (force: go anyway)\r\n");
     out("  release [id] | torque [id]   no id = broadcast\r\n");
     out("  middle <id>          latch the current angle as 2048, torque off\r\n");
     out("  volt                 pack voltage: the INA219, then off the servos\r\n");
@@ -5581,9 +5804,13 @@ void banner(Sink out) {
     out("  limit [off|on|vmax [amax [jmax]]]  per-joint motion limiter (deg/s, /s^2, /s^3)\r\n");
     out("  standclock [run|freeze|coast [ph]]  gait clock at a stand (coast: hold at ph)\r\n");
     out("  obsfreeze [none|up|gyro|imu|dq|gain=k]  bench: freeze/scale policy-obs parts\r\n");
-    out("  run | bench          hand the bus to / take it back from the loop\r\n");
+    out("  run [force] | bench  hand the bus to / take it back from the loop; run is refused if\r\n"
+        "                       a leg reads too far from home (force: skip that check)\r\n");
     out("  flail [on|off|stopgrace <ms>]  armed-loop flail guard: limits, holds since boot\r\n");
     out("  heading [on|off|k x] IMU heading hold while walking (on at boot)\r\n");
+    if constexpr (walkref::kFitted) {
+        out("  walkref [time|zero on|off]  the walking reference: status, tick time, without the policy\r\n");
+    }
     out("  imu [scan|raw [n]|ring [ms]|avg [on|off]|gscale [x y z]|reinit|bias|mount|forget|time]\r\n");
     out("  imu bias online [on|off|save]  the gyro bias learned at stand-still (on at boot; save = NVS)\r\n");
     out("  wifi [<ssid> <psk>|clear]   UDP link status / credentials (NVS)\r\n");
@@ -5616,6 +5843,13 @@ bool bootGainCheck(Sink out) {
             static_cast<uint8_t>(linkproto::ArmResult::kRefusedGains));
     }
     return ok;
+}
+
+bool bootCalCheck(Sink out) {
+    if (saySeamFaults(out, robot::calibration()) == 0) return true;
+    robot::g_arm_result.store(
+        static_cast<uint8_t>(linkproto::ArmResult::kRefusedNoCal));
+    return false;
 }
 
 void linkMode(bool run, Sink out) {
@@ -5690,6 +5924,12 @@ void execute(const char* line, Sink out, bool remote) {
         return;
     }
 #endif
+    if constexpr (walkref::kFitted) {
+        if (!strcmp(c, "walkref")) {
+            cmdWalkref(out, argc, argv);
+            return;
+        }
+    }
 
     if (!strcmp(c, "help") || !strcmp(c, "?")) banner(out);
     else if (!strcmp(c, "scan")) cmdScan(out);
@@ -5719,7 +5959,7 @@ void execute(const char* line, Sink out, bool remote) {
     else if (!strcmp(c, "obsfreeze")) cmdObsFreeze(out, argc, argv);
     else if (!strcmp(c, "volt")) cmdVolt(out);
     else if (!strcmp(c, "batt")) cmdBatt(out, argc, argv);
-    else if (!strcmp(c, "run")) cmdMode(out, true);
+    else if (!strcmp(c, "run")) cmdMode(out, true, argc >= 2 && !strcmp(argv[1], "force"));
     else if (!strcmp(c, "bench")) cmdMode(out, false);
     else if (!strcmp(c, "cal")) cmdCal(out, argc, argv);
     else if (!strcmp(c, "imu")) cmdImu(out, argc, argv);

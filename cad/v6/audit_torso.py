@@ -2,8 +2,8 @@
 (its thresholds and algorithm) against build/v6/stl/: this module registers the
 parts' ORIENT entries and audits each.
 
-    .venv/bin/python cad/v6/audit_torso.py                # pelvis_v8, torso_v8, the covers, the BMS bracket, yaw_bearing_housing, head parts
-    .venv/bin/python cad/v6/audit_torso.py torso_v8
+    .venv/bin/python cad/v6/audit_torso.py                # the torso's parts (torso_v9.PIECES), yaw_bearing_housing, head parts
+    .venv/bin/python cad/v6/audit_torso.py frame_v9
 """
 import os
 import sys
@@ -18,23 +18,13 @@ import numpy as np  # noqa: E402
 from common import check_printability as CP  # noqa: E402
 
 CP.STL = paths.V6_STL
-# the torso prints with slicer support in its wide windows and its battery
-# door's opening, inside cad/v6/print_settings.json's enforcer boxes and
-# nowhere else; torso_v8.py audits it with those windows filled (no waiver)
-CP.SUPPORTED["torso_v8"] = "support in its windows only (print_settings.json support_enforcers)"
+import torso_v9  # noqa: E402
 
 RX180 = np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]], float)   # deck-top-down
 IDENT = np.eye(3)                                              # base-down
 
 CP.ORIENT.update({
-    "pelvis_v8": (RX180, "upside down: ceiling on bed, cell walls rising"),
-    "torso_v8": (RX180, "upside down: deck top on bed"),
-    "front_cover_v8": (np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float), "outer face on bed"),
-    "power_cover_v8": (np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float), "outer face on bed"),
-    "power_bracket_v8": (np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float), "standoff face on bed"),
-    "balance_park_v8": (IDENT, "floor on bed, the cup's walls rising"),
-    "switch_pod_v8": (np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float), "aft face on bed"),
-    "battery_door_v8": (np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), "outer face on bed"),
+    **{n: (np.array(torso_v9.PRINT_ORIENT[n], float), "torso_v9.PRINT_ORIENT") for n in torso_v9.PIECES},
     "yaw_bearing_housing": (RX180, "upside down: the face against the pelvis on bed"),
     "head": (IDENT, "base down: neck-horn plate on bed"),
     "head_shell": (IDENT, "base down: neck-horn plate on bed"),
@@ -44,10 +34,7 @@ CP.ORIENT.update({
 
 
 def run(names=None):
-    names = names or ["pelvis_v8", "torso_v8", "front_cover_v8", "power_cover_v8", "switch_pod_v8", "power_bracket_v8", "balance_park_v8",
-                       "battery_door_v8",
-                       "yaw_bearing_housing",
-                       "head", "head_shell", "head_face"]
+    names = names or [*torso_v9.PIECES, "yaw_bearing_housing", "head", "head_shell", "head_face"]
     bad = {}
     for name in names:
         path = os.path.join(CP.STL, CP.PRINT_STL.get(name, f"{name}.stl"))

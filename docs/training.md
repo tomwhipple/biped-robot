@@ -4,6 +4,13 @@
 the firmware. The source files named here are the authority for every number;
 each run's `config.json` records the exact configuration it trained under.*
 
+**Which body.** The robot is being rebuilt on torso v9 with its arms, and training is on that body: the
+get-up on `bimo_biped_v6ar_meas.xml` with the forward references (§11, #417), walking as a residual on the
+analytic controller on `bimo_biped_v6ar_meas_sole.xml`
+([the record](design-v6/2026-12-22-walk-ref-analytic.md)). The firmware cannot run either yet (§9, #454). The
+legs-only (`v6legs`, `robot_legs_*`) recipes, results and deployed policy below are the v8 legs-only body's:
+history for the robot, though what they measured on the servos and the soles still holds.
+
 **Current state.** Policies train on the **robot's plants**:
 `build/v6/sim/bimo_biped_v6ar.xml` (the dressed 17-servo robot, the default plant) and
 `build/v6/sim/bimo_biped_v6legs.xml` (the legs-only body as built, 12 leg joints).
@@ -583,6 +590,7 @@ size (`domain_randomize`, the standard MJX pattern):
 
 - body mass and inertia × U(0.85, 1.15), per body; `--torso-mass-range r` draws the torso's scale from U(1−r, 1+r) instead (the legs-only runs use 0.4: the as-built torso is an unweighed estimate). `body_subtreemass`, which Warp and the CPU engine divide by for the CoM, follows the draw; `body_invweight0` / `dof_invweight0` keep the nominal masses in every engine. `--stale-subtree-mass` repeats a Warp run from before that ([record](design-v6/2026-12-22-subtree-com.md));
 - `--torso-com-y c`: the torso's CoM shifted laterally by U(−c, +c) m (±15 mm in the legs-only runs: the same model weight shift balanced ~3° better on one stance foot than the other);
+- `--torso-com-z c` / `--torso-com-x c`: the same, vertically / fore-aft (`body_ipos` z / x; #417, off by default and bit-identical when off). The v9 armed body is unweighed and its pack / Pi placement moves the CoM; the armed walking jobs use z ±15 mm, x ±10 mm with `--torso-mass-range 0.25` on the 1.155 kg torso body ([2026-12-18-walk-v9.md](design-v6/2026-12-18-walk-v9.md));
 - floor friction × U(0.6, 1.4). MuJoCo takes the MAX of a contact's two geom
   frictions, so this alone never takes a foot contact below the sole pads' 1.0.
   `--contact-mu lo,hi` draws the EFFECTIVE sliding μ instead and sets it on the
@@ -689,7 +697,8 @@ approximation. `progress.jsonl` logs the eval curve.
 
 mira is a Linux box with an RTX 4070 Ti (12 GB), reached as `ssh mira`. The
 harness runs as the user `claw`, out of `/home/claw/code/robot-mjx`.
-Training runs **at night only**; days belong to the box's owner.
+Training runs at night, and by day when the GPU is idle, through
+`night/day_run.sh` (AGENTS.md, "Training").
 
 - **Window.** claw's cron starts `night/night_run.sh` at 22:00. No new job
   starts after 06:45 (the start deadline is 15 min before the hard stop);
@@ -910,6 +919,7 @@ range — are inherited: they are the robot, not training conditions.
 | python | — | the exported policy in the CPU env | `scorecard.{md,json}` |
 | SIL | `--sil` | the real firmware control code (`libctrl_sil`: obs assembler, history, gait clock, MLP, angle↔tick calibration); build it with `make -C firmware/host sil` | `scorecard_sil.*` |
 | lag | `--act-lag-hz 2.0` (+ `--act-delay-ticks 4`) | the python column with the bench-measured servo lag (and ≈ 85 ms dead time) in the plant | `scorecard_lag.*` |
+| servo chain | `--servo-chain measured\|factory\|train-fast\|train-slow\|train` | the python column with the servo response env_mjx trains on and the default referee leaves out: per-servo-type dead time, the act-lag at its order and per-servo scale, the firmware goal speed. `measured` / `factory` are the robot's two servo settings as stepped (fast is the firmware default); `train-*` read the run's own `config.json` (fast end, slow end, or drawn per episode). Off by default ([walk-ref record §11](design-v6/2026-12-22-walk-ref-analytic.md)) | `scorecard_chain-<name>.*` |
 | overload (measured) | `--overload-column` | the python column, unchanged; in the get-up scenarios (`recover_*`) `sts_servo_model.STSProtection` measures every servo against the STS3215's default overload protection (load > 80 % of stall for 2 s continuous drops the servo to 20 %), without enforcing it: per joint the peak load (PWM duty and torque, % of the episode's stall), the longest and the total time above 80 %, and in how many seeds it would trip (#6) | `scorecard_ovl.*` |
 
 `--sil --act-lag-hz 2.0` combines them (`scorecard_sil_lag.*`). `--scenarios
@@ -1066,6 +1076,16 @@ the ESP32. `sim/mjx/distill_student.py` trains a **(128, 128) student** —
      plus `vectors/policy_vectors.h` computed in numpy under the brax
      semantics the firmware reproduces: normalize, swish hidden layers, a
      linear `2·act_dim` head, `tanh` of its first half.
+
+   **Refused: a run around a reference the firmware does not play.** Its targets
+   are reference(t) + residual × action. The firmware plays a get-up's reference
+   with `rise_ref_hold` ([firmware-design.md](firmware-design.md) §5.9), and a
+   walk's (`walk_ref_residual`) if it is `analytic7` with R7's settings (§5.10);
+   the refusal names each setting that differs. A walk config that names an
+   earlier controller, or `analytic9` (which expects a range sensor), is refused
+   (#454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
+   builds such a set for SIL work; its net compiles as a placeholder, so the
+   firmware refuses to arm on it. Never commit one.
 2. `make host` (golden vectors, host suites) and the SIL column,
    `eval_precision.py --run-name <student> --sil`.
 3. **Pre-flash checks**: `stand_10s` 8/8 and `stand_off` ≥ 6/8 on the lag
@@ -1143,19 +1163,15 @@ test net (§6.1 of the firmware design); the timing does not depend on the weigh
 (`build/v6/sim/bimo_biped_v6ar_meas.xml`, `--robot --robot-arms`): 16 policy
 joints, the 12 of `v6legs` then `L_shoulder, L_elbow, R_shoulder, R_elbow` (servos
 16, 17, 14, 15), the neck held at 0; frame 67, network 201 → 128 → 128 → 32. It
-carries an untrained test net (`tools/make_test_policy_run.py --out
-v6ar_getup_testnet` with the get-up recipe and `--servo-kp-scale asbuilt`)
-until a get-up trained at the robot's arm stiffness exists: every get-up run
-so far trained the neck and arms at × 1, which `servo_gains.h` refuses at
-compile time. Its ESP32 image also waits on the arms' calibration in the
-plant's frame ([firmware-design.md](firmware-design.md) §8). Through the SIL
-library (a local profile on its run) the w19k get-up student
-`robot_getup_w19k_s128r24an3` gets up as it does in python: SIL column
-2026-11-29, prone 8/8, prone-fall 8/8, supine-ph 7/8 (one seed not up by the
-deadline, no falls), against python's 8/8 on each; the firmware's net
-matches brax to 1e-6 on the library's own observations. To deploy a trained
-one: `make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name
-<run> --sil`.
+carries the forward get-up `robot_getup_x4k_s128r24an3`, a correction on a
+recorded reference that the firmware plays
+([firmware-design.md](firmware-design.md) §5.9). With the firmware's own servo
+goals on the plant it stands 8/8 from the back and 8/8 from the front, as in
+python ([the record](design-v6/2026-12-29-getup-firmware.md)). It has not run on
+the robot: the arms' calibration comes first
+([firmware-design.md](firmware-design.md) §8). To deploy another:
+`make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name <run>
+--sil`.
 
 **`v6legs`**: the robot's legs-only body, `build/v6/sim/bimo_biped_v6legs.xml`,
 `--robot`, action map `full`. 12 policy joints in the sim's actuator order —
@@ -1214,7 +1230,20 @@ except `night_summary.html`; movies and clips are never committed.
   IMU, so the start phase is its choice. `recover_supine` (phase 0),
   `recover_supine_ph` (supine at the policy's on-the-back phase),
   `recover_prone` and `recover_prone_fall` grade it; `recover_sit` and
-  `recover_fallen` do not apply to the robot. The joint friction is not
+  `recover_fallen` do not apply to the robot. Torso v9 replaced the seat push
+  with the **forward get-up** (issue #417; `getup_ref_analytic.py`
+  `fwd_getup`: pike onto head and feet, press, rock back, rise). A run whose
+  reference is a forward one (it has a "headpike 1" keyframe:
+  `getup_ref_v6ar_fwd_supine.npz`, `getup_ref_v6ar_fwd_prone.npz`) is graded
+  on `recover_supine_fwd` (the supine reference's first frame, phase 0; 62 s,
+  stand by 56 s) and `recover_prone_fwd` (the prone reference's first frame,
+  at the phase where the run's own reference lies face down, `ref_prone_phase`:
+  0 for the prone one, the end of the roll, ~10.9 s, for the supine-first one;
+  52 s, stand by 46 s) in place of the four seat-push scenarios; a run with an
+  old reference keeps them (`family_scenarios`). The sweeps name the
+  forward pair for a forward run (`--scenarios
+  recover_supine_fwd,recover_prone_fwd`); the distill gate picks it from the
+  teacher's config (`distill_gate`; `DISTILL_GATE=` overrides). The joint friction is not
   measured (0.05 BAM … 0.35 assumed), so `--joint-frictionloss-range lo,hi`
   draws it per env in training, and `eval_precision.py --joint-frictionloss`
   grades a run at another value (`scorecard_fl<value>.md`).

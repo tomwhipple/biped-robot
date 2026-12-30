@@ -1,0 +1,16 @@
+{
+  "_doc": "Torso v9 biped tag mounts, NOMINAL from CAD, in robo-control's lab-tags form: copy to ~/.config/robo-control/lab-tags.json on the lab server (merge with what is there) so lab/pose/biped uses them. Generated from vgeom.V9_ROBOT_TAGS; tests compare the two.",
+  "robots": {
+    "biped": {
+      "tags": {
+        "10": {"size": 60.0, "center": [41.5, 0.0, 74.0], "normal": [1, 0, 0], "up": [0, 0, 1], "measured": false},
+        "11": {"size": 40.0, "center": [-62.0, 0.0, 30.0], "normal": [-1, 0, 0], "up": [0, 0, 1], "measured": false},
+        "12": {"size": 40.0, "center": [1.5, 0.0, 229.3], "normal": [0, 0, 1], "up": [1, 0, 0], "measured": false},
+        "15": {"size": 40.0, "center": [0.0, 32.0, 198.3], "normal": [0, 1, 0], "up": [0, 0, 1], "measured": false},
+        "16": {"size": 40.0, "center": [0.0, -32.0, 198.3], "normal": [0, -1, 0], "up": [0, 0, 1], "measured": false},
+        "17": {"size": 40.0, "center": [-25.0, 62.0, 35.0], "normal": [0, 1, 0], "up": [0, 0, 1], "measured": false},
+        "18": {"size": 40.0, "center": [-25.0, -62.0, 35.0], "normal": [0, -1, 0], "up": [0, 0, 1], "measured": false}
+      }
+    }
+  }
+}

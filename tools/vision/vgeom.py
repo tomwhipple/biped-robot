@@ -60,12 +60,49 @@ DEFAULT_CONFIG = {
 }
 
 
-def load_config(path=None):
+# Torso v9 (cad/v6/torso_v9.py): NOMINAL until measured on the robot. Body frame = the plant's torso
+# body (bimo_biped_v6ar*.xml): origin in the hip-yaw plane, 391.5 mm over the floor standing, x forward,
+# y left, z up; the CAD's pelvis frame is 73.8 mm below it. Tags on the head carry "body": "head" (they
+# turn with neck_yaw; the mounts below are with the neck at 0, which the get-up holds) and the head
+# body's origin in the torso frame. Which tags are visible when: tools/vision/tag_visibility.py.
+V9_HEAD = dict(body="head", body_origin=[0.0, 0.0, 168.3])
+V9_ROBOT_TAGS = {
+    # front cover's outer face (x = 40.9), below the neck; covers some of the cover's vent slots
+    "10": {"center": [41.5, 0.0, 74.0], "normal": [1, 0, 0], "up": [0, 0, 1], "size": 60.0},
+    # rear door's outer face (x = -61.4), under its vent slots (which start at z 60)
+    "11": {"center": [-62.0, 0.0, 30.0], "normal": [-1, 0, 0], "up": [0, 0, 1], "size": 40.0},
+    # head: top, left side, right side (the head shell is rounded: stick each on a flat card)
+    "12": {"center": [1.5, 0.0, 229.3], "normal": [0, 0, 1], "up": [1, 0, 0], "size": 40.0, **V9_HEAD},
+    "15": {"center": [0.0, 32.0, 198.3], "normal": [0, 1, 0], "up": [0, 0, 1], "size": 40.0, **V9_HEAD},
+    "16": {"center": [0.0, -32.0, 198.3], "normal": [0, -1, 0], "up": [0, 0, 1], "size": 40.0, **V9_HEAD},
+    # torso side walls (y = +-61.3), low and aft of the side doors
+    "17": {"center": [-25.0, 62.0, 35.0], "normal": [0, 1, 0], "up": [0, 0, 1], "size": 40.0},
+    "18": {"center": [-25.0, -62.0, 35.0], "normal": [0, -1, 0], "up": [0, 0, 1], "size": 40.0},
+}
+BODIES = {
+    "v8": {},                                   # DEFAULT_CONFIG as it stands (the existing recordings)
+    "v9": {"free_attitude": True,               # lying and head-down poses are the point: no upright prior
+           "stand_height_mm": 391.5,
+           "robot_tags": V9_ROBOT_TAGS},
+}
+
+
+def load_config(path=None, body=None):
+    """body "v8" (default) or "v9": which robot's torso tags (and attitude assumptions) to use; a config
+    file may say it with "body". Values in the file override either."""
     cfg = copy.deepcopy(DEFAULT_CONFIG)
+    user = {}
     if path:
         with open(path) as f:
             user = json.load(f)
-        _merge(cfg, user)
+    body = body or user.get("body", "v8")
+    spec = copy.deepcopy(BODIES[body])
+    if "robot_tags" in spec:
+        cfg["robot"]["tags"] = spec.pop("robot_tags")
+    cfg.update(spec)
+    cfg["body"] = body
+    if path:
+        _merge(cfg, {k: v for k, v in user.items() if k != "body"})
         if user.get("board", {}).get("tags"):
             cfg["board"]["measured"] = True          # the owner's numbers replace the provisional ones
             cfg["board"].setdefault("layout", "config")

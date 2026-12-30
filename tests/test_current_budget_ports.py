@@ -121,11 +121,12 @@ def test_worst_window():
 
 
 def test_supine_reference_summed_per_branch():
-    """getup_ref_overload.run(trace=True) on the supine reference: the traces
-    reproduce that study's own per-servo peak current on every STS3215, and
-    the per-branch stats are consistent (bus >= each lead, both models)"""
+    """getup_ref_overload.run(trace=True) on the supine reference (the forward
+    get-up's supine_fwd since 2026-12-18, #417): the traces reproduce that
+    study's own per-servo peak current on every STS3215, and the per-branch
+    stats are consistent (bus >= each lead, both models)"""
     import getup_ref_overload as O
-    r = O.run("supine_ik", O.NOMINAL, "11.1V", trace=True)
+    r = O.run("supine_fwd", O.NOMINAL, "11.1V", trace=True)
     assert r["ok"]
     names = r["names"]
     assert r["tau"].shape == r["qd"].shape == (len(r["tau"]), 17)

@@ -28,6 +28,7 @@
 #include "scs_port_idf.h"
 #include "obs/assembler.h"
 #include "shared.h"
+#include "walkref/deployed.h"
 #include "wifi_link.h"
 #include "wifi_cli.h"
 
@@ -40,6 +41,11 @@ std::atomic<uint32_t> g_link_arm_edges{0};
 std::atomic<uint32_t> g_link_home_edges{0};
 std::atomic<uint32_t> g_armed_falls{0};
 std::atomic<float> g_armed_fall_tilt_deg{0.0f};
+std::atomic<uint32_t> g_getup_notes{0};
+std::atomic<uint8_t> g_getup_note{0};
+std::atomic<float> g_getup_off_deg{0.0f};
+std::atomic<int> g_getup_joints_off{0};
+WalkRefStatus g_walkref;
 std::atomic<uint32_t> g_armed_holds{0};
 std::atomic<uint32_t> g_flail_walk_recovers{0};
 std::atomic<uint8_t> g_flail_walk_trip{0};
@@ -79,17 +85,17 @@ bool takeOperatorStop(const linkproto::Command& cmd) {
 std::atomic<bool> g_link_arm_level{false};
 std::atomic<uint8_t> g_arm_result{
     static_cast<uint8_t>(linkproto::ArmResult::kNone)};
-std::atomic<float> g_shape_hz{obs::kShaperPoleHz};
+std::atomic<float> g_shape_hz{walkref::kBootShaperHz};       // obs::kShaperPoleHz, or as trained
 // Limiter off at boot (vmax 0); amax / jmax hold the proposed values so a
 // bare `limit <vmax>` has a sane rest of the config.
 std::atomic<float> g_limit_vmax{0.0f};
 std::atomic<float> g_limit_amax{obs::kLimitAmaxDeg};
 std::atomic<float> g_limit_jmax{obs::kLimitJmaxDeg};
-std::atomic<uint8_t> g_stand_clock{static_cast<uint8_t>(obs::StandClock::kRun)};
+std::atomic<uint8_t> g_stand_clock{static_cast<uint8_t>(walkref::kBootStandClock)};   // kRun, or as trained
 // The kCoast target. pi/2, measured on the robot 2026-11-02 (walk16_act, fast servos):
 // pi/2 draws 0.88-1.11 W, pi 1.49-1.65 W (the sim's ranking does not hold); see
 // experiments/policy/stand-still/2026-11-02-stand-still.md.
-std::atomic<float> g_stand_phase{1.57079633f};
+std::atomic<float> g_stand_phase{walkref::kBootStandPhase};
 std::atomic<uint32_t> g_obs_freeze{0};
 std::atomic<float> g_obs_gyro_gain{1.0f};
 QueueHandle_t g_cmd_mailbox = nullptr;
@@ -272,6 +278,17 @@ extern "C" void app_main(void) {
     // cooks servos while you are still plugging things in.
     g_bus->torqueEnable(scsbus::kBroadcastId, false);
 
+    // The boot checks print through the CLI's sink, onto the log.
+    const cli::Sink warn = [](const char* line) {
+        char buf[160];
+        size_t n = strlen(line);
+        if (n >= sizeof buf) n = sizeof buf - 1;
+        memcpy(buf, line, n);
+        while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) --n;
+        buf[n] = 0;
+        ESP_LOGW(kTag, "%s", buf);
+    };
+
     // Plan B gain gate, boot half: registers 21/22 of every driven servo
     // against main/servo_gains.h. Reads only. A mismatch (or a servo that
     // does not answer -- e.g. the pack is not connected yet) is logged here
@@ -280,21 +297,17 @@ extern "C" void app_main(void) {
     // a silent servo here would put a false kRefusedGains on the beacon. The check
     // that counts is the arm's, which runs with the rail up.
     bool gains_ok = true;
-    if constexpr (!rail::kFitted) {
-        gains_ok = cli::bootGainCheck([](const char* line) {
-            char buf[160];
-            size_t n = strlen(line);
-            if (n >= sizeof buf) n = sizeof buf - 1;
-            memcpy(buf, line, n);
-            while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) --n;
-            buf[n] = 0;
-            ESP_LOGW(kTag, "%s", buf);
-        });
-    }
+    if constexpr (!rail::kFitted) gains_ok = cli::bootGainCheck(warn);
 
     ESP_LOGI(kTag, "cal: %s, %d of %d bus servos fitted", cal_how,
              fittedBusJoints(calibration(), nullptr, nullptr),
              obs::kNumBusJoints);
+    // A restored or migrated calibration is used as stored; one whose joint
+    // crosses the encoder's seam (cal_guard.h) is named here.
+    if (!cli::bootCalCheck(warn)) {
+        ESP_LOGW(kTag, "cal: `home` and `run` will REFUSE until the joint(s) above are "
+                 "re-zeroed (`middle`, `cal zero`, `cal save`)");
+    }
     if constexpr (rail::kFitted) {
         ESP_LOGI(kTag, "power lite: rail off; gains are checked at the arm, with the rail up");
     } else {
