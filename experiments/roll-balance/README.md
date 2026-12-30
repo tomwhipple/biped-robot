@@ -680,6 +680,15 @@ python experiments/roll-balance/track_host.py --T 3.4 --dir back --steps 8 --ahe
 python experiments/roll-balance/track_host.py --T 4 --dir sideR --steps 6 --ahead 1 --ankle-learn on --ankle-seed 2,2 --live --note "sideR4 learn from 2"
 ```
 
+## The torso v9 body needs its own amplitude (`track_gait_v9.py`, #362)
+
+Every amplitude, seed and prediction in this file is for the legs-only robot. On the full v9 body the amplitude 1.3 falls
+outward in the first weight shift in simulation. Its settings, margins and limits are in
+[the record](../../docs/design-v6/2026-12-30-track-gait-v9.md). `sil_gait.run(body="v9")` runs the gait on that body with
+the arms folded; `track_gait_v9.py` sweeps settings over a robustness set and replays the November walks. The prediction
+`track_host.py` prints, and its static requirement of 1.3, are still the legs-only ones: its pre-check warns about any
+amplitude the v9 body can use.
+
 ## The inset sole: a plant term for the robot's narrow single-support window (2026-11-12 night)
 
 The SIL holds single support down to a shift of ~0.5 × 62 mm. The robot tips inward below ~1.25-1.30 on both
