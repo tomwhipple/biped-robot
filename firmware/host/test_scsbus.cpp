@@ -430,7 +430,7 @@ void testSyncReadDeadlineIsPerBurst() {
 // flag left over from the last one would pass an old position off as fresh.
 void testSyncReadClearsOkWhateverTheStatus() {
     const uint8_t ids[kMaxServos] = {1, 2,  3,  4,  5,  6,  7,  8,
-                                     9, 10, 11, 12, 13, 14, 15, 16};
+                                     9, 10, 11, 12, 13, 14, 15, 16, 17};
     Feedback fb[kMaxServos + 1];
     bool ok[kMaxServos + 1];
 
@@ -457,6 +457,32 @@ void testSyncReadClearsOkWhateverTheStatus() {
     CHECK_EQ(static_cast<int>(bus.syncReadFeedback(many, kMaxServos + 1, fb, ok)),
              static_cast<int>(Status::kBadArg));
     for (size_t i = 0; i < kMaxServos + 1; ++i) CHECK(!ok[i]);
+}
+
+// The robot has 17 servos: 12 in the legs, the neck, two in each arm. With room for 16 in a packet,
+// fitting the last one made every sync read and sync write of the robot a kBadArg.
+void testTheWholeRobotFitsOneCall() {
+    constexpr size_t kAll = 17;
+    const uint8_t ids[kAll] = {9, 51, 2, 3, 4, 12, 10, 52, 6, 7, 8, 11, 13, 14, 15, 16, 17};
+    FakePort p;
+    Bus bus(p);
+    for (uint8_t id : ids) queueFeedback(p, id);
+    Feedback fb[kAll];
+    bool ok[kAll] = {};
+    CHECK_EQ(static_cast<int>(bus.syncReadFeedback(ids, kAll, fb, ok)), static_cast<int>(Status::kOk));
+    for (bool answered : ok) CHECK(answered);
+
+    int32_t steps[kAll];
+    uint16_t speeds[kAll];
+    std::fill(steps, steps + kAll, 2048);
+    std::fill(speeds, speeds + kAll, uint16_t{600});
+    for (int with_speeds = 0; with_speeds < 2; ++with_speeds) {
+        p.tx.clear();
+        const Status st = with_speeds ? bus.syncWritePositions(ids, steps, speeds, kAll, 0)
+                                      : bus.syncWritePositions(ids, steps, kAll, 0, 600, 0);
+        CHECK_EQ(static_cast<int>(st), static_cast<int>(Status::kOk));
+        CHECK_EQ(p.tx.size(), 8u + kAll * 8u);      // envelope, then ID + 7 bytes each
+    }
 }
 
 void testBusErrorFlagsSurface() {
@@ -778,6 +804,7 @@ int main() {
     testSyncReadStopsAtTheLastListedServo();
     testSyncReadDeadlineIsPerBurst();
     testSyncReadClearsOkWhateverTheStatus();
+    testTheWholeRobotFitsOneCall();
     testBusErrorFlagsSurface();
     testTxFailureIsReported();
     testGainWriteHappyPath();
