@@ -9,7 +9,7 @@ tools' `--help`, without a robot.
 | [0](#0-the-power-board-while-the-torso-is-open) | power board, protection board, pack | the torso still open | none |
 | [1](#1-calibration-the-v9-bench-script) | calibration, IMU, signs, arms, neck: [the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md) | 0 | `main` |
 | [2](#2-power-stops-and-the-17-servo-bus) | power, stops and the 17-servo bus | 1 | none |
-| [3](#3-the-first-march-the-new-baseline) | the first march: the new baseline | 2, and a simulator run on the v9 body | none |
+| [3](#3-the-first-march-the-new-baseline) | the first march: the new baseline | 2 | none |
 | [4](#4-the-115-ms-stall) | the 115 ms stall: A/B, then PR #355, then PR #360 | 3 | #355, #360 |
 | [5](#5-the-first-get-up) | the first get-up, profile `v6ar` | 1 and 2 | `v6ar`: **ask Tom** |
 
@@ -72,23 +72,23 @@ Pass: `Hash of data verified` three times. Start the bridge, then: `stat` names 
    they are, they would remove the checks that stop `home` and `run` on a wrong calibration.
    `git log --oneline origin/<branch>..origin/main -- firmware link` must print nothing for `fw/cli-no-stall-297` and
    `fw/posetick-task-297`.
-2. Run session 3's gait in simulation on the v9 body, and pick `--amp` and `--seed` from it. **Without this number there
-   is no session 3** (AGENTS.md: a dynamic test needs a stated margin). `sil_gait.py`, and the prediction that
-   `track_host.py` prints, are for the legs-only body.
-3. Make three checkouts:
+2. Make three checkouts:
    `git -C ~/code/robot worktree add --detach ~/code/robot-session origin/main`, the same for `~/code/robot-s355`
    (`origin/fw/cli-no-stall-297`) and `~/code/robot-s360` (`origin/fw/posetick-task-297`). In each:
    `ln -s ../robot/.venv .venv`, then `make firmware POWER_LITE=1`. Note each image's `sha256sum`.
-4. Print the v9 tags and prepare their config: [tools/vision](../tools/vision/README.md#get-up-and-walk-scoring-torso-v9).
-5. Start the flight collector, `tools/flight_session.sh start v9`, and the camera:
+3. Print the v9 tags and prepare their config: [tools/vision](../tools/vision/README.md#get-up-and-walk-scoring-torso-v9).
+4. Start the flight collector, `tools/flight_session.sh start v9`, and the camera:
    `setsid nohup $PY tools/vision/camd.py --source emeet --dir $CAMD >> ~/camd-emeet.log 2>&1 &`
 
 ```sh
 cd ~/code/robot-session; PY=.venv/bin/python; CAMD=~/cam-segments-emeet; CFG=<the v9 vision.json>
 W="$PY tools/wcli.py"                                      # one CLI line over Wi-Fi: $W stat
 TH="$PY experiments/roll-balance/track_host.py"
-G="--seed <L,R> --amp <L,R>"                               # from step 2, the same in every run
-FWD="--T 4 --ahead 1 --swing-tilt 3 --dir fwd --steps 8 --stride-mm 40"
+S="--seed 3,3 --ankle-ff 3,3 --h 0.012 --shift-s 2.0 --lower-s 0.5"
+G="$S --amp 0.75,0.75"
+T6="--T 6 --raise-s 2.2"                                   # 6.5 s a step
+T4="--T 4 --settle 0.3 --ss-s 2.2 --raise-s 1.5"           # 4.5 s a step
+FWD="$T4 --ahead 1 --swing-tilt 3 --dir fwd --steps 8 --stride-mm 40"
 [ -p /tmp/robot.fifo ] || mkfifo /tmp/robot.fifo           # the tether, in its own terminal:
 $PY tools/board_bridge.py /tmp/robot.fifo <log> --port /dev/ttyUSB0
 ```
@@ -143,7 +143,15 @@ legs-only body and must not be armed on this one.
 ## 3. The first march: the new baseline
 
 Hard board, carpet away, spotter ready. This gait has never run on this body: it is heavier and its weight sits higher.
-The runs of 2026-11-16 are **not** the reference; this session makes the new one.
+The runs of 2026-11-16 are **not** the reference; this session makes the new one. **Do not use their settings:** in
+simulation `--amp 1.3 --ankle-ff 2` drops this body outward in 34 of 34 cases. The settings above fell in 0 of 34
+([record](design-v6/2026-12-30-track-gait-v9.md)). `track_host.py` warns that the amplitude is under 1.3: expected here.
+
+- The fall to guard is **outward, over the stance foot**: Tom's hand goes on that side. Stop if the outward lean grows from
+  step to step.
+- The hip-roll zeros matter most: 2° of error is worth 0.2 of amplitude. If every right stance leans in by more than 6°,
+  check that foot (play in the ankle roll, sole, zero) and leave the gait alone.
+- Never walk forward with `--amp` under 0.75.
 
 **The run cycle**, for every march and walk:
 
@@ -158,9 +166,10 @@ The runs of 2026-11-16 are **not** the reference; this session makes the new one
 
 | step | line | go on if |
 |---|---|---|
-| 1 | `$TH $G --T 6 --dir march --steps 6 --live --note "v9 march T6"` | no stop, no gate hold, leans within the simulator's |
-| 2 | `$TH $G --T 4 --dir march --steps 6 --live --note "v9 march T4"`, twice | the same, and the two runs agree. **These are the baseline** |
-| 3 | `$TH $G --T 4 --dir fwd --steps 8 --stride-mm 20 --td-pause 0.3 --live --note "v9 fwd 20"` | the same |
+| 0 | `$TH $S --amp 0.65,0.65 $T6 --dir march --steps 2 --live --note "v9 march T6 k0.65"`, then `--steps 6`, then the same at `--amp 0.70,0.70` | no stop, no gate hold, leans within the simulator's |
+| 1 | `$TH $G $T6 --dir march --steps 6 --live --note "v9 march T6"` | the same |
+| 2 | `$TH $G $T4 --dir march --steps 6 --live --note "v9 march T4"`, twice | the same, and the two runs agree. **These are the baseline** |
+| 3 | `$TH $G $T4 --dir fwd --steps 8 --stride-mm 20 --td-pause 0.3 --live --note "v9 fwd 20"` | the same |
 | 4 | `$TH $G $FWD --td-pause 0.3 --live --note "v9 fwd 40"` | the same |
 
 Record per joint: loads and roll swing in single support, left against right, and the learned trims. If a step fails, stop
