@@ -633,6 +633,13 @@ def sil_check_spec(H, env):
               "the SIL column runs the compiled spec's", file=sys.stderr)
 
 
+def sil_shaper_hz(cfg):
+    """The shaper pole a run's config.json was trained at, Hz (the middle of a drawn band, as
+    walker_env takes it); 0 for a run trained without the shaper."""
+    lo, hi = float(cfg.get("fw_shaper_hz") or 0.0), cfg.get("fw_shaper_hz_max")
+    return lo if hi is None else 0.5 * (lo + float(hi))
+
+
 def sil_setup(run_name, run_dir, verbose=True, profile=None):
     """Import the SIL harness with its prerequisites satisfied.
 
@@ -700,8 +707,14 @@ def sil_setup(run_name, run_dir, verbose=True, profile=None):
 
     # the run's own clock, whichever header the library was compiled from
     with open(os.path.join(run_dir, "config.json")) as f:
-        gait_hz = deploy_gait_hz(json.load(f))
+        cfg = json.load(f)
+    gait_hz = deploy_gait_hz(cfg)
     lib = H.SilLib(lib_path, weights, cal_path, gait_hz=gait_hz)
+    # a run trained through the shaper deploys with `shape` at its trained pole (docs/training.md): the
+    # one walker_env grades at. Any other run keeps the firmware's boot value.
+    pole = sil_shaper_hz(cfg)
+    if pole:
+        lib.set_shaper(pole)
     info = dict(lib=os.path.relpath(lib_path, ROOT),
                 weights=os.path.relpath(weights, ROOT),
                 cal=os.path.relpath(cal_path, ROOT),
