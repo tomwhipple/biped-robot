@@ -1132,7 +1132,6 @@ void testWalkref() {
     sil_set_walkref(1);
     CHECK_EQ(sil_init(nullptr, nom.c_str(), 0.0f), 0);
     SilSensors in{};
-    const obs::Calibration cal = nominalCal();
     float pose[walkref::kNumLeg];
     walkref::standPose(pose);
     for (int b = 0; b < obs::kNumBusJoints; ++b) in.pos_ticks[b] = 2048;
@@ -1142,6 +1141,7 @@ void testWalkref() {
     SilTargets out{};
     float st[20];
     if constexpr (walkref::kFitted) {
+        const obs::Calibration cal = nominalCal();
         for (int j = 0; j < obs::kNumJoints; ++j) {
             in.pos_ticks[slotOf(j)] = static_cast<uint16_t>(obs::angleToSteps(j, pose[j], cal));
         }
