@@ -112,16 +112,10 @@ before step 1 passes.
 
 ## 1. Calibration: the v9 bench script
 
-Follow [the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md). It is the only source for its steps. Three things
-it does not say:
-
-1. **Flash the power-lite image**, `~/code/robot-session/build/firmware-powerlite`. The page it links to for flashing
-   builds the default image, on which its `rail on` does not exist.
-2. **`fall autohome off` on the tether after every boot**, before anything else; `fall` must then say `autohome OFF`.
-   With the old IMU mount an upright robot reads as fallen. Once the new mount is typed in and the robot is held upright
-   and still for 1 s, the firmware would switch the servos on and `home` by itself, on zeros that are not yet valid, with
-   Tom's hands on the legs.
-3. **After its step 3, with the robot upright: `fall clear`.** Until then `move` and `pose` are refused as `FALLEN`.
+Follow [the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md). It is the only source for its steps. The image is
+`~/code/robot-session/build/firmware-powerlite`. The one rule that must not slip: **`fall autohome off` on the tether after
+every boot**, before anything else. Without it the robot homes itself on zeros that are not yet valid, with Tom's hands on
+the legs (the script says how).
 
 Do not type the shoulder rows 1877 and 2219 from [servo-map.md §3.2](servo-map.md#32-direction-signs): they belong to the
 old horn position.
