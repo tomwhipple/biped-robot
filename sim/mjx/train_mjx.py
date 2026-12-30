@@ -561,6 +561,11 @@ def make_parser():
     p.add_argument("--w-qacc", type=float, default=None,
                    help="weight on sum qdd^2 of the servo DOFs, qdd = the tick's mean joint "
                         "acceleration in rad/s^2 (default 0)")
+    p.add_argument("--w-overload", type=float, default=None,
+                   help="price servo load above --overload-soft (env_mjx w_overload): the duty the "
+                        "STS3215's overload protection compares, |tau / stall + qd / w0| (#365)")
+    p.add_argument("--overload-soft", type=float, default=None, metavar="FRAC",
+                   help="the load above which --w-overload charges (default 0.7; the servo trips at 0.8)")
     p.add_argument("--w-joint-speed", type=float, default=None,
                    help="weight on sum max(|qd| - soft, 0)^2 over the servo DOFs, rad/s (default 0): "
                         "a soft speed cost, trading against the gait; see env_mjx")
@@ -1569,6 +1574,10 @@ def build_env_kw(args):
         env_kw["w_residual"] = args.w_residual
     if getattr(args, "w_qacc", None) is not None:
         env_kw["w_qacc"] = args.w_qacc
+    if getattr(args, "w_overload", None) is not None:
+        env_kw["w_overload"] = args.w_overload
+    if getattr(args, "overload_soft", None) is not None:
+        env_kw["overload_soft"] = args.overload_soft
     if getattr(args, "w_joint_speed", None) is not None:
         env_kw["w_joint_speed"] = args.w_joint_speed
     if getattr(args, "joint_speed_soft", None) is not None:

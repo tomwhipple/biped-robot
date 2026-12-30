@@ -612,6 +612,13 @@ class BimoMJXEnv:
         # against the gait instead of removing it. joint_speed_soft_dps is in deg/s.
         w_joint_speed: float = 0.0,
         joint_speed_soft_dps: float = 120.0,
+        # -w sum (max(load - soft, 0) / (1 - soft))^2 over every servo, load = |tau / stall + qd / w0|
+        # with the episode's own stall and no-load speed: the PWM duty the STS3215's overload
+        # protection compares (> 80 % for 2 s drops the servo to 20 %, sts_servo_model.STSProtection).
+        # No other term prices one servo held near its limit (#365, 2026-12-30: the v9 get-up's hip
+        # pitch would trip in 6-7 of 16 at 0.23 ohm). Supply sag is not in the load. 0 = off
+        w_overload: float = 0.0,
+        overload_soft: float = 0.7,
         w_qacc: float = 0.0,           # -w sum qdd^2 over the servo DOFs, qdd = the tick's
         # mean joint acceleration (qd_end - qd_start) / control_dt, rad/s^2 -- stand and walk
         yaw_kick_range=None,           # (lo, hi) rad/s: extra body yaw rate kicks while a move is commanded
@@ -1679,6 +1686,11 @@ class BimoMJXEnv:
         self.w_qacc = float(w_qacc)
         self.w_joint_speed = float(w_joint_speed)
         self._joint_speed_soft = float(np.radians(joint_speed_soft_dps))
+        if not float(w_overload) >= 0.0 or not 0.0 <= float(overload_soft) < 1.0:
+            raise ValueError(f"w_overload {w_overload!r} / overload_soft {overload_soft!r}: "
+                             "want >= 0 and 0 <= soft < 1")
+        self.w_overload = float(w_overload)
+        self._overload_soft = float(overload_soft)
         self.yaw_kick_range = None if yaw_kick_range is None else tuple(float(x) for x in yaw_kick_range)
         self.yaw_kick_prob = float(yaw_kick_prob)
         self.w_gyro_hinge = float(w_gyro_hinge)
@@ -4177,6 +4189,10 @@ class BimoMJXEnv:
                   - self.w_qacc * qacc_sq
                   - self.w_joint_speed * joint_speed_over
                   - self.w_power * power_w)
+        if self.w_overload:
+            load = jp.abs(tau / stall + qd_j / w0)
+            reward -= self.w_overload * jp.sum(
+                (jp.maximum(load - self._overload_soft, 0.0) / (1.0 - self._overload_soft)) ** 2)
         if self.w_residual:
             # the price of leaving the reference (walk_ref_residual: action 0 is the reference)
             reward -= self.w_residual * jp.mean(action ** 2)
