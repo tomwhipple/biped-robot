@@ -39,7 +39,7 @@
 // SIM's number). Past 45 deg on hardware the torso is going over, and torque
 // held from there to 66 deg only drives the joints into the floor for longer;
 // 45 deg limps the robot 21 deg sooner. (A get-up policy, which works lying
-// down, will need its own rule when it is deployed.) The 200 ms debounce is
+// down, has its own rule until it stands: getup/getup.h.) The 200 ms debounce is
 // the old one, unchanged, so a footfall transient still cannot trip it.
 // Why tighter on the bench: scripted motion never leans on purpose -- the
 // one-leg stands peak at the 12 deg balance abort -- so 30 deg is already

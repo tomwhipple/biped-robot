@@ -618,6 +618,15 @@ def sil_check_spec(H, env):
         m = re.search(key + r"\s*=\s*(true|false)", txt)
         if m and (m.group(1) == "true") != bool(getattr(env, attr, False)):
             soft.append(key)
+    # a residual on a recorded get-up is the run's own: the library must play that reference
+    rise = os.path.join(os.path.dirname(H.SPEC_H), "rise_ref.h")
+    want = float(getattr(env, "rise_ref_residual", 0.0) or 0.0)
+    text = open(rise).read() if "#define OBS_RISE_REF" in txt else ""
+    m = re.search(r"kRiseResidual = ([^;f]+)f;", text)
+    got = float(m.group(1)) if m else 0.0
+    if abs(got - want) > 1e-6 or (want and f"(sim/{os.path.basename(env.rise_ref_npz)})" not in text):
+        raise SystemExit(f"[sil] the compiled policy plays a get-up reference with residual {got:g} rad, "
+                         f"this run {want:g} rad ({env.rise_ref_npz}): deploy the run to a profile first")
     if soft:
         print(f"[sil] WARNING: {', '.join(soft)} in "
               f"{os.path.relpath(H.SPEC_H, ROOT)} differ from this run's: "

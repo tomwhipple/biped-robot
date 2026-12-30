@@ -1,8 +1,8 @@
 """`make deploy` refuses a run the firmware cannot drive (#454).
 
 A run with rise_ref_residual or walk_ref_residual set trained as reference(t) + residual * action
-(sim/walker_env.py _action_to_ctrl); the firmware applies the full-range action map and plays no reference.
-The configs below carry the keys and values of robot_getup_x4k_s128r24an3 (the forward get-up) and
+(sim/walker_env.py _action_to_ctrl). The firmware plays that for a get-up with the hold contract
+(rise_ref_hold; components/getup); a walk's reference, or a get-up without the hold, it does not. The configs below carry the keys and values of robot_getup_x4k_s128r24an3 (the forward get-up) and
 robot_v9_walk_r7_labc_s128r24d1 (the R7 walk); the runs themselves are gitignored."""
 import json
 import os
@@ -20,7 +20,8 @@ GETUP = {"action_map": "full", "imu_obs": True, "xml_path": "bimo_biped_v6ar_mea
          "rise_ref_npz": "getup_ref_v6ar_fwd_supine.npz", "rise_ref_residual": 0.15, "rise_ref_hold": True}
 WALK = {"action_map": "full", "imu_obs": True, "xml_path": "bimo_biped_v6ar_meas_sole.xml",
         "walk_ref": "analytic3", "walk_ref_residual": 0.15, "walk_ref_residual_pitch": 0.05}
-RESIDUAL = [(GETUP, "rise_ref_residual"), (WALK, "walk_ref_residual")]
+RESIDUAL = [(dict(GETUP, rise_ref_hold=False), "rise_ref_residual"), (WALK, "walk_ref_residual"),
+            (dict(GETUP, **WALK), "walk_ref_residual")]
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +44,7 @@ def test_deploy_refuses_before_it_writes_anything(tmp_path, monkeypatch, cfg, ke
 
 
 @pytest.mark.parametrize("cfg", [
-    {}, {"rise_ref_residual": None, "walk_ref_residual": None}, {"rise_ref_residual": 0.0},
+    GETUP, {},{"rise_ref_residual": None, "walk_ref_residual": None}, {"rise_ref_residual": 0.0},
     # a tracked reference without the residual map: the action map is the firmware's
     {"rise_ref_npz": "getup_ref_v6ar.npz", "w_rise_ref": 8.0}])
 def test_other_runs_pass(cfg):
@@ -57,14 +58,14 @@ def test_every_deployed_run_passes():
 
 
 def _weights_header(tmp_path, sil_only):
-    """gen_policy_weights.py on the v6ar set's own net, its config given the get-up's residual."""
+    """gen_policy_weights.py on the v6ar set's own net, its config given the walk's residual."""
     pytest.importorskip("jax")
     run, _ = policy_profile.read_manifest()["v6ar"]
     files = policy_profile.files("v6ar")
     with open(os.path.join(policy_profile.run_inputs(run), "config.json")) as f:
         cfg = json.load(f)
     cfg.pop("test_net", None)               # it alone would make the header a placeholder
-    cfg["rise_ref_residual"] = GETUP["rise_ref_residual"]
+    cfg["walk_ref_residual"] = WALK["walk_ref_residual"]
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     # its two outputs go to tmp_path, not into build/policy/v6ar/
     code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import policy_profile as P; "
@@ -84,7 +85,7 @@ def _weights_header(tmp_path, sil_only):
 
 def test_weights_header_is_refused_or_cannot_arm(tmp_path):
     p, header = _weights_header(tmp_path, sil_only=False)
-    assert p.returncode != 0 and "rise_ref_residual" in p.stderr and not header.exists()
+    assert p.returncode != 0 and "walk_ref_residual" in p.stderr and not header.exists()
 
 
 def test_sil_only_header_is_a_placeholder(tmp_path):

@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "getup/deployed.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
 #include "obs/obs_spec.h"
@@ -1063,6 +1064,55 @@ void testErrors() {
     CHECK(sil_tick(&in, nullptr) != 0);
 }
 
+// -- 8. a get-up build: the reference plays, and what does not lie down is refused -------------
+void testGetup() {
+    const std::string nom = g_tmp_prefix + "cal_nominal.json";
+    CHECK_EQ(sil_init(nullptr, nom.c_str(), 0.0f), 0);
+    sil_set_shaper(0.0f);
+    sil_set_getup(1);
+    SilSensors in{};
+    for (int s = 0; s < obs::kNumBusJoints; ++s) in.pos_ticks[s] = 2048;
+    in.cmd[0] = 0.4f;                                  // the link's command: a get-up ignores it
+    SilTargets out{};
+    float st[4];
+    CHECK(sil_set_attitude(nullptr) != 0);
+    if (!getup::kFitted) {
+        CHECK_EQ(sil_tick(&in, &out), 0);              // no reference: nothing changes
+        sil_getup_state(st);
+        CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_IDLE);
+        sil_set_shaper(obs::kShaperPoleHz);
+        return;
+    }
+    const obs::Calibration cal = nominalCal();
+    const float back[4] = {sqrtf(0.5f), 0.0f, -sqrtf(0.5f), 0.0f};
+    const float upright[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    CHECK(sil_tick(&in, &out) != 0);                   // no attitude: an error, not the plain map
+    const getup::Reference& r = getup::kReference;
+    for (int k = 0; k < 40; ++k) {
+        CHECK_EQ(sil_set_attitude(back), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        CHECK_NEAR(out.obs[obs::kOffCmd], policy::isFrozen(obs::kOffCmd) ? policy::kNormMean[obs::kOffCmd] : 0.0f, 0.0);
+        CHECK_NEAR(out.obs[obs::kOffCmd + getup::kPhaseCmd],
+                   static_cast<float>(k) / static_cast<float>(r.frames), 1e-6);
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            float want = r.q[k * r.joints + j] + r.residual * out.action[j];
+            want = fminf(fmaxf(want, obs::kJointLo[j]), obs::kJointHi[j]);
+            CHECK_EQ(out.goal_ticks[slotOf(j)], obs::angleToSteps(j, want, cal));
+        }
+    }
+    sil_getup_state(st);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_RUNNING);
+    sil_reset();
+    for (int k = 0; k < 3; ++k) {
+        CHECK_EQ(sil_set_attitude(upright), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(out.goal_ticks[b], 2048);
+    }
+    sil_getup_state(st);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_REFUSED);
+    sil_set_shaper(obs::kShaperPoleHz);
+}
+
 void cleanup() {
     const char* names[] = {"cal_nominal.json", "cal_perturbed.json",
                            "cal_bad.json",     "cal_bus.json", "net.silw",
@@ -1079,6 +1129,9 @@ int main(int argc, char** argv) {
     // way the fixtures land beside the binary's working directory.
     if (argc > 1) g_tmp_prefix = std::string(argv[1]) + "/" + g_tmp_prefix;
 
+    // These pin the layers under a get-up's reference; the get-up itself: testGetup, and on the
+    // plant sim/sil/test_sil_getup.py.
+    sil_set_getup(0);
     testTickRoundTrip();
     testServoPermutationEndToEnd();
     testExportedWeights();
@@ -1090,6 +1143,7 @@ int main(int argc, char** argv) {
     testSpec();
     testBusSlots();
     testErrors();
+    testGetup();
     cleanup();
     return testutil::report("sil");
 }

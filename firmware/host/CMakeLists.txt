@@ -58,6 +58,7 @@ include_directories(
     ${COMPONENTS}/battguard/include
     ${COMPONENTS}/fallguard/include
     ${COMPONENTS}/flailguard/include
+    ${COMPONENTS}/getup/include
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
     ${COMPONENTS}/legodom/include
@@ -131,6 +132,8 @@ bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cp
 
 bimo_test(test_flailguard test_flailguard.cpp ${COMPONENTS}/flailguard/flailguard.cpp)
 
+bimo_test(test_getup test_getup.cpp ${COMPONENTS}/getup/getup.cpp ${COMPONENTS}/imu/imu.cpp)
+
 bimo_test(test_railguard test_railguard.cpp ${COMPONENTS}/railguard/railguard.cpp)
 
 bimo_test(test_cmdslew test_cmdslew.cpp ${COMPONENTS}/cmdslew/cmdslew.cpp)
@@ -180,7 +183,11 @@ set(SIL_DEPS ${COMPONENTS}/obs/assembler.cpp
              ${COMPONENTS}/gaitplay/track.cpp
              ${COMPONENTS}/gaitplay/lift_gate.cpp
              ${COMPONENTS}/linkproto/protocol.cpp
-             ${COMPONENTS}/linkproto/leg_pose.cpp)
+             ${COMPONENTS}/linkproto/leg_pose.cpp
+             ${COMPONENTS}/imu/imu.cpp
+             ${COMPONENTS}/getup/getup.cpp
+             ${COMPONENTS}/fallguard/fallguard.cpp
+             ${COMPONENTS}/flailguard/flailguard.cpp)
 
 bimo_test(test_sil test_sil.cpp ${SIL_SRC} ${SIL_DEPS})
 bimo_test(test_sil_golden test_sil_golden.cpp

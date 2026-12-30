@@ -72,6 +72,14 @@ extern std::atomic<uint32_t> g_link_home_edges;
 extern std::atomic<uint32_t> g_armed_falls;
 extern std::atomic<float> g_armed_fall_tilt_deg;
 
+// -- a get-up's milestones (getup::kFitted builds) --------------------------
+// ctrl stores a getup::Event, or kGetupRefused for an arm that did not find the robot lying as a
+// trained start does, then bumps the counter; housekeeping (cli.cpp fallTick) logs it.
+constexpr uint8_t kGetupRefused = 0xFF;
+extern std::atomic<uint32_t> g_getup_notes;
+extern std::atomic<uint8_t> g_getup_note;
+extern std::atomic<float> g_getup_off_deg;
+
 // -- armed-loop HOLDS: the flail guard and the soft operator stop -----------
 // ctrl's flail guard (components/flailguard) -- or a soft operator stop
 // (linkproto::kFlagStop without kFlagEstop) -- stops the policy, freezes every

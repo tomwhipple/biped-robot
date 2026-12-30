@@ -156,6 +156,31 @@ int sil_limit_trace(float vmax_deg_s, float amax_deg_s2, float jmax_deg_s3,
 // 1 freeze, 2 coast to stand_phase (rad). See obs::StandClock.
 void sil_set_stand_clock(int mode, float stand_phase);
 
+// A get-up around a recorded reference (components/getup; sil_spec "getup" says whether this build
+// has one). ctrl_task's whole get-up runs in sil_tick: the start from the attitude, the reference and
+// the phase (SilSensors.cmd and .up are not used), the get-up guard, and once up the fall and flail
+// guards. The attitude (wxyz, torso -> world) is set before every tick; a tick without one is an
+// error. After a refusal or a trip every goal is the present position and the caller cuts torque, as
+// the robot does. sil_reset starts afresh.
+//   sil_set_getup    0: the plain action map, for checks of the layers under it. On at load; sil_init
+//                    keeps it.
+//   sil_set_ramp     1: ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)
+//   sil_getup_state  out4: SilGetup, the angle to the reference (deg), the frame, the flail trip
+enum SilGetup {
+    SIL_GETUP_IDLE = 0,
+    SIL_GETUP_RUNNING = 1,
+    SIL_GETUP_STOOD = 2,
+    SIL_GETUP_REFUSED = 3,         // not lying on its back or front
+    SIL_GETUP_OFF_REFERENCE = 4,
+    SIL_GETUP_NOT_UP = 5,
+    SIL_GETUP_FELL = 6,            // after standing: the fall guard
+    SIL_GETUP_FLAIL = 7            // after the reference's end: the flail guard
+};
+int sil_set_attitude(const float* quat);
+void sil_set_getup(int on);
+void sil_set_ramp(int on);
+void sil_getup_state(float* out4);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif

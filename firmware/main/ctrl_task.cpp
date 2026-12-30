@@ -22,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gaitplay/track.h"
+#include "getup/deployed.h"
 #include "imu_sampler.h"
 #include "leg_odom.h"
 #include "linkproto/watchdog.h"
@@ -148,6 +149,16 @@ bool g_ramp_held = false;             // g_ramp_hold captured yet?
 // limits (fallguard.h: tilt past 45 deg for 200 ms). The bench path runs the
 // same module (cli.cpp fallTick) and takes this latch over after the disarm.
 fallguard::Detector g_fall;
+
+// A get-up policy trained around a recorded reference (components/getup; getup::kFitted, only such a
+// build): the reference, the phase, the start's heading, and the guard that stands in for the fall
+// guard until the robot is up. Starts at every torque engage, stops on every limp tick.
+getup::Player g_getup;
+void getupNote(uint8_t what) {
+    g_getup_note.store(what);
+    g_getup_off_deg.store(g_getup.offDeg());
+    g_getup_notes.fetch_add(1);      // housekeeping says it
+}
 
 // Flail guard (loop-owned; components/flailguard has the criteria, the
 // limits and the recording they were tuned on). It judges the POLICY every
@@ -474,6 +485,7 @@ void ctrlTask(void*) {
             // clear (and a disarm + arm the wireless one), and the operator
             // doing it is looking at the robot.
             g_fall.clear();
+            g_getup.stop();
             // ... and a fresh flail guard: every filter, run and the latch.
             g_flail.reset();
             g_walkrec.reset();
@@ -635,10 +647,25 @@ void ctrlTask(void*) {
         // is deliberate: a fresh wireless ARM edge or a tethered `run`, both of
         // which pass through the arm handover above, where the latch resets
         // (user directive 2026-08-31).
+        //
+        // A get-up build works lying down: until it stands, its own guard judges it against its
+        // reference (getup.h) and a failed get-up ends exactly as a fall does.
         if (!g_fall.fallen()) {
             const uint32_t now_ms32 = static_cast<uint32_t>(t0 / 1000);
-            if (g_fall.update(fallguard::Motion::kPolicy, s.valid, s.up, s.gyro, now_ms32) ==
-                fallguard::Event::kFell) {
+            bool fell = false;
+            if constexpr (getup::kFitted) {
+                const getup::Event ge = g_getup.sense(s.valid, s.quat, static_cast<uint32_t>(kTickUs / 1000));
+                if (ge != getup::Event::kNone) getupNote(static_cast<uint8_t>(ge));
+                if (ge == getup::Event::kOffReference || ge == getup::Event::kNotUp) {
+                    g_fall.latch(fallguard::Motion::kPolicy, fallguard::tiltDeg(s.up));
+                    fell = true;
+                }
+            }
+            if (!getup::kFitted || g_getup.stood()) {
+                fell = g_fall.update(fallguard::Motion::kPolicy, s.valid, s.up, s.gyro, now_ms32) ==
+                       fallguard::Event::kFell;
+            }
+            if (fell) {
                 g_arm_result.store(static_cast<uint8_t>(
                     linkproto::ArmResult::kDisarmedFall));
                 g_armed_fall_tilt_deg.store(g_fall.fallTiltDeg());
@@ -711,6 +738,15 @@ void ctrlTask(void*) {
             // slew still holding the pre-limp walk would hand the policy that walk while the
             // operator commands a stand. A no-op with the slew off.
             g_cmd_slew.reset();
+            // A get-up does not resume where it was cut: the next engage starts one afresh, from
+            // however the robot then lies.
+            if constexpr (getup::kFitted) {
+                g_getup.stop();
+                memset(g_prev_action, 0, sizeof g_prev_action);
+                g_primed = false;
+                g_ramp_ticks = 0;
+                g_ramp_held = false;
+            }
             // Power lite: limp means the rail goes, and that ends the run. Coming
             // back from RELAX or a link E-stop would mean re-powering by itself, and
             // the servos would come up reset; so the way back is a fresh arm. The
@@ -727,6 +763,21 @@ void ctrlTask(void*) {
             publish(rep_state, faults, s.up, vbat_dv,
                     static_cast<uint32_t>(esp_timer_get_time() - t0));
             continue;
+        }
+        // A get-up starts lying on the back or the front, as trained; from anywhere else the run ends
+        // here, before any torque.
+        if constexpr (getup::kFitted) {
+            if (!g_getup.running() &&
+                (!s.valid || g_getup.begin(getup::kReference, s.quat) == getup::Start::kNone)) {
+                getupNote(kGetupRefused);
+                releaseAll();
+                g_arm_result.store(static_cast<uint8_t>(linkproto::ArmResult::kDisarmedStop));
+                g_mode_request.store(Mode::kBench);
+                recordFlight(t0, t_read0, t_read1, rep_state, s, 0, nullptr, vbat_dv);
+                publish(rep_state, faults, s.up, vbat_dv,
+                        static_cast<uint32_t>(esp_timer_get_time() - t0));
+                continue;
+            }
         }
         if (!g_torque_on) engageAll();
 
@@ -762,6 +813,13 @@ void ctrlTask(void*) {
         if (obs::kNumCmd > 4) in.cmd[4] = g_batt.latched() ? 0.0f : cmd7[4];
         if (obs::kNumCmd > 5) in.cmd[5] = g_batt.latched() ? 0.0f : cmd7[5];
         if (obs::kNumCmd > 6) in.cmd[6] = g_batt.latched() ? 0.0f : cmd7[6];
+        // A get-up is trained at the stand command and makes its own phase (below): nothing the
+        // link commands but the crouch channel gets through.
+        if constexpr (getup::kFitted) {
+            for (int i = 0; i < obs::kNumCmd; ++i) {
+                if (i != 3) in.cmd[i] = 0.0f;
+            }
+        }
         // Frozen command channels (policy/mlp.h pinFrozen; docs/sil-harness.md
         // finding 2): a channel the deployed run never saw move -- e.g. the
         // crouch of a run trained at crouch 1 only, or lift/foot on a walk
@@ -822,6 +880,10 @@ void ctrlTask(void*) {
         memcpy(in.q, g_q, sizeof g_q);
         memcpy(in.dq, g_dq, sizeof g_dq);
         memcpy(in.up, s.up, sizeof in.up);
+        if constexpr (getup::kFitted) {
+            g_getup.up(s.quat, in.up);       // in the trained start's heading (getup.h)
+            in.cmd[getup::kPhaseCmd] = g_getup.phase();
+        }
         memcpy(in.gyro, s.gyro, sizeof in.gyro);
         {
             const uint32_t fz = g_obs_freeze.load();
@@ -849,7 +911,11 @@ void ctrlTask(void*) {
         memcpy(g_prev_action, g_action, sizeof g_prev_action);
 
         float angle[obs::kNumJoints];
-        obs::actionToAngles(g_action, angle);
+        if constexpr (getup::kFitted) {
+            g_getup.target(g_action, angle);     // the reference plus the residual
+        } else {
+            obs::actionToAngles(g_action, angle);
+        }
         // The RAW targets, before the shaper and the ramp: the flail guard's
         // chatter criterion judges these (the shaper would hide it).
         float raw_angle[obs::kNumJoints];
@@ -937,13 +1003,16 @@ void ctrlTask(void*) {
         // running with its command taken to the stand, the guard pauses for
         // its grace window -- judging tilt alone (kGraceLimits) -- then judges
         // the stand from fresh filters on every criterion.
+        // A get-up is judged once it is up and its reference is over, against the pose it then holds
+        // (the reference's last frame).
+        const bool flail_judges = !getup::kFitted || (g_getup.stood() && g_getup.ended());
         if (g_flail_on.load() && g_walkrec.graceJustEnded()) g_flail.reset();
-        if (g_flail_on.load()) {
+        if (g_flail_on.load() && flail_judges) {
             flailguard::Input fin;
             fin.n = obs::kNumJoints;
             fin.target = angle;
             fin.raw = raw_angle;
-            fin.stand = obs::kJointDefault;
+            fin.stand = getup::kStand;       // kJointDefault, except for a get-up
             fin.pose_limit = g_flail_limit;
             // The plain stand: the same gate as the clock freeze above, plus
             // crouch at 1 and the foot offsets at 0 (all after pinFrozen).
@@ -953,7 +1022,7 @@ void ctrlTask(void*) {
             fin.stand_cmd = fabsf(vx) <= obs::kStandBand && fabsf(vy) <= obs::kStandBand &&
                             fabsf(wz) <= obs::kStandBand &&
                             fabsf(lift) < 0.5f && fabsf(cmd_at(3, 1.0f) - 1.0f) <= 0.05f &&
-                            fabsf(cmd_at(5, 0.0f)) <= 0.005f && fabsf(cmd_at(6, 0.0f)) <= 0.005f;
+                            (getup::kFitted || fabsf(cmd_at(5, 0.0f)) <= 0.005f) && fabsf(cmd_at(6, 0.0f)) <= 0.005f;
             fin.pose_armed = g_ramp_ticks >= kArmRampTicks;
             // The stop grace (flailguard.h, `flail stopgrace`; 0 = off, the boot state).
             fin.pose_grace_ms = g_flail_stop_grace_ms.load();
@@ -986,8 +1055,10 @@ void ctrlTask(void*) {
             }
         }
 
+        if constexpr (getup::kFitted) g_getup.advance();
+
         for (int i = 0; i < obs::kNumJoints; ++i) {
-            g_target_steps[i] = obs::angleToSteps(i, angle[i], g_cal);
+            g_target_steps[i] =obs::angleToSteps(i, angle[i], g_cal);
             // g_fb[b].position holds the last reply from that servo; a joint
             // that has never answered reads 0, the error saturates and the
             // speed clamps to max -- exactly the legacy behaviour.

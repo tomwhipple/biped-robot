@@ -3826,8 +3826,20 @@ class BimoWalkerEnv(gym.Env):
         self._rs_s, self._rs_deliv = _rs.step(self._rs, self._rs_tab, self._rs_s,
                                               np.asarray(self.data.qpos[:7], dtype=np.float64), n01, u01)
 
+    # one step's servo goals from the firmware itself (set_firmware_goal), else None
+    _fw_goal = None
+
+    def set_firmware_goal(self, goal_rad, speed_rad_s):
+        """The next step() serves these goals -- one per actuated servo (_servo_names order), as the
+        firmware wrote them on the bus -- in place of everything this env does between the action and
+        the bus: the action map, a reference, the shaper, the trim, the limiter and the tick rounding.
+        speed_rad_s: the goal speeds of the same write, used where the env models them
+        (goal_speed_slew). The SIL's direct path (sim/sil/harness.py)."""
+        self._fw_goal = (np.array(goal_rad, dtype=np.float64), np.array(speed_rad_s, dtype=np.float64))
+
     def step(self, action):
         action = np.asarray(action, dtype=np.float32)
+        fw_goal, self._fw_goal = self._fw_goal, None
         if self._rs is not None:
             self._range_tick()
         if self._wr_K is not None:
@@ -3863,6 +3875,8 @@ class BimoWalkerEnv(gym.Env):
             target, self._lim_vel = self._lim(target)
         if (self.fw_shaper_hz > 0.0 or self.fw_limit is not None) and self.quantize_ticks:
             target = self._quant_angle(target)
+        if fw_goal is not None:
+            target = fw_goal[0]
         goal_written = target          # what the SYNC WRITE carries (goal_speed_slew's goal)
         dvec = (self._act_delay_vec if self._adt_lo is None
                 else self._act_delay_vec + self._act_delay_type)
@@ -3896,7 +3910,8 @@ class BimoWalkerEnv(gym.Env):
                 self._lag_y[1] += k * (self._lag_y[0] - self._lag_y[1])
                 self._lag_y[2] += k * (self._lag_y[1] - self._lag_y[2])
             target = self._lag_y[2].copy()
-        if self.quantize_ticks and not (self.fw_shaper_hz > 0.0 or self.fw_limit is not None):
+        if (self.quantize_ticks and fw_goal is None
+                and not (self.fw_shaper_hz > 0.0 or self.fw_limit is not None)):
             # the firmware writes INTEGER goal ticks (SYNC WRITE), so the
             # servo never sees the float target -- quantize before the
             # actuator path (latency buffer, PD, backlash) touches it
@@ -3959,6 +3974,8 @@ class BimoWalkerEnv(gym.Env):
                     v_goal = v_lim
                 else:
                     v_goal[self._pi] = v_lim[self._pi]
+            if fw_goal is not None:
+                v_goal = fw_goal[1]
             # where the slewed set point ends this tick (the next tick ramps on from there)
             t_end = (self.n_substeps - lat_k) * self.sim_dt
             served_end = self._last_target + np.clip(target - self._last_target,

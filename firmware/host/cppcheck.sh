@@ -37,6 +37,7 @@ cppcheck --inline-suppr \
     -I"$ROOT/firmware/components/balance/include" \
     -I"$ROOT/firmware/components/fallguard/include" \
     -I"$ROOT/firmware/components/flailguard/include" \
+    -I"$ROOT/firmware/components/getup/include" \
     -I"$ROOT/firmware/components/railguard/include" \
     -I"$ROOT/firmware/components/walkref/include" \
     -I"$ROOT/link" \

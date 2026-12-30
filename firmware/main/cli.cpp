@@ -15,6 +15,7 @@
 #include "flailguard/heading_hold.h"
 #include "gaitplay/lift_gate.h"
 #include "gaitplay/track.h"
+#include "getup/deployed.h"
 #include "linkproto/framing.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
@@ -1905,7 +1906,27 @@ static void fallClear(const char* why) {
     fallEvent(m, fallguard::Event::kCleared, why);
 }
 
+// What the armed loop's get-up did (shared.h g_getup_notes).
+static void getupTick(Sink out) {
+    static uint32_t s_seen = 0;
+    const uint32_t n = robot::g_getup_notes.load();
+    if (n == s_seen) return;
+    s_seen = n;
+    const uint8_t what = robot::g_getup_note.load();
+    char msg[112];
+    if (what == robot::kGetupRefused) {
+        snprintf(msg, sizeof msg, "GET-UP refused: not lying on its back or front (or no IMU); disarmed, no torque");
+    } else {
+        snprintf(msg, sizeof msg, "GET-UP: %s (%.0f deg from the reference)",
+                 getup::eventName(static_cast<getup::Event>(what)),
+                 static_cast<double>(robot::g_getup_off_deg.load()));
+    }
+    fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kNone, msg);
+    say(out, "%s\r\n", msg);
+}
+
 void fallTickImpl(Sink out) {
+    if constexpr (getup::kFitted) getupTick(out);
     // The armed loop's falls first: they arrive while ctrl may still own the
     // bus, so this only LATCHES (ctrl has already released torque) -- the
     // pick-up below runs once the loop is benched.

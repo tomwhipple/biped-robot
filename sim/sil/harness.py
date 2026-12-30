@@ -537,6 +537,11 @@ def default_weights(run=DEFAULT_RUN):
     return os.path.join(WEIGHTS_DIR, f"{run}.silw")
 
 
+# sil.h SilGetup, in order; the ones after "stood" are limp
+GETUP_STATES = ("idle", "running", "stood", "refused", "off_reference", "not_up", "fell", "flail")
+GETUP_LIMP = GETUP_STATES[3:]
+
+
 class SilLib:
     """ctypes binding + the ABI probe."""
 
@@ -572,6 +577,16 @@ class SilLib:
             self.has_limiter = True
         except AttributeError:
             self.has_limiter = False
+        # A build whose policy corrects a recorded get-up (sil_spec "getup"; components/getup).
+        self.getup = json.loads(self.spec_string()).get("getup")
+        self.lib.sil_set_attitude.argtypes = [ctypes.POINTER(ctypes.c_float)]
+        self.lib.sil_set_attitude.restype = ctypes.c_int
+        self.lib.sil_set_getup.argtypes = [ctypes.c_int]
+        self.lib.sil_set_getup.restype = None
+        self.lib.sil_set_ramp.argtypes = [ctypes.c_int]
+        self.lib.sil_set_ramp.restype = None
+        self.lib.sil_getup_state.argtypes = [ctypes.POINTER(ctypes.c_float)]
+        self.lib.sil_getup_state.restype = None
         rc = self.lib.sil_init(weights.encode(), cal_path.encode(),
                                ctypes.c_float(gait_hz))
         if rc != 0:
@@ -640,6 +655,25 @@ class SilLib:
     def reset(self):
         self.lib.sil_reset()
 
+    # -- a get-up build (sil.h SilGetup) --------------------------------
+    def set_getup(self, on):
+        """Off: the plain action map, for checks of the layers under the get-up player."""
+        self.lib.sil_set_getup(int(bool(on)))
+
+    def set_ramp(self, on):
+        """ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)."""
+        self.lib.sil_set_ramp(int(bool(on)))
+
+    def set_attitude(self, quat):
+        """The fused attitude (wxyz, torso -> world) for the next tick."""
+        self.lib.sil_set_attitude((ctypes.c_float * 4)(*[float(v) for v in quat]))
+
+    def getup_state(self):
+        """(state name, angle to the reference in deg, reference frame, flail trip)"""
+        out = (ctypes.c_float * 4)()
+        self.lib.sil_getup_state(out)
+        return GETUP_STATES[int(out[0])], float(out[1]), int(out[2]), int(out[3])
+
     def tick_raw(self, sensors: SilSensors) -> SilTargets:
         out = SilTargets()
         rc = self.lib.sil_tick(ctypes.byref(sensors), ctypes.byref(out))
@@ -671,6 +705,8 @@ class SilLib:
         # restored afterwards; its own math is pinned by the C-side tests.
         shaper = self.shaper_spec() if self.has_shaper else None
         self.set_shaper(0.0)
+        if self.getup:
+            self.set_getup(False)       # the array order again needs the plain map
         # A distinct tick per BUS slot, well inside 0..4095 and
         # distinguishable under any calibration.  Everything below is
         # compared in the TICK domain so a non-uniform calibration cannot
@@ -734,6 +770,8 @@ class SilLib:
                 "explain this")
         if shaper and shaper.get("pole_hz"):
             self.set_shaper(float(shaper["pole_hz"]))   # back to as-deployed
+        if self.getup:
+            self.set_getup(True)
         self.reset()
         return dict(in_order=self.in_order, out_order=self.out_order,
                     vel_sign_magnitude=self.vel_sign_magnitude,
@@ -780,6 +818,18 @@ class SilLib:
                        self.out_order, self.spec)
         angles = steps_to_angle(got, self.cal)
         return angles_to_action(angles).astype(np.float32), angles
+
+    def servo_goals(self, out: SilTargets, names):
+        """The SYNC WRITE for the servos `names`: (goal rad, goal speed rad/s). A servo the policy
+        does not drive has no calibration row and the library's default one (zero 2048, dir +1)."""
+        goal, speed = [], []
+        for n in names:
+            b = BUS_NAMES.index(n)
+            j = self.spec.joint_names.index(n) if n in self.spec.joint_names else None
+            zero, d = (CENTER_STEPS, 1) if j is None else (self.cal.zero_steps[j], self.cal.dir[j])
+            goal.append((int(out.goal_ticks[b]) - int(zero)) * RAD_PER_STEP * int(d))
+            speed.append(int(out.goal_speed[b]) * RAD_PER_STEP)
+        return np.array(goal), np.array(speed)
 
 
 # =====================================================================
@@ -886,10 +936,21 @@ class SilActAdapter:
     Divergence bookkeeping (docs/sil-harness.md pyramid item 3) is collected
     per tick in `self.rows`; pass `py_act` to also log the python policy's
     action on the same obs.
+
+    direct: the firmware's goal ticks and goal speeds go to the plant's servos as written
+    (walker_env.set_firmware_goal), and the action returned is only the observation's prev_action.
+    Without it they are inverted into an action that the env maps back to angles -- and an env that
+    adds something of its own there (a recorded reference, a second shaper) hides that the firmware
+    does not. Always on for a get-up build, where the firmware also gets the attitude, runs the whole
+    get-up and cuts the torque when its guards trip.
+    heading: rad added to the attitude the firmware is given (a get-up build only): the robot's
+    fused heading is arbitrary, the sim's is 0.
     """
 
     def __init__(self, lib: SilLib, env, py_act=None, skip_ticks=(),
-                 spec: ObsSpec = SPEC, log=True):
+                 spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0):
+        self.direct = bool(direct or lib.getup)
+        self.heading = float(heading)
         self.lib = lib
         self.env = env
         self.py_act = py_act
@@ -912,6 +973,24 @@ class SilActAdapter:
         self._last_action = np.zeros(self.spec.act_dim, dtype=np.float32)
         self._last_targets = None
         self._frames = []
+        if self.lib.getup:
+            self.env.set_torque_enabled(True)       # a tripped episode left it off
+
+    def attitude(self, up):
+        """The torso's quaternion as the fusion would report it: the plant's own, tilted (the smallest
+        rotation) so that its z axis is the observation's up vector -- the mounting error, bias and
+        noise the IMU channel carries -- and turned by `heading`."""
+        q = np.asarray(self.env.data.qpos[3:7], dtype=np.float64)
+        z = np.array([2 * (q[1] * q[3] + q[0] * q[2]), 2 * (q[2] * q[3] - q[0] * q[1]),
+                      1 - 2 * (q[1] ** 2 + q[2] ** 2)])
+        u = np.asarray(up, dtype=np.float64) / np.linalg.norm(up)
+        tilt = np.concatenate([[1.0 + z @ u], np.cross(z, u)])
+        turn = np.array([math.cos(self.heading / 2), 0.0, 0.0, math.sin(self.heading / 2)])
+
+        def mul(a, b):
+            return np.concatenate([[a[0] * b[0] - a[1:] @ b[1:]],
+                                   a[0] * b[1:] + b[0] * a[1:] + np.cross(a[1:], b[1:])])
+        return mul(turn, mul(tilt / np.linalg.norm(tilt), q))
 
     def training_obs(self, frame):
         """[f_t, f_{t-1}, ..., f_{t-H+1}] -- the stacking walker_env.step()
@@ -955,8 +1034,15 @@ class SilActAdapter:
         fields = self.split_obs(obs)
         s = self.lib.make_sensors(fields["q"], fields["dq"], fields["up"],
                                   fields["gyro"], fields["cmd"])
+        if self.lib.getup:
+            self.lib.set_attitude(self.attitude(fields["up"]))
         out = self.lib.tick_raw(s)
         action, angles = self.lib.targets_to_action(out)
+        if self.direct:
+            action = np.array(out.action, dtype=np.float32)
+            self.env.set_firmware_goal(*self.lib.servo_goals(out, self.env._servo_names))
+        if self.lib.getup and self.lib.getup_state()[0] in GETUP_LIMP:
+            self.env.set_torque_enabled(False)
 
         if self.log:
             lib_obs = np.asarray(out.obs, dtype=np.float64)

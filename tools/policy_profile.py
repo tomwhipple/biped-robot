@@ -17,6 +17,7 @@ What is committed is each set's INPUTS, never its generated files:
 `make policy` generates every set into build/policy/<set>/ (gitignored):
 
     obs/obs_spec.h                 tools/gen_obs_spec.py
+    obs/rise_ref.h                 (a run around a recorded get-up only)
     vectors/obs_vectors.h
     linkproto/cmd_envelope.{h,py}  tools/gen_envelope.py
     vectors/cmd_envelope_vectors.h
@@ -94,13 +95,14 @@ def set_dir(profile=None):
 
 
 def files(profile=None):
-    """{spec_h, weights_h, obs_vectors_h, policy_vectors_h, golden_dir,
+    """{spec_h, weights_h, rise_ref_h, obs_vectors_h, policy_vectors_h, golden_dir,
     weights_dir, envelope_h, envelope_py, envelope_vectors_h}: where `make
     policy` writes the set (build/policy/<set>/)."""
     d = set_dir(profile)
     return dict(
         spec_h=os.path.join(d, "obs", "obs_spec.h"),
         weights_h=os.path.join(d, "policy", "weights.h"),
+        rise_ref_h=os.path.join(d, "obs", "rise_ref.h"),   # only a run around a recorded get-up
         obs_vectors_h=os.path.join(d, "vectors", "obs_vectors.h"),
         policy_vectors_h=os.path.join(d, "vectors", "policy_vectors.h"),
         envelope_h=os.path.join(d, "linkproto", "cmd_envelope.h"),
@@ -191,17 +193,22 @@ def guard_lines(profile, what):
 #  runs the firmware cannot drive
 # ---------------------------------------------------------------------
 # A run with one of these trained as reference(t) + residual * action
-# (walker_env._action_to_ctrl). The firmware plays no reference: it applies the
-# full-range map to every action (obs::actionToAngles), so an image of such a
-# run would command a different motion (#454). SIL does not show it: its harness
-# turns the firmware's angles back into an action and the env adds the reference.
+# (walker_env._action_to_ctrl). The firmware plays a get-up's reference
+# (components/getup) under the hold contract (rise_ref_hold: play once, hold the
+# last frame); it plays no walking reference and no get-up without the hold, and
+# would apply the full-range map (obs::actionToAngles): a different motion
+# (#454). SIL does not show it for those: its harness turns the firmware's
+# angles back into an action and the env adds the reference.
 REFERENCE_RESIDUALS = ("rise_ref_residual", "walk_ref_residual")
 SIL_ONLY_ENV = "BIMO_SIL_ONLY"
 
 
 def reference_residual(cfg):
-    """The reference-residual key this run config has set, or None."""
-    return next((k for k in REFERENCE_RESIDUALS if cfg.get(k)), None)
+    """The key of a reference residual the firmware cannot play in this run's
+    config, or None."""
+    held_getup = bool(cfg.get("rise_ref_hold"))
+    return next((k for k in REFERENCE_RESIDUALS
+                 if cfg.get(k) and not (k == "rise_ref_residual" and held_getup)), None)
 
 
 def sil_only():
@@ -218,10 +225,11 @@ def refuse_reference_residual(cfg, run):
     if not sil_only():
         raise SystemExit(
             "refusing to deploy %s: it trained with %s %g, so its joint targets "
-            "are reference(t) + residual * action. The firmware has no "
-            "reference playback and would apply the full-range action map: a "
-            "different motion (#454). For a SIL-only build that refuses to arm, "
-            "set %s=1." % (run, key, cfg[key], SIL_ONLY_ENV))
+            "are reference(t) + residual * action. The firmware plays only a "
+            "get-up reference trained with rise_ref_hold; here it would apply "
+            "the full-range action map: a different motion (#454). For a "
+            "SIL-only build that refuses to arm, set %s=1."
+            % (run, key, cfg[key], SIL_ONLY_ENV))
     print("WARNING: %s trained with %s: a SIL-only set, the firmware refuses "
           "to arm on it" % (run, key), file=sys.stderr)
     return key
@@ -249,6 +257,14 @@ def _tool(name):
 # fails instead of silently flashing something nobody deployed.
 PINNED = {"envelope": ("linkproto/cmd_envelope.h", "linkproto/cmd_envelope.py"),
           "net": ("obs/obs_spec.h", "policy/weights.h")}
+# ... and only for a run that has one (its obs_spec.h defines OBS_RISE_REF).
+PINNED_OPTIONAL = {"net": ("obs/rise_ref.h",)}
+
+
+def pinned(stage, set_):
+    """The files of a generated set's stage whose bytes are pinned."""
+    return PINNED[stage] + tuple(f for f in PINNED_OPTIONAL.get(stage, ())
+                                 if os.path.exists(os.path.join(BUILD, set_, f)))
 
 
 def _sha256(path):
@@ -281,8 +297,10 @@ def write_pins(pins, path=PINS):
 
 def pin_or_verify(stage, set_, pin):
     pins = read_pins()
-    names = ["%s/%s" % (set_, f) for f in PINNED[stage]]
+    names = ["%s/%s" % (set_, f) for f in pinned(stage, set_)]
     if pin:
+        for f in PINNED_OPTIONAL.get(stage, ()):
+            pins.pop("%s/%s" % (set_, f), None)     # the set's last run may have had one
         for n in names:
             pins[n] = _sha256(os.path.join(BUILD, n))
         write_pins(pins)

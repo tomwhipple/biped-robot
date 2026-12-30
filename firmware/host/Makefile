@@ -75,6 +75,7 @@ CXXFLAGS  = -std=c++17 -O1 -g -ffp-contract=off \
             -I$(COMPONENTS)/gaitplay/include \
             -I$(COMPONENTS)/fallguard/include \
             -I$(COMPONENTS)/flailguard/include \
+            -I$(COMPONENTS)/getup/include \
             -I$(COMPONENTS)/railguard/include \
             -I$(COMPONENTS)/cmdslew/include \
             -I$(COMPONENTS)/legodom/include \
@@ -115,6 +116,7 @@ SRC_GAIT  = $(COMPONENTS)/gaitplay/track.cpp
 SRC_GATE  = $(COMPONENTS)/gaitplay/lift_gate.cpp
 SRC_FALL  = $(COMPONENTS)/fallguard/fallguard.cpp
 SRC_FLAIL = $(COMPONENTS)/flailguard/flailguard.cpp
+SRC_GETUP = $(COMPONENTS)/getup/getup.cpp
 SRC_RAIL  = $(COMPONENTS)/railguard/railguard.cpp
 SRC_SLEW  = $(COMPONENTS)/cmdslew/cmdslew.cpp
 SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp
@@ -124,7 +126,7 @@ SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
 
 SRC_FUSION= $(COMPONENTS)/imu/imu.cpp $(COMPONENTS)/imu/fusion.cpp
 
-TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_railguard test_cmdslew test_legodom test_walkref \
+TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_getup test_railguard test_cmdslew test_legodom test_walkref \
         test_fusion test_obsdump test_sil test_sil_golden test_client test_flightrec \
         test_wcli
 BINS  = $(addprefix $(BUILD)/,$(TESTS))
@@ -140,7 +142,8 @@ SRC_SILDEP= $(COMPONENTS)/obs/assembler.cpp $(COMPONENTS)/obs/actuation.cpp \
             $(COMPONENTS)/policy/mlp.cpp $(COMPONENTS)/policy/q8.cpp \
             $(COMPONENTS)/balance/stance_trim.cpp $(COMPONENTS)/balance/roll_pi.cpp \
             $(COMPONENTS)/gaitplay/track.cpp $(COMPONENTS)/gaitplay/lift_gate.cpp \
-            $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp
+            $(COMPONENTS)/linkproto/protocol.cpp $(COMPONENTS)/linkproto/leg_pose.cpp \
+            $(COMPONENTS)/imu/imu.cpp $(SRC_GETUP) $(SRC_FALL) $(SRC_FLAIL)
 
 .PHONY: all test test-profiles clean sil walkref-sil tui gui deps check check-gui
 all: $(BINS) $(SIL_LIB) $(WCLI_TWIN)
@@ -335,6 +338,9 @@ $(BUILD)/test_lift_gate: test_lift_gate.cpp $(SRC_GATE) test_util.h $(COMP_HDRS)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 $(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
+$(BUILD)/test_getup: test_getup.cpp $(SRC_GETUP) $(COMPONENTS)/imu/imu.cpp test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 $(BUILD)/test_railguard: test_railguard.cpp $(SRC_RAIL) test_util.h $(COMP_HDRS) | $(BUILD)
