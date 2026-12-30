@@ -79,13 +79,13 @@ def scale_bar(d, x, y):
     d.text((x + mm(50) + 15, y - 14), "50 mm - must measure 50 mm", fill=0, font=font(28))
 
 
-def place(page, d, tag_id, cx, top, size=None):
+def place(page, d, tag_id, cx, top, size=None, spares=True):
     """Draw tag centred horizontally at cx; label above; returns y below the cell."""
     size0, role = TAGS[tag_id]
     size = size or size0
     px = mm(size)
     q = mm(size / 8)  # quiet zone: one module
-    spare = " (SPARE)" if size != size0 else ""
+    spare = " (SPARE)" if spares and size != size0 else ""
     d.text((cx, top), f"ID {tag_id} - {size} mm{spare}", fill=0, font=font(32, True), anchor="mt")
     d.text((cx, top + 42), role, fill=0, font=font(24), anchor="mt")
     ty = top + 90
@@ -105,6 +105,61 @@ def sheet_page(title):
     d = ImageDraw.Draw(page)
     d.text((mm(10), mm(8)), title, fill=0, font=font(40, True))
     return page, d
+
+
+V9_GUIDE = """V9 TAG PLACEMENT  (print at 100 %; check the 50 mm bars)
+
+"Left" and "right" are the robot's own. Cut on the grey line: the white border is
+part of the tag. Glue each tag to stiff card first. Arrow = the tag's up.
+
+  ID 10  60 mm  torso FRONT cover, centred left-right, centre 47 mm above the
+                cover's bottom edge, arrow up. It covers vent slots: hold the
+                card off the cover on two 5 mm foam strips at its side edges.
+  ID 11  40 mm  torso BACK (rear door), centred, centre 28 mm above the door's
+                bottom edge (below the vent slots), arrow up.
+  ID 12  40 mm  HEAD TOP, centred, arrow toward the face (the camera).
+  ID 15  40 mm  HEAD LEFT side, centred front-back, centre 30 mm above the
+                head's base, arrow up.
+  ID 16  40 mm  HEAD RIGHT side, the same.
+  ID 17  40 mm  torso LEFT side wall, centre 25 mm aft of the hip-yaw axis line
+                and 33 mm above the side wall's bottom edge, arrow up.
+  ID 18  40 mm  torso RIGHT side wall, the same.
+  ID 13/14 25 mm  foot tops (optional), arrow forward.
+
+The offsets above are from the CAD (nominal). After sticking them on, MEASURE
+each tag centre and put it in the config (tools/vision/README.md, "Get-up").
+The head tags are only right with the neck at its centre.
+"""
+
+
+def build_v9(outdir):
+    page, d = sheet_page("Torso v9 tags: front (60 mm), back and head top (40 mm)")
+    cols = [W // 4 + 10, 3 * W // 4 - 10]
+    y = mm(22)
+    bottom = max(place(page, d, 10, cols[0], y, size=60, spares=False), place(page, d, 11, cols[1], y, size=40, spares=False))
+    y = bottom + mm(14)
+    bottom = max(place(page, d, 12, cols[0], y, size=40, spares=False), place(page, d, 15, cols[1], y))
+    scale_bar(d, mm(20), H - mm(18))
+    pages = [page]
+    page, d = sheet_page("Torso v9 tags: head right, torso sides (40 mm), feet (25 mm)")
+    y = mm(22)
+    bottom = max(place(page, d, 16, cols[0], y), place(page, d, 17, cols[1], y))
+    y = bottom + mm(14)
+    bottom = place(page, d, 18, cols[0], y)
+    for cx, tid in zip((int(W * 0.66), int(W * 0.84)), (13, 14)):
+        place(page, d, tid, cx, y)
+    scale_bar(d, mm(20), H - mm(18))
+    pages.append(page)
+    page, d = sheet_page("Placement (v9)")
+    for k, line in enumerate(V9_GUIDE.splitlines()):
+        d.text((mm(12), mm(22) + 40 * k), line, fill=0, font=font(27, mono=True))
+    scale_bar(d, mm(20), H - mm(18))
+    pages.append(page)
+    os.makedirs(outdir, exist_ok=True)
+    pdf = os.path.join(outdir, "apriltags_v9.pdf")
+    pages[0].convert("RGB").save(pdf, save_all=True, resolution=DPI, quality=98,
+                                 append_images=[p.convert("RGB") for p in pages[1:]])
+    return pdf, pages
 
 
 def build(outdir):
@@ -171,8 +226,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     default = os.path.join("hw_sessions", "2026-11-16", "vision")
     ap.add_argument("-o", "--outdir", default=default)
+    ap.add_argument("--body", choices=("v8", "v9"), default="v8", help="v9: the torso-v9 robot tags")
     a = ap.parse_args()
-    print(build(a.outdir)[0])
+    print((build_v9 if a.body == "v9" else build)(a.outdir)[0])
 
 
 if __name__ == "__main__":
