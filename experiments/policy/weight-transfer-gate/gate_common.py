@@ -66,6 +66,10 @@ Probe terms (opt-in, `terms=`; none of them is a default anywhere):
   servo_temp=<degC>   servo temperature and the 70 degC over-temperature cutoff (walker_env
               servo_thermal, sim/servo_thermal.py, #6): every servo starts at <degC>, live at once
               and at every reset after; <= 0 switches it off
+  com_x=<m>   torso CoM fore-aft offset from the XML's (m, + = forward)
+  mu=<x>      the sliding friction of the floor and the soles (eval_precision.set_contact_friction)
+  zoff_<joint>=<deg>   a calibration zero error on one leg joint (zoff_L_hip_roll=2): the joint stands
+              that far off the goal the firmware believes; added to grade's own (zoff_La)
   fric_aroll=<N m>, fric_hroll=<N m>   dry friction (MuJoCo frictionloss) on the ankle-roll /
               hip-roll joints, replacing the plant's: it acts on the link, so under the play it
               holds the link inside its band
@@ -244,6 +248,11 @@ def apply_terms(env, terms):
                 m.body_inertia[i] = nom["legs_inertia"][i] * x
     if "com_y" in terms:
         m.body_ipos[b][1] = nom["ipos"][1] + float(terms["com_y"])
+    if "com_x" in terms:
+        m.body_ipos[b][0] = nom["ipos"][0] + float(terms["com_x"])
+    if "mu" in terms:
+        import eval_precision as EP
+        EP.set_contact_friction(env, float(terms["mu"]))
     if "torso_kg" in terms:     # absolute torso mass, inertia scaled with it
         x = float(terms["torso_kg"]) / float(m.body_mass[b])
         m.body_mass[b] *= x
@@ -263,6 +272,11 @@ def apply_terms(env, terms):
         env._gate_zoff_La = float(terms["zoff_La"])
         if env._zero_off is not None:
             env._zero_off[env._servo_names.index("L_ankle_roll")] = math.radians(float(terms["zoff_La"]))
+    for key in [k for k in terms if k.startswith(("zoff_L_", "zoff_R_"))]:      # after zoff_La, which sets
+        i = env._servo_names.index(key[5:])
+        if env._zero_off is None:
+            env._zero_off = np.zeros(env._n_servo)
+        env._zero_off[i] += math.radians(float(terms[key]))
     if any(k in terms for k in ("roll_k", "ser_hip", "ser_ankle", "ser_L_hip", "ser_R_hip",
                                 "ser_L_ankle", "ser_R_ankle")):
         s = _role_vec(env, lambda n: float(terms.get("roll_k", 1.0)) if "roll" in n else 1.0)
