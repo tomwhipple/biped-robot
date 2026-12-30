@@ -91,6 +91,9 @@ Status Bus::writeU8(uint8_t id, uint8_t addr, uint8_t value) {
 
 Status Bus::syncReadFeedback(const uint8_t* ids, size_t n, Feedback* out,
                              bool* ok) {
+    // All n before anything can return: a burst that fails ends the call, and
+    // the caller's array still holds the last call's answers.
+    for (size_t i = 0; i < n; ++i) ok[i] = false;
     if (n == 0 || n > kMaxServos) return Status::kBadArg;
     bool any = false;
     for (size_t i = 0; i < n; i += kSyncChunk) {
@@ -107,7 +110,6 @@ Status Bus::syncReadBurst(const uint8_t* ids, size_t n, Feedback* out,
     const size_t txn = buildSyncRead(tx_, sizeof tx_, kRegPresentPosition,
                                      kFeedbackLen, ids, n);
     if (txn == 0) return Status::kBadArg;
-    for (size_t i = 0; i < n; ++i) ok[i] = false;
 
     port_.flushInput();
     if (!port_.write(tx_, txn)) return Status::kTxFail;
