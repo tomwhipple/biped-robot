@@ -4,6 +4,7 @@
 // tools/gen_obs_spec.py). If anybody reorders the observation in the sim and
 // regenerates, this test is what goes red.
 #include "../main/asbuilt_cal.h"
+#include "../main/cal_guard.h"
 #include "../main/cal_store.h"
 #include "../main/home_pose.h"
 #include "../main/mech_envelope.h"
@@ -427,6 +428,79 @@ void testHomePose() {
         CHECK(robot::kMechLo[b] <= obs::kJointLo[j]);
         CHECK(robot::kMechHi[b] >= obs::kJointHi[j]);
     }
+}
+
+// The calibration guards (main/cal_guard.h, #454): `cal zero` / `cal set` and
+// `home` against a hip-yaw servo turned half round (torso v9).
+void testCalGuard() {
+    const auto fits = [](const char* joint, int32_t zero, int dir) {
+        int32_t lo = 0, hi = 0;
+        return robot::envelopeOnEncoder(obs::busIndexOfName(joint), zero, dir, lo, hi);
+    };
+    const int l_yaw = obs::busIndexOfName("L_hip_yaw");
+    int32_t lo = 0, hi = 0;
+    // The robot's zero, 2153, and the same horn read after the half turn, 105:
+    // +-45 deg is +-512 ticks.
+    CHECK(robot::envelopeOnEncoder(l_yaw, 2153, +1, lo, hi));
+    CHECK_EQ(lo, 1641);
+    CHECK_EQ(hi, 2665);
+    CHECK(!robot::envelopeOnEncoder(l_yaw, 105, +1, lo, hi));
+    CHECK_EQ(lo, -407);
+    CHECK_EQ(hi, 617);
+    CHECK(fits("R_hip_yaw", 2184, +1) && !fits("R_hip_yaw", 136, +1));
+    // The edges, and the other side of the seam.
+    CHECK(fits("L_hip_yaw", 512, +1) && !fits("L_hip_yaw", 511, +1));
+    CHECK(fits("L_hip_yaw", 4095 - 512, +1) && !fits("L_hip_yaw", 4095 - 511, +1));
+    // An asymmetric envelope follows the direction sign: the knee, -130 .. +5.
+    CHECK(fits("L_knee", 100, -1) && !fits("L_knee", 100, +1));
+
+    // Every zero in docs/servo-map.md 3.2, and a re-centred servo, passes.
+    struct Row { const char* joint; int32_t zero; int dir; };
+    const Row robot_rows[] = {
+        {"L_hip_yaw", 2153, +1},   {"R_hip_yaw", 2184, +1},
+        {"L_hip_roll", 1991, -1},  {"R_hip_roll", 2082, -1},
+        {"L_hip_pitch", 2058, +1}, {"R_hip_pitch", 1997, +1},
+        {"L_knee", 1977, -1},      {"R_knee", 2125, -1},
+        {"L_ankle", 2091, +1},     {"R_ankle", 2045, +1},
+        {"L_ankle_roll", 1997, +1}, {"R_ankle_roll", 2108, +1},
+        {"neck_yaw", 2048, +1},
+        // the arms are not judged: the shoulder's envelope is +-360 deg
+        {"R_shoulder", 1877, -1},  {"L_shoulder", 2219, +1},
+        {"R_elbow", 3186, +1},     {"L_elbow", 910, -1},
+    };
+    for (const Row& r : robot_rows) {
+        CHECK(fits(r.joint, r.zero, r.dir));
+        CHECK(fits(r.joint, 2048, r.dir));
+    }
+
+    // `home`, from the stand: with the zero not re-latched (2153, reading 105)
+    // or latched beside the seam and read across it (105, reading 4087).
+    CHECK(!robot::homeMovePlausible(l_yaw, 105, 2153));
+    CHECK(!robot::homeMovePlausible(l_yaw, 4087, 105));
+    CHECK(robot::homeMovePlausible(l_yaw, 2153, 2153));
+    CHECK_EQ(robot::homeMoveLimitTicks(l_yaw), 1024);          // 45 + 45 deg
+    CHECK(robot::homeMovePlausible(l_yaw, 2153 + 1024, 2153));
+    CHECK(!robot::homeMovePlausible(l_yaw, 2153 + 1025, 2153));
+    CHECK(!robot::homeMovePlausible(l_yaw, 2153 - 1025, 2153));
+    // No leg or neck joint is let through half a turn off, even 25 deg from
+    // the stand; and every travel measured on the robot (2026-11-02, limp and
+    // far outside the envelope) still homes.
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        const bool judged = !robot::isArmBusJoint(b);
+        CHECK_EQ(!robot::homeMovePlausible(b, 2048 - 284, 0), judged);
+    }
+    const struct { const char* joint; float deg; } travel[] = {
+        {"L_hip_yaw", 86.7f},    {"R_hip_yaw", -86.7f}, {"L_hip_roll", 57.7f},
+        {"R_hip_roll", -57.7f},  {"L_hip_pitch", -125.1f}, {"L_hip_pitch", 104.8f},
+        {"L_knee", -130.4f},     {"L_knee", 93.8f},     {"L_ankle", 78.0f},
+        {"R_ankle", -78.0f},     {"L_ankle_roll", 46.0f}, {"neck_yaw", 90.0f},
+    };
+    for (const auto& t : travel) {
+        const auto d = static_cast<int32_t>(t.deg * robot::kDeg * robot::kTicksPerRad);
+        CHECK(robot::homeMovePlausible(obs::busIndexOfName(t.joint), 2048 + d, 2048));
+    }
+    // The elbow's unfold from fully open is 179 deg: not judged.
+    CHECK(robot::homeMovePlausible(obs::busIndexOfName("R_elbow"), 4085, 2048));
 }
 
 // The bus joint set (obs/bus_map.h) against the generated policy spec: the
@@ -1149,6 +1223,7 @@ int main() {
     testBusAngleToStepsRaw();
     testBusMap();
     testHomePose();
+    testCalGuard();
     testVelocityEstimator();
     testCommandShaper();
     testGoalSpeed();

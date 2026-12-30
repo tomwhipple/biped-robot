@@ -227,7 +227,7 @@ reads 1 when torque is on.
    5. **Releases torque**. Gear friction holds the stand.
 
    About the verdict:
-   - `home` refuses without calibration, or with the pack guard latched.
+   - `home` refuses without calibration, or with the pack guard latched. It also refuses, before torque goes on, while a leg or neck joint reads farther from home than its travel allows, and names the joint: a servo was turned or a horn refitted since it was zeroed. Re-run `middle` and `cal zero` on it ([§3](#3-calibrate-zeros-directions-imu-clock)); `home force` moves anyway.
    - RESET SERVOS on the link runs the same sequence. Its `DISARMED_HOME` verdict means the joints were read back at their zeros, not merely written.
 3. **Passive stand.** Stand the robot up, release torque, and watch.
    - If it holds, joint friction is enough, and idle torque-off is feasible.

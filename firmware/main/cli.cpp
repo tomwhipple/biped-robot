@@ -25,6 +25,7 @@
 #include "scsbus/gains.h"
 #include "wcli/wcli.h"
 #include "board.h"
+#include "cal_guard.h"
 #include "cal_store.h"
 #include "flight_rec.h"
 #include "imu_sampler.h"
@@ -1608,9 +1609,13 @@ void cmdPose(Sink out, int argc, char** argv) {
 // most useful in -- E-stopped, fallen, benched after a run -- are exactly the
 // states where torque is off and a plain `pose` would be refused.
 //
-// So the safety is bought elsewhere, three ways:
+// So the safety is bought elsewhere, four ways:
 //   * NO CALIBRATION, NO HOME. Default zeros are 2048 everywhere, the
 //     raw-middle pose that broke the feet. Same gate as `run` (cmdMode).
+//   * A CALIBRATION THAT FITS THE BODY. A leg or the neck reading farther
+//     from home than its travel allows (cal_guard.h: a servo turned half round
+//     since it was zeroed, #454) refuses the move and names the joint, before
+//     torque goes on. `home force` (tether only) skips this check.
 //   * The targets are clamped to the measured mechanical envelope, like
 //     every other bench write (clampToJointRange).
 //   * It slews SLOWLY -- 300 steps/s, ~0.45 rad/s, half of `pose`'s already
@@ -1653,7 +1658,7 @@ constexpr int kBusLRoll = obs::busIndexOfName("L_hip_roll"),
               kBusRRoll = obs::busIndexOfName("R_hip_roll");
 static_assert(kBusLRoll >= 0 && kBusRRoll >= 0, "hip rolls must be on the bus");
 
-linkproto::ArmResult homeAll(Sink out, long spd) {
+linkproto::ArmResult homeAll(Sink out, long spd, bool force = false) {
     s_home_pending = false;
     s_hold_pending = false;          // a home IS the way out of a hold
     balStop(out, "home"); trimStop(out, "home");
@@ -1685,6 +1690,39 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
         tgt[b] = clampToJointRange(obs::kBusServoId[b], robot::homeSteps(b, cal), out);
         ++n;
     }
+    // How far is the longest move? Sets the readback deadline: the write is
+    // a broadcast with no reply, and on 2026-09-02 one "ok" moved nothing,
+    // so the verdict now waits for the joints to actually get there. Read
+    // before torque goes on: a joint too far from home refuses the move.
+    int32_t worst = 0;
+    int implausible = 0;
+    for (int b = 0; b < obs::kNumBusJoints; ++b) {
+        if (!s_home_on[b]) continue;
+        int32_t cur = 0;
+        if (bus->readPosition(obs::kBusServoId[b], cur) != scsbus::Status::kOk) {
+            worst = 4096;             // unknown start: allow the full slew
+            continue;
+        }
+        const int32_t d = cur > tgt[b] ? cur - tgt[b] : tgt[b] - cur;
+        if (d > worst) worst = d;
+        if (!force && !robot::homeMovePlausible(b, cur, tgt[b])) {
+            ++implausible;
+            say(out, "  %s (id %d) reads %ld, %.0f deg from home at %ld "
+                "(at most %.0f is plausible)\r\n",
+                obs::kBusJointNames[b], obs::kBusServoId[b],
+                static_cast<long>(cur), static_cast<double>(d) * 360.0 / 4096.0,
+                static_cast<long>(tgt[b]),
+                static_cast<double>(robot::homeMoveLimitTicks(b)) * 360.0 / 4096.0);
+        }
+    }
+    if (implausible > 0) {
+        say(out, "REFUSED: %d joint(s) too far from home\r\n", implausible);
+        out("  The calibration does not fit this body (a servo turned, a horn "
+            "refitted?). Hold the robot at the stand, torque off; `middle <id>` "
+            "and `cal zero <joint>` for each joint above, then `cal save`. "
+            "`home force` moves anyway\r\n");
+        return linkproto::ArmResult::kHomeNoCal;
+    }
     // Torque first, then the goal -- the explicit two-step, just with both
     // halves on one line because that is what was asked for. Broadcast, so
     // there is no window in which half the robot is holding and half is not.
@@ -1693,20 +1731,6 @@ linkproto::ArmResult homeAll(Sink out, long spd) {
         say(out, "torque enable failed (%s) -- not writing goals\r\n",
             statusName(ts));
         return linkproto::ArmResult::kHomeBusFailed;
-    }
-    // How far is the longest move? Sets the readback deadline: the write is
-    // a broadcast with no reply, and on 2026-09-02 one "ok" moved nothing,
-    // so the verdict now waits for the joints to actually get there.
-    int32_t worst = 0;
-    for (int b = 0; b < obs::kNumBusJoints; ++b) {
-        if (!s_home_on[b]) continue;
-        int32_t cur = 0;
-        if (bus->readPosition(obs::kBusServoId[b], cur) == scsbus::Status::kOk) {
-            const int32_t d = cur > tgt[b] ? cur - tgt[b] : tgt[b] - cur;
-            if (d > worst) worst = d;
-        } else {
-            worst = 4096;             // unknown start: allow the full slew
-        }
     }
     // The move itself is the smooth streamer (poseTick): a minimum-jerk
     // profile no faster than the old constant `spd` on the longest joint,
@@ -1819,15 +1843,17 @@ static void railBenchDone() {
 // that may power the rail, since each is the way back from a fall and ends
 // released. A hold's autohome calls homeAll directly: the arm it came from
 // powered the rail, and a hold that has lost it has nothing to home.
-linkproto::ArmResult homePowered(Sink out, long spd) {
+linkproto::ArmResult homePowered(Sink out, long spd, bool force = false) {
     bool powered = false;
     if (!railEnsureUp(out, powered)) return linkproto::ArmResult::kRailDown;
-    const linkproto::ArmResult r = homeAll(out, spd);
+    const linkproto::ArmResult r = homeAll(out, spd, force);
     if (powered && r != linkproto::ArmResult::kHomePending) railBenchDone();
     return r;
 }
 #else
-static inline linkproto::ArmResult homePowered(Sink out, long spd) { return homeAll(out, spd); }
+static inline linkproto::ArmResult homePowered(Sink out, long spd, bool force = false) {
+    return homeAll(out, spd, force);
+}
 #endif
 
 // -- fall guard, bench half (fallguard.h; ctrl_task runs the armed half) ----
@@ -2206,18 +2232,21 @@ void cmdFall(Sink out, int argc, char** argv) {
 
 // The tethered `home`. 0 steps/s asks for the servo's maximum, same
 // convention as `move` and `pose`. It also clears a fall latch (a deliberate
-// `home` after a fall is the manual form of autohome).
+// `home` after a fall is the manual form of autohome). `home force [steps/s]`
+// skips the plausibility check on the joints' start (homeAll).
 void cmdHome(Sink out, int argc, char** argv) {
+    const bool force = argc >= 2 && !strcmp(argv[1], "force");
+    if (force && tetherOnly(out, "`home force` skips the calibration check")) return;
+    const int at = force ? 2 : 1;
+    const long spd = argc > at ? num(argv[at], kHomeStepsPerSec) : kHomeStepsPerSec;
 #if BIMO_POWER_LITE
     // A home the rail refused has not recovered anything: the latch stands.
-    if (homePowered(out, argc >= 2 ? num(argv[1], kHomeStepsPerSec) : kHomeStepsPerSec) ==
-        linkproto::ArmResult::kHomePending) {
+    if (homePowered(out, spd, force) == linkproto::ArmResult::kHomePending) {
         fallClear("typed home");
     }
 #else
     fallClear("typed home");
-    homePowered(out, argc >= 2 ? num(argv[1], kHomeStepsPerSec)
-                               : kHomeStepsPerSec);
+    homePowered(out, spd, force);
 #endif
 }
 
@@ -2931,6 +2960,22 @@ void cmdMode(Sink out, bool run) {
 // plant's frame (zero_steps = the tick at plant 0); `cal zero` latches the
 // HOME pose (home_pose.h), which is plant 0 for the legs and the neck and
 // the fold for the arms, so it stores zero = pos - dir x home angle.
+
+// Refuse a leg or neck zero whose envelope crosses the encoder's 0/4095 seam
+// (cal_guard.h): the clamp would cut the joint's range there, and past the seam
+// its reading jumps a turn. True when refused; `force` accepts it, and says so.
+static bool zeroAcrossSeam(Sink out, int b, int32_t zero, int dir, bool force) {
+    int32_t lo = 0, hi = 0;
+    if (robot::envelopeOnEncoder(b, zero, dir, lo, hi)) return false;
+    say(out, "  %-12s zero %ld puts its range at %ld..%ld, across the encoder's "
+        "0/4095 seam -- %s\r\n", obs::kBusJointNames[b], static_cast<long>(zero),
+        static_cast<long>(lo), static_cast<long>(hi), force ? "FORCED" : "REFUSED");
+    if (force) return false;
+    out("    left unchanged: at the stand, `middle <id>`, then `cal zero` (or add "
+        "`force`)\r\n");
+    return true;
+}
+
 void cmdCal(Sink out, int argc, char** argv) {
     // Joints are named by joint name (`L_knee`) or servo ID (`7`); rows are
     // bus joints, bus order (obs/bus_map.h).
@@ -2961,8 +3006,9 @@ void cmdCal(Sink out, int argc, char** argv) {
         // An arm that is NOT FITTED is skipped: its row is not known to be in
         // the plant's frame (a v3 blob, the defaults, `cal reset`; #368), and
         // only `cal set` fits an arm. A fitted arm is re-trimmed in place.
+        const bool force = argc >= 3 && !strcmp(argv[argc - 1], "force");
         int only = -1;
-        if (argc >= 3) {
+        if (argc >= (force ? 4 : 3)) {
             only = parseBusJoint(argv[2]);
             if (only < 0) {
                 say(out, "cal zero: no joint '%s' (a joint name or a servo "
@@ -3003,6 +3049,7 @@ void cmdCal(Sink out, int argc, char** argv) {
                     static_cast<long>(zero));
                 continue;
             }
+            if (zeroAcrossSeam(out, b, zero, cal.dir[b], force)) continue;
             cal.zero_steps[b] = zero;
             cal.fitted[b] = 1;
             ++done;
@@ -3041,9 +3088,11 @@ void cmdCal(Sink out, int argc, char** argv) {
         const long z = num(argv[3], -1);
         const long d = num(argv[4], 0);
         if (b < 0 || z < 0 || z > 4095 || (d != 1 && d != -1)) {
-            out("usage: cal set <joint name|servo id> <zero 0-4095> <1|-1>\r\n");
+            out("usage: cal set <joint name|servo id> <zero 0-4095> <1|-1> [force]\r\n");
             return;
         }
+        const bool force = argc >= 6 && !strcmp(argv[5], "force");
+        if (zeroAcrossSeam(out, b, static_cast<int32_t>(z), static_cast<int>(d), force)) return;
         cal.zero_steps[b] = static_cast<int32_t>(z);
         cal.dir[b] = static_cast<int8_t>(d);
         cal.fitted[b] = 1;
@@ -5454,8 +5503,9 @@ void banner(Sink out) {
     out("  reg <id> <addr> [1|2]  READ a servo register (PID 21-23, deadzone 26/27, acc 41)\r\n");
     out("  gains [id [P D]]     position-loop P/D (21/22): check all vs expected,\r\n"
         "                       read one, or write one (torque OFF, EEPROM, verified)\r\n");
-    out("  home [steps/s]       every joint to the home pose (the stand, arms folded),\r\n");
-    out("                       then torque RELEASED (friction holds) -- works after a fall\r\n");
+    out("  home [force] [steps/s]   every joint to the home pose (the stand, arms folded),\r\n");
+    out("                       then torque RELEASED (friction holds) -- works after a fall;\r\n"
+        "                       refused if a leg reads too far from home (force: go anyway)\r\n");
     out("  release [id] | torque [id]   no id = broadcast\r\n");
     out("  middle <id>          latch the current angle as 2048, torque off\r\n");
     out("  volt                 pack voltage: the INA219, then off the servos\r\n");

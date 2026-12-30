@@ -505,8 +505,10 @@ p += v dt
   `prev_action` stays raw. It is not in the SIL library, which has no
   bench → run handover.
 - **Home** (the wireless `HOME` edge, or typed `home`). Housekeeping benches
-  the loop, waits for the handover, then — refused without calibration or
-  while the pack guard holds torque off — enables torque and streams a
+  the loop, waits for the handover, then — refused without calibration,
+  while the pack guard holds torque off, or while a leg or neck joint reads
+  farther from home than its travel allows (`main/cal_guard.h`; typed
+  `home force` skips this one) — enables torque and streams a
   minimum-jerk move of every fitted servo to its home angle (`main/home_pose.h`:
   the calibrated zero, plant 0, for the legs and the neck; the arms folded,
   the elbows at −100°), clamped to the mechanical envelope (duration from

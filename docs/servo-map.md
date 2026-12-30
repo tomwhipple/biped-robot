@@ -244,16 +244,20 @@ There are two zeroing mechanisms, and they are **not interchangeable**:
 3. Run `cal zero` to absorb the residual. The horn seats on a 25-tooth spline, so a purely mechanical zero is never exact. `cal zero` stores `zero_steps` = the tick read − `dir` × the home angle, so set an arm's `dir` before zeroing it; it refuses a joint whose plant 0 would land off the encoder.
 4. Run `cal save`.
 
-A zero left near 0 or 4095 truncates the joint's range at the wrap.
+A zero left near 0 or 4095 truncates the joint's range at the wrap. `cal zero`
+and `cal set` refuse one on a leg or the neck when the joint's envelope (§3.3)
+would cross the wrap; `force` as the last word accepts it. `home` refuses while
+such a joint reads farther from home than its travel allows
+(`firmware/main/cal_guard.h`).
 
 The `cal` subcommands, all in bench mode. Rows are the 17 bus joints; a
 `<joint>` is a joint name (`L_knee`) or a servo ID (`7`):
 
 ```
 cal show                          # per joint: id, zero, dir, fitted; and whether NVS was loaded
-cal zero [joint]                  # latch the current position as the home pose (all joints, or one)
+cal zero [joint] [force]          # latch the current position as the home pose (all joints, or one)
 cal dir <joint> <1|-1>
-cal set <joint> <zero> <1|-1>     # type a row in by hand, when the robot cannot be posed
+cal set <joint> <zero> <1|-1> [force]   # type a row in by hand, when the robot cannot be posed
 cal fit <joint> <0|1>             # say by hand whether this robot carries the servo
 cal save | load | reset           # reset erases NVS: 2048 / +1, legs and neck fitted, arms NOT FITTED
 cal migrate                       # explicit v1-blob path; see below

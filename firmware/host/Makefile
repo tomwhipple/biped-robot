@@ -311,7 +311,7 @@ $(BUILD)/test_scsbus: test_scsbus.cpp $(SRC_SCS) ../main/servo_gains.h $(SPEC_H)
 # calibration blob is covered by the hardware-free gate like everything else.
 $(BUILD)/test_obs: test_obs.cpp $(SRC_OBS) ../main/cal_store.cpp \
                    ../main/cal_store.h ../main/asbuilt_cal.h \
-                   ../main/home_pose.h ../main/mech_envelope.h $(SPEC_H) \
+                   ../main/cal_guard.h ../main/home_pose.h ../main/mech_envelope.h $(SPEC_H) \
                    $(OBS_VEC_H) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 

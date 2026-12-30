@@ -343,7 +343,7 @@ a false fault.)
 | 2 `REFUSED_NO_CAL` | arm refused: no as-built calibration in NVS |
 | 3 `DISARMED_FALL` | the fall latch tripped; run over |
 | 4 `DISARMED_HOME` | a home request benched the loop; joints read back at their zeros |
-| 5 `HOME_NO_CAL` | home refused: no calibration |
+| 5 `HOME_NO_CAL` | home refused: no calibration, or a leg or neck joint reads too far from home for the stored one (`main/cal_guard.h`; the tether names it) |
 | 6 `HOME_LOW_BATT` | home refused: the pack guard holds torque off |
 | 7 `HOME_BUS_FAILED` | home failed: the servo bus did not accept it |
 | 8 `HOME_PENDING` | home written, joints moving, readback not done |

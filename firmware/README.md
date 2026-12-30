@@ -202,6 +202,7 @@ firmware/
     asbuilt_cal.h       the as-built zero table (reference for blob migration)
     servo_gains.h       expected position-loop P/D per servo ID (the arm gate)
     mech_envelope.h     per-bus-joint mechanical limits for bench moves
+    cal_guard.h         does the calibration fit the body: `cal zero`/`set` and `home` ask
     obs_dump.cpp        the observation dump (`obsdump`)
     net_bench.cpp       `nettime`: the policy forward pass timed every way the image can run it
     flight_rec.cpp      the flight recorder: rings, UDP sender, `rec` config (docs/flight-recorder.md)
@@ -322,12 +323,12 @@ because a flash write stalls the control tick.
 | `trace` | dump the per-servo trace recorded during the last `pose` stream |
 | `reg <id> <addr> [1\|2]` | read a servo register |
 | `gains [id [P D]]` | position-loop P/D (registers 21/22): no id checks every driven servo against `main/servo_gains.h` (the arm gate); `<id>` reads one; `<id> <P> <D>` writes one, only with its torque off (EEPROM unlock, write, lock, read back; no goal) |
-| `home [steps/s]` | every joint to its home angle (`main/home_pose.h`: the stand, the arms folded), hip play take-up, readback, torque released |
+| `home [force] [steps/s]` | every joint to its home angle (`main/home_pose.h`: the stand, the arms folded), hip play take-up, readback, torque released. Refused while a leg or neck joint reads farther from home than its travel allows (`main/cal_guard.h`: 70–150° by joint, 90° for hip yaw): a servo turned since it was zeroed. `force` (tether only) moves anyway |
 | `release [id]` / `torque [id]` | torque off / on; no id = broadcast |
 | `middle <id>` | latch the current angle as the servo's 2048 (register 40 ← 128), torque off |
 | `volt` | pack voltage: the INA219's (no servo needed), then off the servos |
 | `batt [reset\|pack on\|off]` | pack guard state and both senses; `reset` clears a latched trip after a pack swap (bench); `pack off` guards on the servos only, until reboot (tether) |
-| `cal [show\|zero [j]\|dir j d\|set j z d\|fit j 0\|1\|migrate\|save\|load\|reset]` | per-bus-joint zero, direction and fitted flag in NVS; `j` is a joint name or a servo ID |
+| `cal [show\|zero [j] [force]\|dir j d\|set j z d [force]\|fit j 0\|1\|migrate\|save\|load\|reset]` | per-bus-joint zero, direction and fitted flag in NVS; `j` is a joint name or a servo ID. `zero` and `set` refuse a leg or neck zero whose envelope would cross the encoder's 0/4095 seam (`middle` first); `force` accepts it |
 | `shape [hz]` | command-shaper pole; 0 = raw targets |
 | `limit [off\|on\|vmax [amax [jmax]]]` | per-joint motion limiter (deg/s, deg/s², deg/s³; braking look-ahead, optional jerk boxcar; its velocity is the goal speed); off at boot, `on` = 200 / 2000 / no jerk limit |
 | `obsfreeze [none\|up\|gyro\|imu\|dq\|gain=k]` | pin or scale parts of the policy observation (diagnostic, not persisted) |

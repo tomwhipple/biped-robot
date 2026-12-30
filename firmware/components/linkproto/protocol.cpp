@@ -149,8 +149,9 @@ const char* diagReason(uint8_t diag) {
             return "disarmed -- servos reset to the standing pose (hips rolled "
                    "out/back for play) and torque RELEASED; arm to walk";
         case ArmResult::kHomeNoCal:
-            return "servo reset REFUSED -- no as-built calibration in NVS, so "
-                   "\"zero\" is not a stand (run `cal`)";
+            return "servo reset REFUSED -- no as-built calibration in NVS, or "
+                   "a joint reads too far from home for it (the tether names "
+                   "it; run `cal`)";
         case ArmResult::kHomeLowBatt:
             return "servo reset REFUSED -- pack under-voltage latch; swap the "
                    "pack, then `batt reset`";

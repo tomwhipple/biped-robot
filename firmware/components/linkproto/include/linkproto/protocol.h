@@ -248,7 +248,8 @@ enum class ArmResult : uint8_t {
     // operator to look for a broken button, a dead radio or a seized servo,
     // when the robot knew the answer all along (docs/control-channel.md,
     // "Saying WHY, over the radio").
-    kHomeNoCal = 5,      // reset REFUSED: no as-built calibration in NVS
+    kHomeNoCal = 5,      // reset REFUSED: no as-built calibration in NVS, or a
+                         // joint too far from home for it (main/cal_guard.h)
     kHomeLowBatt = 6,    // reset REFUSED: the pack guard has torque latched off
     kHomeBusFailed = 7,  // reset FAILED: the servo bus did not accept it
     // (2026-09-03) A reset that "succeeded" once moved nothing: the goal

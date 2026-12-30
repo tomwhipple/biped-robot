@@ -324,7 +324,7 @@ class ArmResult(Enum):
     # ... and the three ways that request can fail. A reset that silently
     # does nothing sends an operator looking for a broken button, a dead
     # radio or a seized servo, when the robot knew the answer all along.
-    HOME_NO_CAL = 5      # reset REFUSED: no as-built calibration in NVS
+    HOME_NO_CAL = 5      # reset REFUSED: no as-built calibration in NVS, or it does not fit
     HOME_LOW_BATT = 6    # reset REFUSED: pack guard has torque latched off
     HOME_BUS_FAILED = 7  # reset FAILED: the servo bus did not accept it
     # (2026-09-03) the goal write is a broadcast with no reply, and one reset
@@ -398,8 +398,9 @@ def diag_reason(diag: int) -> str:
         return ("disarmed -- servos reset to the standing pose (hips rolled "
                 "out/back for play) and torque RELEASED; arm to walk")
     if r is ArmResult.HOME_NO_CAL:
-        return ("servo reset REFUSED -- no as-built calibration in NVS, so "
-                "\"zero\" is not a stand (run `cal`)")
+        return ("servo reset REFUSED -- no as-built calibration in NVS, or "
+                "a joint reads too far from home for it (the tether names "
+                "it; run `cal`)")
     if r is ArmResult.HOME_LOW_BATT:
         return ("servo reset REFUSED -- pack under-voltage latch; swap the "
                 "pack, then `batt reset`")
