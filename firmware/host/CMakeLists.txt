@@ -145,7 +145,8 @@ bimo_test(test_legodom test_legodom.cpp ${COMPONENTS}/obs/actuation.cpp
 
 # The analytic walking reference (analytic9; analytic7 without the range), replayed against the Python's
 # golden traces (vectors/walkref_golden.bin, vectors/walkref_golden_v9.bin, tools/gen_walkref_golden.py)
-bimo_test(test_walkref test_walkref.cpp walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp)
+bimo_test(test_walkref test_walkref.cpp walkref_sil.cpp ${COMPONENTS}/walkref/walkref.cpp
+          ${COMPONENTS}/walkref/player.cpp)
 target_compile_definitions(test_walkref PRIVATE
     WALKREF_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/vectors/walkref_golden.bin"
     WALKREF_GOLDEN_V9="${CMAKE_CURRENT_SOURCE_DIR}/vectors/walkref_golden_v9.bin")
@@ -186,6 +187,8 @@ set(SIL_DEPS ${COMPONENTS}/obs/assembler.cpp
              ${COMPONENTS}/linkproto/leg_pose.cpp
              ${COMPONENTS}/imu/imu.cpp
              ${COMPONENTS}/getup/getup.cpp
+             ${COMPONENTS}/walkref/walkref.cpp
+             ${COMPONENTS}/walkref/player.cpp
              ${COMPONENTS}/fallguard/fallguard.cpp
              ${COMPONENTS}/flailguard/flailguard.cpp)
 

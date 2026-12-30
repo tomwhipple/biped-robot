@@ -33,6 +33,7 @@
 #include "policy/mlp.h"
 #include "power_rail.h"
 #include "shared.h"
+#include "walkref/deployed.h"
 
 namespace robot {
 namespace {
@@ -172,6 +173,43 @@ getup::Event getupGuard(const imu::Sample& s, uint32_t dt_ms) {
         fresh[i] = g_fb_ok[obs::policyToBus(i)];
     }
     return g_getup.track(goal, g_q, fresh, dt_ms);
+}
+
+// A walk policy trained around the walking reference (components/walkref; walkref::kFitted, only such a
+// build): the reference on the observed command, phase and IMU, and the rules around it (player.h). Back
+// to its start at every arm and on every limp tick.
+walkref::Player g_walk;
+float g_walk_stand[obs::kNumJoints];     // the pose it stands in: the flail guard's stand
+
+// This tick's reference, from what the policy observes. phase: the clock's before this tick's advance.
+void walkTick(const obs::Inputs& in, const imu::Sample& s) {
+    walkref::Sensed w;
+    // The real IMU, not the obsfreeze'd copy: this is balance feedback, and a frozen one is a fault.
+    memcpy(w.up, s.up, sizeof w.up);
+    memcpy(w.gyro, s.gyro, sizeof w.gyro);
+    w.legs_ok = true;
+    for (int i = 0; i < obs::kNumJoints; ++i) {
+        w.leg_pos[i] = g_q[i];
+        w.legs_ok = w.legs_ok && g_fb_ok[obs::policyToBus(i)];
+    }
+    for (int i = 0; i < 2; ++i) {
+        w.shoulder[i] = g_qbus[walkref::kShoulderBus[i]];
+        w.shoulder_ok[i] = g_fb_ok[walkref::kShoulderBus[i]];
+    }
+    const int64_t t0 = esp_timer_get_time();
+    g_walk.tick(in.cmd, in.phase, obs::kGaitFreqHz, w);
+    const walkref::Output& o = g_walk.output();
+    g_walkref.us.store(static_cast<uint32_t>(esp_timer_get_time() - t0));
+    g_walkref.flags.store(o.flags);
+    g_walkref.h.store(o.h);
+    g_walkref.rock_hat.store(o.rock_hat);
+    g_walkref.rock.store(walkref::measuredRock(g_walk.input().leg_pos, g_walk.input().leg_goal));
+    for (int i = 0; i < 2; ++i) {
+        g_walkref.shoulder[i].store(g_walk.input().shoulder[i] - g_walk.state().sh_base[i]);
+    }
+    g_walkref.inputs.store(static_cast<uint8_t>((g_walk.shouldersUsed() ? kWalkRefShoulders : 0) |
+                                                (g_walk.legsUsed() ? kWalkRefLegs : 0) |
+                                                (g_walk.holding() ? kWalkRefHolding : 0)));
 }
 
 // Flail guard (loop-owned; components/flailguard has the criteria, the
@@ -505,6 +543,7 @@ void ctrlTask(void*) {
             g_walkrec.reset();
             g_flail_grace.reset();
             g_heading.reset();
+            if constexpr (walkref::kFitted) g_walk.stop();
             g_hold_on_bench = false;
             // Fresh takeover ramp: re-arm it for this run's first acting
             // ticks. The hold pose is captured lazily at the first tick
@@ -752,6 +791,17 @@ void ctrlTask(void*) {
             // slew still holding the pre-limp walk would hand the policy that walk while the
             // operator commands a stand. A no-op with the slew off.
             g_cmd_slew.reset();
+            // Nor does a walk: torque that comes back finds a robot somebody has moved. The reference,
+            // its start hold, the policy's history and the takeover ramp all begin again.
+            if constexpr (walkref::kFitted) {
+                g_walk.stop();
+                g_heading.reset();
+                memset(g_prev_action, 0, sizeof g_prev_action);
+                g_primed = false;
+                g_ramp_ticks = 0;
+                g_ramp_held = false;
+                for (int b = 0; b < obs::kNumBusJoints; ++b) g_hold_valid[b] = false;
+            }
             // A get-up does not resume where it was cut: the next engage starts one afresh, from
             // however the robot then lies.
             if constexpr (getup::kFitted) {
@@ -842,6 +892,9 @@ void ctrlTask(void*) {
         // ~1e6 sigma out at the first layer. Before the clock gate, so the
         // gate sees what the policy sees. Mirrored in sil_lib.cpp.
         policy::pinFrozen(obs::kOffCmd, obs::kNumCmd, in.cmd);
+        // A walk around the reference starts from a stand: no walking command until the robot has stood
+        // 1.2 s after the takeover ramp (walkref/player.h).
+        if constexpr (walkref::kFitted) g_walk.gate(g_ramp_ticks >= kArmRampTicks, in.cmd);
         // Flail walk recovery: once a trip during a walk has engaged it, the
         // policy is fed the stand on every locomotion/step channel (vx, vy,
         // wz, lift, foot offsets -> 0; crouch untouched, so the pack guard's
@@ -860,8 +913,11 @@ void ctrlTask(void*) {
         // the command to the stand, steer the fused heading back to where the walk began
         // (advanced by any commanded turn). The policy sees body rates, never its heading.
         {
+            // A wall reaction turns the robot away on purpose: the hold lets go and takes the heading
+            // the reaction ends at.
             const bool walking = walkCmd(in.cmd) && !g_walkrec.standOverride() &&
-                                 g_heading_on.load() && s.valid;
+                                 g_heading_on.load() && s.valid &&
+                                 !(walkref::kFitted && g_walk.reacting());
             g_heading.setGain(g_heading_k.load());
             const float corr = g_heading.update(flailguard::HeadingHold::yawOf(s.quat), in.cmd[2],
                                                 walking, static_cast<float>(kTickUs) * 1e-6f);
@@ -908,7 +964,9 @@ void ctrlTask(void*) {
             if (fz & kObsFreezeDq) { for (int i = 0; i < obs::kNumJoints; ++i) in.dq[i] = 0.0f; }
         }
         memcpy(in.prev_action, g_prev_action, sizeof g_prev_action);
-        in.phase = g_clock.phase();
+        // The env a walking reference was trained in advances its clock at the END of a tick: the policy
+        // and the reference both see the phase from before this tick's advance (walkref/player.h).
+        in.phase = walkref::kFitted ? phase_was : g_clock.phase();
         const int64_t t_obs0 = esp_timer_get_time();
         obs::assembleFrame(in, g_frame);
         if (!g_primed) {
@@ -925,7 +983,10 @@ void ctrlTask(void*) {
         memcpy(g_prev_action, g_action, sizeof g_prev_action);
 
         float angle[obs::kNumJoints];
-        if constexpr (getup::kFitted) {
+        if constexpr (walkref::kFitted) {
+            walkTick(in, s);
+            g_walk.target(g_action, angle, g_walkref.zero_action.load());
+        } else if constexpr (getup::kFitted) {
             g_getup.target(g_action, angle);     // the reference plus the residual
         } else {
             obs::actionToAngles(g_action, angle);
@@ -1027,6 +1088,7 @@ void ctrlTask(void*) {
             fin.target = angle;
             fin.raw = raw_angle;
             fin.stand = getup::kStand;       // kJointDefault, except for a get-up
+            if constexpr (walkref::kFitted) fin.stand = g_walk_stand;   // the reference's stand
             fin.pose_limit = g_flail_limit;
             // The plain stand: the same gate as the clock freeze above, plus
             // crouch at 1 and the foot offsets at 0 (all after pinFrozen).
@@ -1037,6 +1099,9 @@ void ctrlTask(void*) {
                             fabsf(wz) <= obs::kStandBand &&
                             fabsf(lift) < 0.5f && fabsf(cmd_at(3, 1.0f) - 1.0f) <= 0.05f &&
                             (getup::kFitted || fabsf(cmd_at(5, 0.0f)) <= 0.005f) && fabsf(cmd_at(6, 0.0f)) <= 0.005f;
+            // After a stop the reference finishes its step and centres the sway (at most ~1 s): a stand
+            // only from there.
+            if constexpr (walkref::kFitted) fin.stand_cmd = fin.stand_cmd && g_walk.standing();
             fin.pose_armed = g_ramp_ticks >= kArmRampTicks;
             // The stop grace (flailguard.h, `flail stopgrace`; 0 = off, the boot state).
             fin.pose_grace_ms = g_flail_stop_grace_ms.load();
@@ -1080,6 +1145,12 @@ void ctrlTask(void*) {
                 limiting ? obs::limitGoalSpeedSteps(g_limit_vel[i])
                          : obs::goalSpeedSteps(g_target_steps[i],
                                                g_fb[obs::policyToBus(i)].position);
+        }
+        // The goals in force until the next tick, for the reference's stand calibration.
+        if constexpr (walkref::kFitted) {
+            float goal[obs::kNumJoints];
+            for (int i = 0; i < obs::kNumJoints; ++i) goal[i] = obs::stepsToAngle(i, g_target_steps[i], g_cal);
+            g_walk.wrote(goal);
         }
         // One SYNC WRITE over the fitted bus: the policy's targets, and a
         // hold at the takeover pose for every fitted servo it does not
@@ -1200,6 +1271,8 @@ void startCtrlTask(imu::Imu& imu) {
     for (int i = 0; i < obs::kNumJoints; ++i) {
         g_flail_limit[i] = flailguard::poseLimitDeg(obs::kJointNames[i]) / 57.29578f;
     }
+
+    if constexpr (walkref::kFitted) walkref::standPose(g_walk_stand);
 
     // Highest application priority, pinned to core 1. WiFi/LwIP stay on core 0
     // by IDF default, so nothing they do can preempt this.
