@@ -211,3 +211,15 @@ def test_grade_term_switches_it_on_and_off():
     assert e._sag_r is None
     e.reset(seed=3)
     assert e._sag_r is None
+
+
+@pytest.mark.parametrize("flag", [["--supply-sag-ohm", "0.06:0.23"], ["--servo-thermal", "25:40"]])
+def test_train_mjx_as_a_script_finds_the_kernels(flag):
+    """The night runner starts train_mjx.py as a script, so only sim/mjx/ is on sys.path; the tests
+    above put sim/ there themselves and hid a ModuleNotFoundError (robot_getup_x5k_sag, 2026-12-29)."""
+    code = ("import sys, train_mjx as t; "
+            "t.build_env_kw(t.make_parser().parse_args(sys.argv[1:]))")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    p = subprocess.run([sys.executable, "-c", code, *ARGS, *flag], cwd=os.path.join(SIM, "mjx"),
+                       env=env, capture_output=True, text=True, timeout=300)
+    assert p.returncode == 0, p.stderr[-2000:]
