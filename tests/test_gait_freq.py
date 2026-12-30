@@ -411,15 +411,20 @@ def test_gen_obs_spec_emits_the_midpoint(tmp_path):
     assert H._parse_obs_spec(str(absent)).gait_freq_hz == 1.5
 
 
-def test_committed_specs_keep_the_clock():
-    """The deployed specs (`make policy`) keep the behaviour: 1.5 Hz."""
+def test_committed_specs_keep_their_runs_clock():
+    """Every spec `make policy` writes has the clock its run trained on: 1.5 Hz without a setting."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import policy_profile
-    specs = [policy_profile.files(p)["spec_h"]
-             for p in [None] + policy_profile.list_profiles()]
-    assert len(specs) >= 3
-    for s in specs:
-        assert _freq_line(s) == 1.5, s
+    runs = policy_profile.read_manifest()
+    freqs = {}
+    for p in [None] + policy_profile.list_profiles():
+        run, _ = runs[policy_profile.set_name(p)]
+        with open(os.path.join(policy_profile.run_inputs(run), "config.json")) as f:
+            lo, hi = json.load(f).get("gait_freq_range") or (1.5, 1.5)
+        freqs[policy_profile.set_name(p)] = got = _freq_line(policy_profile.files(p)["spec_h"])
+        assert got == pytest.approx((lo + hi) / 2), (p, run)
+    assert freqs[policy_profile.DEPLOYED] == 1.5
+    assert freqs["v6arwalk"] == 0.75                          # the slow v9 walk, 0.7 to 0.8 Hz
 
 
 @pytest.mark.parametrize("src", ["firmware/main/ctrl_task.cpp", "firmware/host/sil_lib.cpp"])

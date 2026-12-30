@@ -30,9 +30,12 @@ class FakePort : public Port {
     uint64_t t_us = 0;
     int flushes = 0;
     bool fail_write = false;
+    int fail_after = -1;     // >= 0: this many writes succeed, then all fail
+    int writes = 0;
 
     bool write(const uint8_t* d, size_t n) override {
-        if (fail_write) return false;
+        if (fail_write || (fail_after >= 0 && writes >= fail_after)) return false;
+        ++writes;
         tx.insert(tx.end(), d, d + n);
         t_us += n * 10;                 // ~10 us/byte at 1 Mbaud
         return true;
@@ -423,6 +426,65 @@ void testSyncReadDeadlineIsPerBurst() {
     CHECK(p2.t_us - t1 <= 6u * 200u + 500u);
 }
 
+// ok[] is this call's answers only: a caller reuses the array every tick, so a
+// flag left over from the last one would pass an old position off as fresh.
+void testSyncReadClearsOkWhateverTheStatus() {
+    const uint8_t ids[kMaxServos] = {1, 2,  3,  4,  5,  6,  7,  8,
+                                     9, 10, 11, 12, 13, 14, 15, 16, 17};
+    Feedback fb[kMaxServos + 1];
+    bool ok[kMaxServos + 1];
+
+    // Three bursts, the second one's write fails: the first six answered, and
+    // neither the second burst nor the third (never sent) read anybody.
+    FakePort p;
+    p.fail_after = 1;
+    Bus bus(p);
+    for (int i = 0; i < 6; ++i) queueFeedback(p, ids[i]);
+    std::fill(ok, ok + kMaxServos, true);
+    CHECK_EQ(static_cast<int>(bus.syncReadFeedback(ids, kMaxServos, fb, ok)),
+             static_cast<int>(Status::kTxFail));
+    for (size_t i = 0; i < kMaxServos; ++i) CHECK_EQ(ok[i], i < 6);
+
+    // The first burst's write fails: nobody was read.
+    std::fill(ok, ok + kMaxServos, true);
+    CHECK_EQ(static_cast<int>(bus.syncReadFeedback(ids, kMaxServos, fb, ok)),
+             static_cast<int>(Status::kTxFail));
+    for (size_t i = 0; i < kMaxServos; ++i) CHECK(!ok[i]);
+
+    // Refused before anything is sent.
+    const uint8_t many[kMaxServos + 1] = {};
+    std::fill(ok, ok + kMaxServos + 1, true);
+    CHECK_EQ(static_cast<int>(bus.syncReadFeedback(many, kMaxServos + 1, fb, ok)),
+             static_cast<int>(Status::kBadArg));
+    for (size_t i = 0; i < kMaxServos + 1; ++i) CHECK(!ok[i]);
+}
+
+// The robot has 17 servos: 12 in the legs, the neck, two in each arm. With room for 16 in a packet,
+// fitting the last one made every sync read and sync write of the robot a kBadArg.
+void testTheWholeRobotFitsOneCall() {
+    constexpr size_t kAll = 17;
+    const uint8_t ids[kAll] = {9, 51, 2, 3, 4, 12, 10, 52, 6, 7, 8, 11, 13, 14, 15, 16, 17};
+    FakePort p;
+    Bus bus(p);
+    for (uint8_t id : ids) queueFeedback(p, id);
+    Feedback fb[kAll];
+    bool ok[kAll] = {};
+    CHECK_EQ(static_cast<int>(bus.syncReadFeedback(ids, kAll, fb, ok)), static_cast<int>(Status::kOk));
+    for (bool answered : ok) CHECK(answered);
+
+    int32_t steps[kAll];
+    uint16_t speeds[kAll];
+    std::fill(steps, steps + kAll, 2048);
+    std::fill(speeds, speeds + kAll, uint16_t{600});
+    for (int with_speeds = 0; with_speeds < 2; ++with_speeds) {
+        p.tx.clear();
+        const Status st = with_speeds ? bus.syncWritePositions(ids, steps, speeds, kAll, 0)
+                                      : bus.syncWritePositions(ids, steps, kAll, 0, 600, 0);
+        CHECK_EQ(static_cast<int>(st), static_cast<int>(Status::kOk));
+        CHECK_EQ(p.tx.size(), 8u + kAll * 8u);      // envelope, then ID + 7 bytes each
+    }
+}
+
 void testBusErrorFlagsSurface() {
     FakePort p;
     Bus bus(p);
@@ -741,6 +803,8 @@ int main() {
     testBusSyncReadFeedback();
     testSyncReadStopsAtTheLastListedServo();
     testSyncReadDeadlineIsPerBurst();
+    testSyncReadClearsOkWhateverTheStatus();
+    testTheWholeRobotFitsOneCall();
     testBusErrorFlagsSurface();
     testTxFailureIsReported();
     testGainWriteHappyPath();

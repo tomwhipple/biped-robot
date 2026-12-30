@@ -69,6 +69,8 @@ class Bus {
     // whether servo i answered; the transaction as a whole still returns kOk
     // if at least one did, because a single dead servo must not blind the
     // control loop to the other nine.
+    // Whatever the status returned, `ok[i]` (all `n`) is true only if servo i
+    // answered in THIS call, and `out[i]` is written only when it is.
     // The servos answer in the order they are listed, so the burst ends as
     // soon as the LAST listed servo has answered: a servo that missed its
     // slot earlier in the list is not coming (the 2026-11-02 stand: id 11

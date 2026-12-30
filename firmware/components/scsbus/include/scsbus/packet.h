@@ -18,7 +18,9 @@ namespace scsbus {
 
 // Worst case we build: a SYNC WRITE of kMaxServos joints x 7 payload bytes
 // (accel, pos, time, speed) plus the ID byte each, plus the 8-byte envelope.
-constexpr size_t kMaxServos = 16;
+// 17 = the whole bus (obs::kNumBusJoints; ctrl_task.cpp asserts it): one servo more than
+// this and every SYNC READ and SYNC WRITE of the fitted set is refused as kBadArg.
+constexpr size_t kMaxServos = 17;
 constexpr size_t kMaxPacket = 8 + kMaxServos * 8 + 8;
 
 // The 15-byte contiguous feedback block at kRegPresentPosition.
