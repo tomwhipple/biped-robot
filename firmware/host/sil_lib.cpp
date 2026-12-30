@@ -116,6 +116,7 @@ fallguard::Detector g_fall;
 flailguard::Detector g_flail;
 bool g_getup_on = getup::kFitted;     // never true in a build without a reference
 int g_getup_state = SIL_GETUP_IDLE;
+int32_t g_goal_steps[obs::kNumJoints];    // the last tick's goals (ctrl_task g_target_steps)
 bool g_att_set = false;
 float g_att[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 bool g_ramp_on = false;
@@ -130,7 +131,18 @@ bool getupTick(const SilSensors* in) {
                             ? SIL_GETUP_REFUSED : SIL_GETUP_RUNNING;
         return g_getup_state == SIL_GETUP_RUNNING;
     }
-    const getup::Event e = g_getup.sense(true, g_att, kTickMs);
+    getup::Event e = g_getup.sense(true, g_att, kTickMs);
+    if (e == getup::Event::kNone) {
+        float goal[obs::kNumJoints], q[obs::kNumJoints];
+        bool fresh[obs::kNumJoints];
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            goal[j] = obs::stepsToAngle(j, g_goal_steps[j], g_cal);
+            q[j] = obs::stepsToAngle(j, scsbus::signMag(in->pos_ticks[slotOf(j)], 15), g_cal);
+            fresh[j] = true;
+        }
+        e = g_getup.track(goal, q, fresh, kTickMs);
+    }
+    if (e == getup::Event::kNotFollowing) g_getup_state = SIL_GETUP_NOT_FOLLOWING;
     if (e == getup::Event::kStood) g_getup_state = SIL_GETUP_STOOD;
     if (e == getup::Event::kOffReference) g_getup_state = SIL_GETUP_OFF_REFERENCE;
     if (e == getup::Event::kNotUp) g_getup_state = SIL_GETUP_NOT_UP;
@@ -652,6 +664,7 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
     }
     for (int j = 0; j < obs::kNumJoints; ++j) {
         const int32_t steps = obs::angleToSteps(j, angle[j], g_cal);
+        g_goal_steps[j] = steps;
         // angleToSteps already clamps to the encoder's 0..4095; the cast is
         // the SYNC WRITE's 16-bit field.
         out->goal_ticks[slotOf(j)] = static_cast<uint16_t>(steps);

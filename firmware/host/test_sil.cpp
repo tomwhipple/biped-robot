@@ -1102,6 +1102,17 @@ void testGetup() {
     }
     sil_getup_state(st);
     CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_RUNNING);
+    // the servos stay where they are while the goals move on, the torso as the reference has it: limp
+    int trip = 0;
+    for (int k = 40; k < 1000 && !trip; ++k) {
+        CHECK_EQ(sil_set_attitude(back), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        sil_getup_state(st);
+        if (static_cast<int>(st[0]) != SIL_GETUP_RUNNING) trip = k;
+    }
+    CHECK(trip > 0);
+    CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_NOT_FOLLOWING);
+    for (int b = 0; b < obs::kNumBusJoints; ++b) CHECK_EQ(out.goal_ticks[b], 2048);    // limp
     sil_reset();
     for (int k = 0; k < 3; ++k) {
         CHECK_EQ(sil_set_attitude(upright), 0);
