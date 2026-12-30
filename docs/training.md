@@ -697,7 +697,8 @@ approximation. `progress.jsonl` logs the eval curve.
 
 mira is a Linux box with an RTX 4070 Ti (12 GB), reached as `ssh mira`. The
 harness runs as the user `claw`, out of `/home/claw/code/robot-mjx`.
-Training runs **at night only**; days belong to the box's owner.
+Training runs at night, and by day when the GPU is idle, through
+`night/day_run.sh` (AGENTS.md, "Training").
 
 - **Window.** claw's cron starts `night/night_run.sh` at 22:00. No new job
   starts after 06:45 (the start deadline is 15 min before the hard stop);

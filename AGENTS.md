@@ -278,9 +278,11 @@ pushed to `main` is invisible to the trainer. This is not a style rule — an
 rsync of a hand-curated file list once silently missed a plant XML and trained
 against a stale robot for two days.
 
-Training runs at night only (22:00, no new job after 06:45, hard stop 07:00);
-days belong to the owner of the box. GPU BOUNDARY: the 07:00 hard stop
-binds EVERY GPU job on this box, not just night_run-launched trainings.
+Training runs at night (22:00, no new job after 06:45, hard stop 07:00), and
+by day when the GPU is idle, started only through `infra/night/day_run.sh`
+("Hard limits" in `infra/night/planner_prompt.md` says how; Tom, 2026-12-29).
+Simulation work never waits for his answer. GPU BOUNDARY: the 07:00 hard stop
+binds EVERY night GPU job on this box, not just night_run-launched trainings.
 Standalone GPU runs (foot-contacts probes and friends) must wait for the
 hard stop like queued jobs — a probe launched a few minutes after 07:00
 starves the daytime GPU owner (vision classify) for hours (2026-10-07

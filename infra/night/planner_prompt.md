@@ -453,7 +453,7 @@ may come later (it is a bonus, never the thing the 08:00 report waits for).
 ## Hard limits
 
 - **GPU: only through the queue.** By night (22:00 – 07:00) the runner starts it. By day you may start
-  it when the GPU is idle (Tom, 2026-12-29; this is the exception to AGENTS.md's nights-only rule):
+  it when the GPU is idle (Tom, 2026-12-29):
   1. `nvidia-smi` shows no training and near 0 % use, no runner holds the lock
      (`flock -n ~/code/robot-mjx/night/.runner.lock true` succeeds), and pre-flight passes.
   2. `DAY_START_BY=21:00 DAY_END_BY=21:45 setsid nohup ~/code/robot-mjx/night/day_run.sh >/dev/null 2>&1 &`
