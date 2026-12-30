@@ -1077,11 +1077,13 @@ the ESP32. `sim/mjx/distill_student.py` trains a **(128, 128) student** —
      semantics the firmware reproduces: normalize, swish hidden layers, a
      linear `2·act_dim` head, `tanh` of its first half.
 
-   **Refused: a walk trained around a reference** (`walk_ref_residual` in its
-   config: the R6/R7 walks), and a get-up around one without `rise_ref_hold`. The
-   targets are reference(t) + residual × action, and the firmware plays only a
-   get-up's reference, with the hold
-   ([firmware-design.md](firmware-design.md) §5.9; #454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
+   **Refused: a run around a reference the firmware does not play.** Its targets
+   are reference(t) + residual × action. The firmware plays a get-up's reference
+   with `rise_ref_hold` ([firmware-design.md](firmware-design.md) §5.9), and a
+   walk's (`walk_ref_residual`) if it is `analytic7` with R7's settings (§5.10);
+   the refusal names each setting that differs. A walk config that names an
+   earlier controller, or `analytic9` (which expects a range sensor), is refused
+   (#454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
    builds such a set for SIL work; its net compiles as a placeholder, so the
    firmware refuses to arm on it. Never commit one.
 2. `make host` (golden vectors, host suites) and the SIL column,

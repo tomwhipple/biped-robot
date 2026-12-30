@@ -279,6 +279,7 @@ graph LR
 | `components/fallguard/` | the one fall detector + pick-up rule both paths run (armed: 45 deg / 200 ms; bench: 30 deg / 100 ms; §5.6 "Fall guard") | yes, incl. the armed-to-bench hand-over |
 | `components/flailguard/` | the armed loop's judge of the POLICY: pose / rate / tilt / chatter (§5.6 "Flail guard") | yes, incl. a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`) |
 | `components/getup/` | a get-up policy trained around a recorded reference: plays the reference, makes the phase, and guards it until the robot stands (§5.9). Used only by a profile with a generated `obs/rise_ref.h` | yes, plus the plant through the SIL (`sim/sil/test_sil_getup.py`) |
+| `components/walkref/` | the analytic walking controller a walk policy corrects, the twin of `sim/walk_ref_analytic.py`, and the player that runs it (§5.10). Used only by a profile with a generated `obs/walk_ref.h` | yes, on recorded episodes, plus the plant through the SIL (`sim/sil/test_sil_walk.py`) |
 | `components/legodom/` | the leg odometry: planar pose from joint angles, fused yaw and hip load, the twin of `link/leg_odom.py`. Run by both loops on the servo read they already make, in images built with `LEG_ODOM=1` only (`main/leg_odom.h`; [the record](design-v6/2026-12-20-leg-odometry-on-board.md)) | yes, incl. the firmware's input path (`main/leg_odom_feed.h`) and the SIL walks |
 | `main/` | everything that touches ESP-IDF: tasks, UART/WiFi/NVS/SNTP, the CLI (file list in [firmware/README.md](../firmware/README.md)) | the plain-data halves of `cal_store` and `obs_dump` |
 
@@ -898,7 +899,8 @@ it held for a typed `home`. `flail` prints the limits and the holds since
 boot; `flail off` stops judging (for deliberate experiments only). The
 operator's soft stop runs the same hold. The SIL library does not mirror the
 guard (it is a hardware stop, and the sim's columns must not move), except in
-a get-up build, where it judges the stand at the end (§5.9).
+a get-up build, where it judges the stand at the end (§5.9), and a walk around
+the walking reference (§5.10).
 
 ### 5.7 Position-loop gains (Plan B)
 
@@ -1021,6 +1023,39 @@ Once it stands, the fall guard applies. The flail guard applies from the
 last frame on, and compares against the recording's last pose, not the walking
 stand. Evidence and margins:
 [the record](design-v6/2026-12-29-getup-firmware.md).
+
+### 5.10 A walk around the walking reference
+
+A walking run trained with `walk_ref_residual` corrects a walking controller:
+
+```
+target(t) = clip(controller(command, phase, sensors) + scale × clip(action, ±1), stops)
+```
+
+`components/walkref` is that controller (`analytic7`), and `walkref::Player` runs it for one policy. The scale is
+0.05 rad on hip pitch, knee and ankle, 0.15 rad on the other joints. The rest of the tick, from the shaper on, is
+the ordinary one. `tools/gen_obs_spec.py` writes `obs/walk_ref.h` into the profile of such a run; a build
+without that header compiles none of this. `make deploy` accepts a run only if every setting of its reference is
+the one played here (`WALK_REF` in `tools/policy_profile.py`).
+
+- **Clock.** The policy and the controller both get the phase from before this tick's advance, as in training. The
+  build boots with the run's shaper rate and with the clock coasting to rest at a stand.
+- **Inputs.** The command the policy observes, the IMU's `up` (heading removed) and gyro, both shoulder encoders
+  (an arm pushed off its rest is a wall), and the leg servos' goal less reading (the stand calibration). A
+  shoulder that has not answered for 10 ticks turns the wall reaction off; a missing leg reply holds the
+  calibration for that tick. The range reading is always "nothing near": no sensor is fitted.
+- **Start.** During the takeover ramp the controller stands, and shoulders and calibration are ignored. The
+  command then stays 0 for 1.2 s more. An arm or a limp starts everything afresh, ramp included.
+- **Stop.** Command 0: the controller finishes its step and centres the sway, within about 0.9 s.
+- **Wall reaction.** It backs off and turns away whatever the command says, and the heading hold lets go
+  meanwhile.
+- **Guards.** The fall and flail guards apply as for any walk. The flail guard's stand pose is the controller's own
+  stand, and the pose counts only once the controller is standing. An E-stop, a soft stop and `home` work as
+  before.
+
+`walkref` on the USB console prints the state, `walkref time` the tick time, and `walkref zero on` (from the bench)
+plays the controller without the policy's correction. Results and what the bench must check first:
+[the record](design-v6/2026-12-30-walk-firmware.md).
 
 ## 6. Fitting the network
 
