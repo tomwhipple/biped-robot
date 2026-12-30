@@ -42,6 +42,7 @@ or the command envelope (link/protocol.py) follows $BIMO_POLICY.
                                        [--cmd-slew vx,vy,wz]
 """
 import argparse
+import json
 import os
 import re
 import shutil
@@ -187,6 +188,46 @@ def guard_lines(profile, what):
 
 
 # ---------------------------------------------------------------------
+#  runs the firmware cannot drive
+# ---------------------------------------------------------------------
+# A run with one of these trained as reference(t) + residual * action
+# (walker_env._action_to_ctrl). The firmware plays no reference: it applies the
+# full-range map to every action (obs::actionToAngles), so an image of such a
+# run would command a different motion (#454). SIL does not show it: its harness
+# turns the firmware's angles back into an action and the env adds the reference.
+REFERENCE_RESIDUALS = ("rise_ref_residual", "walk_ref_residual")
+SIL_ONLY_ENV = "BIMO_SIL_ONLY"
+
+
+def reference_residual(cfg):
+    """The reference-residual key this run config has set, or None."""
+    return next((k for k in REFERENCE_RESIDUALS if cfg.get(k)), None)
+
+
+def sil_only():
+    return os.environ.get(SIL_ONLY_ENV) == "1"
+
+
+def refuse_reference_residual(cfg, run):
+    """Stop unless the firmware can drive this run. With BIMO_SIL_ONLY=1 a
+    residual run passes with a warning; gen_policy_weights.py then marks its net
+    a placeholder, which the firmware refuses to arm on. Returns the key."""
+    key = reference_residual(cfg)
+    if key is None:
+        return None
+    if not sil_only():
+        raise SystemExit(
+            "refusing to deploy %s: it trained with %s %g, so its joint targets "
+            "are reference(t) + residual * action. The firmware has no "
+            "reference playback and would apply the full-range action map: a "
+            "different motion (#454). For a SIL-only build that refuses to arm, "
+            "set %s=1." % (run, key, cfg[key], SIL_ONLY_ENV))
+    print("WARNING: %s trained with %s: a SIL-only set, the firmware refuses "
+          "to arm on it" % (run, key), file=sys.stderr)
+    return key
+
+
+# ---------------------------------------------------------------------
 #  generation (make policy) and deployment (make deploy)
 # ---------------------------------------------------------------------
 def _run(cmd):
@@ -329,7 +370,6 @@ def write_manifest(sets, path=MANIFEST, slews=None):
 
 def check_slew(src, cmd_slew):
     """The slew override a deploy of the run directory `src` records ("vx,vy,wz"), or None."""
-    import json
     if not cmd_slew:
         return None
     import gen_envelope
@@ -367,6 +407,8 @@ def deploy(run, profile=None, quant=None, cmd_slew=None):
     for f in RUN_FILES:
         if not os.path.exists(os.path.join(src, f)):
             raise SystemExit(f"{os.path.join(src, f)} missing: nothing to deploy")
+    with open(os.path.join(src, "config.json")) as f:
+        refuse_reference_residual(json.load(f), name)   # before anything is written
     slew = check_slew(src, cmd_slew)     # refuses before anything is written
     slews = read_slew_overrides()
     old = slews.pop(set_, None)

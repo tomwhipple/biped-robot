@@ -352,6 +352,7 @@ def main():
     obs_dim, act_dim = spec_dims()
     placeholder = bool(args.placeholder)
     test_net = None
+    residual = None
     if placeholder:
         mean, std, layers, info = placeholder_net(obs_dim, act_dim)
     else:
@@ -380,7 +381,11 @@ def main():
         cfg_path = os.path.join(run_dir, "config.json")
         if info["run"] and os.path.exists(cfg_path):
             with open(cfg_path) as fh:
-                test_net = json.load(fh).get("test_net")
+                cfg = json.load(fh)
+            test_net = cfg.get("test_net")
+            # Refused, or (BIMO_SIL_ONLY=1) compiled as a placeholder too: the
+            # firmware has no reference to add the residual to (#454).
+            residual = policy_profile.refuse_reference_residual(cfg, info["run"])
 
     sizes = info["sizes"]
     qlayers = None
@@ -441,6 +446,12 @@ def main():
         w("// golden-tested end to end; kWeightsArePlaceholder is true, and")
         w("// the firmware refuses to arm on it.")
         w("//")
+    if residual:
+        w("// *** SIL ONLY -- NOT FOR THE ROBOT. ***")
+        w("// Trained with %s: the net corrects a reference the" % residual)
+        w("// firmware does not play. kWeightsArePlaceholder is true, and the")
+        w("// firmware refuses to arm on it.")
+        w("//")
     if placeholder:
         w("// *** PLACEHOLDER WEIGHTS -- NOT THE TRAINED POLICY. ***")
         w("// Correct input/output widths and correct brax semantics (swish")
@@ -480,7 +491,8 @@ def main():
     w("namespace policy {")
     w("")
     w("inline constexpr bool kWeightsArePlaceholder = %s;"
-      % ("true" if placeholder or test_net is not None else "false"))
+      % ("true" if placeholder or test_net is not None or residual
+         else "false"))
     w('inline constexpr const char* kWeightsRun = "%s";'
       % ("__placeholder__" if placeholder else info["run"]))
     w("inline constexpr int kObsDim = %d;" % obs_dim)

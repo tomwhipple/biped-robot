@@ -387,6 +387,7 @@ def main():
             "'full' only (obs/actuation.h actionToAngles; "
             "tools/export_policy_weights.py refuses the same)"
             % env.action_map)
+    policy_profile.refuse_reference_residual(cfg, os.path.basename(os.path.normpath(run_dir)))
     samples = sample_frames(env, args.samples)
     os.makedirs(os.path.dirname(spec_out), exist_ok=True)
     os.makedirs(os.path.dirname(vec_out), exist_ok=True)

@@ -1068,6 +1068,13 @@ the ESP32. `sim/mjx/distill_student.py` trains a **(128, 128) student** —
      plus `vectors/policy_vectors.h` computed in numpy under the brax
      semantics the firmware reproduces: normalize, swish hidden layers, a
      linear `2·act_dim` head, `tanh` of its first half.
+
+   **Refused: a run trained around a reference** (`rise_ref_residual` or
+   `walk_ref_residual` in its config: the forward get-ups, the R6/R7 walks). Its
+   targets are reference(t) + residual × action, and the firmware plays no
+   reference yet (#454). `BIMO_SIL_ONLY=1 make deploy ... POLICY=<profile>`
+   builds such a set for SIL work; its net compiles as a placeholder, so the
+   firmware refuses to arm on it. Never commit one.
 2. `make host` (golden vectors, host suites) and the SIL column,
    `eval_precision.py --run-name <student> --sil`.
 3. **Pre-flash checks**: `stand_10s` 8/8 and `stand_off` ≥ 6/8 on the lag
