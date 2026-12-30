@@ -138,8 +138,8 @@ yaw from the quaternion before taking `up`
 yaw, where every sim episode starts.
 
 Calibration is stored in NVS (§5.4) and is specific to how the board is
-mounted; the values below were measured on the prototype, and the robot's
-board mount will need its own.
+mounted; the values below were measured on the prototype unless they say
+otherwise.
 
 - **Gyro bias is not optional.** The untrimmed zero-rate offset is
   ~0.45 rad/s on x; against the 0.5/s filter gain that settles at about 64°
@@ -154,6 +154,11 @@ board mount will need its own.
   flipped 180° about the vertical; check any mount with a deliberate tilt.
   Leaning the body forward must give `projgrav.x` negative and `up.x`
   positive (`imu` prints both).
+  On the robot's earlier torso it measured `0.5402 0.4686 -0.4945 -0.4940`.
+  Torso v9 turns the board half round about the chip's z axis, which
+  **predicts** `0.4940 -0.4945 -0.4686 0.5402` (nominal `0.5 -0.5 -0.5 0.5`:
+  chip +X left, +Y down, +Z aft); not yet measured
+  ([the bench script](design-v6/2026-12-29-v9-bench-bringup.md)).
 - **Gyro scale** (`imu gscale x y z`, its own NVS record, unity when absent).
   The sensor x gyro over-reads by 18 % against the accelerometer's tilt;
   y and z by 2–3 %.

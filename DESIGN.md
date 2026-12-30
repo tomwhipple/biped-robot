@@ -362,8 +362,11 @@ servos' stator screws);
   spare 40-pin socket up (socket mouth aft, room for a plug), the ESP32 toward
   the right, the service edge (H1 power in, two USB-C) toward the left. This
   is the board turned half round in its plane from the earlier torso, so the
-  IMU's axes flip: the firmware's IMU mounting changes when the robot is
-  rebuilt on this torso.
+  IMU's axes flip. The IMU's mounting is a setting in the board's NVS
+  (`imu mount`), not in the firmware image: nominal `0.5 -0.5 -0.5 0.5`,
+  predicted `0.4940 -0.4945 -0.4686 0.5402` from the earlier torso's measured
+  one. Both are predictions until a forward lean checks them
+  ([the bench script](docs/design-v6/2026-12-29-v9-bench-bringup.md)).
 
 **Carrier and protection board.** `bms_carrier_v9` (18.8 g) is a plate the size
 of power lite (97 × 64.5 mm). Power lite sits on 3 mm spacers on its aft face,
@@ -735,8 +738,9 @@ Open on the torso (§5.3), until the robot is rebuilt on it:
   higher, arms unchanged): the recorded references fail and a keyframe search found no
   replacement ([the record](docs/design-v6/2026-12-18-torso-v9.md), get-up). Longer arms, a
   different get-up or a lower torso are the candidates; none is tried.
-- The firmware's IMU mounting changes: the General Driver is turned half round
-  in its plane from the earlier torso, so the IMU's axes flip.
+- The IMU's mounting (`imu mount`, in the board's NVS) has to be set and checked
+  by a forward lean: the General Driver is turned half round in its plane from
+  the earlier torso ([the bench script](docs/design-v6/2026-12-29-v9-bench-bringup.md)).
 - Measure the 3 mm solder gap under power lite, the M3 thumbscrew's head, and
   the protection board's bare edge spans.
 - A longer camera ribbon than the stock one (the route to the deck slot is about

@@ -350,12 +350,14 @@ isolation:
 
   | joint | ID | zero (plant 0) | `dir` | home | measured travel from home (ticks → degrees) |
   |---|---|---|---|---|---|
-  | `R_shoulder` | 14 | 1877 (estimate) | −1 | −15° (estimate) | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
+  | `R_shoulder` | 14 | 1877 for the horn as fitted on 2026-11-16; about 3470 re-indexed (both estimates) | −1 | −15° (estimate) | +ticks swings forward: free to the encoder end (+179°); −ticks (back) reached the desk at −127° |
   | `R_elbow` | 15 | 3186 | +1 | −100° | +ticks opens: free through +179.3°; −ticks = the fold hard stop at home (23 % load 3.5° in) |
-  | `L_shoulder` | 16 | 2219 (estimate) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
+  | `L_shoulder` | 16 | 2219 for the horn as fitted on 2026-11-16; about 626 re-indexed (both estimates) | +1 | −15° (estimate) | ±31.6° probed only (objects near the bench); no contact |
   | `L_elbow` | 17 | 910 | −1 | −100° | −ticks opens: free through 179.3°; +ticks = the fold hard stop at home (26 % load 1.8° in) |
 
-  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them:
+  The shoulder rows 1877 and 2219 belong to the horn position of 2026-11-16. The robot on torso v9 needs the shoulders re-indexed (below), and then neither is right; about 3470 and 626 are computed, not measured, so type in the ticks read on the bench ([the bench script](design-v6/2026-12-29-v9-bench-bringup.md)).
+
+  Each zero is the home tick (2048) − `dir` × the home angle × 4096/360, rounded as the firmware rounds. On the robot's board, first check that `cal show` lists the four arms NOT FITTED (a board saved by a v3 build boots with `cal: migrated v3 -> v4 (arms not fitted ...)`; one never calibrated has them not fitted by default), then type the plant-frame rows in, which fits them (the shoulders' as they stood on 2026-11-16):
 
   ```
   cal set 14 1877 -1
@@ -380,7 +382,7 @@ isolation:
   | ankle | 4, +1 | 8, +1 | ±20°: toes up turns the sole to the camera |
   | ankle roll | 12, +1 | 11, +1 | ±15–22°: which end of the sole plate rises |
 
-  Zeros: `middle` on every leg servo in the owner's standing pose, then `cal zero` and `cal save`; restored from NVS on reboot. The neck and arms are not fitted. The zeros in NVS, re-latched with `cal zero` in the owner's standing pose with the left foot clamped to the desk (2026-10-24); the four roll zeros then set with `cal set` so the legs stand parallel under load at zero (measured on camera: leg axes against each other and the torso edges, 5.2° of convergence corrected to 0.3°):
+  Zeros, for the legs before torso v9 (on v9 the yaw servos are turned half round, so every zero is taken again: [the bench script](design-v6/2026-12-29-v9-bench-bringup.md)): `middle` on every leg servo in the owner's standing pose, then `cal zero` and `cal save`; restored from NVS on reboot. The neck and arms are not fitted. The zeros in NVS, re-latched with `cal zero` in the owner's standing pose with the left foot clamped to the desk (2026-10-24); the four roll zeros then set with `cal set` so the legs stand parallel under load at zero (measured on camera: leg axes against each other and the torso edges, 5.2° of convergence corrected to 0.3°):
 
   | joint | left (ID, zero) | right (ID, zero) |
   |---|---|---|

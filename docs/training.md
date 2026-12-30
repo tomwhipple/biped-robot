@@ -4,6 +4,13 @@
 the firmware. The source files named here are the authority for every number;
 each run's `config.json` records the exact configuration it trained under.*
 
+**Which body.** The robot is being rebuilt on torso v9 with its arms, and training is on that body: the
+get-up on `bimo_biped_v6ar_meas.xml` with the forward references (§11, #417), walking as a residual on the
+analytic controller on `bimo_biped_v6ar_meas_sole.xml`
+([the record](design-v6/2026-12-22-walk-ref-analytic.md)). The firmware cannot run either yet (§9, #454). The
+legs-only (`v6legs`, `robot_legs_*`) recipes, results and deployed policy below are the v8 legs-only body's:
+history for the robot, though what they measured on the servos and the soles still holds.
+
 **Current state.** Policies train on the **robot's plants**:
 `build/v6/sim/bimo_biped_v6ar.xml` (the dressed 17-servo robot, the default plant) and
 `build/v6/sim/bimo_biped_v6legs.xml` (the legs-only body as built, 12 leg joints).

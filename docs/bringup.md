@@ -129,7 +129,9 @@ For each servo:
 
 ## 3. Calibrate: zeros, directions, IMU, clock
 
-Do this on the assembled robot, on the stand.
+Do this on the assembled robot, on the stand. After the rebuild on torso v9,
+follow [the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md), which
+orders these steps for it.
 
 ### Zeros
 

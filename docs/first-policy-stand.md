@@ -6,6 +6,11 @@ runs the 12 leg servos at 50 Hz with the command held at zero ("stand"). It
 passes if the robot keeps standing, quietly, until the spotter takes hold of
 it.*
 
+**This describes the v8 legs-only body** (12 leg servos, no pack, head or arms).
+The robot is being rebuilt on torso v9: this policy, its calibration and its
+numbers do not apply to it. Its bring-up is
+[the v9 bench script](design-v6/2026-12-29-v9-bench-bringup.md).
+
 | | |
 |---|---|
 | policy | `robot_legs_walk16_act_s128r24` (from 2026-11-02; the 11-01 stand ran `robot_legs_walk14_s1_s128r24`): (128, 128) student of `robot_legs_walk16_act`, action map `full`, as-built (factory P 32 / D 32) stiffness, trained with actuator DR (per-servo dead time, kp/kd ranges; branch `policy-stand-rca`) -- [§8, walk16](#walk16_act_s128r24-the-second-stand-2026-11-02) |

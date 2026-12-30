@@ -5029,8 +5029,9 @@ void cmdImu(Sink out, int argc, char** argv) {
                 static_cast<double>(m.w), static_cast<double>(m.x),
                 static_cast<double>(m.y), static_cast<double>(m.z));
             out("usage: imu mount <w> <x> <y> <z>   (sensor -> body)\r\n");
-            out("  the board stands vertical/transverse in the pelvis recess,\r\n");
-            out("  so the nominal from CAD is ~90 deg about y: 0.7071 0 0.7071 0\r\n");
+            out("  the board stands upright across the torso, so this is no small trim.\r\n");
+            out("  Torso v9, from CAD: 0.5 -0.5 -0.5 0.5 (a prediction). Check it: lean\r\n");
+            out("  the robot forward; projgrav.x must go negative and up.x positive\r\n");
             return;
         }
         if (tetherOnly(out, "`imu mount` saves to NVS")) return;
