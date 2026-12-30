@@ -7310,3 +7310,82 @@ Qualifies = at most 10 of 32 long walks over 1.5 on one-yield C (the lead has 10
 - **Step 2, fresh seeds 8–23, both plants, beside the lead** (64 long walks per plant): it replaces the lead only with no falls, no straight walk over 1.5 on either plant, at most 1 of 64 on D, and **at most 9 of 64 on one-yield C, half of the lead's 18**. The fresh seeds are there because the best of 30 will look better than it is.
 - Otherwise the lead stays. No student is flashed either way, and none is a stride candidate under the 3 cm rule.
 - Reported, not counted: the qualifying share of IL and IZ, the count over 3.0 rad/s, step height in the band.
+
+### Night of 2026-12-29 (evaluated 2026-12-30)
+
+**The line changed.** Tom, 2026-12-29: the work moves to the torso v9 body, get-up and walking (#417, #454). The 48 legs-only replicate jobs that were still queued are in `queue/held/` (`WHY-1230-legs-only-replicates.txt`). The runner trained what was put in front of them: R17 on six seeds, the get-up arms x5k_ctl, x5k_sag and x6k_dr. All exit 0, origin verified, all R17 teachers at full length.
+
+**Get-up (torso v9).** Students (`_s128r24an3`) on the forward pair, CPU referee, front / back. C = the body the control trained on. D = the uncertain body of x6k_dr (torso mass ±25 %, CoM, joint zeros ±2°, friction 0.1–0.4, IMU mount ±3°).
+
+| | x4k (parent; firmware profile `v6ar`, not flashed) | x5k_ctl | x5k_sag | x6k_dr |
+|---|---|---|---|---|
+| variable | – | none | `--supply-sag-ohm 0.06:0.23` (#365) | trains on D |
+| C, friction 0.05–0.5, 64 starts each side | 64 / 64 | 64 / 64 | 64 / 64 | 64 / 64 |
+| C, pushes to 15 N, of 16 | 15 / 16 | 16 / 16 | 16 / 16 | 16 / 15 |
+| **D, of 32** | 26 / 32 | 26 / 32 | **32 / 32** | 24 / 27 |
+| D, its own teacher, of 16 | – | 6 / 16 | 15 / 16 | 9 / 15 |
+| *the reference replayed with no policy*, D, of 32 | | *32 / 32* | | |
+| front, 0.23 Ω: starts of 16 that would trip L / R hip pitch | 7 / 7 | 7 / 6 | 6 / 6 | 7 / 6 |
+
+- **The bare reference is also as good on the other cells I tried** (front, 16 starts): friction 0.05 16; pushes to 15 N 15; pushes to 30 N 5, where the control student stands 1. So far there is no cell where a get-up policy clearly beats replaying its reference.
+- **x6k_dr (training on the uncertain body): not held.** It is the worst student on the very body it trained on. Closed at one seed: a mean effect that lifts it above the reference's 32 of 32 is not possible.
+- **x5k_sag (#365): stands best, but does not cut the overload.** 32 of 32 against 26 is one teacher seed; not repeated, because the reference does the same without a policy.
+- **The reference alone beats three of the four students on D.** Of the parts of D, each added alone, only the joint zeros cost the control a start (31 of 32 at 2°; every other term 32 of 32). At 3° it stands 24 of 32 from the front, x5k_sag 31, the bare reference 31.
+
+**The overload comes from the reference, not from the policy.** An STS3215 held over 80 % load for 2 s drops to 20 % torque; the referee measures that and does not enforce it. With no policy at all, at 0.23 Ω:
+
+- **Front:** a hip pitch trips in 7 of 16, always in "headpike 2", mostly on the weaker draws of the servo. The hips lift the body with the legs straight, and the load stays over 80 % through both headpike keyframes. The policy may move a joint only 0.15 rad off the reference, and every student trips as often as the reference does.
+- **Back:** the right shoulder trips in 16 of 16 at 2.0 s, because the idle arms are held pressed on the floor. The students do avoid this one (1–2 of 16).
+- Going through the headpike faster makes the hips worse (12 of 16).
+
+**New reference, `getup_ref_v6ar_fwdk_{prone,supine}.npz`** (`fwd_getup_kneel`): the hips fold over bent knees, then the knees straighten; the press takes 1.7 s instead of 4; from the back the arms start along the body. Replayed with no policy:
+
+| | old, front / back | kneel, front / back |
+|---|---|---|
+| robustness grid, of 216 (old: 12-18, #417) | 216 / – | 216 / 216 |
+| C, of 32 | 32 / 32 | 32 / 32 |
+| C, front only, of 16: friction 0.05 · 15 N · 30 N | 16 · 15 · 5 | 16 · 15 · 5 |
+| joint zeros ±3°, front, of 32 | 31 | 31 |
+| D, of 32 | 32 / 32 | 31 / 32 |
+| 0.23 Ω, of 16: a hip pitch trips | 7 / 2 | **1 / 0** |
+| 0.23 Ω, of 16: a shoulder trips | 2 / 16 | **1 / 0** |
+
+  The one fall on D is after the stand (up at 39 s, down at 46 s), not in the new part. The shins carry at most 10 N each and nothing touches itself (design plant). Not checked: the impact of the knees on a hard floor, and the load on the real servos.
+
+**Walking (torso v9): R17** (`robot_v9_walk_r17_labc`, `_s1` … `_s5`; seeds 84–89, three students each). R7's recipe with the foot-off sag drawn 1.5–9.6° on both sides, because the left value was measured on the yoke that has since been replaced. Graded beside R7's 18 students on the same seeds and the same body (sag 1.5–9.6° both sides), controller v7.
+
+| 18 students each, seeds 84–89 | R17 | R7 |
+|---|---|---|
+| the gate's card and travel terms, `measured` / `off` chain | 18 / 14 | 18 / 8 |
+| walking falls of 64, mean, `measured` / `off` | 1.4 / 1.4 | 2.2 / 2.4 |
+| lean, worst (≤ 3°) · heading drift, worst (≤ 15°/m) | 2.5° · 14.3 | 2.3° · 13.7 |
+| seeds with more than 1 of 3 students falling at seed 707 | 1 (85) | 1 (89) |
+| small-kick probe, falls of 576 | 93 | 77 |
+| room falls of 64 per card, 18 students, `measured`: wander / route / cables | 140 / 15 / 191 | 116 / 3 / 199 |
+| **room falls per seed (of 576)**, 84 … 89 | 54, 86, 51, 66, 39, 50 = **346** | 45, 64, 41, 54, 55, 59 = **318** |
+
+- The misses on the `off` chain are all travel, 1–4 cm short of the bare reference for R17, up to 12 cm for R7.
+- **R17: no harm, no gain.** It falls 4.7 more per seed than R7 in the room, less than R7's spread between seeds (SD 8.6), but on four of six seeds and mostly in the wander and route cards. It is not adopted.
+- **R7 does not need the new sag:** its students were trained on the narrow one and walk on the wide one as well as R17 does. The walking candidate stays `robot_v9_walk_r7_labc_s128r24d1` (section 30.14 of the walk-reference document).
+
+**Decision (rule 0, mine).**
+- **x6k_dr and R17 closed; x5k_sag not pursued.** #365's question is answered: training with supply sag does not cut the overload, because the reference carries it.
+- **An overload price in the reward is built but not queued** (`--w-overload`, off by default, branch `train/w-overload` only). The policy has 0.15 rad to work with and the reference needs a different path.
+- **Tonight asks whether a get-up policy can beat its own reference at all**, on the new kneel reference.
+- `fallback.job` stays R17 at a fresh seed: it is a valid v9 job and does not matter more than that.
+
+**Queued (2026-12-30; 23 teachers, each with its student; branch `train/w-overload`; preflight PASSED, 0 bad of 46).** 150M steps, about 38 min per pair. The `1230000…` block runs this morning and, on an idle GPU, by day; the `123022…` block at 22:00.
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| KN | `robot_getup_x8k_kneel` (+ `_s1` … `_s5`) | x5k_ctl | the reference: `getup_ref_v6ar_fwdk_supine.npz` | the student keeps the reference's low load: a hip pitch trips in ≤ 2 of 16 from the front at 0.23 Ω |
+| KR | `robot_getup_x9k_kneel_r05` (same seeds) | KN | `--rise-ref-residual` 0.15 → 0.05 | with less room to leave the reference it stops losing starts the bare reference stands |
+| KZ | `robot_getup_x10k_kneel_z` (same seeds) | KN | starts from a zero policy (`--policy-zero-init --policy-init-std 0.15`) instead of x4k | as in the walk (R7), learning from the reference up ends at or above it |
+| control | `robot_getup_x5k_ctl_s1` … `_s5` | x4k | none | – |
+
+Seeds 0–2 decide; seeds 3–5 are replicates.
+
+**Pre-committed.** Each student is graded beside its own reference replayed with no policy, front and back: D and joint zeros ±3° (32 starts each), pushes to 30 N (32), C, and trips at 0.23 Ω (16).
+- An arm **holds** if at least 2 of 3 students lose at most 1 start against the bare reference in every cell, trip a hip in at most 2 of 16, and beat the reference at 30 N by at least 6 of 32 starts, the only cell where it leaves room.
+- **If no arm holds, get-up training stops.** The plan is then the kneel reference with a zero policy on the robot, once Tom calls the session, and the GPU goes back to walking.
+- If an arm only matches the reference, that is not a reason to fly it.
