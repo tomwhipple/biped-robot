@@ -95,8 +95,8 @@ acts after 3.1 s (KR_s1) and 3.7 s (KZ_s1) in the median, 7.2 and 7.5 s at worst
 
 | build | bytes | app partition free | static DRAM left |
 |---|---|---|---|
-| `make firmware POLICY=v6arkneel` | 1,381,392 | 56 % | 7,480 B |
-| `make firmware POLICY=v6arkneel POWER_LITE=1` | 1,396,768 | 56 % | 7,296 B |
+| `make firmware POLICY=v6arkneel` | 1,381,392 | 56 % | 19,768 B |
+| `make firmware POLICY=v6arkneel POWER_LITE=1` | 1,396,768 | 56 % | 19,584 B |
 
 The static DRAM is the same as with `v6ar`.
 
