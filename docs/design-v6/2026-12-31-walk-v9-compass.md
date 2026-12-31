@@ -122,7 +122,9 @@ The backward and sideways limits are code defaults that the config does not name
 
 ## What the next recipe would have to change
 
-One at a time, in this order. The first two need no training.
+One at a time, in this order. The first two need no training. *(Both were measured later the same day:
+[2026-12-31-walk-v10-reach.md](2026-12-31-walk-v10-reach.md). They bring the candidate to 17 of 18, at twice the falls against
+furniture.)*
 
 1. **The controller's reach on combined commands.** Without it I do not expect any training to pass the bar: the
    policy's correction adds at most about 0.1 to the share of the speed the controller aims at. Each axis's limit
