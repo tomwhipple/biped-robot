@@ -7517,3 +7517,37 @@ Run by day (`day_run.sh`, from 07:06): seed 1 of all three arms and of the contr
 - **R18 against R19:** mean room falls over the nine students. If R18 has the probes and R19 the lower falls by more than the spread between seeds, the reach has a price that training does not remove. The walk then stays on `analytic7` until the robot can tell what a contact costs.
 - **R20 against R18:** the same mean. The lean (`line_1m`, at most 3°) must also hold.
 - v10r is not in the firmware. A pass makes porting it worth doing (#454); it does not make a hardware candidate.
+
+#### Addendum, 2026-12-31 11:10: R18 does not hold; training on v10r does not remove the falls among furniture
+
+Graded: R18 seeds 84 and 85 and R19 seed 84, three students each. All jobs ran by day at full length, exit 0, teachers `SYNC=ok`. R20 seed 84's teacher finished at 10:58; its students are not graded here. Pre-committed cells, measured servos: compass 32 robots a probe, room 128 episodes a card. The control is R7's students of the same seeds on v10r, not retrained.
+
+| student | probes held, of 18 | compass falls, of 576 | route | wander | cables | push | line | **falls, of 640** | seed passes |
+|---|---|---|---|---|---|---|---|---|---|
+| R18 s84 | 15 | 0 | 7 | 42 | 30 | 3 | 4 | **86** | |
+| R18 s84 d1 | 15 | 0 | 5 | 34 | 25 | 2 | 2 | **68** | |
+| R18 s84 d2 | 15 | 0 | 6 | 38 | 24 | 2 | 2 | **72** | no |
+| R18 s85 | 15 | 0 | 3 | 37 | 28 | 1 | 2 | **71** | |
+| R18 s85 d1 | 16 | 0 | 4 | 41 | 29 | 0 | 0 | **74** | |
+| R18 s85 d2 | 15 | 0 | 6 | 33 | 28 | 0 | 0 | **67** | no |
+| *control R7 s84, d1, d2* | 17, 17, 16 | 0, 0, 0 | 6, 1, 2 | 38, 36, 36 | 20, 24, 27 | 0, 0, 0 | 0, 0, 0 | **64, 61, 65** | |
+| *control R7 s85, d1, d2* | 14, 14, 15 | 0, 0, 1 | 5, 4, 6 | 34, 35, 39 | 29, 33, 31 | 0, 0, 2 | 0, 0, 1 | **68, 72, 79** | |
+| *control R7 s86, d1, d2* | 15, 14, 15 | 0, 0, 0 | 0, 0, 0 | 39, 36, 41 | 22, 24, 16 | 0, 0, 0 | 0, 0, 0 | **61, 60, 57** | |
+| R19 s84 (`analytic7`) | 6 | 1 | 1 | 13 | 15 | 0 | 0 | **29** | |
+| R19 s84 d1 | 6 | 1 | 2 | 16 | 28 | 3 | 3 | **52** | |
+| R19 s84 d2 | 7 | 2 | 1 | 12 | 16 | 4 | 5 | **38** | no |
+
+- **R18's hypothesis is wrong on both halves.** `lab_wander` alone gives every student 33–42 falls, more than the 28 allowed over all five cards. Mean over the six students 73 of 640; the untrained control on the same two seeds 68. Training at the higher speed changed nothing in the room.
+- **It does not keep the probes either.** One of six students holds 16; the other five hold 15. All six miss the left sidestep and the left sidestep with a turn, and five miss front-left with a turn. Left is a near miss: it goes at 0.49–0.52 of the asked speed, and 0.5 is the least that counts. On seed 84 the untrained students hold more (17, 17, 16).
+- **R18 cannot hold the bar:** two of its three deciding seeds have failed. Seed 86 still runs today and only adds to the means.
+- **R19 so far is as expected:** on `analytic7` it falls about half as often (mean 40 of 640) and holds 6–7 probes. It also misses the 28, on one seed. On seed 84 the reach costs 36 falls (75 against 40); R19's own students spread over 23. This is the pre-committed "price that training does not remove", still to be confirmed on seeds 85 and 86.
+- **New: falls on the open floor.** The retrained students fall in `line_1m` and `push_gauntlet`: R18 18 of 1536, R19 15 of 768, the control on seeds 84 and 85 3 of 1536. Both controllers show it, so it is not v10r. R7 trained on the body before #453's screws and on `analytic3`; which of the two matters, or neither, was not looked at.
+
+**Decision (rule 0, mine).**
+- **R18 is closed as an arm**, and the walk stays on `analytic7` with `robot_v9_walk_r7_labc_s128r24d1` as its candidate. v10r is not ported to the firmware (#454).
+- **Tonight's order changes, its content does not:** R20 seeds 87–89 first (the one arm still open), then R19 and R18 alternating, R18's last seed at the end. The R18 seeds are extra replicates that fill the night to 07:00 and do not count toward anything. Today's block runs on unchanged. Preflight PASSED, 0 bad of 59.
+- `fallback.job` is now R20 at a fresh seed (90); the R18 one is kept as `fallback.job.r18-20261231`.
+- **R20 has to do more than was planned:** the falls it must remove are about 45 of 73, not a remainder. I expect it to miss.
+- **For tomorrow's plan, if R20 misses too:** the policy cannot see the furniture, and neither training nor a rule between the two speeds has helped. Controller v9's range reaction did lower them with R7's students (110 to 86 of 1152, section 30.13), and there too training on the new controller added nothing (R16, 102). v10r with that reaction is the next cause worth testing, first with these students on CPU, without training. It needs a new controller file, and the robot has no range sensor today.
+
+**Still to grade:** R20 s84, R18 s86, R19 s85 and s86, R20 s85 and s86 (today's block), then tonight's. Drivers and tables on mira: `/tmp/plan1231d/run.sh`, `room.py`, `sum.py`, `comp.py`; the control's room falls are in `/tmp/plan1231/ctl/`.
