@@ -347,12 +347,12 @@ extern "C" void app_main(void) {
     // The policy's boot half (policy/mlp.h init): an int8 net copies what it
     // can into internal RAM -- every byte there is a byte the 32 KB flash
     // cache does not stream each tick -- leaving kPolicyHeapReserve for
-    // WiFi's dynamic buffers, then self-tests (MAC16 vs C, and the
+    // WiFi's dynamic buffers and `imu ring`'s window, then self-tests (MAC16 vs C, and the
     // generator's own case; a failure refuses `run`). A float net only
     // reports. After WiFi and the recorder have taken their heap, before the
     // control task can call forward().
     {
-        constexpr size_t kPolicyHeapReserve = 64 * 1024;
+        constexpr size_t kPolicyHeapReserve = 64 * 1024 + kImuRingScratchBytes;
         constexpr uint32_t kCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
         const size_t free_now = heap_caps_get_free_size(kCaps);
         policy::init([](size_t n) { return heap_caps_malloc(n, kCaps); },
