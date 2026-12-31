@@ -24,6 +24,8 @@ sil-lib: $(POLICY_DATA) ## firmware/host's libctrl_sil, which the SIL suite load
 # process, with a warning.
 PYTEST_WORKERS ?= 8
 PYTEST_PAR = $(if $(filter 0,$(PYTEST_WORKERS)),-p no:xdist,-n $(PYTEST_WORKERS) --dist loadgroup)
+# Two glibc arenas, subprocesses too: 18 % less memory in an env-building worker, 3 % slower (#458).
+MALLOC_ARENA_MAX ?= 2
 
 pytest: plant-data $(V6_ROLLUP) $(POLICY_DATA) $(HOST_VECTORS) ## tests/ (sim physics parity, the link protocol, ROM, the referee, the design gates, the power-lite simulation); PYTEST_WORKERS=<n> sets the xdist workers (default 8, 0 = one process)
 	@par='$(PYTEST_PAR)'; \
@@ -31,8 +33,8 @@ pytest: plant-data $(V6_ROLLUP) $(POLICY_DATA) $(HOST_VECTORS) ## tests/ (sim ph
 	  echo "WARNING: pytest-xdist is not installed for $(PY) (pip install -r requirements.txt); running tests/ in one process" >&2; \
 	  par=''; \
 	fi; \
-	echo "$(PY) -m pytest tests/ -q $$par"; \
-	$(PY) -m pytest tests/ -q $$par
+	echo "MALLOC_ARENA_MAX=$(MALLOC_ARENA_MAX) $(PY) -m pytest tests/ -q $$par"; \
+	MALLOC_ARENA_MAX=$(MALLOC_ARENA_MAX) $(PY) -m pytest tests/ -q $$par
 
 sil-suite: plant-data $(POLICY_DATA) ## sim/sil: the firmware's control code against the CPU plant (after sil-lib)
 	$(PY) -m pytest sim/sil -q
