@@ -143,6 +143,7 @@ Run (from sim/mjx, JAX_PLATFORMS=cpu):
       python parity_test.py --range-sensor   # R36 only (--range-cast: block a alone)
       python parity_test.py --walk-ref8      # R30v8 only
       python parity_test.py --walk-ref9      # R30v9 only
+      python parity_test.py --walk-ref10     # R30v10 only (v7 with the sidestep's weight shift)
       python parity_test.py --floor-zones    # R37 only
 """
 import os
@@ -1701,7 +1702,7 @@ def walk_ref_block(name="analytic"):
     K = wra.load_consts(wra.resolve_walk_ref(name))
     tag = {"analytic": "R30", "analytic2": "R30v2", "analytic3": "R30v3", "analytic4": "R30v4",
            "analytic5": "R30v5", "analytic6": "R30v6", "analytic7": "R30v7", "analytic8": "R30v8",
-           "analytic9": "R30v9"}[name]
+           "analytic9": "R30v9", "analytic10": "R30v10"}[name]
     rng = np.random.default_rng(30)
     n = 64
     s0 = rng.uniform(-0.2, 1.0, (n, wra.wref_n(K)))
@@ -2559,6 +2560,10 @@ def main():
         ok = range_sensor_block()
         print("\nPARITY (R36):", "PASS" if ok else "FAIL")
         return ok
+    if "--walk-ref10" in sys.argv:
+        ok = walk_ref_block("analytic10")
+        print("\nPARITY (R30v10):", "PASS" if ok else "FAIL")
+        return ok
     if "--walk-ref9" in sys.argv:
         ok = walk_ref_block("analytic9")
         print("\nPARITY (R30v9):", "PASS" if ok else "FAIL")
@@ -2692,7 +2697,7 @@ def main():
                volume_cal_block(), servo_thermal_block(), floor_zone_block(), walk_ref_block(), walk_ref_block("analytic2"),
                walk_ref_block("analytic3"), walk_ref_block("analytic4"), walk_ref_block("analytic5"),
                walk_ref_block("analytic6"), walk_ref_block("analytic7"), walk_ref_block("analytic8"),
-               walk_ref_block("analytic9"),
+               walk_ref_block("analytic9"), walk_ref_block("analytic10"),
                servo_chain_block(),
                residual_cost_block(), residual_pitch_block(), residual_pitch_react_block(),
                zero_offset_rock_block(), range_sensor_block()]

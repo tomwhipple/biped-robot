@@ -16,8 +16,8 @@ Per queued job, checks (runner-equivalent parsing, then the REAL constructor):
      'analytic3' = sim/walk_ref_v6ar_v3.npz, 'analytic4' = sim/walk_ref_v6ar_v4.npz,
      'analytic5' = sim/walk_ref_v6ar_v5.npz, 'analytic6' = sim/walk_ref_v6ar_v6.npz,
      'analytic7' = sim/walk_ref_v6ar_v7.npz, 'analytic8' = sim/walk_ref_v6ar_v8.npz,
-     'analytic9' = sim/walk_ref_v6ar_v9.npz; #417; --range-sensor / --range-sensor-set / --obs-range:
-     section 28, analytic8 and analytic9 need --range-sensor)
+     'analytic9' = sim/walk_ref_v6ar_v9.npz, 'analytic10' = sim/walk_ref_v6ar_v10.npz;
+     #417, #263; --range-sensor / --range-sensor-set / --obs-range: section 28, analytic8 and analytic9 need --range-sensor)
   5. env constructs on CPU with the recipe's full env_kw (robot plant + arms
      held + servo map + rise-ref/hold contract) — constructor raises here, not
      at 22:00, on plant/servo/hold mismatches
@@ -351,7 +351,7 @@ def check_job(jf, seen_outs, queued=None):
                  "analytic3": "walk_ref_v6ar_v3.npz", "analytic4": "walk_ref_v6ar_v4.npz",
                  "analytic5": "walk_ref_v6ar_v5.npz", "analytic6": "walk_ref_v6ar_v6.npz",
                  "analytic7": "walk_ref_v6ar_v7.npz", "analytic8": "walk_ref_v6ar_v8.npz",
-                 "analytic9": "walk_ref_v6ar_v9.npz"}
+                 "analytic9": "walk_ref_v6ar_v9.npz", "analytic10": "walk_ref_v6ar_v10.npz"}
         p = (os.path.join(tree, "sim", named[wref]) if wref in named else
              wref if os.path.isabs(wref) else os.path.join(tree, "sim", wref))
         if not os.path.exists(p):
@@ -427,9 +427,10 @@ def check_job(jf, seen_outs, queued=None):
             e["errors"].append("--zero-offset-rock-deg R --zero-offset-rock-prob P: expected R > 0, P in (0, 1] "
                                "and --zero-offset-deg in (0, 3]")
     if "--walk-ref-residual-pitch-react" in args and wref and wref not in (
-            "analytic3", "analytic4", "analytic5", "analytic6", "analytic7", "analytic8", "analytic9"):
+            "analytic3", "analytic4", "analytic5", "analytic6", "analytic7", "analytic8", "analytic9", "analytic10"):
         e["errors"].append("--walk-ref-residual-pitch-react gates on v3's wall reaction: needs "
-                           "--walk-ref analytic3, analytic4, analytic5, analytic6, analytic7, analytic8 or analytic9")
+                           "--walk-ref analytic3, analytic4, analytic5, analytic6, analytic7, analytic8, analytic9 "
+                           "or analytic10")
     if wref in ("analytic8", "analytic9") and "--range-sensor" not in args:
         e["errors"].append(f"--walk-ref {wref} requires --range-sensor (its wall reaction's second trigger; "
                            "sections 28-29)")
