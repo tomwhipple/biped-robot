@@ -1,5 +1,5 @@
 ##@ Firmware
-.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
+.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-v6ar-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
 
 # -- the generated policy sets (tools/policy_profile.py) ----------------------
 # Git tracks each set's INPUTS in firmware/deployed/ (policies.txt: set, run,
@@ -99,9 +99,17 @@ firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (PO
 	fi; \
 	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) \
 	  -DBIMO_LEG_ODOM=$(if $(LEG_ODOM_ON),ON,OFF) build
+	@$(PY) tools/fw_ram.py --floor $(FW_RAM_FLOOR) $(FW_BUILD)
+
+# The least static DRAM and IRAM (bytes) an image may leave: under it the image is
+# built, but the target fails (tools/fw_ram.py). Lower it knowingly, not to get a push through.
+FW_RAM_FLOOR ?= 8192
 
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
+
+firmware-v6ar-powerlite: ## the get-up image for a robot with power lite, the profile with the least static RAM left (a pre-push gate)
+	$(MAKE) firmware POLICY=v6ar POWER_LITE=1
 
 firmware-legodom: ## the leg-odometry image, for the same reason (a pre-push gate)
 	$(MAKE) firmware LEG_ODOM=1
