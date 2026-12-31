@@ -586,6 +586,10 @@ class SilLib:
         self.lib.sil_set_attitude.restype = ctypes.c_int
         self.lib.sil_set_getup.argtypes = [ctypes.c_int]
         self.lib.sil_set_getup.restype = None
+        self.lib.sil_set_getup_residual.argtypes = [ctypes.c_float]
+        self.lib.sil_set_getup_residual.restype = ctypes.c_int
+        self.lib.sil_last_error.argtypes = []
+        self.lib.sil_last_error.restype = ctypes.c_char_p
         self.lib.sil_set_ramp.argtypes = [ctypes.c_int]
         self.lib.sil_set_ramp.restype = None
         self.lib.sil_getup_state.argtypes = [ctypes.POINTER(ctypes.c_float)]
@@ -601,6 +605,7 @@ class SilLib:
                                ctypes.c_float(gait_hz))
         if rc != 0:
             raise RuntimeError(f"sil_init({weights}, {cal_path}) -> {rc}")
+        self.getup = json.loads(self.spec_string()).get("getup")   # sil_init restored the compiled residual
         self.gait_hz = float(gait_hz)
         # ABI conventions, resolved by measurement (see probe()).
         self.in_order = "joint"
@@ -669,6 +674,13 @@ class SilLib:
     def set_getup(self, on):
         """Off: the plain action map, for checks of the layers under the get-up player."""
         self.lib.sil_set_getup(int(bool(on)))
+
+    def set_getup_residual(self, rad):
+        """The residual (rad per unit action) of the run whose weights are loaded, when it is another run
+        around the compiled recording. A new SilLib starts at the compiled one, the robot's."""
+        if self.lib.sil_set_getup_residual(ctypes.c_float(rad)) != 0:
+            raise ValueError(self.lib.sil_last_error().decode(errors="replace"))
+        self.getup = json.loads(self.spec_string())["getup"]
 
     def set_ramp(self, on):
         """ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)."""

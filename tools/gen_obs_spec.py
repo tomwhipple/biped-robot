@@ -187,6 +187,9 @@ def rise_ref(cfg, env):
     grav = np.stack([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1)
     if not grav[0, 0] > 0.9:
         raise SystemExit("refusing to export: %s does not start on the back" % npz)
+    # the front start below, its frame and its pose, is the forward get-ups'
+    if not ep.ref_is_forward(npz) or not 0.0 < ep.ref_prone_phase(npz) < T * dt:
+        raise SystemExit("refusing to export: %s is not a forward get-up that rolls onto its front" % npz)
 
     def heading(p):         # where the torso z axis points, in the world
         a, b, c, d = p[3:7]

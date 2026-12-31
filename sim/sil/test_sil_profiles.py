@@ -49,7 +49,7 @@ xml = paths.resolve_plant(cfg["xml_path"])
 prof = E.sil_profile_for(xml)
 H, lib, info = E.sil_setup(run, run_dir, verbose=False, profile=prof)
 env = E.make_env(cfg, 12.0, True, xml)
-E.sil_check_spec(H, env)
+E.sil_check_spec(H, env, lib)
 py_float = E.load_policy(run_dir, env.observation_space.shape[0],
                          env.action_space.shape[0])
 quant = json.loads(lib.spec_string())["policy"].get("quant", "none")
