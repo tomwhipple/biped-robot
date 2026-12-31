@@ -164,6 +164,10 @@ void sil_set_stand_clock(int mode, float stand_phase);
 // the robot does. sil_reset starts afresh.
 //   sil_set_getup    0: the plain action map, for checks of the layers under it. On at load; sil_init
 //                    keeps it.
+//   sil_set_getup_residual  rad per unit action, for the weights of another run around the SAME
+//                    recording (sil_init loads any run's .silw; its residual is the other number that
+//                    is the run's own). sil_init restores the compiled one, which is all the robot
+//                    has. sil_spec reports the one in use. 0 = ok; resets.
 //   sil_set_ramp     1: ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)
 //   sil_getup_state  out4: SilGetup, the angle to the reference (deg), the frame, the flail trip
 enum SilGetup {
@@ -179,6 +183,7 @@ enum SilGetup {
 };
 int sil_set_attitude(const float* quat);
 void sil_set_getup(int on);
+int sil_set_getup_residual(float rad);
 void sil_set_ramp(int on);
 void sil_getup_state(float* out4);
 
