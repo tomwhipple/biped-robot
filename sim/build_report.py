@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2026-12-31 card: night 71 -- six seeds: a get-up policy beats its plan on the kneeling motion; a student is chosen for the robot's firmware; the walk trains on a controller with a longer reach.
+fig_1231 = "\n    ".join(f for f in [
+    video_figure('robot_getup_x10k_kneel_z_s1_s128r24an3', ['recover_prone_fwd'],
+                 'robot_getup_x10k_kneel_z_s1_s128r24an3_prone_1231',
+                 'the chosen get-up policy, from the front (no pushes in this clip)'),
+    video_figure('robot_getup_x10k_kneel_z_s1_s128r24an3', ['recover_supine_fwd'],
+                 'robot_getup_x10k_kneel_z_s1_s128r24an3_supine_1231',
+                 'the same policy from the back: it rolls onto its front first'),
+    video_figure('robot_getup_x5k_ctl_s5_s128r24an3', ['recover_prone_fwd'],
+                 'robot_getup_x5k_ctl_s5_s128r24an3_prone_1231',
+                 'the old motion for comparison, its best of six seeds: hips lifted with straight legs'),
+] if f)
 # 2026-12-30 card: night 70 -- torso v9 again; the get-up's overload is in the reference, a kneeling one avoids it; tonight three get-up arms.
 fig_1230 = "\n    ".join(f for f in [
     file_figure('getup_ref_kneel_prone_1230', 'New get-up from the front',
@@ -1665,6 +1677,17 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update · 2026·12·31 · night 71: a get-up policy is chosen, and the walk starts training on a controller with a longer reach</span></p>
+    <p><b>Getting up: training did better than the plan alone, on six seeds.</b> With pushes of up to 30 N on the way up, the planned kneeling motion alone stands 13 of 64 times. Of the 18 policies trained on it, 17 beat it clearly and keep the hip servos out of overload. None of the six policies on the old motion does: they overload a hip in 6 to 7 of 16 get-ups from the front.</p>
+    <p><b>One policy is chosen for the robot&rsquo;s firmware</b> (<code>robot_getup_x10k_kneel_z_s1</code>). On 128 fresh pushed get-ups it stands 96 times, and it overloads a hip least often when the joint zeros are off by up to 3&deg;. Get-up training stops here; the next step needs the robot, which is being rebuilt.</p>
+    <p><b>Walking: the controller limits it, not the body.</b> The walk candidate follows only 7 of 18 test directions. On a new controller that shifts the weight further and allows faster combined commands it follows 17 without any retraining, but it falls twice as often among furniture.</p>
+    <p><b>Today and tonight:</b> 18 walking runs in three versions, to see whether training on the new controller removes those falls.
+    Simulation only. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_1231}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·30 · night 70: the get-up overloads the hips by plan, not by policy; a kneeling start fixes most of it</span></p>
     <p><b>The work is back on the full robot with the raised shoulders: getting up and walking.</b></p>
