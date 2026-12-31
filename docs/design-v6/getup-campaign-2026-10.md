@@ -7440,3 +7440,80 @@ Run by day (`day_run.sh`, from 07:06): seed 1 of all three arms and of the contr
 - Seeds 0 – 2 (`1230000210` … `0231`) follow the day block, done about 14:00. Seeds 3 – 5 take KN's slots tonight; KN's seeds 3 – 5 are in `queue/held/` (`WHY-1230-kneel-x8k-seeds.txt`).
 - **Pre-committed:** KRZ replaces KR if at least 2 of its seeds 0 – 2 meet the bar above **and** those seeds have fewer hip trips in total than KR's same three seeds at zeros ±3° (L + R, front + back; KR so far 8 and 9). Otherwise the get-up candidate comes from KR or KZ, on all six seeds each.
 - KR, KZ and control seeds 3 – 5 stay. Preflight PASSED, 0 bad of 35. **Still to grade tomorrow:** KR s2, KZ s2, x5k_ctl s2, KRZ, and tonight's seeds. Driver: `/tmp/plan1230b/drive_s12.py <arm_seed> …`.
+
+### Night of 2026-12-30 (evaluated 2026-12-31)
+
+**36 jobs since the 10:30 addendum (12 by day, 24 by night), all exit 0, every job on origin's tip** (`train/w-overload` d83b16c8): seeds 2–5 of KR (`x9k_kneel_r05`), KZ (`x10k_kneel_z`) and the control (`x5k_ctl`), and seeds 0–5 of KRZ (`x11k_kneel_r05z`), each with its student. All 24 students of the four arms (six seeds each) score 8/8 and 8/8 on the forward scorecard, which again separates nothing. `fixer.log` has no new entry. The queue ran dry at 05:34.
+
+**Get-up: the pre-committed cells**, all six seeds, students, front / back. The bare reference was run again on today's `main` and repeats 12-30's numbers exactly, so the two days compare. "Hip trips" = starts in which a hip pitch would hit the servo's overload cutoff, L + R, front + back (128 joint-starts).
+
+| student | 30 N, of 32 | zeros ±3°, of 32 | D, of 32 | C, of 32 | 0.23 Ω, L / R hip pitch would trip, of 16: front · back | hip trips, zeros ±3° | hip trips, D | bar |
+|---|---|---|---|---|---|---|---|---|
+| *reference alone* | 9 / 4 | 31 / 32 | 31 / 32 | 32 / 32 | 1 / 1 · 0 / 0 | 20 | 8 | – |
+| KR s0 | 25 / 27 | 32 / 32 | 31 / 32 | 32 / 32 | 0 / 1 · 0 / 0 | 8 | 4 | meets |
+| KR s1 | 22 / 25 | 32 / 32 | 31 / 32 | 32 / 32 | 1 / 1 · 0 / 0 | 9 | 5 | meets |
+| KR s2 | 25 / 25 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 13 | 6 | meets |
+| KR s3 | 22 / 25 | 32 / 32 | 32 / 32 | 32 / 32 | 2 / 1 · 0 / 0 | 17 | 11 | meets |
+| KR s4 | 21 / 22 | 31 / 32 | 32 / 32 | 32 / 32 | 1 / 2 · 0 / 0 | 8 | 8 | meets |
+| KR s5 | 18 / 15 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 12 | 6 | meets |
+| **KR, sum of 6** | **272 of 384** | | | | | **67** | **40** | **6 of 6** |
+| KZ s0 | 17 / 15 | 32 / 32 | 32 / 32 | 32 / 32 | 1 / 0 · 0 / 1 | 14 | 7 | meets |
+| KZ s1 | 24 / 25 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 4 | 4 | meets |
+| KZ s2 | 19 / 18 | 32 / 32 | 32 / 32 | 32 / 32 | 2 / 1 · 0 / 0 | 8 | 9 | meets |
+| KZ s3 | 20 / 22 | 31 / 31 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 4 | 4 | meets |
+| KZ s4 | 23 / 20 | 32 / 32 | 32 / 32 | 32 / 32 | 1 / 0 · 0 / 0 | 6 | 6 | meets |
+| KZ s5 | 24 / 26 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 9 | 6 | meets |
+| **KZ, sum of 6** | **253 of 384** | | | | | **45** | **36** | **6 of 6** |
+| KRZ s0 | 18 / 22 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 1 | 14 | 6 | meets |
+| KRZ s1 | 25 / 26 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 10 | 7 | meets |
+| KRZ s2 | 22 / 24 | 32 / 32 | 32 / 32 | 32 / 32 | 0 / 0 · 0 / 0 | 14 | 10 | meets |
+| KRZ s3 | 21 / 19 | 32 / 32 | 31 / 31 | 32 / 32 | 0 / 0 · 0 / 0 | 14 | 6 | meets |
+| KRZ s4 | 13 / 10 | 32 / 32 | 32 / 32 | 32 / 32 | 1 / 0 · 0 / 0 | 17 | 9 | misses |
+| KRZ s5 | 25 / 27 | 32 / 32 | 32 / 32 | 32 / 32 | 1 / 1 · 0 / 0 | 10 | 6 | meets |
+| **KRZ, sum of 6** | **252 of 384** | | | | | **79** | **44** | **5 of 6** |
+| control (old motion) s0 | 4 / 10 | 24 / 32 | 26 / 32 | 32 / 32 | 7 / 6 · 2 / 2 | 18 | 16 | misses |
+| control (old motion) s1 | 1 / 3 | 23 / 23 | 25 / 23 | 32 / 32 | 6 / 7 · 2 / 2 | 17 | 10 | misses |
+| control (old motion) s2 | 8 / 4 | 26 / 25 | 27 / 24 | 32 / 32 | 7 / 7 · 2 / 2 | 32 | 25 | misses |
+| control (old motion) s3 | 11 / 16 | 29 / 32 | 32 / 32 | 32 / 32 | 7 / 7 · 2 / 2 | 21 | 11 | misses |
+| control (old motion) s4 | 11 / 11 | 30 / 30 | 31 / 29 | 32 / 32 | 7 / 6 · 2 / 2 | 23 | 11 | misses |
+| control (old motion) s5 | 20 / 21 | 30 / 32 | 30 / 32 | 32 / 32 | 7 / 6 · 2 / 2 | 14 | 7 | misses |
+| **control (old motion), sum of 6** | **120 of 384** | | | | | **125** | **80** | **0 of 6** |
+
+**The choice.** Four finalists, the best two students of KR and of KZ, on 64 fresh episodes a side. The rule was fixed before they were seen: most stands under 30 N pushes, and among those within 8 of 128 the fewest hip trips at zeros ±3°.
+
+| student | 30 N, front / back, of 64 | total of 128 | zeros ±3°, of 64 | hip trips there |
+|---|---|---|---|---|
+| *reference alone* | 19 / 20 | 39 | 61 / 62 | 23 |
+| KR s0 | 47 / 48 | 95 | 61 / 64 | 17 |
+| KR s2 | 44 / 45 | 89 | 64 / 64 | 13 |
+| KZ s1 | 49 / 47 | 96 | 64 / 64 | 12 |
+| KZ s5 | 52 / 48 | 100 | 64 / 64 | 16 |
+
+**What the six seeds say.**
+- **A get-up policy beats its reference on this motion: 17 of the 18 kneel students meet the bar** (KR 6 of 6, KZ 6 of 6, KRZ 5 of 6), and 0 of 6 controls on the old motion. Every control overloads a hip in 6–7 of 16 starts from the front, whatever its seed.
+- **KRZ does not replace KR.** All three deciding seeds meet the bar, but with 38 hip trips at zeros ±3° against KR's 30, where the hypothesis asked for fewer. One replicate (s4) misses the bar at 30 N (13 / 10). Closed.
+- **KR and KZ trade two things.** Under pushes KR stands 272 of 384 and KZ 253; the seeds of either arm spread wider (33–52 and 32–50 of 64) than the arms differ. With the zeros off KZ overloads a hip less: 45 trips against 67. The bare reference has 20 per run, so 120 for the same count.
+- **The control's seeds spread most:** 4–41 of 64 under pushes. One seed of the old motion says little, and the first two seeds here were its worst.
+
+**Decision (rule 0, mine).**
+- **The get-up student for the robot's firmware is `robot_getup_x10k_kneel_z_s1_s128r24an3`** (KZ s1): 96 of 128 pushed get-ups on fresh episodes, within 8 of the best (100), and the fewest hip trips of the four, about half of the bare reference's. The lead over the other three is small; the lead over no policy (39 of 128) is not.
+  It already stands 8/8 and 8/8 through the firmware's own goals, and the get-up guard was replayed on it ([record](2026-12-31-kneel-getup-firmware.md)). Its known weak spot is there too: with 1 kg extra on the torso the guard stops 7 of 10 get-ups from the back that would have stood. Next: `make deploy RUN=robot_getup_x10k_kneel_z_s1_s128r24an3 POLICY=v6arkneel` (#454). It is not flashed, and a first get-up on the robot is Tom's call.
+- **Get-up training stops here.** The question it was started for is answered on six seeds. What is left open is on the robot: the knees on a hard floor, the real servo load, the zeros. Pushes over 30 N remain beyond every policy.
+- **The GPU goes to walking.** The v9 candidate holds 7 of 18 compass probes and needs 16 ([compass](2026-12-31-walk-v9-compass.md), [controller v10](2026-12-31-walk-v10-reach.md)). That record hands over one job, R18; I add its version control and one arm on the cause of the falls.
+- `fallback.job` is now R18 at a fresh seed (90).
+- Merged or branched: nothing. PRs #355 and #360 are firmware and wait for the robot; #457's work was on `main` already.
+
+**Queued (2026-12-31; 18 teachers, each with its three stock students, 72 jobs; branch `main`; preflight PASSED, 0 bad of 72).** 300M steps, about 58 min per teacher with its students. The `1231000…` block (seeds 84–86) runs by day from 07:05 through `day_run.sh`; the `123122…` block (seeds 87–89) at 22:00.
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| R18 | `robot_v9_walk_r18_labc`, `_s1` … `_s5` | R7, same teacher seed | `--walk-ref analytic3` → `walk_ref_v6ar_v10r.npz` (v10r) | keeps at least 16 of 18 compass probes, and loses the falls among furniture that R7's candidate has on v10r (61 of 640, against 28 on `analytic7`) |
+| R19 | `robot_v9_walk_r19_labc` (same seeds) | R7, same teacher seed | `--walk-ref analytic3` → `analytic7` | no gain over R7. It is the control for R18: R7 trained on the older controller and on the body before #453's screws, so without R19 a difference could come from either |
+| R20 | `robot_v9_walk_r20_labc` (same seeds) | R18, same teacher seed | `--walk-ref-residual-pitch` 0.05 → 0.075 | v10r's falls are at the furniture. More pitch authority kept the robot up after a wall contact (sections 20.2 and 20.7), so it falls less in the room, and leans more |
+
+**Pre-committed** (students, CPU, measured servos; compass 32 robots a probe, room `lab_route`, `lab_wander`, `lab_cables`, `push_gauntlet`, `line_1m` with 128 episodes each):
+- **A seed passes** if one of its three students holds at least 16 of 18 probes, falls no more on the compass than the same seed's R7 students on v10r, and falls at most 28 times in 640. **An arm holds** if at least 2 of seeds 84–86 pass. Seeds 87–89 are replicates, reported and not counted.
+- **The student that passes is graded again on fresh episodes (128–255)** beside `robot_v9_walk_r7_labc_s128r24d1` on `analytic7` before it is called the walking candidate: the best of nine looks better than it is.
+- **R18 against R19:** mean room falls over the nine students. If R18 has the probes and R19 the lower falls by more than the spread between seeds, the reach has a price that training does not remove. The walk then stays on `analytic7` until the robot can tell what a contact costs.
+- **R20 against R18:** the same mean. The lean (`line_1m`, at most 3°) must also hold.
+- v10r is not in the firmware. A pass makes porting it worth doing (#454); it does not make a hardware candidate.
