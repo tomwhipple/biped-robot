@@ -7,6 +7,9 @@ the night campaign's run (AGENTS.md, "GPU BOUNDARY"). Subprocesses the tests
 spawn inherit it. Most test modules set the same default themselves; this
 covers the ones that do not. Set JAX_PLATFORMS explicitly to override.
 """
+import ctypes
+import gc
+import inspect
 import os
 import sys
 
@@ -50,13 +53,67 @@ XDIST_GROUPS = {
 
 import pytest
 
+# A test that runs sim/mjx/parity_test.py in a subprocess holds 3 to 4 GB more while it does, so
+# these are dealt into this many groups: at most that many run at a time (#458).
+PARITY_GROUPS = 5
+
+
+def runs_parity_test(item):
+    """Whether the test function's source names parity_test.py as a string literal."""
+    function = getattr(item, "function", None)
+    if function is None:
+        return False
+    source = inspect.getsource(function)
+    return '"parity_test.py"' in source or "'parity_test.py'" in source
+
 
 # tryfirst: xdist's own modifyitems hook reads the xdist_group markers to tag
 # each nodeid "@<group>"; a marker added after it is silently ignored and the
 # group's tests scatter over the workers.
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
+    parity = 0      # round robin in collection order, which is the same on every worker
     for item in items:
         group = XDIST_GROUPS.get(item.module.__name__.rsplit(".", 1)[-1])
         if group:
             item.add_marker(pytest.mark.xdist_group(group))
+        if item.get_closest_marker("xdist_group") is None and runs_parity_test(item):
+            item.add_marker(pytest.mark.xdist_group(f"parity-{parity % PARITY_GROUPS}"))
+            parity += 1
+
+
+# --- memory: a worker gives back what a finished module left behind (#458) ---
+# A worker that has run jax-heavy modules keeps their compiled programs, and glibc keeps much of the
+# memory freed since. Released only when the process is large: clearing makes later tests compile
+# again (done after every test that grew the process, it cost a third of the run's time).
+RELEASE_OVER_GB = 4.0
+
+
+def rss_gb():
+    """This process's resident set (Linux)."""
+    with open("/proc/self/statm") as f:
+        return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 2**30
+
+
+def malloc_trim():
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
+
+
+def release_memory():
+    """Over RELEASE_OVER_GB: collect, drop jax's compiled programs, trim the heap. Linux only."""
+    if not sys.platform.startswith("linux") or rss_gb() <= RELEASE_OVER_GB:
+        return
+    gc.collect()
+    if "jax" in sys.modules:        # never imported for this
+        sys.modules["jax"].clear_caches()
+        gc.collect()
+    malloc_trim()
+
+
+# wrapper: the code after the yield runs once the module's fixtures are torn down.
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    result = yield
+    if nextitem is None or nextitem.module is not item.module:
+        release_memory()
+    return result
