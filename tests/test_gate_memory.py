@@ -1,5 +1,5 @@
-"""The gate's memory measures in conftest.py (#458): parity subprocess tests in at most
-conftest.PARITY_GROUPS xdist groups, and a large worker releasing memory between modules."""
+"""The gate's memory measures in conftest.py (#458): the parity subprocess tests
+first, while the workers are small, and a large worker releasing memory between modules."""
 import sys
 import types
 
@@ -8,8 +8,8 @@ import pytest
 import conftest
 
 
-# What the grouping reads the source of. At module level: a test whose own source held the
-# literal would be grouped itself.
+# What the ordering reads the source of. At module level: a test whose own source held the
+# literal would be moved itself.
 def _runs_parity():
     return ["parity_test.py", "--some-block"]
 
@@ -21,30 +21,16 @@ def _mentions_parity():
 class _Item:
     module = types.ModuleType("test_fake")
 
-    def __init__(self, function, group=None):
+    def __init__(self, function):
         self.function = function
-        self.markers = [pytest.mark.xdist_group(group).mark] if group else []
-
-    def add_marker(self, marker):
-        self.markers.append(marker.mark)
-
-    def get_closest_marker(self, name):
-        return next((m for m in self.markers if m.name == name), None)
-
-    def groups(self):
-        return [m.args[0] for m in self.markers if m.name == "xdist_group"]
 
 
-def test_parity_tests_are_dealt_into_the_groups_in_order():
-    own = _Item(_runs_parity, group="own")
-    other = _Item(_mentions_parity)
-    sourceless = _Item(None)
-    parity = [_Item(_runs_parity) for _ in range(2 * conftest.PARITY_GROUPS + 1)]
-    conftest.pytest_collection_modifyitems(None, [own, other, sourceless, *parity])
-    assert own.groups() == ["own"]
-    assert other.groups() == sourceless.groups() == []
-    assert [i.groups() for i in parity] == [[f"parity-{k % conftest.PARITY_GROUPS}"]
-                                            for k in range(len(parity))]
+def test_parity_tests_go_first_and_the_rest_keep_their_order():
+    a, b, c = _Item(_mentions_parity), _Item(None), _Item(_mentions_parity)
+    p, q = _Item(_runs_parity), _Item(_runs_parity)
+    items = [a, p, b, q, c]
+    conftest.pytest_collection_modifyitems(None, items)
+    assert items == [p, q, a, b, c]
 
 
 @pytest.fixture

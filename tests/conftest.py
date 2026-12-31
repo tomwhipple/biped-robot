@@ -53,10 +53,6 @@ XDIST_GROUPS = {
 
 import pytest
 
-# A test that runs sim/mjx/parity_test.py in a subprocess holds 3 to 4 GB more while it does, so
-# these are dealt into this many groups: at most that many run at a time (#458).
-PARITY_GROUPS = 5
-
 
 def runs_parity_test(item):
     """Whether the test function's source names parity_test.py as a string literal."""
@@ -72,14 +68,15 @@ def runs_parity_test(item):
 # group's tests scatter over the workers.
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
-    parity = 0      # round robin in collection order, which is the same on every worker
     for item in items:
         group = XDIST_GROUPS.get(item.module.__name__.rsplit(".", 1)[-1])
         if group:
             item.add_marker(pytest.mark.xdist_group(group))
-        if item.get_closest_marker("xdist_group") is None and runs_parity_test(item):
-            item.add_marker(pytest.mark.xdist_group(f"parity-{parity % PARITY_GROUPS}"))
-            parity += 1
+    # The tests that run sim/mjx/parity_test.py go first (#458). Each holds 3 to 6 GB in its subprocess, and
+    # a worker is small only until it has run jax itself: late in the run, eight such pairs took 75 GB.
+    # Dealt into xdist groups instead, they took less memory, but one worker finished its group alone, 8 min or more late.
+    # (A stable sort: the same order on every worker, which xdist needs.)
+    items.sort(key=lambda item: not runs_parity_test(item))
 
 
 # --- memory: a worker gives back what a finished module left behind (#458) ---
