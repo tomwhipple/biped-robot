@@ -1173,6 +1173,19 @@ the robot: the arms' calibration comes first
 `make deploy RUN=<run> POLICY=v6ar`, then `eval_precision.py --run-name <run>
 --sil`.
 
+**`v6arkneel`**: the same plant, joints and network, around the other recording
+of the forward get-up (`sim/getup_ref_v6ar_fwdk_*.npz`): the hips fold over bent
+knees first. It holds `robot_getup_x9k_kneel_r05_s1_s128r24an3` so that the
+profile builds and is tested. That is not a choice of student: more seeds
+decide it. To put another in:
+`make deploy RUN=<student> POLICY=v6arkneel`. The recording and the residual
+(0.05 or 0.15 rad) come from the run's config. Grading a student needs no
+deploy: `eval_precision.py --run-name <student> --sil` finds the profile that
+plays the student's recording, runs the student's weights and residual in it,
+and refuses a run no profile has the recording of
+([the record](design-v6/2026-12-31-kneel-getup-firmware.md)). It has not run on
+the robot.
+
 **`v6legs`**: the robot's legs-only body, `build/v6/sim/bimo_biped_v6legs.xml`,
 `--robot`, action map `full`. 12 policy joints in the sim's actuator order —
 `L_hip_yaw, L_hip_roll, L_hip_pitch, L_knee, L_ankle, L_ankle_roll`, then the

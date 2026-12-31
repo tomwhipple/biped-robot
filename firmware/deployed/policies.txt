@@ -11,8 +11,9 @@
 # copies the run's inputs here and rewrites its line.
 #
 # set       run                             quant
-deployed    robot_legs_walk16_act_s128r24   float
-v6legs      robot_legs_walk16_act_s128r24   float
-v6legs256   robot_legs_walk16_act_s256r24   int8
-v6ar        robot_getup_x4k_s128r24an3      float
-v6arwalk    cf7_r7_labc_s128r24d1           float
+deployed    robot_legs_walk16_act_s128r24            float
+v6legs      robot_legs_walk16_act_s128r24            float
+v6legs256   robot_legs_walk16_act_s256r24            int8
+v6ar        robot_getup_x4k_s128r24an3               float
+v6arwalk    cf7_r7_labc_s128r24d1                    float
+v6arkneel   robot_getup_x9k_kneel_r05_s1_s128r24an3  float

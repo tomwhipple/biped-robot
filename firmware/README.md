@@ -75,7 +75,8 @@ policy sets are the lines of `deployed/policies.txt`. The
 ([training.md §9](../docs/training.md), "Policy profiles"). `v6legs256` holds an **int8** (256, 256) deploy candidate
 (`robot_legs_walk16_act_s256r24`, the fast-servo distill of walk16_act;
 experiments/policy/int8-256), the way a net wider than (128, 128) fits the tick
-([firmware-design.md §6.1](../docs/firmware-design.md)). `v6arwalk` holds the v9 walk, a policy that corrects the
+([firmware-design.md §6.1](../docs/firmware-design.md)). `v6ar` and `v6arkneel` hold the two motions of the forward
+get-up (§5.9 there); neither has run on the robot. `v6arwalk` holds the v9 walk, a policy that corrects the
 walking controller in `components/walkref` (§5.10 there); it has not run on the robot.
 
 **Which power board.** Off by default: an image for a robot **with power lite**

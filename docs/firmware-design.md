@@ -982,9 +982,13 @@ target(t) = clip(reference(t) + residual × clip(action, ±1), stops)
 
 `tools/gen_obs_spec.py` writes the recording into the profile as
 `obs/rise_ref.h` (joint angles and torso attitude, one frame per control tick)
-and `components/getup` plays it. The rest of the tick, from the shaper on, is
-the ordinary one. A build without that header compiles none of this. What
-differs from the other policies:
+and `components/getup` plays it. The recording, its timing, the frame a start
+on the front begins at and the residual are all the run's own; the firmware
+source names none of them. Two profiles are built this way: `v6ar` and
+`v6arkneel`, whose recording folds the hips over bent knees first
+([the record](design-v6/2026-12-31-kneel-getup-firmware.md)). The rest of the
+tick, from the shaper on, is the ordinary one. A build without that header
+compiles none of this. What differs from the other policies:
 
 - **Start.** The get-up starts at the tick torque comes on: at frame 0 lying on
   the back, or at the frame where the recording lies face down, lying on the

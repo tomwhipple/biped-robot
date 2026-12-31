@@ -58,6 +58,13 @@ the harness cuts the plant's torque. `sil_getup_state()` says how it ended,
 `sil_set_ramp(1)` adds the takeover ramp, and `sil_set_getup(0)` gives the plain
 action map for checks of the layers below.
 
+A library plays one recording, its profile's. `eval_precision.py --sil` picks the
+profile that plays the run's (`sil_profile_for`) and refuses a run whose
+recording none has. Runs around the same recording may differ in their residual,
+so `sil_set_getup_residual(rad)` applies the run's own; the card prints it, and
+the image's when that differs. The robot has only the compiled one: deploy a run
+before flashing it.
+
 A walk around the walking reference (§5.10 there, profile `v6arwalk`) runs this way too. The library plays the
 reference and runs the fall and flail guards; the harness adds the shoulders and an `up` vector with the heading
 removed. `sil_walkref_state()` reports the reference and the guards, `sil_set_start_hold(s)` sets the start hold,
@@ -68,7 +75,7 @@ computes the reference for itself, for comparison only.
 
 ```c
 // widths: the compiled policy's (bus 17, cmd 7; act/obs 12/165 for the
-// deployed policy and the v6legs profiles, 16/201 for v6ar: the arms)
+// deployed policy and the v6legs profiles, 16/201 for the v6ar ones: the arms)
 typedef struct {                       // what the bus + IMU deliver
     uint16_t pos_ticks[SIL_NUM_BUS];   // present position, register 56 semantics, bus order
     int16_t  vel_ticks[SIL_NUM_BUS];   // present speed: the register-58 sign-magnitude
@@ -216,9 +223,10 @@ The item numbers are cited from code.
    is logged, and with the gait clocks pinned together it must be tick
    quantisation only. Any larger divergence is a bug with a name, not a
    tolerance.
-   `test_sil_getup.py` does the same for the `v6ar` get-up on the direct path,
-   from the back and the front, and checks that without the reference it does
-   not stand up. `test_sil_walk.py` does it for the `v6arwalk` walk, and also
+   `test_sil_getup.py` does the same for the get-ups (`v6ar`, `v6arkneel`) on the
+   direct path, from the back and the front. It compares every goal with the
+   env's own, and checks that a get-up does not stand without its recording and
+   that a run around another recording or residual is refused. `test_sil_walk.py` does it for the `v6arwalk` walk, and also
    compares every goal with the env's own; run by hand it gives the
    referee's scenarios on the firmware and on the Python policy.
 4. **Timing and watchdog semantics**: a skipped `sil_tick` (a simulated
