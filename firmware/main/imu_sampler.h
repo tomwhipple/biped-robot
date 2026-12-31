@@ -7,6 +7,7 @@
 // (anti-aliased, instead of one instantaneous sample every 20 ms). It also
 // takes the IMU read off the control tick's budget.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "imu/imu.h"
 
@@ -36,7 +37,12 @@ uint32_t imuSampleFailures();
 // gyro; imuRing() summarises the last `ms` -- per-50 ms RMS envelope of the
 // horizontal (pitch/roll) rate, peak, dominant frequency from zero crossings
 // of the livelier axis, and decay = RMS(last quarter)/RMS(first quarter).
+// imuRing() works on a copy of the window, on the heap while it runs: at most
+// kImuRingScratchBytes. False: fewer than 8 samples, or no_memory.
+constexpr int kImuRingN = 1024;                 // 4.1 s at 4 ms
+constexpr size_t kImuRingScratchBytes = kImuRingN * 3 * sizeof(float);
 struct RingStats {
+    bool no_memory = false;
     int n = 0;
     float peak = 0.0f;            // rad/s
     float rms_first = 0.0f, rms_last = 0.0f;

@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -17,7 +18,7 @@ uint32_t s_fail = 0;
 TickType_t s_last_ok = 0;
 bool s_have = false;
 bool s_average = true;
-constexpr int kRingN = 1024;                    // 4.1 s at 4 ms
+constexpr int kRingN = kImuRingN;
 float s_ring[kRingN][3];
 uint32_t s_ring_w = 0;                          // total written
 constexpr uint32_t kStackWords = 3072;
@@ -87,9 +88,16 @@ bool peekImu(imu::Sample& out, uint32_t* age_ms) {
 }
 
 bool imuRing(int ms, RingStats& out) {
+    out = RingStats{};
     int n = ms / kImuPeriodMs;
     if (n > kRingN) n = kRingN;
-    static float g[kRingN][3];      // 12 kB: never on a task stack
+    if (n < 8) return false;
+    // The copy is up to 12 KB: never on a task stack, and on the heap only while this runs, because a
+    // static one took 12 KB of the static DRAM for one bench command (#454). Before the lock: no
+    // allocation inside a critical section.
+    auto* g = static_cast<float(*)[3]>(heap_caps_malloc(static_cast<size_t>(n) * sizeof(float[3]),
+                                                        MALLOC_CAP_8BIT));
+    if (g == nullptr) { out.no_memory = true; return false; }
     portENTER_CRITICAL(&s_mux);
     const uint32_t w = s_ring_w;
     if (static_cast<int>(w) < n) n = static_cast<int>(w);
@@ -98,8 +106,7 @@ bool imuRing(int ms, RingStats& out) {
         for (int i = 0; i < 3; ++i) g[k][i] = s_ring[idx][i];
     }
     portEXIT_CRITICAL(&s_mux);
-    out = RingStats{};
-    if (n < 8) return false;
+    if (n < 8) { heap_caps_free(g); return false; }
     out.n = n;
     // bias: mean over the window (a settle window is mostly still)
     float m[3] = {0, 0, 0};
@@ -133,6 +140,7 @@ bool imuRing(int ms, RingStats& out) {
         const float a = g[k - 1][ax] - m[ax], b = g[k][ax] - m[ax];
         if ((a < 0 && b >= 0) || (a >= 0 && b < 0)) ++zc;
     }
+    heap_caps_free(g);
     out.f_hz = static_cast<float>(zc) / 2.0f /
                (static_cast<float>(n) * kImuPeriodMs / 1000.0f);
     return true;

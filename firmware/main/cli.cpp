@@ -5065,7 +5065,11 @@ void cmdImu(Sink out, int argc, char** argv) {
     if (argc >= 2 && !strcmp(argv[1], "ring")) {
         const int ms = argc >= 3 ? static_cast<int>(num(argv[2], 2000)) : 2000;
         robot::RingStats r;
-        if (!robot::imuRing(ms, r)) { out("imu ring: not enough samples\r\n"); return; }
+        if (!robot::imuRing(ms, r)) {
+            out(r.no_memory ? "imu ring: no memory for the window -- ask for fewer ms\r\n"
+                            : "imu ring: not enough samples\r\n");
+            return;
+        }
         say(out, "imu ring: last %d ms, %d samples @ %d ms; horizontal gyro peak %.3f rad/s, "
                  "RMS first/last quarter %.4f/%.4f, ~%.1f Hz\r\n",
             ms, r.n, robot::kImuPeriodMs, static_cast<double>(r.peak),
