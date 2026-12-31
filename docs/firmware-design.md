@@ -67,7 +67,13 @@ below are enough and Rust is not needed.
 
 - **No heap after init.** Every task, queue and buffer is statically
   allocated in `app_main` or at file scope; driver allocation happens once at
-  init.
+  init. The exceptions are buffers of single bench commands (`track`, `bno`,
+  `nettime`, `imu ring`), which say so when the heap cannot hold them.
+- **Static RAM has a floor.** The linker takes at most 180,736 B of static DRAM
+  (`dram0_0_seg`); the heap gets what is left of it plus the RAM the linker cannot
+  use. `make firmware` prints what an image leaves and fails under 8 KB
+  (`tools/fw_ram.py`). The get-up profile leaves the least, so the pre-push hook
+  builds it with power lite.
 - `-Wall -Wextra -Werror`, no exceptions, no RTTI (`firmware/CMakeLists.txt`,
   `sdkconfig.defaults`); the host build adds `-Wshadow -Wconversion
   -Wsign-conversion`.
