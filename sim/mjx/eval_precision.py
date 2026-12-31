@@ -3199,7 +3199,7 @@ def main():
                         "sim/walk_ref_v6ar_v5.npz; 'analytic6' = v6, sim/walk_ref_v6ar_v6.npz; 'analytic7' = v7, "
                         "sim/walk_ref_v6ar_v7.npz; 'analytic8' = v8, sim/walk_ref_v6ar_v8.npz, and 'analytic9' = v9, "
                         "sim/walk_ref_v6ar_v9.npz, with the range sensor at "
-                        "its defaults when the run has none; or an "
+                        "its defaults when the run has none; 'analytic10' = v10, sim/walk_ref_v6ar_v10.npz; or an "
                         "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
                         "action 0 -- the analytic gait open loop through the deploy chain. The "
                         "baseline a --walk-ref residual run must beat. Writes "
