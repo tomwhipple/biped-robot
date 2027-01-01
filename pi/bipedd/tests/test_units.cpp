@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -23,6 +24,7 @@
 #include "link_rules.hpp"
 #include "linkproto/framing.h"
 #include "linkproto/leg_pose.h"
+#include "udp_socket.hpp"
 #include "wcli_client.hpp"
 
 using namespace bipedd;
@@ -1164,7 +1166,16 @@ void testWcliClient() {
     }
 }
 
+void testUdpSocket() {
+    const int fd = openUdpSocket();
+    CHECK(fd >= 0);
+    CHECK((::fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
+    CHECK((::fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
+    ::close(fd);
+}
+
 int main() {
+    testUdpSocket();
     testChannelTable();
     testResolveDefaultsAndClamps();
     testArmEdges();
