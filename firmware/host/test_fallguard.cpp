@@ -15,6 +15,8 @@
 
 #include <math.h>
 
+#include <initializer_list>
+
 #include "imu/imu.h"
 #include "linkproto/protocol.h"
 #include "test_util.h"
@@ -318,6 +320,43 @@ void testSilentImuEndsTheRunAndStartsNoHome() {
     CHECK(feed(bench, Motion::kBench, 3.0f, 1200, now) == Event::kPickedUp);
 }
 
+// A guard trips while the IMU is already dying but not yet past the limit: an ordinary latch. The bench
+// then sees the silence, or only that the answers have not been steady since, and drops the pick-up rule.
+void testSilenceAfterAFallStopsTheAutohome() {
+    using imu::steady;
+    CHECK(steady(true, 4, imu::kSteadyMs) && !steady(true, 4, imu::kSteadyMs - 1));
+    CHECK(!steady(true, imu::kLostMs + 1, 5000) && !steady(false, 0, 5000));
+    for (const uint32_t seen_from : {0u, 400u}) {         // the bench looks all along / only once it is back
+        Detector bench;
+        CHECK(!bench.noPickup());                         // nothing latched: nothing to drop
+        uint32_t last_ok = 0, since = 0, now = 0;
+        bool have = false;
+        float up[3];
+        upAt(3.0f, up);
+        int news = 0, homes = 0;
+        for (; now < 8000; now += 4) {                    // dead from 3000 to 3300, latched at 3060
+            if (now < 3000 || now >= 3300) {
+                since = imu::steadySince(have, last_ok, since, now);
+                have = true;
+                last_ok = now;
+            }
+            if (now == 3060) bench.latch(Motion::kPolicy, 50.0f);
+            if (now < 3060 + seen_from || now % kDt) continue;
+            const bool ok = !imu::lost(have, now - last_ok);
+            if (!steady(have, now - last_ok, last_ok - since)) news += bench.noPickup();
+            homes += bench.update(Motion::kBench, ok, up, kStill, now) == Event::kPickedUp;
+        }
+        CHECK_EQ(news, 1);
+        CHECK_EQ(homes, 0);
+        CHECK_EQ(since, 3300u);                           // no arm before 4300
+        bench.clear();
+        bench.latch(Motion::kPolicy, 50.0f);
+        CHECK(feed(bench, Motion::kBench, 3.0f, 1200, now) == Event::kPickedUp);
+    }
+    CHECK_EQ(imu::steadySince(true, 0xFFFFFFF0u, 7u, 4u), 7u);         // over the clock's wrap
+    CHECK_EQ(imu::steadySince(true, 0xFFFFFFF0u, 7u, 200u), 200u);
+}
+
 void testCandidateMs() {
     Detector d;
     uint32_t now = 0;
@@ -343,6 +382,7 @@ int main() {
     testClockWrap();
     testArmedFallHandsOverToBenchAutohome();
     testSilentImuEndsTheRunAndStartsNoHome();
+    testSilenceAfterAFallStopsTheAutohome();
     testCandidateMs();
     return testutil::report("fallguard");
 }

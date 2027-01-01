@@ -102,10 +102,11 @@ class Detector {
     // latch it here, so this Detector's pick-up rule recovers it. Idempotent
     // while latched (the first fall's numbers stand). No Event: the caller
     // already knows.
-    // `pickup` false: no kPickedUp until clear(). For a run that ended because the IMU went silent: when
-    // it answers again the filter starts from the attitude it stopped at and takes seconds to reach the
-    // true one, so a robot lying down can read "upright and still". A person decides then.
+    // `pickup` false: no kPickedUp until clear(). For a run that ended because the IMU went silent: a
+    // part that has just failed does not get to start a motion by itself. A person decides then.
     void latch(Motion m, float tilt_deg, bool pickup = true);
+    // The same for a fall that is latched already: the IMU went silent after it. True if that is news.
+    bool noPickup();
 
     // Clear the latch and both candidate runs (a typed `home`, a fresh arm,
     // `fall clear`, or after the pick-up home started).

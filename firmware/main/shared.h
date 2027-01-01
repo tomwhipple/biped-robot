@@ -71,7 +71,7 @@ extern std::atomic<uint32_t> g_link_home_edges;
 // same pick-up rule homes the robot. One writer each side, like the edges above.
 extern std::atomic<uint32_t> g_armed_falls;
 extern std::atomic<float> g_armed_fall_tilt_deg;
-extern std::atomic<uint32_t> g_armed_fall_imu_ms;   // not 0: no tilt, the IMU was silent this long (imu::lost)
+extern std::atomic<uint32_t> g_armed_fall_imu_ms;   // the IMU's silence then; imu::lost: that ended the run, no tilt
 
 // -- a get-up's milestones (getup::kFitted builds) --------------------------
 // ctrl stores a getup::Event, or kGetupRefused for an arm that did not find the robot lying as a

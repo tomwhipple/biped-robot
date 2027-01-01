@@ -441,11 +441,14 @@ def robot_said(s, run, next_start_us):
 
 def ending(run, rp, said):
     """(key, sentence): what ended the get-up"""
+    limp, stood = run["limp"], rp["stood"] is not None or said["stood"]
+    when = "after it stood" if stood else "before it stood"
+    silent = next((x for x in said["fell"] if x.startswith("IMU LOST")), None)
+    if silent:                          # first: every rule after this judged an attitude that had stopped
+        return "imu", f"the IMU stopped answering, {when}: {silent}"
     rule = rp["rule"] or said["rule"]
     if rule:
         return "guard", f"the get-up guard stopped it: {RULES[rule]}"
-    limp, stood = run["limp"], rp["stood"] is not None or said["stood"]
-    when = "after it stood" if stood else "before it stood"
     if said["stop"]:
         return "operator", f"an operator stop, {when}: {said['stop'][0]}"
     if said["flail"]:
@@ -457,9 +460,6 @@ def ending(run, rp, said):
     if limp:
         st = limp["link_state"]
         if st == LINK_FALLEN:
-            silent = next((x for x in said["fell"] if x.startswith("IMU LOST")), None)
-            if silent:
-                return "imu", f"the IMU stopped answering, {when}: {silent}"
             return "fell", f"it fell {when} (the fall guard, 45 deg from upright for 200 ms)"
         if st in (LINK_LAND, LINK_SAFE):
             return "pack", f"the pack guard cut the torque, {when}"

@@ -1969,9 +1969,10 @@ void fallTickImpl(Sink out) {
         const float tilt = robot::g_armed_fall_tilt_deg.load();
         char msg[96];
         snprintf(msg, sizeof msg, "armed fall at %.0f deg: loop disarmed, torque off", static_cast<double>(tilt));
-        const auto imu_ms = static_cast<unsigned long>(robot::g_armed_fall_imu_ms.load());
-        if (imu_ms != 0) {      // no tilt: the IMU went silent, and no attitude may start a home after that
-            snprintf(msg, sizeof msg, "IMU LOST while armed: silent for %lu ms; loop disarmed, torque off", imu_ms);
+        const uint32_t imu_ms = robot::g_armed_fall_imu_ms.load();
+        if (imu::lost(true, imu_ms)) {      // no tilt: the IMU went silent, and no attitude may start a home after that
+            snprintf(msg, sizeof msg, "IMU LOST while armed: silent for %lu ms; loop disarmed, torque off",
+                     static_cast<unsigned long>(imu_ms));
             if (s_fall_on) s_fall.latch(fallguard::Motion::kPolicy, tilt, false);
             fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kFell, msg);
             say(out, "%s\r\n", msg);
@@ -1991,8 +1992,14 @@ void fallTickImpl(Sink out) {
     if (!s_fall_on) return;
     if (robot::g_mode_request.load() != robot::Mode::kBench || robot::g_ctrl_owns_bus.load()) return;
     imu::Sample smp{};
-    uint32_t age = 0;
-    const bool valid = robot::peekImu(smp, &age) && smp.valid && age <= kBalStaleMs;   // no decision on no data
+    uint32_t age = 0, steady = 0;
+    const bool valid = robot::peekImu(smp, &age, &steady) && smp.valid && age <= kBalStaleMs;   // no decision on no data
+    // Silent since the fall, seen or (an armed run starts steady) told by answers that are only just back.
+    // Not for a bench fall: a robot that boots lying down falls before its first second is over.
+    const bool was_silent = !valid || (s_fall.fellIn() == fallguard::Motion::kPolicy && !imu::steady(valid, age, steady));
+    if (was_silent && s_fall.noPickup()) {
+        out("the IMU went silent after the fall: it will NOT home itself; `imu`, `imu reinit`, then `home`\r\n");
+    }
     const uint32_t now_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount()));
     const fallguard::Event ev = s_fall.update(fallguard::Motion::kBench, valid, smp.up, smp.gyro, now_ms);
     if (ev == fallguard::Event::kFell) {
@@ -2165,8 +2172,8 @@ void flailTickImpl(Sink out) {
     }
 #endif
     imu::Sample smp{};
-    uint32_t age = 0;
-    const bool valid = robot::peekImu(smp, &age) && smp.valid && age <= kBalStaleMs;
+    uint32_t age = 0, steady = 0;
+    const bool valid = robot::peekImu(smp, &age, &steady) && imu::steady(smp.valid, age, steady);
     const uint32_t now_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount()));
     const float w = sqrtf(smp.gyro[0] * smp.gyro[0] + smp.gyro[1] * smp.gyro[1] + smp.gyro[2] * smp.gyro[2]);
     if (!(valid && fallguard::tiltDeg(smp.up) < flailguard::kLimits.tilt_deg && w < flailguard::kHoldGyroRadS)) {
@@ -2973,17 +2980,23 @@ bool armRefused(Sink out, bool force) {
         return true;
     }
     // An IMU that has stopped answering: the armed loop would end the run on its
-    // first tick (imu::lost). DISARMED_FALL, as that end reports: the wireless
-    // verdict has no name for an IMU.
+    // first tick (imu::lost). One that is only just back: give its attitude a
+    // second. DISARMED_FALL, as that end reports: the wireless verdict has no
+    // name for an IMU.
     {
         imu::Sample smp{};
-        uint32_t age = 0;
-        const bool have = robot::peekImu(smp, &age);
-        if (imu::lost(have && smp.valid, age)) {
+        uint32_t age = 0, steady = 0;
+        const bool have = robot::peekImu(smp, &age, &steady) && smp.valid;
+        if (!imu::steady(have, age, steady)) {
             robot::g_arm_result.store(
                 static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));
-            say(out, "REFUSED: the IMU has not answered for %lu ms -- `imu`, "
-                "`imu reinit`\r\n", static_cast<unsigned long>(age));
+            if (imu::lost(have, age)) {
+                say(out, "REFUSED: the IMU has not answered for %lu ms -- `imu`, "
+                    "`imu reinit`\r\n", static_cast<unsigned long>(age));
+            } else {
+                say(out, "REFUSED: the IMU has answered for only %lu ms -- arm again "
+                    "after a second\r\n", static_cast<unsigned long>(steady));
+            }
             return true;
         }
     }
@@ -5048,6 +5061,11 @@ void cmdImu(Sink out, int argc, char** argv) {
         // flash. Must sit ABOVE the stub check: a flash that resets the board
         // mid-read leaves SDA held and boot falls back to the stub. If it comes back, the sampler task keeps reading it (it
         // holds the same object); if we booted on the stub, say so.
+        if (robot::g_mode_request.load() != robot::Mode::kBench ||
+            robot::g_ctrl_owns_bus.load()) {
+            out("busy: `bench` first -- the IMU is silent while it restarts, which ends an armed run\r\n");
+            return;
+        }
         out(robot::imuReinitLive() ? "imu reinit: QMI8658C is back\r\n"
                             : "imu reinit: still not answering (power-cycle the board)\r\n");
         return;

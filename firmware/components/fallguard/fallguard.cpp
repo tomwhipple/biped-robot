@@ -73,6 +73,12 @@ void Detector::latch(Motion m, float tilt_deg, bool pickup) {
     fall_cand_ = up_cand_ = false;
 }
 
+bool Detector::noPickup() {
+    const bool news = fallen_ && pickup_;
+    if (fallen_) pickup_ = false;
+    return news;
+}
+
 void Detector::clear() {
     fallen_ = false;
     pickup_ = true;
