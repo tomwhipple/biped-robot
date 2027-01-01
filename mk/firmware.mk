@@ -1,5 +1,5 @@
 ##@ Firmware
-.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-v6ar-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
+.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-v6arkneel-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
 
 # -- the generated policy sets (tools/policy_profile.py) ----------------------
 # Git tracks each set's INPUTS in firmware/deployed/ (policies.txt: set, run,
@@ -108,8 +108,8 @@ FW_RAM_FLOOR ?= 8192
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
 
-firmware-v6ar-powerlite: ## the get-up image for a robot with power lite, the profile with the least static RAM left (a pre-push gate)
-	$(MAKE) firmware POLICY=v6ar POWER_LITE=1
+firmware-v6arkneel-powerlite: ## the get-up image the robot gets first, with power lite; no profile leaves less static RAM (a pre-push gate)
+	$(MAKE) firmware POLICY=v6arkneel POWER_LITE=1
 
 firmware-legodom: ## the leg-odometry image, for the same reason (a pre-push gate)
 	$(MAKE) firmware LEG_ODOM=1

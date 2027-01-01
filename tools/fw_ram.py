@@ -1,6 +1,6 @@
 """Static RAM left in an ESP32 image, read from its linker map.
 
-    python3 tools/fw_ram.py build/firmware-v6ar-powerlite [more build dirs or .map files]
+    python3 tools/fw_ram.py build/firmware-v6arkneel-powerlite [more build dirs or .map files]
     python3 tools/fw_ram.py --floor 8192 <build dir>     # exit 1 below the floor
 
 `make firmware` runs it with the floor (FW_RAM_FLOOR, mk/firmware.mk) on every
