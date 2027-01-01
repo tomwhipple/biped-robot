@@ -682,7 +682,9 @@ def make_parser():
                         "'analytic9' = version 9 (v8 with the range trigger's own reaction: a turn without the "
                         "back-off; needs --range-sensor; section 29) sim/walk_ref_v6ar_v9.npz, 'analytic10' = "
                         "version 10 (v7, no range sensor, with the weight shift of a sidestep; "
-                        "2026-12-31-walk-v10-reach.md) sim/walk_ref_v6ar_v10.npz, or an "
+                        "2026-12-31-walk-v10-reach.md) sim/walk_ref_v6ar_v10.npz, 'analytic11' = version 11 (v10 with "
+                        "the wide reach and version 9's range reaction; needs --range-sensor; "
+                        "2027-01-01-walk-v10r-range.md) sim/walk_ref_v6ar_v11.npz, or an "
                         "npz path (absolute or under "
                         "sim/). Evaluated every tick at the command and the gait clock; the "
                         "imitation reference (--w-mimic) tracks it instead of the joint "
@@ -713,7 +715,7 @@ def make_parser():
                         "a VL53-class time-of-flight ray, by default from (0.10, 0, 0.07) m in the torso frame "
                         "tilted 15 deg down, 2 m max, 50 Hz, one tick late, noise 5 mm + 1 %%, 1 mm steps; mount "
                         "tilt +-2 deg and bias +-10 mm per episode under DR) -- it sees the floor and the lab "
-                        "world's static geoms, never the robot. --walk-ref analytic8 / analytic9 trigger "
+                        "world's static geoms, never the robot. --walk-ref analytic8 / 9 / 11 trigger "
                         "their wall reaction "
                         "from it; --obs-range puts it in the observation. Default off (bit-identical); config.json "
                         "records range_sensor (the resolved parameters), the referee and the distil inherit it")
@@ -1659,7 +1661,7 @@ def build_env_kw(args):
         raise SystemExit("--range-sensor-set needs --range-sensor")
     if getattr(args, "obs_range", False) and not getattr(args, "range_sensor", False):
         raise SystemExit("--obs-range needs --range-sensor")
-    if getattr(args, "walk_ref", None) in ("analytic8", "analytic9") and not getattr(args, "range_sensor", False):
+    if getattr(args, "walk_ref", None) in ("analytic8", "analytic9", "analytic11") and not getattr(args, "range_sensor", False):
         raise SystemExit(f"--walk-ref {args.walk_ref} needs --range-sensor (its wall reaction's second trigger)")
     if getattr(args, "range_sensor", False):
         _sim = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

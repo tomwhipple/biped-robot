@@ -301,9 +301,11 @@ for _n in ("r7d1", "r7s1d2", "r7s2d0"):         # the R7 students graded with v4
     SUBJECTS[_n + "v8"] = (SUBJECTS[_n][0], "analytic8", False)      # #417 section 28 (+ the range sensor)
     SUBJECTS[_n + "v9"] = (SUBJECTS[_n][0], "analytic9", False)      # #417 section 29 (+ the range sensor)
     SUBJECTS[_n + "v10"] = (SUBJECTS[_n][0], "analytic10", False)    # #263: the sidestep's weight shift
+    SUBJECTS[_n + "v11"] = (SUBJECTS[_n][0], "analytic11", False)    # #263: v10r (+ the range sensor)
 SUBJECTS["z8"] = (B1, "analytic8", True)                             # #417 section 28
 SUBJECTS["z9"] = (B1, "analytic9", True)                             # #417 section 29
 SUBJECTS["z10"] = (B1, "analytic10", True)                           # #263
+SUBJECTS["z11"] = (B1, "analytic11", True)                           # #263
 SUBJECTS["r6d1"] = ("robot_v9_walk_r6_labc_s128r24d1", None, False)       # #417 R11: R6 (pitch authority 0.15)
 
 
