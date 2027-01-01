@@ -34,10 +34,14 @@ void Fusion::reset() {
     reject_streak_ = 0;
 }
 
+bool Fusion::gravityLike(float mag) const {
+    return mag >= cfg_.g * (1.0f - cfg_.accel_tol) && mag <= cfg_.g * (1.0f + cfg_.accel_tol);
+}
+
 bool Fusion::alignTo(const float accel[3]) {
     if (accel == nullptr) return false;
     const float mag = norm3(accel);
-    if (mag < 1e-6f) return false;
+    if (!gravityLike(mag)) return false;
 
     const float inv = 1.0f / mag;
     const float v[3] = {accel[0] * inv, accel[1] * inv, accel[2] * inv};
@@ -96,9 +100,7 @@ void Fusion::applyGravityCorrection(const float accel[3], float dt) {
     // Free fall, an impact, or a hard torso acceleration: the accelerometer is
     // not measuring gravity right now, so refusing to look at it is more
     // accurate than averaging it in.
-    const float lo = cfg_.g * (1.0f - cfg_.accel_tol);
-    const float hi = cfg_.g * (1.0f + cfg_.accel_tol);
-    if (mag < lo || mag > hi) {
+    if (!gravityLike(mag)) {
         ++reject_streak_;
         return;
     }

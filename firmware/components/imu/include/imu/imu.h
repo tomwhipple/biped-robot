@@ -64,6 +64,12 @@ struct Sample {
 // taken was 5.2 ms old (#461, docs/firmware-design.md "Fall guard").
 constexpr uint32_t kLostMs = 100;
 constexpr bool lost(bool valid, uint32_t age_ms) { return !valid || age_ms > kLostMs; }
+// Does a good read after `silent_us` without one start again from gravity (Qmi8658Imu::read)? Only after a
+// silence the armed loop has certainly seen and ended the run on. The loop looks once per 20 ms tick, so a
+// gap just over kLostMs can pass between two looks (one I2C read that times out takes 100 ms): there the
+// old attitude carries on, nearly right, and a fresh one would turn the heading under a running policy.
+constexpr uint32_t kReseedMs = kLostMs + 50;
+constexpr bool reseed(uint64_t silent_us) { return silent_us > kReseedMs * 1000ull; }
 // Is its attitude good enough to arm on, or to home by itself on? Only once it has answered without a
 // break for a second: the filter starts afresh after one (Qmi8658Imu::read).
 constexpr uint32_t kSteadyMs = 1000;

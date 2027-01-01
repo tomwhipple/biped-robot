@@ -2990,7 +2990,9 @@ bool armRefused(Sink out, bool force) {
         if (!imu::steady(have, age, steady)) {
             robot::g_arm_result.store(
                 static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));
-            if (imu::lost(have, age)) {
+            if (!have) {
+                say(out, "REFUSED: no sample from the IMU yet -- `imu`, `imu reinit`\r\n");
+            } else if (imu::lost(have, age)) {
                 say(out, "REFUSED: the IMU has not answered for %lu ms -- `imu`, "
                     "`imu reinit`\r\n", static_cast<unsigned long>(age));
             } else {

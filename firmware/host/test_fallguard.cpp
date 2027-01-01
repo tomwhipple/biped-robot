@@ -320,6 +320,21 @@ void testSilentImuEndsTheRunAndStartsNoHome() {
     CHECK(feed(bench, Motion::kBench, 3.0f, 1200, now) == Event::kPickedUp);
 }
 
+// The attitude starts afresh only after a silence the armed loop has seen, whatever its phase to the IMU's.
+void testReseedOnlyAfterASeenSilence() {
+    int carried = 0;
+    for (uint32_t gap = 4; gap <= 400; ++gap) {
+        for (uint32_t phase = 0; phase < kDt; ++phase) {        // the last good read at 0, the next at `gap`
+            bool ended = false;
+            for (uint32_t t = phase; t < gap; t += kDt) ended |= imu::lost(true, t);
+            if (imu::reseed(gap * 1000ull)) CHECK(ended);
+            carried += gap > imu::kLostMs && !ended;
+        }
+    }
+    CHECK(carried > 0);                         // such gaps exist: the two limits cannot be one
+    CHECK(!imu::reseed(105000) && imu::reseed(200000));
+}
+
 // A guard trips while the IMU is already dying but not yet past the limit: an ordinary latch. The bench
 // then sees the silence, or only that the answers have not been steady since, and drops the pick-up rule.
 void testSilenceAfterAFallStopsTheAutohome() {
@@ -383,6 +398,7 @@ int main() {
     testArmedFallHandsOverToBenchAutohome();
     testSilentImuEndsTheRunAndStartsNoHome();
     testSilenceAfterAFallStopsTheAutohome();
+    testReseedOnlyAfterASeenSilence();
     testCandidateMs();
     return testutil::report("fallguard");
 }
