@@ -5,8 +5,8 @@ the counts are the scorecard's, and logs what the scorecard does not: what the r
 was on the robot, what the forward range ray read, and which wall reaction ran.
 
   run      OUT.jsonl --runs R[,R] --refs REF[,REF] [--chain measured] [--scen ...] [--seeds A:B] [--workers 8]
-           REF: a walk_ref name or npz, with overrides after '@': analytic11@rg_x=0.35. Episode i has seed 100 i + 7.
-           Appends, and skips the episodes OUT already has.
+           REF: a walk_ref name or npz, with overrides of the controller or the sensor after '@':
+           analytic11@rg_x=0.35+tilt_deg=30. Episode i has seed 100 i + 7. Appends, and skips the episodes OUT already has.
   compare  OUT.jsonl [...] --base REF   falls per cell, by cause; saved / lost against REF with a sign test
 
 A fall is the referee's. The TIP is the last time the torso leans past 0.25 rad for good. The CAUSE is the world group
@@ -47,10 +47,9 @@ def build(run, ref, chain, sc):
         _ENV.clear()                                        # one env a worker: the jobs come cell by cell
         cfg = json.load(open(os.path.join(RUN_ROOT, run, "config.json")))
         cfg["walk_ref"], over = split_ref(ref)
-        cfg.setdefault("range_sensor", None)
-        if not cfg["range_sensor"]:
-            import range_sensor
-            cfg["range_sensor"] = dict(range_sensor.DEFAULTS)
+        import range_sensor
+        cfg["range_sensor"] = {**range_sensor.DEFAULTS, **(cfg.get("range_sensor") or {}),
+                               **{k: over.pop(k) for k in list(over) if k in range_sensor.DEFAULTS}}
         reg = EP._registry(EP.deploy_gait_hz(cfg))
         env = EP.make_env(cfg, reg[sc][0], False, paths.resolve_plant(cfg["xml_path"]), extra=EP.ENV_EXTRA.get(sc),
                           servo_chain=chain)
