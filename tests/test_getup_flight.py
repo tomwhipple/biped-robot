@@ -328,6 +328,15 @@ def test_a_lost_stop_is_still_known_from_what_the_robot_said(player, ref, tmp_pa
     assert r["end"]["how"] == "guard" and r["end"]["rule"] == "off_reference" and r["disagree"]
 
 
+def test_a_silent_imu_is_not_called_a_fall(player, ref, tmp_path):
+    fl = Flight()
+    fly(player, ref, fl, 200)
+    fl.tick(quat_of(ref.gravity[ref.prone_start].astype(float)), 0.0, np.full(16, 2048), np.full(16, 2048), torque=False)
+    fl.event(F.EV_FALL, "IMU LOST while armed: silent for 104 ms; loop disarmed, torque off", a=1, b=1)
+    r = report(fl, ref, tmp_path / "x.frec")
+    assert r["end"]["how"] == "imu" and "104 ms" in r["end"]["text"] and r["not_clean"], r["end"]
+
+
 def test_several_getups_refusals_and_walks(player, ref, tmp_path, capsys):
     fl = Flight()
     for i in range(50):                                        # an armed walk: no phase

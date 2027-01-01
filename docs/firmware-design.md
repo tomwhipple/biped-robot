@@ -571,7 +571,8 @@ In the order the tick applies them:
    to 66 deg only grinds the servos into the floor. Nothing here auto-clears
    or re-arms; the bench half takes the latch over and homes the robot (ends
    released) once it is picked up. Re-arming is a fresh ARM edge or `run`.
-   `StubImu` pins `up_z` at 1, so an IMU-less board never trips it.
+   `StubImu` pins `up_z` at 1, so an IMU-less board never trips it. An IMU that
+   has not answered for 100 ms ends the run the same way ("Silent IMU" below).
 3. **Operator stop** (`linkproto::kFlagStop`, out of band: the link tasks
    count it in `g_op_stops` and never pass it to the latches or the
    watchdog). Hard (with `ESTOP`): release torque this tick, `DISARMED_STOP`,
@@ -855,6 +856,34 @@ step is a flight-recorder `fall` event (code 10: a = motion, b = fell / picked
 up / cleared), next to the `out` lines that say the same in words. A get-up
 policy, which works lying down, has its own rule until it stands (§5.9); from
 then on this one applies.
+
+**Silent IMU** (`imu::lost`, `imu/imu.h`). When reads fail, the sampler goes on
+handing out its last good sample, still marked valid, so the policy and every
+guard would judge a frozen attitude. The armed loop therefore looks at the time
+since the last good read. Past 100 ms (25 missed reads) the run ends on that
+tick as a fall does: limp, `FALLEN`, `DISARMED_FALL`, a deliberate re-arm. This
+holds in a get-up and a walk alike. The tether and the flight record's `fall`
+event say `IMU LOST while armed: silent for N ms`.
+
+- **Arming** is refused while the IMU is silent (`REFUSED: the IMU has not
+  answered ...`). The wireless verdict is `DISARMED_FALL`; it has no name of its
+  own.
+- **No automatic home.** The bench guard latches without its pick-up rule. Its
+  own check ignores a sample older than 100 ms, but an IMU that comes back
+  starts from the attitude it stopped at and takes seconds to reach the true
+  one: a robot lying down could read "upright and still". `home`, `fall clear`
+  or a fresh arm clears the latch.
+- **The limit.** Over the 71 096 armed ticks on record (13 boots, 2026-11) the
+  sample was at most 5.2 ms old when the loop took it, and at most 5.7 ms over
+  12.4 million bench ticks. Nothing lies between that and 100 ms.
+- **The stub** answers every read, so it is never silent. Its samples carry no
+  time (`t_us` = 0, so a record's `imu_age_us` counts from boot), which is why
+  the age is the sampler's own. A robot whose IMU does not answer at boot runs on
+  the stub and can be armed: `imu` says so.
+- **Not covered:** a part that answers with numbers that no longer change.
+- **Tests:** `test_fallguard` (the rule, the stub, the hand-over),
+  `sim/sil/test_sil_getup.py` and `test_sil_walk.py` (silent before the arm,
+  during a get-up, in a walk).
 
 **Flail guard** (`components/flailguard`, `flail`). The fall guard only fires
 once the torso is going over. On 2026-11-01 the first armed policy stand

@@ -102,7 +102,10 @@ class Detector {
     // latch it here, so this Detector's pick-up rule recovers it. Idempotent
     // while latched (the first fall's numbers stand). No Event: the caller
     // already knows.
-    void latch(Motion m, float tilt_deg);
+    // `pickup` false: no kPickedUp until clear(). For a run that ended because the IMU went silent: when
+    // it answers again the filter starts from the attitude it stopped at and takes seconds to reach the
+    // true one, so a robot lying down can read "upright and still". A person decides then.
+    void latch(Motion m, float tilt_deg, bool pickup = true);
 
     // Clear the latch and both candidate runs (a typed `home`, a fresh arm,
     // `fall clear`, or after the pick-up home started).
@@ -122,6 +125,7 @@ class Detector {
     float fall_tilt_deg_ = 0.0f;
     uint32_t falls_ = 0;
     bool fall_cand_ = false, up_cand_ = false;
+    bool pickup_ = true;
     uint32_t fall_since_ = 0, up_since_ = 0;
 };
 

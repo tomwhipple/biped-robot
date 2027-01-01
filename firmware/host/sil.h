@@ -179,8 +179,12 @@ enum SilGetup {
     SIL_GETUP_NOT_UP = 5,
     SIL_GETUP_FELL = 6,            // after standing: the fall guard
     SIL_GETUP_FLAIL = 7,           // after the reference's end: the flail guard
-    SIL_GETUP_NOT_FOLLOWING = 8    // joints off their goals
+    SIL_GETUP_NOT_FOLLOWING = 8,   // joints off their goals
+    SIL_GETUP_IMU_LOST = 9         // the IMU silent for longer than imu::kLostMs (sil_set_imu_age)
 };
+// Time since the IMU last answered, ms, for the ticks that follow (0 after sil_reset). The caller then
+// keeps giving the last attitude, up and gyro, as the robot's sampler does.
+void sil_set_imu_age(uint32_t ms);
 int sil_set_attitude(const float* quat);
 void sil_set_getup(int on);
 int sil_set_getup_residual(float rad);
@@ -203,7 +207,8 @@ void sil_getup_state(float* out4);
 enum SilWalkref {
     SIL_WALKREF_RUNNING = 0,
     SIL_WALKREF_FELL = 1,          // the fall guard: limp, the caller cuts torque
-    SIL_WALKREF_FLAIL = 2          // the flail guard: every goal frozen where the servo was, torque on
+    SIL_WALKREF_FLAIL = 2,         // the flail guard: every goal frozen where the servo was, torque on
+    SIL_WALKREF_IMU_LOST = 3       // the IMU silent (sil_set_imu_age): as a fall
 };
 void sil_set_walkref(int on);
 void sil_set_start_hold(float seconds);

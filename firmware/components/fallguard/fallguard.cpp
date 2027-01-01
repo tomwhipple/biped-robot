@@ -49,7 +49,7 @@ Event Detector::update(Motion m, bool valid, const float up[3], const float gyro
         return Event::kFell;
     }
     const float w = sqrtf(gyro[0] * gyro[0] + gyro[1] * gyro[1] + gyro[2] * gyro[2]);
-    if (!(up[2] > kPickupUpZ && w < kPickupGyroRadS)) {
+    if (!pickup_ || !(up[2] > kPickupUpZ && w < kPickupGyroRadS)) {
         up_cand_ = false;
         return Event::kNone;
     }
@@ -63,9 +63,10 @@ Event Detector::update(Motion m, bool valid, const float up[3], const float gyro
     return Event::kPickedUp;
 }
 
-void Detector::latch(Motion m, float tilt_deg) {
+void Detector::latch(Motion m, float tilt_deg, bool pickup) {
     if (fallen_) return;
     fallen_ = true;
+    pickup_ = pickup;
     fell_in_ = m;
     fall_tilt_deg_ = tilt_deg;
     ++falls_;
@@ -74,6 +75,7 @@ void Detector::latch(Motion m, float tilt_deg) {
 
 void Detector::clear() {
     fallen_ = false;
+    pickup_ = true;
     fall_cand_ = up_cand_ = false;
 }
 

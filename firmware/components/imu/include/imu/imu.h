@@ -57,6 +57,14 @@ struct Sample {
     float quat[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// Has the IMU stopped answering? The sampler keeps handing out its last good sample, `valid` and all, so
+// only the time since the last good read says so. That time is the sampler's (main/imu_sampler.h), not
+// `t_us`: the stub reports no time but answers every read, so it is never lost.
+// 100 ms is 25 reads missed in a row. Over the robot's 71 096 recorded armed ticks the oldest sample
+// taken was 5.2 ms old (#461, docs/firmware-design.md "Fall guard").
+constexpr uint32_t kLostMs = 100;
+constexpr bool lost(bool valid, uint32_t age_ms) { return !valid || age_ms > kLostMs; }
+
 // Unit quaternion (w, x, y, z) describing how the sensor is mounted relative
 // to the robot body frame (+x forward, +z up).
 struct Mount {

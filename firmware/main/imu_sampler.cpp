@@ -58,7 +58,7 @@ void startImuSampler(imu::Imu& imu) {
                                   s_stack, &s_tcb, 0);
 }
 
-bool takeImu(imu::Sample& out) {
+bool takeImu(imu::Sample& out, uint32_t* age_ms) {
     portENTER_CRITICAL(&s_mux);
     if (!s_have) {
         portEXIT_CRITICAL(&s_mux);
@@ -70,7 +70,9 @@ bool takeImu(imu::Sample& out) {
     }
     for (int i = 0; i < 3; ++i) s_gsum[i] = 0.0f;
     s_gcount = 0;
+    const TickType_t ok = s_last_ok;
     portEXIT_CRITICAL(&s_mux);
+    if (age_ms) *age_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount() - ok));
     return true;
 }
 
