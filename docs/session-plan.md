@@ -251,11 +251,11 @@ get-ups from the back that would have stood, all in the roll off the back, about
 | step | do | pass |
 |---|---|---|
 | 1 | `make firmware POLICY=v6arkneel POWER_LITE=1` in `~/code/robot-session`; flash `build/firmware-v6arkneel-powerlite` | `stat` names `robot_getup_x10k_kneel_z_s1_s128r24an3`; `shape` says 10 Hz |
-| 2 | tether `fall autohome off`; `estop.py --button` open | — |
+| 2 | tether `fall autohome off`; `estop.py --button` open; `rec`; `tools/flight_session.sh status` | the recorder is on and the collector runs: step 6 reads their record |
 | 3 | robot upright on the stand: tether `run` | `GET-UP refused`, no torque. Else stop |
 | 4 | robot face down, legs straight, both arms straight and pointing at the ceiling (shoulders +90°, elbows 0°), hands off, USB lead slack: Tom says go, tether `run` | it stands after about 38 s |
 | 5 | Tom holds the torso, tether `bench`, then `home` | — |
-| 6 | `stat`; `tools/vision/getup_score.py`; from the flight record, the torso's largest angle from the recording (no tool does this yet for a real record) | no late ticks, worst under 20 ms; the angle was at most 27° in simulation, the guard trips at 45° for 1 s |
+| 6 | `tools/flight_session.sh rotate`, then `$PY tools/getup_flight.py` (the newest record's last get-up; [what it reads](flight-recorder.md#after-a-get-up)); `stat`; `tools/vision/getup_score.py` | it ends with `CLEAN` (exit 0): it stood, no guard stopped it, no late ticks, worst under 20 ms, the torso at most 27° from the recording (the most in simulation; the guard trips at 45° for 1 s), 4 joints never 13° off for 1 s. `NOT CLEAN` lists what to settle first |
 | 7 | only after a clean step 6: the same from the back, legs straight, arms straight along the body | about 48 s; in simulation the angle passes 40° for a moment in the roll, 6 s in, and reached 46° |
 
 - **Start face down:** in simulation it stays much closer to the recording than from the back.
