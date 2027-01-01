@@ -21,7 +21,7 @@ network observes and commands, from the generated `obs_spec.h`: the
 v6 legs' 12 joints (`kNumJoints = 12`,
 `kServoId = {9, 51, 2, 3, 4, 12, 10, 52, 6, 7, 8, 11}`, plant
 `build/v6/sim/bimo_biped_v6legs.xml`), policy `robot_legs_walk16_act_s128r24`;
-profile `v6ar` builds the forward get-up, which drives the arms too (16
+profiles `v6arkneel` and `v6ar` build the forward get-up, which drives the arms too (16
 joints, the neck held; [docs/firmware-design.md](../docs/firmware-design.md) §5.9). The loop drives
 the policy's joints and holds every other fitted servo; the legs-only robot's
 calibration marks the neck and arms (IDs 13–17) not fitted
@@ -75,8 +75,8 @@ policy sets are the lines of `deployed/policies.txt`. The
 ([training.md §9](../docs/training.md), "Policy profiles"). `v6legs256` holds an **int8** (256, 256) deploy candidate
 (`robot_legs_walk16_act_s256r24`, the fast-servo distill of walk16_act;
 experiments/policy/int8-256), the way a net wider than (128, 128) fits the tick
-([firmware-design.md §6.1](../docs/firmware-design.md)). `v6ar` and `v6arkneel` hold the two motions of the forward
-get-up (§5.9 there); neither has run on the robot. `v6arwalk` holds the v9 walk, a policy that corrects the
+([firmware-design.md §6.1](../docs/firmware-design.md)). `v6arkneel` and `v6ar` hold the two motions of the forward
+get-up (§5.9 there): `v6arkneel` is the one for the robot's first get-up, `v6ar` the fallback; neither has run on the robot. `v6arwalk` holds the v9 walk, a policy that corrects the
 walking controller in `components/walkref` (§5.10 there); it has not run on the robot.
 
 **Which power board.** Off by default: an image for a robot **with power lite**

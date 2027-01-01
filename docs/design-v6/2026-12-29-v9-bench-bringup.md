@@ -10,7 +10,8 @@ zero and the stored IMU mount are out of date.
 
 **Do not arm (`run`) in this session.** The policy in the default image was trained for the legs-only body, and the
 firmware cannot run the v9 walking policies yet (`make deploy` refuses them). The v9 get-up has an image
-([profile `v6ar`](2026-12-29-getup-firmware.md)), but it needs this session's calibration first.
+([profile `v6arkneel`](2026-12-31-kneel-getup-firmware.md); `v6ar` is the fallback), but it needs this session's
+calibration first. It is flashed in [session 5](../session-plan.md#5-the-first-get-up), not here.
 
 ## Predicted values
 
@@ -119,7 +120,9 @@ sign as in step 5: positive turns the head to the robot's left.
 
 - **Encoder noise:** `pos` about 20 times on a joint at rest with torque on; note the spread in ticks.
 - **Weight and balance:** the whole robot on a scale, then the point along its length where it balances. The
-  simulator's torso mass and centre of mass are from the CAD.
+  simulator's torso mass and centre of mass are from the CAD; its whole robot weighs 2.50 kg. The weight is needed
+  before the first get-up: with 1 kg extra on the torso the guard of `v6arkneel` stopped 7 of its 10 simulated get-ups
+  from the back that would have stood.
 - **Foot-off sag** on both sides. The left value was measured on a yoke that has been replaced.
 - **`experiments/roll-balance/track_host.py`'s trims** were tuned on the earlier body. Do not reuse them.
 
