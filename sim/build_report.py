@@ -434,6 +434,18 @@ fig_1007b = "\n    ".join(f for f in [
                  'robot_walk_c0_mac_line_pursuit',
                  'the control: the same flags, no lift reference'),
 ] if f)
+# 2027-01-01 card: night 72 -- R20 closes the longer reach; the walk depends on well-set joint zeros; three arms on R7's recipe.
+fig_0101 = "\n    ".join(f for f in [
+    video_figure('robot_v9_walk_r20_labc_s128r24d1', ['lab_wander'],
+                 'robot_v9_walk_r20_labc_s128r24d1_wander_0101',
+                 'the longer-reach controller with more lean correction, wandering among furniture'),
+    video_figure('robot_v9_walk_r19_labc_s2_s128r24', ['lab_wander'],
+                 'robot_v9_walk_r19_labc_s2_s128r24_wander_0101',
+                 'the same room on the current controller, for comparison'),
+    video_figure('robot_v9_walk_r20_labc_s128r24d1', ['lab_cables'],
+                 'robot_v9_walk_r20_labc_s128r24d1_cables_0101',
+                 'the longer-reach policy crossing cables'),
+] if f)
 # 2026-12-31 card: night 71 -- six seeds: a get-up policy beats its plan on the kneeling motion; a student is chosen for the robot's firmware; the walk trains on a controller with a longer reach.
 fig_1231 = "\n    ".join(f for f in [
     video_figure('robot_getup_x10k_kneel_z_s1_s128r24an3', ['recover_prone_fwd'],
@@ -1677,6 +1689,16 @@ code {{ font-family:var(--mono); font-size:.88em; background:var(--panel2); padd
 <div class="wrap">
   <p class="eyebrow">MuJoCo · PPO → MJX/GPU · training log · updated 2026·08·24</p>
 
+  <div class="card accent">
+    <p style="margin:0 0 6px"><span class="tag">update &middot; 2027&middot;01&middot;01 &middot; night 72: the longer reach is closed, and the walk needs its joint zeros set within 2 degrees</span></p>
+    <p><b>The last version on the longer-reach controller fails too.</b> Giving the policy more say over the lean leaves 64 falls in 640 episodes in the furnished room. Policies that never trained on that controller fall 65 times, and 28 is the limit. It follows 13 or 14 of the 18 test directions, where 16 are needed. The walk stays on the controller it has.</p>
+    <p><b>New: the walk copes badly with joints that are calibrated a few degrees off.</b> With every joint&rsquo;s zero within 2&deg; it almost never falls on an open floor. Within 3&deg; the best policies of six training seeds fall in 5 % of walks, and within 4&deg; in 23 %. Most of it comes from the joints that roll the hips and ankles sideways. The robot&rsquo;s zeros have moved by up to 4.7&deg; in the past, so this matters for its first walk.</p>
+    <p><b>Today and tonight:</b> 18 walking runs in three versions of the current recipe: harder shoves in training, larger zero errors in training, and slow commands that count as walking. If none helps, walking training stops until the robot has walked.
+    Simulation only. Ledger: docs/design-v6/getup-campaign-2026-10.md.</p>
+    <div class="vidgrid">
+    {fig_0101}
+    </div>
+  </div>
   <div class="card accent">
     <p style="margin:0 0 6px"><span class="tag">update · 2026·12·31 · night 71: a get-up policy is chosen, and the walk starts training on a controller with a longer reach</span></p>
     <p><b>Getting up: training did better than the plan alone, on six seeds.</b> With pushes of up to 30 N on the way up, the planned kneeling motion alone stands 13 of 64 times. Of the 18 policies trained on it, 17 beat it clearly and keep the hip servos out of overload. None of the six policies on the old motion does: they overload a hip in 6 to 7 of 16 get-ups from the front.</p>

@@ -7551,3 +7551,71 @@ Graded: R18 seeds 84 and 85 and R19 seed 84, three students each. All jobs ran b
 - **For tomorrow's plan, if R20 misses too:** the policy cannot see the furniture, and neither training nor a rule between the two speeds has helped. Controller v9's range reaction did lower them with R7's students (110 to 86 of 1152, section 30.13), and there too training on the new controller added nothing (R16, 102). v10r with that reaction is the next cause worth testing, first with these students on CPU, without training. It needs a new controller file, and the robot has no range sensor today.
 
 **Still to grade:** R20 s84, R18 s86, R19 s85 and s86, R20 s85 and s86 (today's block), then tonight's. Drivers and tables on mira: `/tmp/plan1231d/run.sh`, `room.py`, `sum.py`, `comp.py`; the control's room falls are in `/tmp/plan1231/ctl/`.
+
+### Night of 2026-12-31 (evaluated 2027-01-01)
+
+**The day block (seeds 84–86) and the night (seeds 87–89) ran: 17 of 18 teachers with their three students each, every job exit 0.** R19 seed 89's teacher was cut to 258M of 300M steps by the window. R18 seed 89 did not fit before 07:00 and is now in `queue/held/`. `fixer.log` has no new entry.
+
+**R20 does not hold. No arm trained on a new controller beats R7, and training on v10r stops.** Pre-committed cells, measured servos: compass 32 robots a probe, room 128 episodes a card. Each cell lists the three students (d0, d1, d2). R18, R20 and the control are graded on v10r, R19 on `analytic7`.
+
+| arm, seed | probes held, of 18 | compass falls, of 576 | route | wander | cables | push | line | **falls, of 640** |
+|---|---|---|---|---|---|---|---|---|
+| R20 s84 | 14, 14, 14 | 1, 1, 1 | 6, 6, 3 | 24, 27, 28 | 35, 41, 29 | 4, 2, 0 | 4, 1, 0 | **73, 77, 60** |
+| R20 s85 | 13, 13, 13 | 6, 6, 5 | 2, 3, 5 | 26, 29, 24 | 28, 30, 24 | 0, 1, 0 | 0, 1, 0 | **56, 64, 53** |
+| R20 s86 | 13, 14, 13 | 0, 0, 0 | 7, 4, 4 | 36, 36, 33 | 18, 26, 22 | 2, 0, 1 | 2, 0, 1 | **65, 66, 61** |
+| *untrained control* R7 s84 | 17, 17, 16 | 0, 0, 0 | 6, 1, 2 | 38, 36, 36 | 20, 24, 27 | 0, 0, 0 | 0, 0, 0 | **64, 61, 65** |
+| *untrained control* R7 s85 | 14, 14, 15 | 0, 0, 1 | 5, 4, 6 | 34, 35, 39 | 29, 33, 31 | 0, 0, 2 | 0, 0, 1 | **68, 72, 79** |
+| *untrained control* R7 s86 | 15, 14, 15 | 0, 0, 0 | 0, 0, 0 | 39, 36, 41 | 22, 24, 16 | 0, 0, 0 | 0, 0, 0 | **61, 60, 57** |
+| R18 s84 | 15, 15, 15 | 0, 0, 0 | 7, 5, 6 | 42, 34, 38 | 30, 25, 24 | 3, 2, 2 | 4, 2, 2 | **86, 68, 72** |
+| R18 s85 | 15, 16, 15 | 0, 0, 0 | 3, 4, 6 | 37, 41, 33 | 28, 29, 28 | 1, 0, 0 | 2, 0, 0 | **71, 74, 67** |
+| R18 s86 | 14, 14, 15 | 0, 0, 0 | 1, 2, 1 | 43, 31, 30 | 21, 21, 20 | 0, 0, 0 | 0, 0, 0 | **65, 54, 51** |
+| R19 s84 | 6, 6, 7 | 1, 1, 2 | 1, 2, 1 | 13, 16, 12 | 15, 28, 16 | 0, 3, 4 | 0, 3, 5 | **29, 52, 38** |
+| R19 s85 | 7, 7, 7 | 0, 0, 0 | 0, 0, 1 | 11, 12, 11 | 19, 23, 29 | 0, 1, 0 | 0, 1, 0 | **30, 37, 41** |
+| R19 s86 | 6, 6, 6 | 1, 1, 2 | 5, 6, 5 | 11, 11, 12 | 26, 30, 30 | 1, 3, 1 | 2, 3, 1 | **45, 53, 49** |
+
+- **R20: 0 of 3 seeds pass, and no student meets either half of the bar.** The nine students hold 13 or 14 of 18 probes (16 needed) and fall 53–77 times in 640 (28 allowed). The mean is 63.9, against 65.2 for R7's students on v10r with no training on it.
+- **R18 and R19 on all three deciding seeds say what 12-31 said.** R18 (trained on v10r) averages 67.6 falls with one of nine students at 16 probes; R19 (trained on `analytic7`) 41.6 with 6 or 7 probes. The reach costs 26 falls of 640 on average (36, 35 and 8 by seed), and training does not remove it.
+- **More pitch correction moves the falls, it does not remove them:** while wandering 29 of 128 against the control's 37, on cables 28 against 25, and 6.5 on route, push and line together (of 384) against the control's 3, all per student. It costs probes: 13.4 held against 15.2.
+- **Seeds 87–89 of all three arms have only their scorecards.** They were replicates; with the deciding seeds failed they cannot change a verdict, so I did not spend the morning's CPU on them.
+
+**New: R7 depends heavily on well-set joint zeros.** R7's best student of each teacher seed on `analytic7`, `push_gauntlet` (the open floor with shoves), 128 episodes each, every joint's zero drawn within ±z:
+
+| zeros within | s84 d1 (the candidate) | s85 d2 | s86 d1 | s87 d2 | s88 d1 | s89 d0 | falls |
+|---|---|---|---|---|---|---|---|
+| ±3° | 2 | 7 | 4 | 8 | 3 | 16 | **40 of 768 (5 %)** |
+| ±4° | 17 | 29 | 26 | 31 | 25 | 45 | **173 of 768 (23 %)** |
+
+At ±2°, the range it trained on, R7's 18 students fell 5 times in 2304 on the same card ([record](2027-01-01-open-floor-falls.md)). The robot's zeros have moved by 1–4.7° before (2026-09-03, `--zero-offset-deg`'s help text). The candidate is the best of the six at both settings.
+
+**Which joints:** ±4° again with three of these students (s84 d1, s85 d2, s88 d1; same 128 draws), some zeros set to exactly 0 after the draw:
+
+| zeros set to 0 | s84 d1 | s85 d2 | s88 d1 | falls of 384 |
+|---|---|---|---|---|
+| none | 17 | 29 | 25 | **71** |
+| hip roll, ankle roll | 2 | 3 | 3 | **8** |
+| hip pitch, knee, ankle pitch | 3 | 17 | 8 | **28** |
+| hip yaw, arms, neck | 20 | 28 | 24 | **72** |
+
+The roll zeros carry most of it, as at ±2°, and the pitch chain part; the two add up to more than the whole, so they act together.
+
+**Decision (rule 0, mine).**
+- **R20, R19 and R18 are closed.** The walk stays on `analytic7` with `robot_v9_walk_r7_labc_s128r24d1`. v10r is not ported. With the range-sensor variant also short (34 falls of 640), the longer reach has no open route in simulation without a sensor that sees cables.
+- **The line is at its stop rule.** R8 and R10–R20 brought no student better than R7, and nothing from the v9 walk has run on the robot. It gets one more round, to test three stated causes, all trained on `analytic3` because that is the one condition R7 has and the later arms lack. If none holds, walking training stops until there is robot data.
+- `fallback.job` is R21 at a fresh seed (90); the R20 one is kept as `fallback.job.r20-20270101`.
+- Merged or branched: nothing. PRs #355 and #360 wait for the robot; branch `issues/2027-01-01b` (#461) is the daytime run's and changes nothing in training.
+
+**Queued (18 teachers, each with its three stock students, 72 jobs; branch `main`; preflight PASSED, 0 bad of 72).** 300M steps, about 58 min per teacher with its students. `0101070…` (seeds 84–86) runs by day since 07:07 through `day_run.sh`; `0101220…` (seeds 87–89) at 22:00.
+
+| arm | runs | parent | variable | hypothesis |
+|---|---|---|---|---|
+| R21 | `robot_v9_walk_r21_labc`, `_s1` … `_s5` | R7, same teacher seed | `--kick-range 0.06,0.6` → `0.06,0.9` | falls less when something touches it. Training with no kicks or kicks up to 0.3 m/s was worse (R4, R6K, R13); stronger than 0.6 was never tried. It may walk slower |
+| R22 | `robot_v9_walk_r22_labc` (same seeds) | R7, same teacher seed | `--zero-offset-deg 2` → `3` | falls less on the open floor at ±3° and ±4° zeros, and no more in the room |
+| R23 | `robot_v9_walk_r23_labc` (same seeds) | R7, same teacher seed | `--cmd-stand-band` 0.05 → 0.0005 | follows commands of 0.02–0.06 m/s and 0.04 rad/s. R7 with only the band changed walks them at 0.24–1.63 of the speed and can turn the wrong way (#263, Next 2) |
+
+**Pre-committed** (students, CPU, measured servos, graded on `analytic7`; the control is R7's students of the same teacher seed on the same episodes). A seed counts by the sum of its three students. An arm holds if at least 2 of seeds 84–86 pass; seeds 87–89 are replicates.
+- **R21 passes** if it falls at least 25 % less than R7 on wander + cables + route (128 episodes each), and no more under kicks of 0.03–0.3 m/s. Its students are also graded on v10r: 16 probes and at most 28 falls of 640 there would reopen the longer reach.
+- **R22 passes** if it falls at most half as often as R7 on `push_gauntlet` with zeros within ±4°, and no more than 10 % more in the same three room cards. **Grade it with `zero_offset_deg` set by hand to 2, 3 and 4 for both arms:** its `config.json` says 3, so its own scorecards are drawn on harder robots than R7's.
+- **R23 passes** if in the compass `follow` line, with the band at 0.0005 for both arms, its mean error in speed and turn rate for the slow commands is at most half of R7's, with no more than 10 % more room falls.
+- **The best passing student is graded on fresh episodes (128–255)** beside the candidate before it replaces it.
+
+**Drivers and tables on mira:** `/tmp/plan0101/` (`run.sh`, `room.py`, `z4.py`, `chain.sh`, `mkledger.py`, `mkjobs.py`).
