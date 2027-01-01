@@ -16,8 +16,10 @@ constexpr int kImuPeriodMs = 4;                 // 250 Hz
 void startImuSampler(imu::Imu& imu);
 void imuSamplerSetSource(imu::Imu& imu);   // after a runtime re-init
 // Latest attitude + tick-averaged gyro since the previous take. False until
-// the first sample has landed (caller keeps its held sample).
-bool takeImu(imu::Sample& out);
+// the first sample has landed (caller keeps its held sample). A part that has
+// stopped answering still returns true, with its last sample: age_ms (as in
+// peekImu) is what tells, through imu::lost.
+bool takeImu(imu::Sample& out, uint32_t* age_ms = nullptr);
 // The latest fused sample WITHOUT consuming the tick-averaged gyro that takeImu
 // hands the control loop (2026-10-24, bench balance: the CLI's streamer reads
 // the attitude every 20 ms and must not steal ctrl's window). age_ms = time since

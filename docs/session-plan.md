@@ -44,6 +44,9 @@ Session 5 does not need 3 or 4. Every session ends in a state where the robot ca
 
 The bench fall guard goes limp past 30° for 100 ms. It stays on.
 
+`IMU LOST while armed` on the tether: the IMU stopped answering and the robot went limp. It does not home itself.
+`imu`, `imu reinit`, then `home`. `REFUSED: the IMU has not answered` at an arm is the same fault.
+
 ## What may be flashed
 
 | image | approved? |

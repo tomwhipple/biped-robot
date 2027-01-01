@@ -662,9 +662,10 @@ void ctrlTask(void*) {
         // (always true), live the moment a real driver lands.
         static imu::Sample s_held{{0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, 0,
                                   false};
+        uint32_t imu_age_ms = 0;
         {
             imu::Sample fresh{};
-            if (takeImu(fresh)) s_held = fresh;
+            if (takeImu(fresh, &imu_age_ms)) s_held = fresh;
         }
         const imu::Sample& s = s_held;
         const int64_t t_imu1 = esp_timer_get_time();
@@ -721,6 +722,16 @@ void ctrlTask(void*) {
             if (!getup::kFitted || g_getup.stood()) {
                 fell = g_fall.update(fallguard::Motion::kPolicy, s.valid, s.up, s.gyro, now_ms32) ==
                        fallguard::Event::kFell;
+            }
+            // An IMU that has stopped answering: every rule above judges the attitude it last gave,
+            // which looks as good as ever. The run ends as a fall does, before any torque if it has
+            // only just been armed.
+            if (!g_fall.fallen() && imu::lost(s.valid, imu_age_ms)) {
+                g_fall.latch(fallguard::Motion::kPolicy, fallguard::tiltDeg(s.up));
+                g_armed_fall_imu_ms.store(imu_age_ms > 0 ? imu_age_ms : 1);
+                fell = true;
+            } else if (fell) {
+                g_armed_fall_imu_ms.store(0);
             }
             if (fell) {
                 g_arm_result.store(static_cast<uint8_t>(

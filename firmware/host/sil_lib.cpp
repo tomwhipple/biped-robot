@@ -35,6 +35,7 @@
 #include "flailguard/heading_hold.h"
 #include "gaitplay/track.h"
 #include "getup/deployed.h"
+#include "imu/imu.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
 #include "obs/obs_spec.h"
@@ -125,10 +126,15 @@ float g_att[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 bool g_ramp_on = false;
 int g_ramp_ticks = 0;
 float g_ramp_hold[obs::kNumJoints];
+uint32_t g_imu_age_ms = 0;            // sil_set_imu_age
 
 // This tick's start, get-up guard and fall guard. false: limp.
 bool getupTick(const SilSensors* in) {
     if (g_getup_state > SIL_GETUP_STOOD) return false;
+    if (imu::lost(true, g_imu_age_ms)) {
+        g_getup_state = SIL_GETUP_IMU_LOST;
+        return false;
+    }
     if (!g_getup.running()) {
         g_getup_state = g_getup.begin(g_reference, g_att) == getup::Start::kNone
                             ? SIL_GETUP_REFUSED : SIL_GETUP_RUNNING;
@@ -576,9 +582,12 @@ void sil_reset(void) {
     g_flail.reset();
     g_getup_state = SIL_GETUP_IDLE;
     g_att_set = false;
+    g_imu_age_ms = 0;
     g_ramp_ticks = 0;
     walkReset();
 }
+
+void sil_set_imu_age(uint32_t ms) { g_imu_age_ms = ms; }
 
 int sil_set_attitude(const float* quat) {
     if (!quat) {
@@ -668,6 +677,9 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
         if (g_walk_state == SIL_WALKREF_RUNNING &&
             g_fall.update(fallguard::Motion::kPolicy, true, in->up, in->gyro, g_walk_ms) == fallguard::Event::kFell) {
             g_walk_state = SIL_WALKREF_FELL;
+        }
+        if (g_walk_state == SIL_WALKREF_RUNNING && imu::lost(true, g_imu_age_ms)) {
+            g_walk_state = SIL_WALKREF_IMU_LOST;
         }
         if (g_walk_state != SIL_WALKREF_RUNNING) {
             limpTargets(in, out);

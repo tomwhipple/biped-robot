@@ -509,7 +509,7 @@ static float s_bal_rate = 0.0f;         // last body roll rate, rad/s
 static int32_t s_bal_dta = 0, s_bal_dth = 0;    // current correction, ticks (dir applied)
 static balance::State s_bal_shown = balance::State::kOff;
 static uint32_t s_bal_clamps = 0;       // writes the envelope clamp cut short
-constexpr uint32_t kBalStaleMs = 100;   // an attitude older than this is a failed read
+constexpr uint32_t kBalStaleMs = imu::kLostMs;   // an attitude older than this is a failed read
 constexpr int kBalLogMax = 600;         // 25 Hz -> 24 s
 static uint16_t s_bal_log_ms[kBalLogMax];
 static int16_t s_bal_log_roll[kBalLogMax], s_bal_log_err[kBalLogMax], s_bal_log_u[kBalLogMax];  // 0.01 deg
@@ -1969,7 +1969,14 @@ void fallTickImpl(Sink out) {
         const float tilt = robot::g_armed_fall_tilt_deg.load();
         char msg[96];
         snprintf(msg, sizeof msg, "armed fall at %.0f deg: loop disarmed, torque off", static_cast<double>(tilt));
-        if (s_fall_on) {
+        const auto imu_ms = static_cast<unsigned long>(robot::g_armed_fall_imu_ms.load());
+        if (imu_ms != 0) {      // no tilt: the IMU went silent, and no attitude may start a home after that
+            snprintf(msg, sizeof msg, "IMU LOST while armed: silent for %lu ms; loop disarmed, torque off", imu_ms);
+            if (s_fall_on) s_fall.latch(fallguard::Motion::kPolicy, tilt, false);
+            fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kFell, msg);
+            say(out, "%s\r\n", msg);
+            out("  it will NOT home itself: `imu`, `imu reinit`, then `home`\r\n");
+        } else if (s_fall_on) {
             s_fall.latch(fallguard::Motion::kPolicy, tilt);
             fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kFell, msg);
             say(out, "FALL (armed loop): torso tilted %.0f deg -- disarmed, torque OFF\r\n", static_cast<double>(tilt));
@@ -2964,6 +2971,21 @@ bool armRefused(Sink out, bool force) {
             "%.3g) -- `nettime` shows the details; do not run this image\r\n",
             static_cast<double>(policy::status().selftest_err));
         return true;
+    }
+    // An IMU that has stopped answering: the armed loop would end the run on its
+    // first tick (imu::lost). DISARMED_FALL, as that end reports: the wireless
+    // verdict has no name for an IMU.
+    {
+        imu::Sample smp{};
+        uint32_t age = 0;
+        const bool have = robot::peekImu(smp, &age);
+        if (imu::lost(have && smp.valid, age)) {
+            robot::g_arm_result.store(
+                static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));
+            say(out, "REFUSED: the IMU has not answered for %lu ms -- `imu`, "
+                "`imu reinit`\r\n", static_cast<unsigned long>(age));
+            return true;
+        }
     }
     // Every joint the policy drives must be fitted: the loop reads and writes
     // fitted servos only, and a policy joint that is not on the wire would be

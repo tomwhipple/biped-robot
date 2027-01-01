@@ -457,6 +457,9 @@ def ending(run, rp, said):
     if limp:
         st = limp["link_state"]
         if st == LINK_FALLEN:
+            silent = next((x for x in said["fell"] if x.startswith("IMU LOST")), None)
+            if silent:
+                return "imu", f"the IMU stopped answering, {when}: {silent}"
             return "fell", f"it fell {when} (the fall guard, 45 deg from upright for 200 ms)"
         if st in (LINK_LAND, LINK_SAFE):
             return "pack", f"the pack guard cut the torque, {when}"

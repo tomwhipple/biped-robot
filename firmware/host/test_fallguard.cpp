@@ -15,6 +15,7 @@
 
 #include <math.h>
 
+#include "imu/imu.h"
 #include "linkproto/protocol.h"
 #include "test_util.h"
 
@@ -278,6 +279,45 @@ void testArmedFallHandsOverToBenchAutohome() {
     CHECK_EQ(b2.falls(), 1u);
 }
 
+// The armed loop's other ending, modelled the same way (ctrl_task.cpp, cli.cpp fallTick): the IMU goes
+// silent, so the attitude stays what it was while the robot falls. Only the age says so.
+void testSilentImuEndsTheRunAndStartsNoHome() {
+    using imu::lost;
+    CHECK(!lost(true, 0) && !lost(true, 6) && !lost(true, imu::kLostMs));
+    CHECK(lost(true, imu::kLostMs + 1) && lost(true, 0xFFFFFFFFu) && lost(false, 0));
+    // the stub: no time of its own, but it answers every read, which is what the sampler counts
+    imu::StubImu stub;
+    imu::Sample smp;
+    uint32_t last_ok = 0;
+    for (uint32_t t = 0; t < 1000000; t += 4) {
+        if (stub.read(smp)) last_ok = t;
+        if (lost(smp.valid, t - last_ok)) { CHECK(false); break; }
+    }
+    CHECK_EQ(smp.t_us, 0u);
+
+    Detector ctrl, bench;
+    float up[3];
+    upAt(3.0f, up);                             // frozen here, upright and still
+    uint32_t now = 0, ended = 0;
+    for (; now <= 2000 && !ctrl.fallen(); now += kDt) {
+        const uint32_t age = now > 1000 ? now - 1000 : 0;      // dead from t = 1 s
+        CHECK(ctrl.update(Motion::kPolicy, true, up, kStill, now) == Event::kNone);   // blind
+        if (lost(true, age)) {
+            ctrl.latch(Motion::kPolicy, fallguard::tiltDeg(up));
+            bench.latch(Motion::kPolicy, ctrl.fallTiltDeg(), false);
+            ended = now;
+        }
+    }
+    CHECK_EQ(ended, 1120u);                     // the first tick past the limit
+    for (int k = 0; k < 250; ++k, now += kDt) { // silent for 5 s, then back with the attitude it had
+        CHECK(bench.update(Motion::kBench, k >= 250 / 2, up, kStill, now) == Event::kNone);
+    }
+    CHECK(bench.fallen());                      // locked until a person clears it
+    bench.clear();
+    bench.latch(Motion::kPolicy, 50.0f);        // a later, ordinary fall recovers as ever
+    CHECK(feed(bench, Motion::kBench, 3.0f, 1200, now) == Event::kPickedUp);
+}
+
 void testCandidateMs() {
     Detector d;
     uint32_t now = 0;
@@ -302,6 +342,7 @@ int main() {
     testPickupRepeatsWhileNotCleared();
     testClockWrap();
     testArmedFallHandsOverToBenchAutohome();
+    testSilentImuEndsTheRunAndStartsNoHome();
     testCandidateMs();
     return testutil::report("fallguard");
 }

@@ -40,6 +40,7 @@ std::atomic<uint32_t> g_link_arm_edges{0};
 std::atomic<uint32_t> g_link_home_edges{0};
 std::atomic<uint32_t> g_armed_falls{0};
 std::atomic<float> g_armed_fall_tilt_deg{0.0f};
+std::atomic<uint32_t> g_armed_fall_imu_ms{0};
 std::atomic<uint32_t> g_getup_notes{0};
 std::atomic<uint8_t> g_getup_note{0};
 std::atomic<float> g_getup_off_deg{0.0f};
