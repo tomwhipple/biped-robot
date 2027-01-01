@@ -239,8 +239,10 @@ get-ups from the back that would have stood, all in the roll off the back, about
 - Session 1 is complete: the lean test above all (a wrong IMU mount makes both the start check and the guard wrong), and
   the shoulders turn through −20° … +270° without passing the encoder's end.
 - `sread` time (session 2) + `nettime` (tether, on this image) + 2 ms is under 18 ms. A tick over 40 ms drops torque.
-- The supply gives 15 A, or the pack is full. Earlier simulated get-ups peaked at 10 to 14 A; this one has not been
-  computed. The protection board is not proven at 12 A: if it trips, the robot goes dead and limp.
+- The pack is full, 12.0 V or more at rest. Not the bench supply: on its leads the servos would probably sag to the pack
+  guard's 9.9 V, and the guard then cuts torque. In simulation this get-up peaks at 8 to 10 A on the lower current model and
+  14 to 16 A on the upper ([record](design-v6/2027-01-01-kneel-getup-current.md)). The protection board is not proven at
+  12 A: if it trips, the robot goes dead and limp. That is likeliest from the back, another reason to start face down.
 - The robot is weighed, with everything on it that it will get up with. Well over 2.50 kg: expect the weak spot above in
   step 7.
 - 0.5 m clear on each side: the robot moves about 0.4 m sideways getting up from its back. The camera is beyond its head
