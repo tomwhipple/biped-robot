@@ -13,7 +13,8 @@ that fits:
   brushed   touched, neither of the above
   clean     not touched
 A fall belongs to the last step at the cable that was blocked or stood on and ended at most 1.5 s before the tip
-(walk_room_falls.py's tip).
+(walk_room_falls.py's tip), so the other two have none by definition. Also printed, for the steps that stood on the cable, where it lay under the foot (0 the
+heel pads, 1 the toe pads) against the falls, and the torso's lean over the other foot's next swing.
 """
 import argparse
 import collections
@@ -75,6 +76,10 @@ def episode(path):
                                    front0=f0, toe=float(z["z_toe"][a:b, s].max()), past=float(z["d_rear"][b2 - 1, s] > 0),
                                    where=float(np.median(z["cab_d"][st, s][z["cab"][st, s] > 0])) if on else math.nan,
                                    drag=float(z["floor"][a + lag:b, s].mean()) if b - a > lag else math.nan))
+    for x in o["steps"]:                                             # the torso's lean over the other foot's next swing
+        i = int(round(x["t"] / dt)) - lag
+        nx = [(a, b) for a, b in runs_of(z["swing"][:, 1 - x["s"]] > 0.5) if b > i + 5 and a >= i - 12]
+        x["lean"] = [math.degrees(z["tilt"][min(j, n - 1)]) for j in (nx[0][0], nx[0][1] - 1)] if nx else [math.nan] * 2
     o["steps"].sort(key=lambda x: x["t"])
     o["why"] = next((x for x in reversed(o["steps"]) if x["kind"] in KINDS[:2] and x["t"] <= o["tip"] + 0.1
                      and o["tip"] - x["t"] <= 1.5), None) if o["fell"] else None
@@ -108,6 +113,14 @@ def table(E, name):
             if x:
                 print(f"    {k} and {lab}: n {len(x)}, apex {med([v['apex'] for v in x], 1000)} mm, load share {med([v['share'] for v in x])}, under "
                       f"{med([v['where'] for v in x])}, on it {med([v['on'] for v in x])} s, floor in the swing {med([v['drag'] for v in x])} N")
+    on = [(x["where"], e["why"] is x, x["lean"]) for e in E for x in e["steps"] if x["kind"] == "stood on"]
+    for lo, hi in ((-9, 0), (0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 9)):
+        q = [f for w, f, _ in on if lo <= w < hi]
+        if q:
+            print(f"    stood on, cable at {max(lo, -1):g} to {min(hi, 2):g} of the foot: {len(q):4d} steps, {sum(q)} falls ({100 * np.mean(q):.1f} %)")
+    for lab, sel in (("fell", True), ("held", False)):
+        q = [v for _, f, v in on if f == sel]
+        print(f"    stood on and {lab}: lean over the next step {med([v[0] for v in q])} -> {med([v[1] for v in q])} deg")
     for lo, hi in ((0, 4), (4, 7), (7, 10), (10, 14), (14, 99)):
         x = [(x["kind"], e["why"] is x) for e in E for x in e["steps"] if lo <= 1000 * x["apex"] < hi]
         if x:
