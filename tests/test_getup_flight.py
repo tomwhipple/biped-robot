@@ -6,6 +6,7 @@ lost replies, lost attitude, every rule. The angle agrees to TOL_DEG on every ti
 tick it stops or stands and the rule agree exactly. Get-ups flown on the plant: sim/sil/test_getup_flight_sil.py."""
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -163,7 +164,7 @@ def fly(lib, ref, flight, n, off=lambda i: 0.0, err=lambda i: np.zeros(16), fres
         lib.advance()
         if end and i > end[0] + 10:
             break
-    flight.event(F.EV_MODE, "bench")
+    flight.event(F.EV_MODE, "bench", a=2, b=GF.ACCEPTED)
     return said, end
 
 
@@ -356,6 +357,281 @@ def test_a_record_without_a_getup(tmp_path, ref):
     fl.hello()
     fl.load(tmp_path / "x.frec")
     assert GF.main([str(tmp_path)]) == 2
+
+
+# -- CLEAN only when everything it needs was seen and good ---------------------------------------------------------
+UP = quat_of(np.array([0, 0, 1.0]))
+MID = np.full(16, 2048)
+
+
+class Stood:
+    """A clean get-up of which one thing is then changed; judge() is what the command line makes of it."""
+
+    def __init__(self, player, ref, path, capsys, **kw):
+        self.fl, self.path, self.capsys = Flight(), path, capsys
+        self.fl.hello(0, 0)
+        self.fl.k += 5
+        self.end = fly(player, ref, self.fl, 2400, **kw)[1]
+        self.fl.packets.pop()                                  # each case benches for itself
+
+    def bench(self, b=1):
+        self.fl.event(F.EV_MODE, "bench", a=2, b=b)
+        self.fl.event(F.EV_MODE, "bench", a=0, b=b)
+
+    def edit(self, change):
+        """change(tick's number in the record, tick): False drops it"""
+        out, n = [], 0
+        for p in self.fl.packets:
+            t = F.decode(p)
+            if t["type"] == F.T_TICK:
+                keep = change(n, t) is not False
+                n += 1
+                if not keep:
+                    continue
+                p = F.encode_tick(t, t)
+            out.append(p)
+        self.fl.packets = out
+
+    def judge(self, late=50, args=()):
+        self.fl.k += late
+        self.fl.hello(0, 15400)
+        self.fl.load(self.path)
+        self.capsys.readouterr()
+        code = GF.main([str(self.path), *args])
+        return code, self.capsys.readouterr().out
+
+
+@pytest.fixture
+def stood(player, ref, tmp_path, capsys):
+    return lambda **kw: Stood(player, ref, tmp_path / "x.frec", capsys, **kw)
+
+
+def not_clean(got, *reasons):
+    code, text = got
+    assert code == 1 and "NOT CLEAN" in text
+    why = text.split("NOT CLEAN")[1]
+    for r in reasons:
+        assert r in why, text
+
+
+def test_the_ordinary_ends_are_clean(stood):
+    f = stood()
+    f.bench()
+    code, text = f.judge()
+    assert code == 0 and "\nCLEAN" in text
+    f = stood()                                                # power lite: the disarm takes the rail, `home` brings it back
+    f.bench()
+    f.fl.event(F.EV_RAIL, "rail: OFF (disarm)", a=0, b=0)
+    f.fl.event(F.EV_RAIL, "rail: ON at 12.1 V", a=3, b=0)
+    f.fl.event(F.EV_MODE, "bench", a=0, b=8)
+    assert f.judge()[0] == 0
+
+
+@pytest.mark.parametrize("b,why", [(0, "no arm result"), (3, "a fall"), (12, "flail guard"), (13, "soft stop"),
+                                   (14, "rail went down"), (99, "unknown to this tool")])
+def test_only_an_ordinary_disarm_is_an_end(stood, b, why):
+    f = stood()
+    f.bench(b)
+    not_clean(f.judge(), why)
+
+
+@pytest.mark.parametrize("text,fault", [
+    ("rail: OFF (rail collapsed)", 2), ("rail FAULT: RAIL LOST (RAIL_V collapsed while on)", 2), ("E-stop latched", 0),
+    ("rail: OFF (E-stop pressed)", 0), ("rail: OFF (disarm)", 3), ("rail: something new", 0)])
+def test_a_rail_that_went_by_itself(stood, text, fault):
+    f = stood()
+    f.fl.event(F.EV_RAIL, text, a=0, b=fault)
+    f.bench()                                                  # the rail alone is enough, whatever the arm result
+    not_clean(f.judge(), text)
+
+
+def test_the_rail_texts_are_the_firmwares():
+    cli = open(os.path.join(ROOT, "firmware", "main", "cli.cpp")).read()
+    guard = open(os.path.join(ROOT, "firmware", "components", "railguard", "railguard.cpp")).read()
+    assert '"rail: ON at' in cli and '"rail: OFF (%s)"' in cli and 'DropWhy::kDisarm: return "disarm";' in guard
+    proto = open(os.path.join(ROOT, "firmware", "components", "linkproto", "include", "linkproto", "protocol.h")).read()
+    for name, value in (("kAccepted", GF.ACCEPTED), ("kDisarmedFall", 3), ("kDisarmedFlail", 12), ("kDisarmedStop", 13),
+                        ("kRailDown", 14)):
+        assert re.search(rf"\b{name} = {value}\b", proto), name
+
+
+@pytest.mark.parametrize("code,text,a,b", [
+    (F.EV_FALL, "armed fall at 47 deg: loop disarmed, torque off", 1, 1), (F.EV_STOP, "soft stop", 0, 1),
+    (F.EV_FLAIL, "flail: l_knee", 0, 0),
+    (F.EV_FALL, "GET-UP: a rule this tool does not know (3 deg from the reference); limp", 1, 0)])
+def test_what_the_robot_said_counts_without_its_limp_tick(stood, code, text, a, b):
+    f = stood()
+    f.fl.k += 1
+    f.fl.event(code, text, a=a, b=b)
+    f.bench()                                                  # even with an ordinary arm result
+    not_clean(f.judge(), text)
+
+
+def test_a_record_that_stops_after_the_stand(stood):
+    f = stood()
+    not_clean(f.judge(late=500), "how it ended is not known")
+    f = stood()                                                # the bench is there, the seconds before it are not
+    f.fl.k += 100
+    f.bench()
+    not_clean(f.judge(), "before the disarm are missing")
+
+
+def test_a_limp_tick_after_a_long_hole(stood):
+    f = stood()
+    f.fl.k += 300
+    f.fl.tick(UP, 0.0, MID, MID, torque=False)
+    not_clean(f.judge(), "it fell after it stood", "6000 ms of the record are missing in one piece")
+
+
+def test_a_refused_arm_after_a_clean_getup_is_not_its_limp_tick(stood):
+    f = stood()
+    f.bench()
+    f.fl.k += 400
+    f.fl.event(F.EV_MODE, "run", a=3, b=1)
+    f.fl.tick(UP, 0.0, MID, MID, torque=False)
+    f.fl.event(F.EV_FALL, "GET-UP refused: not lying on its back or front (or no IMU); disarmed, no torque", a=1)
+    assert f.judge()[0] == 0
+
+
+def test_a_frozen_imu(stood):
+    def freeze(f, top):
+        f.edit(lambda n, t: t.update(imu_age_us=4000 if n < f.end[0] - 40 else min(4000 + (n - f.end[0] + 40) * 20000, top)))
+        f.bench()
+        return f.judge()
+    assert freeze(stood(), 100_000)[0] == 0
+    got = freeze(stood(), 2_000_000)
+    not_clean(got, "the IMU stopped")
+    assert "THE IMU STOPPED" in got[1]
+
+
+@pytest.mark.parametrize("joints,first,last,why", [
+    (1, 1, 9999, "did not answer"), (3, 1, 9999, "did not answer"), (4, 500, 558, "off or silent for 0.98 s"),
+    (4, 500, 9999, "4 joints were silent for 1 s"), (1, 500, 510, "did not answer for 0.20 s"), (1, 500, 509, None),
+    (1, 1908, 9999, "did not answer for 0.2")])
+def test_silent_joints(stood, joints, first, last, why):
+    """(the last one falls silent only after the stand, at 1907)"""
+    f = stood(fresh=lambda i: np.array([not (j < joints and first <= i < last) for j in range(16)]))
+    f.bench()
+    got = f.judge(args=["--json", str(f.path) + ".json"])
+    if why:
+        not_clean(got, why)
+    else:
+        assert got[0] == 0
+    assert "Infinity" not in open(str(f.path) + ".json").read()
+
+
+def test_half_a_second_over_a_rules_angle(stood):
+    """The joints for 0.98 s (tripped by nothing), and the torso alike: no get-up that stood in simulation was past
+    45 deg for more than 0.24 s (docs/design-v6/2026-12-29-getup-firmware.md, "The guard")."""
+    four = np.r_[np.full(4, 455), np.zeros(12)].astype(int)
+    for n, clean in ((49, False), (26, False), (25, True)):
+        f = stood(err=lambda i, n=n: four if 500 <= i < 500 + n else np.zeros(16, dtype=int))
+        f.bench()
+        got = f.judge()
+        assert got[0] == 0 if clean else "were over 30 deg off" in got[1].split("NOT CLEAN")[1]
+    f = stood(off=lambda i: 46.0 if 500 <= i < 526 else 0.0)
+    f.bench()
+    not_clean(f.judge(), "over 45 deg from the recording for 0.52 s")
+
+
+def test_many_short_holes(stood):
+    for every, clean in ((60, True), (40, False)):             # 1.7 % and 2.5 %
+        f = stood()
+        f.bench()
+        f.edit(lambda n, t, every=every: n % every != every - 1)
+        got = f.judge()
+        if clean:
+            assert got[0] == 0, got[1]
+        else:
+            not_clean(got, "% of the ticks are missing")
+    f = stood()
+    f.bench()
+    f.edit(lambda n, t: n <= 5 or n % 30 >= 25)
+    not_clean(f.judge(), "% of the ticks are missing")
+
+
+@pytest.mark.parametrize("ticks", [0, 1, 2, 3])
+def test_a_later_getup_cut_off_at_once(stood, ref, ticks):
+    f = stood()
+    f.bench()
+    f.fl.k += 50
+    f.fl.hello(0, 15400)
+    f.fl.k += 400
+    f.fl.event(F.EV_MODE, "run", a=3, b=1)
+    k = ref.prone_start
+    for i in range(ticks):
+        f.fl.tick(quat_of(ref.gravity[k + i].astype(float)), float(np.float32(k + i) / np.float32(ref.frames)), MID, MID)
+    f.fl.event(F.EV_RAIL, "rail FAULT: RAIL LOST (RAIL_V collapsed while on)", a=0, b=2)
+    f.bench(14)
+    code, text = f.judge()
+    assert code == 1
+    if ticks < 3:                                              # with three it is a get-up of its own, and not clean
+        not_clean((code, text), "after this get-up, armed", "not recognised" if ticks else "no tick of it is on record")
+        assert GF.main([str(f.path), "--list"]) == 1
+
+
+def test_a_later_stand_and_fall_without_its_getup(stood):
+    f = stood()
+    f.bench()
+    f.fl.k += 200
+    f.fl.hello(0, 15400)
+    for _ in range(20):
+        f.fl.tick(UP, 1.0, MID, MID)
+    f.fl.tick(UP, 0.0, MID, MID, torque=False)
+    f.fl.event(F.EV_FALL, "armed fall at 47 deg: loop disarmed, torque off", a=1, b=1)
+    not_clean(f.judge(), "20 recorded ticks: not recognised as a get-up")
+
+
+@pytest.mark.parametrize("batt,link,why", [(1, 0, "the pack guard had tripped"), (0, GF.LINK_LAND, "low_batt_land"),
+                                           (0, GF.LINK_SAFE, "low_batt_safe")])
+def test_the_pack_guard_without_a_servo_voltage(stood, batt, link, why):
+    f = stood(volts=0)
+    f.bench()
+
+    def low(n, t):
+        if n >= f.end[0]:
+            t["ctrl"]["batt"], t["link_state"] = batt, link
+    f.edit(low)
+    not_clean(f.judge(), why)
+
+
+def test_the_file_with_the_getup_is_found(stood, tmp_path, capsys):
+    """After `rotate` the benched robot opens the next file at once: empty while the collector buffers, then idle."""
+    d = tmp_path / "hw"
+    d.mkdir()
+
+    def put(name, at, flight=None, data=None):
+        if flight is None:
+            (d / name).write_bytes(data)
+        else:
+            flight.load(d / name)
+        os.utime(d / name, (at, at))
+
+    def run():
+        capsys.readouterr()
+        return GF.main([str(d)]), capsys.readouterr().out
+    f = stood()
+    f.bench()
+    f.judge()
+    put("a.frec", 1000, f.fl)
+    idle = Flight()
+    idle.hello()
+    put("b.frec", 2000, idle)
+    put("c.frec", 3000, data=b"")
+    code, text = run()
+    assert code == 0 and f"file {d / 'a.frec'}, last written" in text
+    assert f"passed over {d / 'b.frec'}" in text and f"passed over {d / 'c.frec'}" in text and "not readable" in text
+    put("e.frec", 5000, data=b"half a header")                 # content, and not readable: it may hold anything
+    not_clean(run(), "e.frec cannot be read")
+    put("e.frec", 500, data=b"half a header")
+    assert run()[0] == 0
+    walk = Flight()
+    for _ in range(5):
+        walk.tick(UP, 0.0, MID, MID)
+    put("g.frec", 6000, walk)
+    not_clean(run(), "g.frec: armed with torque", "5 recorded ticks")
+    # named outright: a message and 2, no traceback
+    assert GF.main([str(d / "c.frec")]) == 2 and "not readable" in capsys.readouterr().out
 
 
 def test_the_models_are_supply_rs():

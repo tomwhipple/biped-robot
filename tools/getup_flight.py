@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """What happened in a get-up on the robot, from its flight record, and whether the next one may be tried (#370).
 
-    tools/getup_flight.py                       # the newest .frec under hw_sessions/, its last get-up
-    tools/getup_flight.py S.frec [--run 2]      # a file (or a directory: its newest); --list: every get-up in it
+    tools/getup_flight.py                       # the newest .frec under hw_sessions/ with a get-up, its last one
+    tools/getup_flight.py S.frec [--run 2]      # a file (or a directory, as above); --list: every get-up in it
     tools/getup_flight.py S.frec --csv ticks.csv --json report.json
 
-Exit status: 0 clean, 1 not clean (the reasons are printed), 2 no get-up in the record.
+Exit status: 0 clean, 1 not clean (the reasons are printed), 2 no get-up in the record, or no readable record.
+Clean means that everything it needs was seen and was good. What is unknown or unexplained is not clean.
 
 Close the file first (tools/flight_session.sh rotate): the collector's last packets may still be in its buffer.
 
@@ -49,7 +50,9 @@ import json
 import math
 import os
 import re
+import struct
 import sys
+import time
 
 import numpy as np
 
@@ -68,8 +71,17 @@ PHASE_CMD = 5                                # getup::kPhaseCmd
 REG69_A = 0.0065                             # A per count of register 69
 STEP_DEG = 360.0 / F.STEPS_PER_REV
 HOLE_TICKS = 25                              # a longer hole in the record hides too much to call it clean
-END_TICKS = 25                               # how long after the last driven tick its limp tick may come (lost packets)
+LOST_SHARE = 0.02                            # and so does more than this share of its ticks, in however many holes
+IMU_OLD_US = 100_000                         # a dead sensor leaves its last sample marked valid and only its age grows
+NEAR_TRIP_S = 0.5                            # over a rule's angle for half its 1 s hold is not clean
+LOOK_BACK = 12                               # how many files of a directory are searched for the latest get-up
+# linkproto::ArmResult as EV_MODE's b: why the loop was benched. 1 is the ordinary `bench` or disarm.
+ACCEPTED = 1
+ARM_RESULTS = {0: "no arm result", 3: "a fall", 4: "a home request", 12: "the flail guard", 13: "a soft stop",
+               14: "the servo rail went down"}
+RAIL_FINE = ("rail: ON", "rail: OFF (disarm)")     # cli.cpp railTickImpl, railguard::dropName
 LINK_STATES = ("live", "stand", "relax", "estop", "low_batt_land", "low_batt_safe", "fallen", "bench")
+LINK_FINE = (0, 1)                           # commanded, or standing because nothing commands it (the tethered `run`)
 LINK_RELAX, LINK_ESTOP, LINK_LAND, LINK_SAFE, LINK_FALLEN = 2, 3, 4, 5, 6
 
 # The farthest a get-up that stood was from the recording in simulation, deg: profile -> start -> angle
@@ -178,27 +190,36 @@ def frame_of(p, ref):
     return k if 0 <= k < ref.frames and abs(x * ref.frames - k) < 0.01 else False
 
 
-def find_getups(s, refs):
-    """[{ref, ticks (the driven ones), limp (the tick after them, or None)}] in time order.
+def armed_stretches(s, refs):
+    """(get-ups, strangers), each [{ref, ticks (the driven ones), limp (the next tick without torque, or None)}] in
+    time order; a stranger's ref is None.
 
-    A get-up: consecutive armed ticks with torque whose phase runs along one profile's recording, one frame a
-    tick. A phase that does not go on where it was is the next get-up."""
+    A get-up: armed ticks with torque whose phase runs along one profile's recording, one frame a tick. A phase that
+    does not go on where it was, or a `bench` in between, starts the next stretch. A stretch that fits no recording
+    (a walk, a hold, a get-up cut off after two ticks) is a stranger. The limp tick is the next of the same boot however
+    late it comes, unless the robot said `bench` before it."""
     boots = {}
     for p in s.ticks:
         if p["source"] == F.SRC_CTRL:
             boots.setdefault(p["boot_id"], {})[p["tick"]] = p
-    out = []
-    for by_tick in boots.values():
+    getups, strangers = [], []
+    for boot, by_tick in boots.items():
+        benched = np.array(sorted(e["t_boot_us"] for e in s.events if e["boot_id"] == boot
+                                  and e["code"] == F.EV_MODE and e["text"] == "bench"), dtype=np.int64)
+
+        def parted(a, b, benched=benched):
+            return b["tick"] - a["tick"] > 1 and np.searchsorted(benched, a["t_boot_us"], "right") < np.searchsorted(
+                benched, b["t_boot_us"], "right")
         group, limp_of = [], []
         prev = None
         for k in sorted(by_tick):
             p = by_tick[k]
             if not p["flags"] & F.TF_TORQUE:
-                if group and group[-1] and k - group[-1][-1]["tick"] <= END_TICKS and limp_of[-1] is None:
+                if group and limp_of[-1] is None and not parted(group[-1][-1], p):
                     limp_of[-1] = p
                 prev = None
                 continue
-            if prev is None or not _goes_on(prev, p, refs):
+            if prev is None or parted(prev, p) or not _goes_on(prev, p, refs):
                 group.append([])
                 limp_of.append(None)
             group[-1].append(p)
@@ -206,8 +227,31 @@ def find_getups(s, refs):
         for g, limp in zip(group, limp_of, strict=True):
             fit = [r for r in refs if _fits(g, r)]
             if len(fit) == 1:
-                out.append(dict(ref=fit[0], ticks=g, limp=limp))
-    out.sort(key=lambda r: r["ticks"][0]["utc_us"])
+                getups.append(dict(ref=fit[0], ticks=g, limp=limp))
+            else:
+                strangers.append(dict(ref=None, ticks=g, limp=limp))
+    for x in (getups, strangers):
+        x.sort(key=lambda r: r["ticks"][0]["utc_us"])
+    return getups, strangers
+
+
+def find_getups(s, refs):
+    """The get-ups of armed_stretches()"""
+    return armed_stretches(s, refs)[0]
+
+
+def unexplained(s, strangers, run=None):
+    """What the robot did armed after `run` (None: in the whole record) that is no get-up this tool can read."""
+    last = run["ticks"][-1]["utc_us"] if run else -1
+    out = [f"armed with torque at {R._iso(g['ticks'][0]['utc_us'])} for {len(g['ticks'])} recorded ticks: "
+           "not recognised as a get-up" for g in strangers if g["ticks"][0]["utc_us"] > last]
+    ctrl = [p for p in s.ticks if p["source"] == F.SRC_CTRL]
+    for e in s.events:                             # armed, and not one tick of it on record
+        if e["code"] == F.EV_MODE and e["text"] == "run" and e["utc_us"] > last:
+            end = min((b["utc_us"] for b in s.events if b["code"] == F.EV_MODE and b["text"] == "bench"
+                       and b["utc_us"] > e["utc_us"]), default=math.inf)
+            if not any(e["utc_us"] - 1_000_000 <= p["utc_us"] <= end and p["utc_us"] > last for p in ctrl):
+                out.append(f"armed at {R._iso(e['utc_us'])}: no tick of it is on record")
     return out
 
 
@@ -267,12 +311,13 @@ def longest(mask):
 
 
 def held(a, n):
-    """the largest value `a` stays at or above for n samples in a row; None if it is shorter. NaN breaks a run."""
-    a = np.where(np.isfinite(a), a, -np.inf)
+    """the largest value `a` stays at or above for n samples in a row; None if it is shorter. NaN breaks a run; inf (a
+    silent joint) is a value."""
+    a = np.where(np.isnan(a), -np.inf, a)
     if len(a) < n:
         return None
     v = float(np.lib.stride_tricks.sliding_window_view(a, n).min(axis=1).max())
-    return v if np.isfinite(v) else None
+    return v if v > -np.inf else None
 
 
 def grid(run):
@@ -336,6 +381,7 @@ def replay(run, limits):
     off = np.full(n, np.nan)
     err = np.full((n, len(cols)), np.nan)
     njoints = np.full(n, -1)
+    mute = np.zeros((n, len(cols)), dtype=bool)
     up_ticks = off_ms = late_ms = joints_ms = 0
     silent = np.zeros(len(cols))
     stood = trip = rule = None
@@ -358,14 +404,15 @@ def replay(run, limits):
         # the joints are judged only while the attitude has not ended it, but their errors are worth reporting
         err[i] = np.abs(g["goal"][i - 1, cols] - g["pos"][i, cols]) * STEP_DEG
         silent = np.where(g["ok"][i, cols], 0, silent + TICK_MS)
-        njoints[i] = int(((err[i] > limits["joint_deg"]) | (silent >= limits["silent_ms"])).sum())
+        mute[i] = silent >= limits["silent_ms"]
+        njoints[i] = int(((err[i] > limits["joint_deg"]) | mute[i]).sum())
         if trip is None:
             joints_ms = joints_ms + TICK_MS if njoints[i] >= limits["joints"] else 0
             if joints_ms >= limits["joints_ms"]:
                 trip, rule = i, "not_following"
         if trip is not None:
             break
-    return dict(grid=g, frame=frame, off=off, err=err, joints_off=njoints, stood=stood, trip=trip, rule=rule,
+    return dict(grid=g, frame=frame, off=off, err=err, mute=mute, joints_off=njoints, stood=stood, trip=trip, rule=rule,
                 frames_agree=agree, phase_stood=phase_stood)
 
 
@@ -378,11 +425,18 @@ def robot_said(s, run, next_start_us):
     ev = [e for e in s.events if e["boot_id"] == run["ticks"][0]["boot_id"] and t0 <= e["t_boot_us"] < end]
     notes = [e["text"] for e in ev if e["code"] == F.EV_FALL and e["text"].startswith("GET-UP")]
     rule = next((r for r, name in RULES.items() for x in notes if name in x), None)
+    # one disarm is two "bench" events (requested, then the bus handed back); a `home` may already stand in the second
+    bench = next((e for e in ev if e["code"] == F.EV_MODE and e["text"] == "bench"), None)
     return dict(any=bool(ev), notes=notes, rule=rule, stood=any("GET-UP: standing" in x for x in notes),
+                unknown=[x for x in notes if "GET-UP: standing" not in x and not any(n in x for n in RULES.values())],
                 flail=[e["text"] for e in ev if e["code"] == F.EV_FLAIL],
                 stop=[e["text"] for e in ev if e["code"] == F.EV_STOP],
                 fell=[e["text"] for e in ev if e["code"] == F.EV_FALL and e["b"] == 1],
-                bench=any(e["code"] == F.EV_MODE and e["text"] == "bench" for e in ev))
+                rail=[e["text"] for e in ev if e["code"] == F.EV_RAIL
+                      and (e["b"] != 0 or not e["text"].startswith(RAIL_FINE))],
+                bench=None if bench is None else bench["b"],
+                bench_ticks=None if bench is None else
+                (bench["t_boot_us"] - (run["limp"] or run["ticks"][-1])["t_boot_us"]) / (TICK_MS * 1000))
 
 
 def ending(run, rp, said):
@@ -396,6 +450,10 @@ def ending(run, rp, said):
         return "operator", f"an operator stop, {when}: {said['stop'][0]}"
     if said["flail"]:
         return "flail", f"the flail guard, {when}: {said['flail'][0]}"
+    if said["rail"]:
+        return "rail", f"the servo rail, {when}: {said['rail'][0]}"
+    if said["fell"]:
+        return "fell", f"it fell {when}: {said['fell'][0]}"
     if limp:
         st = limp["link_state"]
         if st == LINK_FALLEN:
@@ -405,9 +463,12 @@ def ending(run, rp, said):
         if st in (LINK_RELAX, LINK_ESTOP):
             return "link", f"the link said {LINK_STATES[st]}, {when}"
         return "limp", f"the torque went off, {when}; the record does not say why"
-    if said["bench"]:
+    if said["bench"] == ACCEPTED:
         return "bench", f"`bench` (or a disarm), {when}"
-    return "open", f"the record ends with the robot still armed, {when}"
+    if said["bench"] is not None:
+        why = ARM_RESULTS.get(said["bench"], "unknown to this tool")
+        return "disarmed", f"the robot disarmed itself, {when}; its reason (arm result {said['bench']}): {why}"
+    return "open", f"the record stops with the robot still armed, {when}: how it ended is not known"
 
 
 # -- the figures -----------------------------------------------------------------------------------------------------
@@ -430,7 +491,8 @@ def joints(rp, limits):
     seen = np.isfinite(err).all(axis=1)
     if not seen.any() or err.shape[1] < need:
         return None
-    nth = np.where(seen, np.sort(np.where(np.isfinite(err), err, -1.0), axis=1)[:, -need], np.nan)
+    far = np.where(rp["mute"], np.inf, np.where(np.isfinite(err), err, -1.0))      # silent: as far off as can be
+    level = held(np.where(seen, np.sort(far, axis=1)[:, -need], np.nan), int(limits["joints_ms"] // TICK_MS))
     n, at = longest(rp["joints_off"] >= need)
     names = [F.BUS_JOINT_NAMES[b] for b in g["buses"]]
     worst = []
@@ -441,11 +503,17 @@ def joints(rp, limits):
     cols = [g["fitted"].index(b) for b in g["buses"]]
     judged = np.flatnonzero(rp["joints_off"] >= 0)
     k = int(np.argmax(rp["joints_off"]))
-    return dict(limit_deg=limits["joint_deg"], limit_joints=need, trip_s=limits["joints_ms"] / 1000,
+    silent = []                                    # every fitted servo, over the stand too
+    for c, b in enumerate(g["fitted"]):
+        n_mute, first = longest(~g["ok"][:, c] & g["driven"])
+        if n_mute * TICK_MS >= limits["silent_ms"]:
+            silent.append(dict(joint=F.BUS_JOINT_NAMES[b], s=n_mute * TICK_MS / 1000, at_s=first * TICK_MS / 1000))
+    return dict(silent=silent, level_silent=level == np.inf,
+                limit_deg=limits["joint_deg"], limit_joints=need, trip_s=limits["joints_ms"] / 1000,
                 most_off=int(rp["joints_off"][k]), most_off_s=k * TICK_MS / 1000, over_s=n * TICK_MS / 1000,
                 over_at_s=None if at is None else at * TICK_MS / 1000,
                 margin_s=(limits["joints_ms"] - n * TICK_MS) / 1000,
-                level_deg=held(nth, int(limits["joints_ms"] // TICK_MS)), worst=worst,
+                level_deg=None if level == np.inf else level, worst=worst,
                 unanswered=int((~g["ok"][np.ix_(judged, cols)]).sum()), replies=len(judged) * len(cols))
 
 
@@ -557,8 +625,7 @@ def voltage(rp, limits):
                 guard_min_s=int(np.nanargmin(first)) * TICK_MS / 1000, land=limits["land_dv"] / 10,
                 margin=float(np.nanmin(first) - limits["land_dv"]) / 10, at_line_s=n * TICK_MS / 1000,
                 trip_s=limits["land_ticks"] * TICK_MS / 1000, lowest=float(v[k] / 10),
-                lowest_joint=F.BUS_JOINT_NAMES[g["fitted"][k[1]]], lowest_s=int(k[0]) * TICK_MS / 1000,
-                batt=int(max(p["ctrl"]["batt"] for p in g["src"])))
+                lowest_joint=F.BUS_JOINT_NAMES[g["fitted"][k[1]]], lowest_s=int(k[0]) * TICK_MS / 1000)
 
 
 def by_motion(run, rp, pw):
@@ -603,13 +670,18 @@ def analyse(s, run, limits, next_start_us=None):
     rep = dict(file=s.path, start_utc=R._iso(run["ticks"][0]["utc_us"]), firmware=hello[-1]["fw"] if hello else None,
                profile=ref.profile, run=policy_profile.read_manifest()[ref.profile][0], recording=ref.recording,
                start=rp["start"], seconds=g["n"] * TICK_MS / 1000,
-               lost_ticks=int((~g["got"]).sum()), longest_hole=holes,
+               lost_ticks=int((~g["got"]).sum()), longest_hole=holes, ticks=g["n"], end_gap_ticks=said["bench_ticks"],
+               batt=max(p["ctrl"]["batt"] for p in g["src"]),
+               links=sorted({LINK_STATES[p["link_state"]] if p["link_state"] < len(LINK_STATES) else
+                             f"state {p['link_state']}" for p in run["ticks"] if p["link_state"] not in LINK_FINE}),
+               imu_age_us=max((p["imu_age_us"] for p in run["ticks"] if p["flags"] & F.TF_IMU_VALID), default=None),
+               said={k: said[k] for k in ("fell", "stop", "flail", "rail", "unknown", "bench")},
                starts_late=first not in (0, ref.prone_start),
                stood_s=None if rp["stood"] is None else rp["stood"] * TICK_MS / 1000,
                end=dict(how=key, text=text, rule=rp["rule"] or said["rule"],
                         at_s=(rp["trip"] if rp["trip"] is not None else g["n"] - 1) * TICK_MS / 1000,
                         label=ref.label(int(rp["frame"][-1]))),
-               robot_said=said["notes"] + said["flail"] + said["stop"] + said["fell"],
+               robot_said=said["notes"] + said["flail"] + said["stop"] + said["fell"] + said["rail"],
                torso=torso(rp, run, limits), joints=joints(rp, limits), time=tick_time(s, run, rp), power=pw,
                by_motion=by_motion(run, rp, pw))
     rep["disagree"] = disagreements(rp, said, key)
@@ -635,20 +707,36 @@ def disagreements(rp, said, key):
 
 
 def verdict(rep):
-    """(why it is not clean, what the record could not say). Clean: docs/session-plan.md section 5 step 6."""
+    """(why it is not clean, what the record could not say). Clean: everything it needs was seen and was good; what is
+    unknown or unexplained is not clean (docs/flight-recorder.md, "After a get-up")."""
     bad, missing = [], []
     t, j, c, pw = rep["torso"], rep["joints"], rep["time"], rep["power"]
     bad += [f"the replay and the robot disagree: {d}" for d in rep["disagree"]]
     if rep["stood_s"] is None:
         bad.append("it did not stand")
-    if rep["end"]["how"] not in ("bench", "open", "operator"):
+    if rep["end"]["how"] != "bench":
         bad.append(rep["end"]["text"])
-    elif rep["end"]["how"] == "operator":
-        bad.append("an operator stopped it")
+    said = rep["said"]
+    for what in ("stop", "flail", "rail", "fell", "unknown"):     # whatever the end was put down to
+        bad += [f"the robot said: {x}" for x in said[what] if x not in rep["end"]["text"]]
+    if said["bench"] is not None and said["bench"] != ACCEPTED and rep["end"]["how"] != "disarmed":
+        bad.append(f"the robot's reason to disarm (arm result {said['bench']}): "
+                   f"{ARM_RESULTS.get(said['bench'], 'unknown to this tool')}")
     if rep["starts_late"]:
         bad.append("the record does not hold the start of the get-up")
     if rep["longest_hole"] > HOLE_TICKS:
         bad.append(f"{rep['longest_hole'] * TICK_MS} ms of the record are missing in one piece")
+    if rep["lost_ticks"] > LOST_SHARE * rep["ticks"]:
+        bad.append(f"{100 * rep['lost_ticks'] / rep['ticks']:.1f} % of the ticks are missing (at most {LOST_SHARE:.0%})")
+    if rep["end_gap_ticks"] is not None and rep["end_gap_ticks"] > HOLE_TICKS:
+        bad.append(f"the last {rep['end_gap_ticks'] * TICK_MS:.0f} ms before the disarm are missing")
+    if rep["imu_age_us"] is not None and rep["imu_age_us"] > IMU_OLD_US:
+        bad.append(f"the attitude was up to {rep['imu_age_us'] / 1000:.0f} ms old (at most {IMU_OLD_US // 1000}): "
+                   "the IMU stopped, and the torso's angle is not known from there on")
+    if rep["batt"]:
+        bad.append("the pack guard had tripped")
+    if rep["links"]:
+        bad.append("the link state was " + ", ".join(rep["links"]) + " while it was driven")
     if t is None:
         bad.append("no attitude in the record: the torso's angle is not known")
     else:
@@ -657,8 +745,18 @@ def verdict(rep):
             bad.append(f"the torso was {t['max_deg']:.1f} deg from the recording; the most in simulation was {sim:g}")
         if t["no_attitude"]:
             bad.append(f"no attitude in {t['no_attitude']} ticks")
+        if t["over_s"] > NEAR_TRIP_S:
+            bad.append(f"the torso was over {t['limit_deg']:g} deg from the recording for {t['over_s']:.2f} s: "
+                       f"the guard trips at {t['trip_s']:g} s")
+    if j is not None:
+        bad += [f"{x['joint']} did not answer for {x['s']:.2f} s, from {x['at_s']:.2f} s" for x in j["silent"]]
+        if j["over_s"] > NEAR_TRIP_S:
+            bad.append(f"{j['limit_joints']} or more joints were over {j['limit_deg']:g} deg off or silent for "
+                       f"{j['over_s']:.2f} s: the guard trips at {j['trip_s']:g} s")
     if j is None:
         bad.append("no joint goals or positions in the record: the joint rule is not known")
+    elif j["level_silent"]:
+        bad.append(f"{j['limit_joints']} joints were silent for 1 s")
     elif j["level_deg"] is not None and j["level_deg"] >= JOINT_STOP_DEG:
         bad.append(f"4 joints were {j['level_deg']:.1f} deg off their goals for 1 s: find out why at {JOINT_STOP_DEG:g}")
     elif j["level_deg"] is not None and j["level_deg"] >= JOINT_CLEAN_DEG:
@@ -676,12 +774,9 @@ def verdict(rep):
     v = pw["voltage"]
     if v is None:
         missing.append("servo voltage: every reading is 0 or absent")
-    else:
-        if v["batt"]:
-            bad.append("the pack guard had tripped")
-        elif v["margin"] <= 0:
-            bad.append(f"the servo voltage was at the pack guard's {v['land']:.1f} V for {v['at_line_s']:.2f} s "
-                       f"(it trips at {v['trip_s']:.1f} s)")
+    elif v["margin"] <= 0:
+        bad.append(f"the servo voltage was at the pack guard's {v['land']:.1f} V for {v['at_line_s']:.2f} s "
+                   f"(it trips at {v['trip_s']:.1f} s)")
     if pw["current"] is None:
         missing.append("bus current: register 69 reads 0 or is absent in every tick")
     elif pw["current"]["silent"]:
@@ -728,6 +823,8 @@ def show(rep, limits):
                  f"Kept for 1 s: {num(t['level_deg'], 'deg')}")
         if t["no_attitude"]:
             L.append(f"         no attitude in {t['no_attitude']} ticks: the guard judged nothing there")
+        if rep["imu_age_us"] is not None and rep["imu_age_us"] > IMU_OLD_US:
+            L.append(f"         THE IMU STOPPED: its sample was up to {rep['imu_age_us'] / 1000:.0f} ms old")
     if j is None:
         L.append("JOINTS   missing: no goals or positions")
     else:
@@ -735,7 +832,8 @@ def show(rep, limits):
                  + (f" (at {j['most_off_s']:.2f} s)" if j["most_off"] else "")
                  + f"; {j['limit_joints']} or more for {j['over_s']:.2f} s: margin {j['margin_s']:.2f} s to the trip at "
                  f"{j['trip_s']:g} s")
-        L.append(f"         the {j['limit_joints']}th worst joint, kept for 1 s: {num(j['level_deg'], 'deg')} "
+        L.append(f"         the {j['limit_joints']}th worst joint, kept for 1 s: "
+                 f"{'silent' if j['level_silent'] else num(j['level_deg'], 'deg')} "
                  f"(clean under {JOINT_CLEAN_DEG:g}, the guard at {j['limit_deg']:g})")
         L.append("         worst: " + ", ".join(f"{w['joint']} {w['max_deg']:.1f} at {w['max_s']:.1f} s"
                                                 for w in j["worst"][:5]))
@@ -810,20 +908,48 @@ def write_ticks(rp, path):
     R.write_csv(rows, path)
 
 
-def newest(path):
-    """`path` itself, or the newest .frec below it"""
-    if os.path.isfile(path):
-        return path
-    files = glob.glob(os.path.join(path, "**", "*.frec"), recursive=True)
-    if not files:
-        raise SystemExit(f"getup_flight: no .frec under {path}")
-    return max(files, key=os.path.getmtime)
+def read(path):
+    """(the session, None) or (None, why it cannot be read)"""
+    try:
+        return R.load(path), None
+    except (ValueError, KeyError, struct.error, OSError) as e:        # a header not written yet is a ValueError too
+        return None, str(e) or type(e).__name__
+
+
+def age(path):
+    s = max(0.0, time.time() - os.path.getmtime(path))
+    return f"{s:.0f} s" if s < 120 else f"{s / 60:.0f} min" if s < 7200 else f"{s / 3600:.1f} h"
+
+
+def latest(path, refs):
+    """(session or None, get-ups, strangers, notes, doubts): the newest .frec below `path` that holds a get-up.
+
+    The collector opens a file at the robot's next packet, so after `rotate` the newest one holds a benched robot, or
+    nothing yet (the packets are still in the collector's buffer). notes say what was passed over; a doubt is a newer
+    file that may hold a get-up: it was armed, or has content that cannot be read."""
+    files = sorted(glob.glob(os.path.join(path, "**", "*.frec"), recursive=True), key=os.path.getmtime, reverse=True)
+    notes, doubts = [], []
+    for p in files[:LOOK_BACK]:
+        s, why = read(p)
+        if s is None:
+            notes.append(f"passed over {p} ({age(p)} old): not readable ({why})")
+            if os.path.getsize(p):
+                doubts.append(f"the newer file {p} cannot be read: `rotate`, or look at it")
+            continue
+        runs, strangers = armed_stretches(s, refs)
+        if runs:
+            return s, runs, strangers, notes, doubts
+        notes.append(f"passed over {p} ({age(p)} old): no get-up in it")
+        doubts += [f"the newer file {p}: {x}" for x in unexplained(s, strangers)]
+    if len(files) > LOOK_BACK:
+        notes.append(f"looked at the newest {LOOK_BACK} of {len(files)} files only")
+    return None, [], [], notes or [f"no .frec under {path}"], doubts
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0],
                                 epilog="Exit status: 0 clean, 1 not clean, 2 no get-up in the record.")
-    p.add_argument("session", nargs="?", help="a .frec, or a directory: its newest one (default: hw_sessions/)")
+    p.add_argument("session", nargs="?", help="a .frec, or a directory: its newest with a get-up (default: hw_sessions/)")
     p.add_argument("--run", type=int, default=-1, help="which get-up of the file, from 1 (default: the last)")
     p.add_argument("--list", action="store_true", help="one line per get-up in the file")
     p.add_argument("--json", help="write the whole report here")
@@ -832,15 +958,32 @@ def main(argv=None):
     if a.session is None:
         import flight_collector
         a.session = os.path.join(flight_collector.repo_root(), "hw_sessions")
-    s = R.load(newest(a.session))
-    limits = guard_limits()
-    runs = find_getups(s, references())
+    limits, refs = guard_limits(), references()
+    doubts = []
+    if os.path.isdir(a.session):
+        s, runs, strangers, notes, doubts = latest(a.session, refs)
+        for x in notes:
+            print(x)
+        if s is None:
+            for x in doubts:
+                print(f"NOT CLEAN: {x}")
+            print(f"{a.session}: no get-up found")
+            return 2
+    else:
+        s, why = read(a.session)
+        if s is None:
+            print(f"{a.session}: not readable ({why})")
+            return 2
+        runs, strangers = armed_stretches(s, refs)
+    print(f"file {s.path}, last written {age(s.path)} ago")
     for r in refusals(s, limits):
         print(f"refused {r['t_utc']}: " + ("no attitude" if r["off_flat_deg"] is None else
               f"the torso was {r['off_flat_deg']:.0f} deg from flat (at most {r['limit_deg']:.0f})"))
     if not runs:
         n = sum(x["source"] == F.SRC_CTRL for x in s.ticks)
         print(f"{s.path}: no get-up in this record ({len(s.ticks)} ticks, {n} of them armed)")
+        for x in unexplained(s, strangers):
+            print(f"  {x}")
         return 2
     starts = [r["ticks"][0]["t_boot_us"] if r["ticks"][0]["boot_id"] == q["ticks"][0]["boot_id"] else None
               for q, r in zip(runs, runs[1:])] + [None]
@@ -849,11 +992,15 @@ def main(argv=None):
             rep, _ = analyse(s, r, limits, nx)
             print(f"{i}  {rep['start_utc']}  {rep['profile']} from the {rep['start']}: "
                   + ("clean" if not rep["not_clean"] else "NOT CLEAN: " + rep["not_clean"][0]))
-        return 0
+        doubts += unexplained(s, strangers, runs[-1])
+        for x in doubts:
+            print(f"after the last of them: {x}")
+        return 1 if doubts else 0
     i = a.run - 1 if a.run > 0 else len(runs) - 1
     if i >= len(runs):
         p.error(f"--run {a.run}: the file holds {len(runs)}")
     rep, rp = analyse(s, runs[i], limits, starts[i])
+    rep["not_clean"] += [f"after this get-up, {x}" for x in unexplained(s, strangers, runs[i])] + doubts
     if len(runs) > 1:
         print(f"get-up {i + 1} of {len(runs)} in this file (--run, --list)")
     print(show(rep, limits))

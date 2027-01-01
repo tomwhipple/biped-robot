@@ -151,7 +151,7 @@ def fly(opened, scene, seed, out, release=None, load=0.0, amps="bridge"):
         return a
     r = ep.run_one(env, act, factory, seed, False, float(env._nominal_h), 1.0)
     env.model.body_mass[bid] = mass
-    rec.event(end["last"] + 2, F.EV_MODE, "bench", a=0)
+    rec.event(end["last"] + 2, F.EV_MODE, "bench", a=2, b=3 if end["limp"] is not None else GF.ACCEPTED)
     rec.hello(end["last"] + 40)
     rec.write(out)
     return dict(stood=bool(r["success"]), state=end["state"], limp=end["limp"], off=off)
