@@ -101,6 +101,8 @@ Such a run is graded on the referee's env instead, the one its record was measur
   GRADE_WALK_REF=analytic7   the controller, for a student trained on another version (R7 trained on
                              analytic3 and deploys on analytic7); default: the run's own
   RUNS=zero:<run>            that run's env and controller with the policy's action held at zero
+  GRADE_ACTION_SCALE=0.5     the policy's action times this, before the env sees it (#417; default 1: untouched)
+  GRADE_SEED0=32             the first seed: [seeds] of them from here (default 0)
   COMPASS=follow             the command-following probes (follow_probes): eight headings at speeds down
                              to 0.02 m/s, turns in place, and headings with a turn either way
 Commands go through the volume clamp the firmware applies to a volume-trained run (fw_clamp). Only
@@ -808,7 +810,7 @@ def ref_command(K, c):
     return tuple(float(x) for x in WRA.saturate(K, c3 * g))
 
 
-_REF_ENV = {}
+_REF_ENV, _REF_ACT = {}, {}
 
 
 def ref_env(run, run_s, zero=False):
@@ -825,7 +827,15 @@ def ref_env(run, run_s, zero=False):
     na = env.action_space.shape[0]
     if zero:
         return env, lambda obs: np.zeros(na, np.float32)
-    return env, simh._EP.load_policy(os.path.join(simh.run_root(run), run), env.observation_space.shape[0], na)
+    if run not in _REF_ACT:
+        _REF_ACT[run] = simh._EP.load_policy(os.path.join(simh.run_root(run), run), env.observation_space.shape[0], na)
+    act, k = _REF_ACT[run], action_scale()
+    return env, act if k == 1.0 else lambda obs: np.asarray(k * act(obs), np.float32)
+
+
+def action_scale():
+    """GRADE_ACTION_SCALE: what the policy's action is multiplied by (a walking-reference run's correction)"""
+    return float(os.environ.get("GRADE_ACTION_SCALE", "1"))
 
 
 def episode_ref(v, seed=0, run_s=10.0):
@@ -1462,13 +1472,18 @@ def main():
                          + "; ".join(ref_refusals(probes)) + ". Use COMPASS=only, COMPASS=follow or ONLY=<probes>")
     if compass == "follow" and not refs:
         raise SystemExit("COMPASS=follow is for walking-reference runs")
+    if action_scale() != 1.0 and not refs:
+        raise SystemExit("GRADE_ACTION_SCALE is for walking-reference runs")
+    seed0 = int(os.environ.get("GRADE_SEED0", "0"))
     jobs = [(vn, pn, s, v, p) for vn, v in variants.items() for pn, p in probes.items()
-            for s in range(seeds)]
+            for s in range(seed0, seed0 + seeds)]
     with ProcessPoolExecutor(max_workers=int(os.environ.get("WORKERS", "24"))) as ex:
         res = list(ex.map(job, jobs, chunksize=1))
     rows = summarize(res, variants, probes)
     chain = (dict(env="referee", servo_chain=os.environ.get("GRADE_SERVO_CHAIN", "measured"),
-                  walk_ref=os.environ.get("GRADE_WALK_REF")) if refs else dict(fg=FG, servo=FAST, shape_hz=hz))
+                  walk_ref=os.environ.get("GRADE_WALK_REF"),
+                  **({} if action_scale() == 1.0 else dict(action_scale=action_scale())))
+             if refs else dict(fg=FG, servo=FAST, shape_hz=hz))
     json.dump(dict(rows=rows, episodes=res, **chain), open(out, "w"), indent=1, default=str)
     md = table(rows, list(probes)) if compass != "follow" else ""      # 90 columns: follow_table has the rows
     if any(p in probes for p in DIRS):

@@ -7,6 +7,11 @@ was on the robot, what the forward range ray read, and which wall reaction ran.
   run      OUT.jsonl --runs R[,R] --refs REF[,REF] [--chain measured] [--scen ...] [--seeds A:B] [--workers 8]
            REF: a walk_ref name or npz, with overrides of the controller or the sensor after '@':
            analytic11@rg_x=0.35+tilt_deg=30. Episode i has seed 100 i + 7. Appends, and skips the episodes OUT already has.
+           ...@scale=0.5 multiplies the policy's action (#417, 2027-01-01-walk-correction-scale.md).
+           --scen also takes the kick probes (KICKS). --seeds @FILE: a JSON list of episodes.
+           --feet DIR: an npz per lab_cables episode, each foot against the cable it crosses (foot_log).
+  draws    OUT.json --runs R --refs REF --seeds A:B --min 2.5 --n 192   the first n episodes of A:B whose body draw
+           splays the feet by more than --min deg (splay_of): picked by the draw, before any episode is run
   compare  OUT.jsonl [...] --base REF   falls per cell, by cause; saved / lost against REF with a sign test
 
 A fall is the referee's. The TIP is the last time the torso leans past 0.25 rad for good. The CAUSE is the world group
@@ -31,6 +36,8 @@ import numpy as np  # noqa: E402
 SCEN = ("lab_route", "lab_wander", "lab_cables", "push_gauntlet", "line_1m")
 RUN_ROOT = os.environ.get("RUN_ROOT", "/home/claw/code/robot-mjx/sim/runs")
 TIP, LOOK = 0.25, 1.5        # rad; s before the tip in which a contact is its cause
+# (lowest, highest m/s, chance a tick (None: one kick at 4 s), walking speed): the kick probes of the walking record
+KICKS = {"kicks": (0.03, 0.3, 0.02, 0.12), "kick1_02": (0.2, 0.3, None, 0.12), "kick1_03": (0.3, 0.4, None, 0.12)}
 _ENV = {}
 
 
@@ -50,17 +57,69 @@ def build(run, ref, chain, sc):
         import range_sensor
         cfg["range_sensor"] = {**range_sensor.DEFAULTS, **(cfg.get("range_sensor") or {}),
                                **{k: over.pop(k) for k in list(over) if k in range_sensor.DEFAULTS}}
+        scale = over.pop("scale", 1.0)
         reg = EP._registry(EP.deploy_gait_hz(cfg))
-        env = EP.make_env(cfg, reg[sc][0], False, paths.resolve_plant(cfg["xml_path"]), extra=EP.ENV_EXTRA.get(sc),
-                          servo_chain=chain)
+        if sc in KICKS:
+            import walk_speed_probe as WSP
+            secs, factory, extra = WSP.SECS, kick_factory(*KICKS[sc]), None
+        else:
+            (secs, factory, _), extra = reg[sc], EP.ENV_EXTRA.get(sc)
+        env = EP.make_env(cfg, secs, False, paths.resolve_plant(cfg["xml_path"]), extra=extra, servo_chain=chain)
+        if sc in KICKS:                                     # kicks instead of the referee's 5 N shoves
+            lo, hi, p, _ = KICKS[sc]
+            env.push_kick, env.kick_range, env.push_prob = True, (lo, hi), p or 0.0
         for k in over:
             if k not in env._wr_K:
                 raise SystemExit(f"{ref}: the controller has no {k!r}")
         env._wr_K.update(over)
         act = EP.load_policy(os.path.join(RUN_ROOT, run), env.observation_space.shape[0], env.action_space.shape[0])
+        if scale != 1.0:
+            policy = act
+
+            def act(obs):
+                return np.asarray(scale * policy(obs), np.float32)
         watch(env)
-        _ENV[key] = env, act, reg[sc][1]
+        _ENV[key] = env, act, factory
     return _ENV[key]
+
+
+def kick_factory(lo, hi, p, v):
+    """walk_speed_probe's start -> walk at v; p None: one kick of lo..hi m/s at t = 4 s, its direction and size
+    drawn from the episode's seed"""
+    import walk_speed_probe as WSP
+    build0, evaluate = WSP.factory(v)
+    if p is not None:
+        return build0, evaluate
+
+    def build():
+        walk, ev = build0()
+        ev["_setup"] = lambda env, drv: ev.update(rng=np.random.default_rng([417, drv.seed]))
+
+        def ctrl(t, gt, ev):
+            if t >= 4.0 and "kick" not in ev:
+                ang, mag = ev["rng"].uniform(0, 2 * math.pi), ev["rng"].uniform(lo, hi)
+                ev["kick"] = (mag * math.cos(ang), mag * math.sin(ang))
+                ev["_env"].data.qvel[:2] += ev["kick"]
+            return walk(t, gt, ev)
+        return ctrl, ev
+    return build, evaluate
+
+
+def splay_of(env):
+    """(left - right) hip-roll zero + (left - right) ankle-roll zero, deg (2027-01-01-open-floor-falls.md)"""
+    z = {n: math.degrees(env._zero_off[i]) for i, n in enumerate(env._servo_names)}
+    return sum(z[f"L_{j}"] - z[f"R_{j}"] for j in ("hip_roll", "ankle_roll"))
+
+
+def draw_job(j):
+    """the splay of these episodes' draws, no episode run"""
+    run, ref, chain, sc, idx = j
+    env = build(run, ref, chain, sc)[0]
+    out = []
+    for i in idx:
+        env.reset(seed=100 * i + 7)
+        out.append((i, splay_of(env)))
+    return out
 
 
 def watch(env):
@@ -95,8 +154,10 @@ def watch(env):
         env.log.append(dict(tilt=math.acos(max(-1.0, min(1.0, R[2, 2]))), x=x, y=y, cmd=[float(v) for v in env._cmd[:3]],
                             tmr=float(s[N + 1]), kind=float(s[-1]) if env._wr_K.get("v9") else 0.0,
                             rd=float(np.min(env._rs_deliv)), hits=hits))
+        if env.feet:
+            env.feet[2].append(env.feet[0]())
         return out
-    env.step = stepped
+    env.step, env.feet = stepped, None
 
 
 def summary(L, fell, dt):
@@ -131,14 +192,83 @@ def summary(L, fell, dt):
     return o
 
 
+def foot_log(env, i):
+    """(per-tick row function, static facts) for lab_cables episode i: per foot (L, R) against the cable it crosses.
+    d_rear, d_front: its pads' signed distance past the cable's axis along the walk, m; z_heel, z_toe: the lowest point
+    of its rear and front pads, m; floor: the floor's vertical force, N; cab: the normal force of any cable on any part
+    of that leg, N; cab_drag: that contact's force along the walk, N (the leg's push on the cable, unsigned); cab_d: where
+    the contact is along the foot, 0 heel pads, 1 toe pads; v: the pads' speed along the walk; swing: the controller's."""
+    import eval_precision as EP
+    import mujoco
+    import walk_ref_analytic as WRA
+    m, d = env.model, env.data
+    xs = EP.lab_crossings(EP._lab_world(env))
+    cid, ang, _, yaw = xs[i % len(xs)]
+    gc = m.geom(f"world_{cid}").id
+    cables = {g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("world_")
+              and m.geom_conaffinity[g] & 1}
+    u = np.array([math.cos(yaw), math.sin(yaw)])
+    pads = [np.array(p) for p in env._pad_gids]
+    r = float(m.geom_size[pads[0][0], 0])
+    leg = {}
+    for g in range(m.ngeom):
+        n = m.body(int(m.geom_bodyid[g])).name
+        if n[:2] in ("L_", "R_") and "arm" not in n:
+            leg[g] = "LR".index(n[0])
+    f6, prev = np.zeros(6), [None, None]
+
+    def row():
+        ax = d.geom_xmat[gc].reshape(3, 3)[:2, 2]
+        nrm = np.array([-ax[1], ax[0]])
+        nrm = nrm * (1.0 if nrm @ u >= 0 else -1.0) / max(np.linalg.norm(nrm), 1e-9)
+        o = {k: [0.0, 0.0] for k in ("d_rear", "d_front", "z_heel", "z_toe", "floor", "cab", "cab_drag", "cab_d", "v")}
+        fore = []
+        for s in (0, 1):
+            P = d.geom_xpos[pads[s]]
+            a = P[:, :2] @ u
+            dist = (P[:, :2] - d.geom_xpos[gc][:2]) @ nrm
+            front = a >= 0.5 * (a.min() + a.max())
+            o["d_rear"][s], o["d_front"][s] = dist.min(), dist.max()
+            o["z_heel"][s], o["z_toe"][s] = P[~front, 2].min() - r, P[front, 2].min() - r
+            o["v"][s] = 0.0 if prev[s] is None else (a.mean() - prev[s]) / env.control_dt
+            prev[s] = a.mean()
+            fore.append((a[~front].mean(), a[front].mean()))
+        for k in range(d.ncon):
+            c = d.contact[k]
+            for w, g in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
+                if g in leg and (w in cables or w == env._floor_gid):
+                    s = leg[g]
+                    mujoco.mj_contactForce(m, d, k, f6)
+                    F = c.frame.reshape(3, 3).T @ f6[:3]
+                    if w == env._floor_gid:
+                        o["floor"][s] += abs(F[2])
+                    elif f6[0] >= 0.0:
+                        o["cab"][s] += f6[0]
+                        o["cab_drag"][s] += abs(F[:2] @ u)
+                        h, t = fore[s]
+                        o["cab_d"][s] = (c.pos[:2] @ u - h) / (t - h)
+        o["swing"] = [bool(v) for v in WRA.swing_u(env._wr_K, float(env._gait_phase))[0]]
+        R = d.xmat[env._torso_bid].reshape(3, 3)
+        o["tilt"] = math.acos(max(-1.0, min(1.0, R[2, 2])))
+        return o
+    return row, dict(cable=cid, angle=ang, radius=float(m.geom_size[gc, 0]), top=float(d.geom_xpos[gc][2] + m.geom_size[gc, 0]))
+
+
 def job(j):
     import eval_precision as EP
-    run, ref, chain, sc, i = j
+    run, ref, chain, sc, i, *feet = j
     env, act, factory = build(run, ref, chain, sc)
     env.log.clear()
+    env.feet = None
+    if feet and sc == "lab_cables":
+        env.feet = (*foot_log(env, i), [])
     r = EP.run_one(env, act, factory, 100 * i + 7, False, float(env._nominal_h), float(env.model.body_mass.sum()))
+    if env.feet:
+        _, facts, rows = env.feet
+        np.savez_compressed(os.path.join(feet[0], f"{run}__{ref}__{i}.npz"), fell=bool(r["fell"]), dt=env.control_dt,
+                            **facts, **{k: np.array([q[k] for q in rows], np.float32) for k in rows[0]})
     return dict(run=run, ref=ref, chain=chain, sc=sc, i=i, fell=bool(r["fell"]), ok=bool(r["success"]),
-                **summary(env.log, bool(r["fell"]), float(env.control_dt)))
+                splay=round(splay_of(env), 3), **summary(env.log, bool(r["fell"]), float(env.control_dt)))
 
 
 def load(paths):
@@ -164,7 +294,7 @@ def compare(paths, base):
             if not q:
                 continue
             f = [r for r in q if r["fell"]]
-            sc = {s: [r for r in q if r["sc"] == s] for s in SCEN}
+            sc = {s: [r for r in q if r["sc"] == s] for s in (*SCEN, *KICKS)}
             cause = collections.Counter(r.get("cause") for r in f)
             wl = [(R[run, base, chain, r["sc"], r["i"]]["fell"], r["fell"]) for r in q if (run, base, chain, r["sc"], r["i"]) in R]
             s, lo = sum(a and not b for a, b in wl), sum(b and not a for a, b in wl)
@@ -190,6 +320,16 @@ def main(argv=None):
     p.add_argument("--scen", default=",".join(SCEN))
     p.add_argument("--seeds", default="0:128")
     p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--feet", help="directory for the foot logs of lab_cables")
+    p = sub.add_parser("draws")
+    p.add_argument("out")
+    p.add_argument("--runs", required=True)
+    p.add_argument("--refs", default="analytic7")
+    p.add_argument("--chain", default="measured")
+    p.add_argument("--seeds", default="256:2000")
+    p.add_argument("--min", type=float, default=2.5)
+    p.add_argument("--n", type=int, default=192)
+    p.add_argument("--workers", type=int, default=8)
     p = sub.add_parser("compare")
     p.add_argument("files", nargs="+")
     p.add_argument("--base", default="analytic7")
@@ -197,10 +337,24 @@ def main(argv=None):
     if a.what == "compare":
         return compare(a.files, a.base)
     from multiprocessing import get_context
-    lo, hi = (int(v) for v in a.seeds.split(":"))
+    if a.seeds.startswith("@"):
+        idx = json.load(open(a.seeds[1:]))
+    else:
+        idx = list(range(*(int(v) for v in a.seeds.split(":"))))
+    if a.what == "draws":
+        J = [(a.runs, a.refs, a.chain, "push_gauntlet", idx[k::a.workers]) for k in range(a.workers)]
+        with get_context("spawn").Pool(a.workers) as pool:
+            got = sorted(x for part in pool.imap_unordered(draw_job, J) for x in part)
+        pick = [i for i, s in got if s > a.min][:a.n]
+        json.dump(pick, open(a.out, "w"))
+        print(f"{len(pick)} of {len(got)} draws above {a.min} deg, episodes {pick[0]}-{pick[-1]} -> {a.out}")
+        return
     have = load([a.out])
-    J = [(r, f, a.chain, s, i) for r in a.runs.split(",") for f in a.refs.split(",") for s in a.scen.split(",")
-         for i in range(lo, hi) if (r, f, a.chain, s, i) not in have]
+    tail = (os.path.abspath(a.feet),) if a.feet else ()
+    if a.feet:
+        os.makedirs(a.feet, exist_ok=True)
+    J = [(r, f, a.chain, s, i, *tail) for r in a.runs.split(",") for f in a.refs.split(",") for s in a.scen.split(",")
+         for i in idx if (r, f, a.chain, s, i) not in have]
     with get_context("spawn").Pool(a.workers) as pool, open(a.out, "a") as out:
         for r in pool.imap_unordered(job, J, chunksize=8):
             out.write(json.dumps(r) + "\n")
