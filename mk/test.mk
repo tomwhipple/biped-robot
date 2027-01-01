@@ -47,7 +47,7 @@ prepush: ## every gate the pre-push hook can run, in its order
 	$(MAKE) test
 	$(MAKE) lint
 	$(MAKE) firmware
-	$(MAKE) firmware-v6ar-powerlite
+	$(MAKE) firmware-v6arkneel-powerlite
 	$(MAKE) bipedd-gate
 
 common-rules: ## AGENTS.md's common rules are the ones all three robot repos share (tools/check_common_rules.sh; the hook runs it on every push)
