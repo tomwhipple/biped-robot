@@ -5,11 +5,12 @@ to prove they fit).
 Each piece of assembly_v6.robot() gets an INSERTION vector -- the direction it
 is offered in on the bench, from the part modules' SERVO_INSERT specs where
 they exist (servos into grip channels along +z from below, the roll servo
-down into the foot cradle, the yaw servos up into their cells, boards down
-through the deck slots, the pack down through the aperture, the head down onto
+down into the foot cradle, the yaw servos up into their cells, the Pi stack
+in from the front, power lite and the pack in from the rear, the head down onto
 the neck horn) -- and flies in from 60 mm out along that vector over its own
-time slot, ground up, one group at a time. Frames are rendered with MuJoCo
-from the pieces' STLs into build/v6/movies: the .mp4 and a 2 x 4 filmstrip
+time slot, one group at a time: the torso in docs/assembly.md section 7's
+order, with each leg built up under it. Frames are rendered with MuJoCo
+from the pieces' STLs into build/v6/movies: the .mp4 and a two-row filmstrip
 png beside it.
 
     .venv/bin/python cad/v6/animate_v6.py            # build/v6/movies/assembly_v6_flyin_arms.mp4 + _strip.png (the robot)
@@ -17,9 +18,9 @@ png beside it.
 
 The filmstrip is two rows: the whole build at even intervals, then the parts
 this build is ABOUT caught halfway along their insertion paths (FEATURE_GROUPS:
-the girdle and neck floor going down, the neck servo dropping into its tube,
-the arms, and the bearing housing coming down with the bearings onto the
-carrier hubs, to their lips).
+the bearing housing going up, the Pi stack, power lite on its carrier, the pack
+and the rear door, then the upper arms; armless, the yaw servos first). Rear
+insertions are seen from behind.
 """
 from __future__ import annotations
 
@@ -42,43 +43,46 @@ from paths import build_dir  # noqa: E402
 # label prefix -> (insertion direction in the world, the group order)
 # direction = where the part COMES FROM (unit vector), applied as an offset
 INSERT = [
-    ("foot_",              (0, 0, -1), 0),   # feet placed on the floor
-    ("sole_",              (0, 0, -1), 0),   # silicone sole stuck on from below
-    ("servo_ankle_roll_",  (0, 0, 1), 1),    # roll servo dropped into the cradle
-    ("ankle_link_",        (0, 0, 1), 2),    # link lowered onto the roll servo discs
-    ("servo_ankle_pitch_", (0, 0, 1), 3),    # already in its grip channel (entered along +z from below on
+    # The torso first, in the order of docs/assembly.md section 7's table
+    # (torso_screws_v9.ORDER, which CAD checks a driver can reach); +x is forward.
+    ("pelvis_v9",          (0, 0, 1), 0),    # the pelvis, upright on the stand
+    ("frame_v9",           (0, 0, 1), 1),    # step 1 (7a): the frame down onto it
+    ("servo_hip_yaw_",     (0, 0, -1), 2),   # step 2 (7b): yaw servos UP into their cells
+    ("tray_v9",            (-1, 0, 0), 3),   # step 3 (7c): the battery tray onto the aft wall
+    ("yaw_bearing_housing", (0, 0, -1), 4),  # step 4 (7e): the housing UP under the cells, both
+    ("bearing_outer_",     (0, 0, -1), 4),   # bearings already pressed into it (7d, so the inner
+    ("bearing_inner_",     (0, 0, -1), 4),   # races come with it)
+    ("yaw_carrier_",       (0, 0, -1), 5),   # 7f: each carrier UP through its bearing onto the horn
+    ("servo_hip_roll_",    (0, 0, -1), 6),   # 7g: the roll servo UP into the carrier's bay
+    # Each leg (sections 3-6, 8), built up in place under its roll servo.
+    ("foot_",              (0, 0, -1), 7),   # the foot
+    ("sole_",              (0, 0, -1), 7),   # silicone sole stuck on from below
+    ("servo_ankle_roll_",  (0, 0, 1), 8),    # roll servo dropped into the cradle
+    ("ankle_link_",        (0, 0, 1), 9),    # link lowered onto the roll servo discs
+    ("servo_ankle_pitch_", (0, 0, 1), 10),   # already in its grip channel (entered along +z from below on
                                               # the bench); shown arriving with the link above it
-    ("shin_",              (0, 0, 1), 4),
-    ("servo_knee_",        (0, 0, 1), 4),
-    ("thigh_",             (0, 0, 1), 5),
-    ("servo_hip_pitch_",   (0, 0, 1), 5),
-    ("hip_yoke_",          (0, 0, 1), 6),    # the yoke lowered onto the pitch servo discs from above
-                                              # (the roll servo then slides in)
-    ("servo_hip_roll_",    (1, 0, 0), 7),    # roll servo slides into the carrier bay from the front
-    ("yaw_carrier_",       (0, 0, 1), 7),
-    ("yaw_bearing_housing", (0, 0, 1), 8),   # housing DOWN with both bearings pressed into it, the inner
-    ("bearing_inner_",     (0, 0, 1), 8),    # races onto the hubs until they sit on the carriers' lips (on
-    ("bearing_outer_",     (0, 0, 1), 8),    # the bench each carrier goes up through its bearing: same motion)
-    ("servo_hip_yaw_",     (0, 0, -1), 9),   # yaw servo offered UP into its cell (arrives from below)
-    ("pelvis_v9",          (0, 0, 1), 10),   # the pelvis, its frame and the battery tray lowered onto the
-    ("frame_v9",           (0, 0, 1), 10),   # yaw servos and the housing (torso_v9: screwed together on the bench)
-    ("tray_v9",            (0, 0, 1), 10),
-    ("gd_mock",            (1, 0, 0), 11),   # the Pi + General Driver stack in from the front
-    ("stack_standoffs_mock", (1, 0, 0), 11),
-    ("pi4_mock",           (1, 0, 0), 11),
-    ("front_cover_v9",     (1, 0, 0), 13),   # then the front cover
-    ("bms_carrier_v9",     (-1, 0, 0), 11),  # power lite on its carrier, the protection board on the
-    ("bms_holder_v9",      (-1, 0, 0), 11),  # carrier's forward face, in from the rear
-    ("bms_mock",           (-1, 0, 0), 11),
-    ("power_board_mock",   (-1, 0, 0), 11),
-    ("switch_panel_v9",    (0, 0, 1), 12),   # the switch panel and the deck down onto the frame
-    ("switches_mock",      (0, 0, 1), 12),
-    ("roof_v9",            (0, 0, 1), 12),
-    ("sd_door_v9",         (0, -1, 0), 12),  # the side doors on from the sides
-    ("usb_door_v9",        (0, 1, 0), 12),
-    ("pack_mock",          (-1, 0, 0), 13),  # pack in from the rear,
-    ("rear_door_v9",       (-1, 0, 0), 13),  # then the rear door and its thumbscrew
-    ("door_screw_mock",    (-1, 0, 0), 13),
+    ("shin_",              (0, 0, 1), 11),
+    ("servo_knee_",        (0, 0, 1), 11),
+    ("thigh_",             (0, 0, 1), 12),
+    ("servo_hip_pitch_",   (0, 0, 1), 12),
+    ("hip_yoke_",          (0, 0, 1), 13),   # the yoke onto the pitch servo discs, round the roll servo
+    ("gd_mock",            (1, 0, 0), 14),   # step 5 (9a): the Pi, then the General Driver, from the front
+    ("stack_standoffs_mock", (1, 0, 0), 14),
+    ("pi4_mock",           (1, 0, 0), 14),
+    ("front_cover_v9",     (1, 0, 0), 15),   # step 6 (9a): the front cover
+    ("bms_carrier_v9",     (-1, 0, 0), 16),  # steps 7 and 8 (9b): the protection board in its holder on
+    ("bms_holder_v9",      (-1, 0, 0), 16),  # the carrier (step 7, on the bench: shown as one unit), then
+    ("bms_mock",           (-1, 0, 0), 16),  # that and power lite into the back bay from the rear
+    ("power_board_mock",   (-1, 0, 0), 16),
+    ("switch_panel_v9",    (0, 0, 1), 17),   # step 9 (9c): the switch panel, its switches in it
+    ("switches_mock",      (0, 0, 1), 17),
+    ("roof_v9",            (0, 0, 1), 18),   # step 10 (9c): the deck
+    ("sd_door_v9",         (0, -1, 0), 19),  # step 11 (9c): the side doors, from the sides
+    ("usb_door_v9",        (0, 1, 0), 19),
+    ("pack_mock",          (-1, 0, 0), 20),  # step 12 (10): the pack on edge, in from the rear,
+    ("rear_door_v9",       (-1, 0, 0), 21),  # then the rear door and its thumbscrew
+    ("door_screw_mock",    (-1, 0, 0), 21),
+    # Step 13 (11b): the girdle onto the deck.
     # The neck is built into its tube ON THE BENCH (neck_floor.py): the floor
     # screwed up into the tube's bosses, the servo dropped in onto it and
     # screwed from below. Then the girdle (or, armless, the collar) goes onto
@@ -86,11 +90,11 @@ INSERT = [
     # film shows the tube + floor going down together, then the servo going
     # into the tube from above -- on the bench the servo is in before the
     # tube goes on (its stator screws are under the floor, over the pack).
-    ("shoulder_girdle_v6", (0, 0, 1), 14),
-    ("neck_collar",        (0, 0, 1), 14),
-    ("neck_floor",         (0, 0, 1), 14),
-    ("servo_neck",         (0, 0, 1), 15),   # dropped into the tube from above, onto the floor's pads
-    ("head",               (0, 0, 1), 16),
+    ("shoulder_girdle_v6", (0, 0, 1), 22),
+    ("neck_collar",        (0, 0, 1), 22),
+    ("neck_floor",         (0, 0, 1), 22),
+    ("servo_neck",         (0, 0, 1), 23),   # dropped into the tube from above, onto the floor's pads
+    ("head",               (0, 0, 1), 24),
     # ARMS (cad/v6/arm_v6.py): each shoulder servo pushed into its pod along
     # its own axis from OUTBOARD, cheek off (the features on both its faces
     # stand proud along the axis, so that is the only way in), then the cheek
@@ -100,15 +104,17 @@ INSERT = [
     # elbow servo slid into the upper arm's grip channel from the FRONT (the
     # same channel entry leg_link uses) -> forearm lifted UP, its fork tines
     # either side of the two discs.
-    ("servo_shoulder_",    (0, 1, 0), 17),
-    ("shoulder_cheek_",    (0, 1, 0), 17),
-    ("arm_upper_",         (0, 1, 0), 18),
-    ("arm_head_insert_",   (0, 1, 0), 18),   # glued into the upper arm's head on the bench: arrives with it
-    ("servo_elbow_",       (1, 0, 0), 19),
-    ("arm_fore_",          (0, 0, -1), 20),
+    ("servo_shoulder_",    (0, 1, 0), 25),
+    ("shoulder_cheek_",    (0, 1, 0), 25),
+    ("arm_upper_",         (0, 1, 0), 26),
+    ("arm_head_insert_",   (0, 1, 0), 26),   # glued into the upper arm's head on the bench: arrives with it
+    ("servo_elbow_",       (1, 0, 0), 27),
+    ("arm_fore_",          (0, 0, -1), 28),
 ]
-# filmstrip row 2, by arms?: the insertion groups the strip shows
-FEATURE_GROUPS = {True: (8, 14, 15, 18, 20), False: (8, 13, 14, 15, 16)}
+# filmstrip row 2, by arms?: the insertion groups the strip shows -- the torso's
+# (bearing housing, Pi stack, power lite and its carrier, pack, rear door), then
+# the upper arms, or armless the yaw servos first
+FEATURE_GROUPS = {True: (4, 14, 16, 20, 21, 26), False: (2, 4, 14, 16, 20, 21)}
 FLY_MM = 60.0
 FRAMES_PER_GROUP = 14
 HOLD = 6
@@ -223,7 +229,9 @@ def main():
                 hi = np.maximum(hi, np.maximum(b, b + dvec * FLY_MM / 2e3))
         cam.lookat[:] = (lo + hi) / 2
         cam.distance = max(0.22, 2.2 * float(np.linalg.norm(hi - lo)))
-        cam.azimuth, cam.elevation = 150, -20
+        # a part that comes in from the rear is seen from behind
+        rear = any(dvec[0] < 0 for _, _, dvec, grp in pieces if grp == g)
+        cam.azimuth, cam.elevation = (40 if rear else 150), -20
         r.update_scene(d, cam)
         close.append(r.render().copy())
     rows = [np.concatenate([frames[i][::2, ::2] for i in top], axis=1),
