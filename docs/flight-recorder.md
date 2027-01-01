@@ -69,6 +69,32 @@ block carries the `B<L|R>` PI (states 0-4) or, while it runs, the stance trim
 of `pose ... S<L|R>` (states 5-9, `TRIM_*`: `integral` = the learned trim T of
 the stance side, `u` = hike, `hip_rad` / `hip_ticks` = the joint correction).
 
+## After a get-up
+
+```bash
+tools/flight_session.sh rotate           # close the file: its last packets may still be in the collector's buffer
+tools/getup_flight.py                    # the newest record's last get-up; or S.frec, --run N, --list, --csv, --json
+```
+
+It runs the get-up guard (`firmware/components/getup`) again on the recorded numbers and ends with `CLEAN` (exit 0) or
+`NOT CLEAN` and the reasons (exit 1). The image's recording comes from `build/policy/`, so run it in the checkout the
+image was built from. Its angle is the firmware's to 0.01°, and it stops on the same tick by the same rule
+(`tests/test_getup_flight.py`, `sim/sil/test_getup_flight_sil.py`).
+
+| it reports | from | rate |
+|---|---|---|
+| the torso's angle from the recording, the time above 45° | quaternion; the frame from the phase in `cmd[5]` | every tick, 50 Hz |
+| the joint rule | the goal written on the tick before, the position read on this one | every tick |
+| late ticks, worst tick | HELLO's `ctrl_late` and `ctrl_worst_us`. A tick's own `work_us` ends before the recorder's push (0.3 ms less on the robot's 2026-11 records) | 1 Hz; the worst is since boot |
+| bus current, against the two models of [the current record](design-v6/2027-01-01-kneel-getup-current.md) | register 69 of every servo, summed | every tick; the register did change every tick under load in those records |
+| servo voltage | register 62, 0.1 V steps | every tick |
+| which rule stopped it | its own replay, held against the robot's `GET-UP: ...` event | once |
+
+**What no record holds:** the INA219's pack voltage (the pack guard takes the lower of it and the servos'), the current
+of the logic and the Pi, anything faster than a tick, and whether a servo still has its torque on. The armed `nominal`
+target of a get-up means nothing: the recorder puts the action through the plain action map, not onto the recording.
+A register that reads 0 throughout is reported as missing.
+
 ## What is recorded
 
 | producer | when | one record per | feedback read |
