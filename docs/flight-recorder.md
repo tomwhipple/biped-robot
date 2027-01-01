@@ -92,8 +92,8 @@ image was built from. Its angle is the firmware's to 0.01°, and it stops on the
 
 **What no record holds:** the INA219's pack voltage (the pack guard takes the lower of it and the servos'), the current
 of the logic and the Pi, anything faster than a tick, and whether a servo still has its torque on. The armed `nominal`
-target of a get-up means nothing: the recorder puts the action through the plain action map, not onto the recording.
-A register that reads 0 throughout is reported as missing.
+target of a get-up or a `v6arwalk` walk means nothing in records of firmware built before 2027-01-01: that recorder put
+the action through the plain action map, not onto the reference. A register that reads 0 throughout is reported as missing.
 
 ## What is recorded
 
@@ -122,7 +122,7 @@ Every TICK carries all of the following, at the record's own rate:
 - control (armed): the 7-wide command the policy saw, gait phase, pack mV,
   battery-guard state; bench: home stage;
 - per fitted joint: **nominal** target (bench: the min-jerk profile before
-  balance/abort; armed: the raw policy action through the trained action map,
+  balance/abort; armed: the policy's target, on the get-up's or the walk's reference where the image has one,
   before shaper and takeover ramp; a held servo: its hold), **goal written**
   (incl. balance correction / landing / shaper / ramp) with its goal speed,
   whether it went out this tick, and from the servo's 15-byte feedback block:

@@ -71,6 +71,7 @@ float g_prev_action[obs::kActDim];
 float g_frame[obs::kFrameDim];
 float g_obs[obs::kObsDim];
 float g_action[obs::kActDim];
+float g_raw_angle[obs::kNumJoints];     // this tick's targets before the shaper and the ramp
 float g_q[obs::kNumJoints];
 float g_dq[obs::kNumJoints];
 int32_t g_target_steps[obs::kNumJoints];
@@ -434,7 +435,7 @@ void recordFlight(int64_t t0, int64_t t_read0, int64_t t_read1,
                   (g_limit_vmax.load() > 0.0f && g_limit_amax.load() > 0.0f))
                      ? g_wr_speed : nullptr;
     if (in) {
-        v.action = g_action;
+        v.target = g_raw_angle;
         v.cmd = in->cmd;
         v.ncmd = obs::kNumCmd;
         v.phase = in->phase;
@@ -995,9 +996,9 @@ void ctrlTask(void*) {
             obs::actionToAngles(g_action, angle);
         }
         // The RAW targets, before the shaper and the ramp: the flail guard's
-        // chatter criterion judges these (the shaper would hide it).
-        float raw_angle[obs::kNumJoints];
-        memcpy(raw_angle, angle, sizeof raw_angle);
+        // chatter criterion judges these (the shaper would hide it), and the
+        // flight record keeps them as the nominal targets.
+        memcpy(g_raw_angle, angle, sizeof g_raw_angle);
 
         // -- shape (see g_shaper above; docs/firmware-design.md) -------------
         const float shape_hz = g_shape_hz.load();
@@ -1089,7 +1090,7 @@ void ctrlTask(void*) {
             flailguard::Input fin;
             fin.n = obs::kNumJoints;
             fin.target = angle;
-            fin.raw = raw_angle;
+            fin.raw = g_raw_angle;
             fin.stand = getup::kStand;       // kJointDefault, except for a get-up
             if constexpr (walkref::kFitted) fin.stand = g_walk_stand;   // the reference's stand
             fin.pose_limit = g_flail_limit;
