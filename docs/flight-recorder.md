@@ -73,11 +73,31 @@ the stance side, `u` = hike, `hip_rad` / `hip_ticks` = the joint correction).
 
 ```bash
 tools/flight_session.sh rotate           # close the file: its last packets may still be in the collector's buffer
-tools/getup_flight.py                    # the newest record's last get-up; or S.frec, --run N, --list, --csv, --json
+tools/getup_flight.py                    # the latest get-up on record; or S.frec, --run N, --list, --csv, --json
 ```
 
+After `rotate` the benched robot opens a new file at once, so the tool goes back to the newest file that holds a get-up
+(at most 12 files). It prints which file that is, when it was last written, and what it passed over. **Check that it is
+the get-up you mean.**
+
 It runs the get-up guard (`firmware/components/getup`) again on the recorded numbers and ends with `CLEAN` (exit 0) or
-`NOT CLEAN` and the reasons (exit 1). The image's recording comes from `build/policy/`, so run it in the checkout the
+`NOT CLEAN` and the reasons (exit 1). Exit 2: no get-up, or no readable record.
+
+**`CLEAN` means that everything it needs was seen and was good.** Anything unknown or unexplained is `NOT CLEAN`:
+
+- **It stood and ended by an ordinary disarm:** the first `bench` event after it carries arm result 1. A fall, a stop, a
+  guard, a rail fault, an E-stop, an unknown `GET-UP` note, or a record that stops while armed is not clean.
+- **The rules kept their distance:** the torso never farther from the recording than in simulation, and not over 45° for
+  more than 0.5 s; not 4 joints over 30° for more than 0.5 s, nor 13° off for 1 s. No get-up that stood in simulation was
+  past 45° for more than 0.24 s.
+- **The sensors were alive:** the attitude on every tick and at most 100 ms old, no servo silent for 200 ms.
+- **The record is whole:** at most 2 % of the ticks missing, no hole over 0.5 s, the start and the end on record.
+- **The robot was well:** no late ticks (a missing count is not clean), no servo fault flag, the pack guard not tripped,
+  the link not in RELAX, ESTOP, LAND, SAFE or FALLEN, the servo voltage above 9.9 V where it is recorded.
+- **Nothing came after it unexplained:** armed ticks that are no get-up, in this file or a newer one, or a newer file
+  that has content but cannot be read.
+
+Missing current or voltage is listed under `MISSING` and does not prevent `CLEAN`. The image's recording comes from `build/policy/`, so run it in the checkout the
 image was built from. Its angle is the firmware's to 0.01°, and it stops on the same tick by the same rule
 (`tests/test_getup_flight.py`, `sim/sil/test_getup_flight_sil.py`).
 
