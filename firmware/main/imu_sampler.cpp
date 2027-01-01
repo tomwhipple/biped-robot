@@ -16,6 +16,8 @@ uint32_t s_gcount = 0;
 uint32_t s_total = 0;
 uint32_t s_fail = 0;
 TickType_t s_last_ok = 0;
+TickType_t s_since = 0;                         // the unbroken run of good reads began (imu::steadySince)
+static_assert(configTICK_RATE_HZ == 1000, "steadySince takes these ticks as ms");
 bool s_have = false;
 bool s_average = true;
 constexpr int kRingN = kImuRingN;
@@ -39,8 +41,10 @@ void imuTask(void*) {
             ++s_ring_w;
             ++s_gcount;
             ++s_total;
+            const TickType_t now = xTaskGetTickCount();
+            s_since = imu::steadySince(s_have, s_last_ok, s_since, now);
             s_have = true;
-            s_last_ok = xTaskGetTickCount();
+            s_last_ok = now;
             portEXIT_CRITICAL(&s_mux);
         } else {
             ++s_fail;
@@ -76,16 +80,17 @@ bool takeImu(imu::Sample& out, uint32_t* age_ms) {
     return true;
 }
 
-bool peekImu(imu::Sample& out, uint32_t* age_ms) {
+bool peekImu(imu::Sample& out, uint32_t* age_ms, uint32_t* steady_ms) {
     portENTER_CRITICAL(&s_mux);
     if (!s_have) {
         portEXIT_CRITICAL(&s_mux);
         return false;
     }
     out = s_latest;
-    const TickType_t ok = s_last_ok;
+    const TickType_t ok = s_last_ok, since = s_since;
     portEXIT_CRITICAL(&s_mux);
     if (age_ms) *age_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount() - ok));
+    if (steady_ms) *steady_ms = static_cast<uint32_t>(pdTICKS_TO_MS(ok - since));
     return true;
 }
 
@@ -148,7 +153,12 @@ bool imuRing(int ms, RingStats& out) {
     return true;
 }
 
-void imuSamplerSetSource(imu::Imu& imu) { s_imu = &imu; }
+void imuSamplerSetSource(imu::Imu& imu) {
+    portENTER_CRITICAL(&s_mux);
+    s_imu = &imu;
+    s_have = false;             // the old source's sample is not this one's
+    portEXIT_CRITICAL(&s_mux);
+}
 uint32_t imuSampleTotal() { return s_total; }
 void imuSetAverage(bool on) { s_average = on; }
 bool imuAverage() { return s_average; }

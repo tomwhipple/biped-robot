@@ -315,6 +315,26 @@ void testAlignToSnapsToGravity() {
         for (int i = 0; i < 3; ++i) CHECK_NEAR(after[i], up[i], 1e-3);
         CHECK(up[2] < -0.9f);
     }
+    // An IMU back from a silence (Qmi8658Imu::read, init): the robot was upright and now lies. Right at
+    // once from gravity; reset() to level, as it was, still reads upright a second later.
+    {
+        float a[3], up[3];
+        const float still[3] = {0.0f, 0.0f, 0.0f};
+        restAccel(80.0f * kDeg, 0.0f, a);
+        imu::Fusion f, old;
+        f.updateRate(still, a, 0.004f);
+        CHECK(f.alignTo(a));
+        f.up(up);
+        CHECK_NEAR(up[2], cosf(80.0f * kDeg), 1e-3);
+        old.reset();
+        for (int i = 0; i < 250; ++i) old.updateRate(still, a, 0.004f);
+        old.up(up);
+        CHECK(up[2] > cosf(50.0f * kDeg));
+        // All zero, a part that has not converted yet: no attitude, and nothing changed.
+        imu::Fusion n;
+        const float none[3] = {0.0f, 0.0f, 0.0f};
+        CHECK(!n.alignTo(none) && !n.alignTo(nullptr) && !n.levelled());
+    }
 }
 
 // -- mounting --------------------------------------------------------------

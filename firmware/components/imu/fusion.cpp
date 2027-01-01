@@ -34,10 +34,10 @@ void Fusion::reset() {
     reject_streak_ = 0;
 }
 
-void Fusion::alignTo(const float accel[3]) {
-    if (accel == nullptr) return;
+bool Fusion::alignTo(const float accel[3]) {
+    if (accel == nullptr) return false;
     const float mag = norm3(accel);
-    if (mag < 1e-6f) return;
+    if (mag < 1e-6f) return false;
 
     const float inv = 1.0f / mag;
     const float v[3] = {accel[0] * inv, accel[1] * inv, accel[2] * inv};
@@ -50,7 +50,7 @@ void Fusion::alignTo(const float accel[3]) {
     if (dot > 0.999999f) {          // already level
         reset();
         levelled_ = true;
-        return;
+        return true;
     }
     if (dot < -0.999999f) {         // exactly inverted: the arc is ambiguous,
         q_[0] = 0.0f;               // so pick the x-axis and let the filter
@@ -58,7 +58,7 @@ void Fusion::alignTo(const float accel[3]) {
         q_[2] = 0.0f;
         q_[3] = 0.0f;
         levelled_ = true;
-        return;
+        return true;
     }
     q_[0] = 1.0f + dot;
     q_[1] = v[1];
@@ -67,6 +67,7 @@ void Fusion::alignTo(const float accel[3]) {
     normalize();
     levelled_ = true;
     reject_streak_ = 0;
+    return true;
 }
 
 void Fusion::normalize() {

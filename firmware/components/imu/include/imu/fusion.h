@@ -88,7 +88,9 @@ class Fusion {
     //
     // Aligning from the first sample removes that entirely: the estimate
     // starts correct in roll and pitch and the filter only ever has to track.
-    void alignTo(const float accel[3]);
+    // False, and nothing changed: `accel` is no gravity (all zero: a part that
+    // has not converted yet), so the caller aligns to a later sample.
+    bool alignTo(const float accel[3]);
 
     // AE path. dq is the QMI8658C AttitudeEngine's quaternion INCREMENT over
     // the interval -- already coning-compensated at 1 kHz on-chip, which is

@@ -674,12 +674,12 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
         }
         g_att_set = false;
         g_walk_ms += kTickMs;
+        if (g_walk_state == SIL_WALKREF_RUNNING && imu::lost(true, g_imu_age_ms)) {     // first, as in ctrl_task
+            g_walk_state = SIL_WALKREF_IMU_LOST;
+        }
         if (g_walk_state == SIL_WALKREF_RUNNING &&
             g_fall.update(fallguard::Motion::kPolicy, true, in->up, in->gyro, g_walk_ms) == fallguard::Event::kFell) {
             g_walk_state = SIL_WALKREF_FELL;
-        }
-        if (g_walk_state == SIL_WALKREF_RUNNING && imu::lost(true, g_imu_age_ms)) {
-            g_walk_state = SIL_WALKREF_IMU_LOST;
         }
         if (g_walk_state != SIL_WALKREF_RUNNING) {
             limpTargets(in, out);

@@ -64,6 +64,17 @@ struct Sample {
 // taken was 5.2 ms old (#461, docs/firmware-design.md "Fall guard").
 constexpr uint32_t kLostMs = 100;
 constexpr bool lost(bool valid, uint32_t age_ms) { return !valid || age_ms > kLostMs; }
+// Is its attitude good enough to arm on, or to home by itself on? Only once it has answered without a
+// break for a second: the filter starts afresh after one (Qmi8658Imu::read).
+constexpr uint32_t kSteadyMs = 1000;
+constexpr bool steady(bool valid, uint32_t age_ms, uint32_t steady_ms) {
+    return !lost(valid, age_ms) && steady_ms >= kSteadyMs;
+}
+// When the unbroken run of answers began that a good read at `now` belongs to: `since`, or now if this is
+// the first read or the one before it is too old. ms, wrap-safe.
+constexpr uint32_t steadySince(bool have, uint32_t last_ok, uint32_t since, uint32_t now) {
+    return lost(have, now - last_ok) ? now : since;
+}
 
 // Unit quaternion (w, x, y, z) describing how the sensor is mounted relative
 // to the robot body frame (+x forward, +z up).

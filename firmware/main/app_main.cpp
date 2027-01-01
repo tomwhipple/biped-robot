@@ -161,9 +161,9 @@ bool imuReinitLive() {
     if (!packSenseDetach()) return false;
     const bool ok = g_qmi.reinit();
     if (ok) {
+        applyImuCalFromNvs();      // first: the first read aligns the attitude, in the mount's frame
         g_imu = &g_qmi;
         imuSamplerSetSource(g_qmi);
-        applyImuCalFromNvs();
     }
     return ok;
 }

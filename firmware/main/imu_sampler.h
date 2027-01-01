@@ -24,8 +24,9 @@ bool takeImu(imu::Sample& out, uint32_t* age_ms = nullptr);
 // hands the control loop (2026-10-24, bench balance: the CLI's streamer reads
 // the attitude every 20 ms and must not steal ctrl's window). age_ms = time since
 // the sampler last read the part OK. False until the first sample has landed.
-// Same critical section as takeImu, so the copy is never torn.
-bool peekImu(imu::Sample& out, uint32_t* age_ms);
+// Same critical section as takeImu, so the copy is never torn. steady_ms = how
+// long it had then answered without a break (imu::steady).
+bool peekImu(imu::Sample& out, uint32_t* age_ms, uint32_t* steady_ms = nullptr);
 uint32_t imuSampleTotal();
 // Defined in app_main.cpp: recover + re-init the live QMI (bench `imu reinit`).
 bool imuReinitLive();
