@@ -5,10 +5,14 @@ has run on the robot.*
 
 **Result.** The firmware can play the second motion of the forward get-up, in which the hips fold over bent knees
 first. With its own servo goals driving the plant, both students graded here stand **8/8 from the back and 8/8 from the
-front**, as in Python. No student is chosen: more seeds decide that. The profile holds KR_s1 only because
-a profile needs a run to be built and tested.
+front**, as in Python.
 
-`v6ar` is unchanged. It keeps the older motion, and its generated headers are byte-identical.
+**The profile holds KZ_s1**, the student chosen on six seeds
+([the ledger](getup-campaign-2026-10.md), "Night of 2026-12-30"). It is the image for the robot's first get-up
+([session plan](../session-plan.md#5-the-first-get-up)). Its known weak spot: with 1 kg extra on the torso the guard
+stops 7 of its 10 get-ups from the back that would have stood ([below](#the-guard)).
+
+`v6ar` is unchanged and is the fallback. It keeps the older motion, and its generated headers are byte-identical.
 
 | student | run | correction |
 |---|---|---|
@@ -50,6 +54,9 @@ that is not a forward get-up that starts on the back and rolls onto its front.
 | told it lies on its other side | 0/3, 0/3 | 0/3, 0/3 |
 | no recording, the action over the full range | 0/3, 0/3 | not run |
 | all torque lost at 5 s | 0/8, 0/8 | 0/8, 0/8 |
+
+With KZ_s1 deployed to the profile, the first, third, fourth and fifth rows were run again on its own build: 8/8 and
+8/8 in each.
 
 KR, KZ and KRZ_s1 also stand 8/8 and 8/8, with the ramp and heading 2.0 rad. It counts as standing after 47.6 s
 from the back and 38.1 s from the front.
@@ -95,10 +102,11 @@ acts after 3.1 s (KR_s1) and 3.7 s (KZ_s1) in the median, 7.2 and 7.5 s at worst
 
 | build | bytes | app partition free | static DRAM left |
 |---|---|---|---|
-| `make firmware POLICY=v6arkneel` | 1,381,392 | 56 % | 19,768 B |
-| `make firmware POLICY=v6arkneel POWER_LITE=1` | 1,396,768 | 56 % | 19,584 B |
+| `make firmware POLICY=v6arkneel` | 1,381,520 | 56 % | 19,768 B |
+| `make firmware POLICY=v6arkneel POWER_LITE=1` | 1,396,880 | 56 % | 19,584 B |
 
-The static DRAM is the same as with `v6ar`.
+With KZ_s1. The static DRAM is the same as with `v6ar`. The pre-push hook builds the second one and fails it under 8 KB
+(`make firmware-v6arkneel-powerlite`).
 
 ## Open
 

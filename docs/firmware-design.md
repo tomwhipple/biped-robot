@@ -72,8 +72,8 @@ below are enough and Rust is not needed.
 - **Static RAM has a floor.** The linker takes at most 180,736 B of static DRAM
   (`dram0_0_seg`); the heap gets what is left of it plus the RAM the linker cannot
   use. `make firmware` prints what an image leaves and fails under 8 KB
-  (`tools/fw_ram.py`). The get-up profile leaves the least, so the pre-push hook
-  builds it with power lite.
+  (`tools/fw_ram.py`). The two get-up profiles leave the least, the same to the
+  byte, so the pre-push hook builds `v6arkneel` with power lite.
 - `-Wall -Wextra -Werror`, no exceptions, no RTTI (`firmware/CMakeLists.txt`,
   `sdkconfig.defaults`); the host build adds `-Wshadow -Wconversion
   -Wsign-conversion`.
@@ -1293,15 +1293,16 @@ joint all look the same from outside. `obsdump` measures them.
     time from `stat`;
   - every direction sign, measured on the robot;
   - a trained policy that drives the arms, on the robot (#370). The deploy
-    chain handles one: `make deploy RUN=<run> POLICY=v6ar` generates its 16
+    chain handles one: `make deploy RUN=<run> POLICY=v6arkneel` generates its 16
     policy joints (the legs, then `L_shoulder, L_elbow, R_shoulder, R_elbow`
     on servos 16, 17, 14, 15), frame 67, network input 201, action 16, the
     held neck, and SIL widths 16/201; the host suite and the SIL library
     build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
     the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
     measured) the worst tick comes to ~15.6 ms of the 20. The profile
-    carries the forward get-up `robot_getup_x4k_s128r24an3` (§5.9), never run
-    on the robot. The arms' calibration and envelope rows
+    carries the kneeling get-up `robot_getup_x10k_kneel_z_s1_s128r24an3`
+    (§5.9), the first to go on the robot; `v6ar` keeps the older motion as the
+    fallback. Neither has run there. The arms' calibration and envelope rows
     are in the plant's frame, which the policy commands, and `home` folds
     the arms to their home angle (`main/home_pose.h`; #368), so
     `mech_envelope.h` accepts the arm policy range. What still keeps an arm

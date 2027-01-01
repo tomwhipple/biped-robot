@@ -1175,9 +1175,10 @@ the robot: the arms' calibration comes first
 
 **`v6arkneel`**: the same plant, joints and network, around the other recording
 of the forward get-up (`sim/getup_ref_v6ar_fwdk_*.npz`): the hips fold over bent
-knees first. It holds `robot_getup_x9k_kneel_r05_s1_s128r24an3` so that the
-profile builds and is tested. That is not a choice of student: more seeds
-decide it. To put another in:
+knees first. It holds `robot_getup_x10k_kneel_z_s1_s128r24an3`, the student
+chosen for the robot's first get-up over six seeds
+([the ledger](design-v6/getup-campaign-2026-10.md), "Night of 2026-12-30"). To
+put another in:
 `make deploy RUN=<student> POLICY=v6arkneel`. The recording and the residual
 (0.05 or 0.15 rad) come from the run's config. Grading a student needs no
 deploy: `eval_precision.py --run-name <student> --sil` finds the profile that
