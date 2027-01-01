@@ -88,8 +88,9 @@ class Fusion {
     //
     // Aligning from the first sample removes that entirely: the estimate
     // starts correct in roll and pitch and the filter only ever has to track.
-    // False, and nothing changed: `accel` is no gravity (all zero: a part that
-    // has not converted yet), so the caller aligns to a later sample.
+    // False, and nothing changed: `accel` is not gravity alone (its size is off
+    // by more than accel_tol: a part that has not converted yet, free fall, an
+    // impact), so the caller aligns to a later sample.
     bool alignTo(const float accel[3]);
 
     // AE path. dq is the QMI8658C AttitudeEngine's quaternion INCREMENT over
@@ -120,6 +121,7 @@ class Fusion {
 
   private:
     void applyGravityCorrection(const float accel[3], float dt);
+    bool gravityLike(float mag) const;
     void normalize();
 
     Config cfg_;

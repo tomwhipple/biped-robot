@@ -525,7 +525,7 @@ bool Qmi8658Imu::read(Sample& out) {
 
     const uint64_t now = static_cast<uint64_t>(esp_timer_get_time());
     // Silent for so long that the robot may lie anywhere by now: start again from gravity.
-    if (now - last_us_ > kLostMs * 1000ull) realign();
+    if (reseed(now - last_us_)) realign();
     float dt = static_cast<float>(now - last_us_) * 1e-6f;
     last_us_ = now;
     if (dt <= 0.0f || dt > 0.5f) dt = 0.02f;   // first tick, or a stall

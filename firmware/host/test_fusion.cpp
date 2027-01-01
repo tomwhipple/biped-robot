@@ -334,6 +334,10 @@ void testAlignToSnapsToGravity() {
         imu::Fusion n;
         const float none[3] = {0.0f, 0.0f, 0.0f};
         CHECK(!n.alignTo(none) && !n.alignTo(nullptr) && !n.levelled());
+        // Free fall and an impact say nothing of where down is either.
+        const float falling[3] = {0.3f, 0.0f, 2.0f}, hit[3] = {12.0f, 0.0f, 9.8f};
+        CHECK(!n.alignTo(falling) && !n.alignTo(hit) && !n.levelled());
+        CHECK(n.alignTo(a));
     }
 }
 

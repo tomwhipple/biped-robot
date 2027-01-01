@@ -865,9 +865,13 @@ tick as a fall does: limp, `FALLEN`, `DISARMED_FALL`, a deliberate re-arm. This
 holds in a get-up and a walk alike. The tether and the flight record's `fall`
 event say `IMU LOST while armed: silent for N ms`.
 
-- **Coming back.** After a silence over 100 ms, and after `imu reinit`, the
-  driver sets the attitude from gravity at the first good read. Going on from
-  the old one, or from level, a robot lying down read upright for 2 to 5 s.
+- **Coming back.** After a silence over 150 ms (`imu::reseed`), and after `imu
+  reinit`, the driver sets the attitude from gravity at the first good read whose
+  acceleration is within 15 % of g; until then the IMU counts as silent. Going on
+  from the old one, or from level, a robot lying down read upright for 2 to 5 s.
+  The limit is above the loop's 100 ms because the loop looks every 20 ms: a gap
+  of 100 to 120 ms (one I2C read that times out) can pass unseen, and a fresh
+  attitude would then turn the heading under a running policy.
 - **Arming** is refused while the IMU is silent (`REFUSED: the IMU has not
   answered ...`) and until it has answered for 1 s without a break (`REFUSED: the
   IMU has answered for only ...`, `imu::steady`). The wireless verdict is
@@ -875,8 +879,8 @@ event say `IMU LOST while armed: silent for N ms`.
 - **`imu reinit`** is refused unless the loop is benched: the restart is itself a
   silence of 100 ms or more.
 - **No automatic home.** The bench guard latches without its pick-up rule, and
-  drops the rule from a fall it has already latched if the IMU goes silent after
-  it. A part that has just failed does not start a motion. `home`, `fall clear`
+  drops the rule from an armed run's fall it has already latched if the IMU goes
+  silent after it. A part that has just failed does not start a motion. `home`, `fall clear`
   or a fresh arm clears the latch.
 - **The limit.** Over the 71 096 armed ticks on record (13 boots, 2026-11) the
   sample was at most 5.2 ms old when the loop took it, and at most 5.7 ms over
