@@ -281,7 +281,7 @@ get-ups from the back that would have stood, all in the roll off the back, about
 | the console through `bipedd`, telemetry and stops only (#87, robo-control #12) | session 2, and Tom. No arming while the image carries the old legs policy |
 | the header UART (#395) | session 1's flash, and Tom for the pin check |
 | leg odometry on board (#88) | session 4; **ask Tom** (its own image) |
-| a walking policy (#137, #417, #263, #266) | the firmware cannot play the v9 walk's reference yet, and `make deploy` refuses it (#454) |
+| a walking policy (#137, #417, #263, #266) | the first march and the first get-up. The firmware plays the v9 walk (profile `v6arwalk`); its [bench checks](design-v6/2026-12-30-walk-firmware.md) come first |
 
 ## At the end of any session
 
