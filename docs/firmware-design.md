@@ -180,8 +180,8 @@ Also:
   re-runs the check.
 - **I²C bus recovery at init.** A reset that lands mid-transaction can leave
   the sensor holding SDA low; the driver clocks it free. If the part still
-  does not answer, the loop runs on `imu::StubImu` (level and still) and the
-  boot log names which one is live.
+  does not answer, the loop runs on `imu::StubImu` (level and still), the
+  boot log says so, and arming is refused ("Silent IMU", §5.6).
 - The upgrade path is a BNO085 on P1: a driver change plus one 4-wire cable.
 
 ## 4. Tick budget, tasks and cores
@@ -571,8 +571,9 @@ In the order the tick applies them:
    to 66 deg only grinds the servos into the floor. Nothing here auto-clears
    or re-arms; the bench half takes the latch over and homes the robot (ends
    released) once it is picked up. Re-arming is a fresh ARM edge or `run`.
-   `StubImu` pins `up_z` at 1, so an IMU-less board never trips it. An IMU that
-   has not answered for 100 ms ends the run the same way ("Silent IMU" below).
+   `StubImu` pins `up_z` at 1 and never trips it, so an arm on the stub is
+   refused unless forced. An IMU without a new reading for 100 ms ends the run
+   the same way ("Silent IMU" below has both).
 3. **Operator stop** (`linkproto::kFlagStop`, out of band: the link tasks
    count it in `g_op_stops` and never pass it to the latches or the
    watchdog). Hard (with `ESTOP`): release torque this tick, `DISARMED_STOP`,
@@ -863,7 +864,28 @@ guard would judge a frozen attitude. The armed loop therefore looks at the time
 since the last good read. Past 100 ms (25 missed reads) the run ends on that
 tick as a fall does: limp, `FALLEN`, `DISARMED_FALL`, a deliberate re-arm. This
 holds in a get-up and a walk alike. The tether and the flight record's `fall`
-event say `IMU LOST while armed: silent for N ms`.
+event say `IMU LOST while armed: no new reading for N ms`.
+
+- **A frozen IMU** (`imu::FrozenCheck`, in the driver). A part that hangs or has
+  reset goes on answering with the same counts. Once the accelerometer's three
+  values, or the gyro's three, have not changed for more than 20 ms, a read counts as
+  no answer, so everything here follows 20 ms later than for a silent part. `imu`
+  says `FROZEN`. The evidence is below.
+- **In a hold** (a soft stop, a flail trip: benched, torque on) the robot goes
+  limp too: `IMU LOST while holding`, `DISARMED_FALL`, no automatic home. A hold
+  has two ways out, the autohome once it is upright and still and the bench fall guard
+  past 30 deg, and both need the attitude. Without it the guard decides nothing, so the
+  robot would stay stiff until someone came.
+
+  | the robot | goes limp | keeps holding |
+  |---|---|---|
+  | standing | sags onto gear friction, and may tip | stands, until it is pushed; then it falls stiff |
+  | falling, or lying | falls soft, as in every other fall | lands stiff, then pushes the servos against the floor |
+  | on a stand, feet free | the legs hang | nothing gained |
+
+  `fall off` turns this off with the rest of the bench guard, and the hold then stays;
+  the tether says which when the hold starts. It covers the hold only: a `pose` or `home` on the
+  bench goes on without an IMU. `imu reinit` is refused in a hold.
 
 - **Coming back.** After a silence over 150 ms (`imu::reseed`), and after `imu
   reinit`, the driver sets the attitude from gravity at the first good read whose
@@ -872,8 +894,8 @@ event say `IMU LOST while armed: silent for N ms`.
   The limit is above the loop's 100 ms because the loop looks every 20 ms: a gap
   of 100 to 120 ms (one I2C read that times out) can pass unseen, and a fresh
   attitude would then turn the heading under a running policy.
-- **Arming** is refused while the IMU is silent (`REFUSED: the IMU has not
-  answered ...`) and until it has answered for 1 s without a break (`REFUSED: the
+- **Arming** is refused while the IMU is silent (`REFUSED: no new reading from
+  the IMU ...`) and until it has answered for 1 s without a break (`REFUSED: the
   IMU has answered for only ...`, `imu::steady`). The wireless verdict is
   `DISARMED_FALL`; it has no name of its own.
 - **`imu reinit`** is refused unless the loop is benched: the restart is itself a
@@ -885,14 +907,30 @@ event say `IMU LOST while armed: silent for N ms`.
 - **The limit.** Over the 71 096 armed ticks on record (13 boots, 2026-11) the
   sample was at most 5.2 ms old when the loop took it, and at most 5.7 ms over
   12.4 million bench ticks. Nothing lies between that and 100 ms.
-- **The stub** answers every read, so it is never silent. Its samples carry no
+- **The frozen limit.** From every flight record on mira (62 boots with a real
+  IMU, 2026-10-30 to 11-21): 26.0 million pairs of successive samples, 71 058 of them
+  armed. A record holds the last of the sampler's 4 ms reads before its tick, so a pair is mostly
+  16 to 35 ms apart (armed: 20 ms). The accelerometer is stored as read, only scaled and turned into the
+  body frame, so equal there means equal counts; two records of one sample would show
+  in its time stamp, and there are none. All three accelerometer values repeat in one pair
+  in 3800, at most three samples running (4 times), about what chance gives for
+  independent readings; armed, at most two. The gyro's three (within half a count, because the
+  bias is off and an armed record holds the tick's average) repeat as rarely, also at most
+  three running, armed two. Stopping an armed run takes 120 ms without a change: six armed
+  records in a row. The records do not show the reads in between; the 8764 pairs under
+  12 ms apart hold no repeat.
+- **The stub** answers every read, so it is never silent, and its constant
+  reading does not pass through the driver's check. Its samples carry no
   time (`t_us` = 0, so a record's `imu_age_us` counts from boot), which is why
-  the age is the sampler's own. A robot whose IMU does not answer at boot runs on
-  the stub and can be armed: `imu` says so.
-- **Not covered:** a part that answers with numbers that no longer change.
-- **Tests:** `test_fallguard` (the rule, the stub, the hand-over),
-  `sim/sil/test_sil_getup.py` and `test_sil_walk.py` (silent before the arm,
-  during a get-up, in a walk).
+  the age is the sampler's own.
+- **Arming on the stub** is refused (`REFUSED: no IMU answered at boot ...`,
+  `imu::armCheck`), typed or wireless: no guard would see a fall. For a bench board without an IMU,
+  `run stub force` on the tether lets one arm through. It is not stored, and `run force` (the
+  calibration's) does not include it. After a hold on the stub nothing homes by itself.
+- **Tests:** `test_fallguard` (the rules, the stub, the frozen reading through driver, sampler
+  and loop, the hold, the hand-over), `sim/sil/test_sil_getup.py` and `test_sil_walk.py` (silent and
+  frozen, before the arm, during a get-up, in a walk). The arm gate's and the
+  hold's wiring in `cli.cpp` has no test: it builds for the ESP32 only.
 
 **Flail guard** (`components/flailguard`, `flail`). The fall guard only fires
 once the torso is going over. On 2026-11-01 the first armed policy stand
@@ -937,9 +975,10 @@ the trip tick, the trip comes early enough that the frozen pose is near the
 stand, and the way back is the bench's verified `home` rather than a new
 trajectory into a robot mid-disturbance. Past the bench fall line (30 deg /
 100 ms) the bench fall guard goes limp and its pick-up rule takes over, as for
-any bench fall; limp is never the flail guard's answer. `bench`, `release`,
-`home`, `pose`/`move` or `run` take the hold over; `fall autohome off` leaves
-it held for a typed `home`. `flail` prints the limits and the holds since
+any bench fall; limp is never the flail guard's answer. A hold whose IMU goes
+silent goes limp as well ("Silent IMU" above). `bench`, `release`,
+`home`, `pose`/`move` or `run` take the hold over (a refused `home` or `run`
+does not); `fall autohome off` leaves it held for a typed `home`. `flail` prints the limits and the holds since
 boot; `flail off` stops judging (for deliberate experiments only). The
 operator's soft stop runs the same hold. The SIL library does not mirror the
 guard (it is a hardware stop, and the sim's columns must not move), except in
