@@ -14,7 +14,7 @@ The daemon that runs here, the control board's single commander and the biped on
 | `board-journal.sh` | the journal on the SD card across power cycles (`/etc/systemd/journald.conf.d/50-biped.conf`: at most 200M, 1G kept free, one month, synced every 30 s) | the robot is switched off at its battery without a shutdown; the default journal is in memory and is gone at the next boot |
 | `board-time.sh` | the clock from the lab server (`timesyncd-lab.conf` as `/etc/systemd/timesyncd.conf.d/50-lab.conf`) | every lab machine takes its time from mira. Installed only when systemd-timesyncd is the Pi's NTP client and the lab server answers an SNTP query with synchronised time |
 | `board-buslibs.sh` | `libprotobuf32t64` (apt) and `libzenohc` 1.10.2 from a reviewed `.deb` | the robot's daemon needs both. The `.deb`'s sha256 must equal the pin in `zenoh-lib.pins` before `dpkg -i`, and `/usr/lib/libzenohc.so` must then be the pinned file (16792256 bytes, the one the rover's cross-build links against). Refuses while the `.deb` pin is the placeholder. Never downloads |
-| `board-wifi.sh` | nothing: it only checks that the Wi-Fi profile is a NetworkManager keyfile, that none comes from netplan, that no netplan file or keyfile is empty, and that cloud-init writes no network config | NetworkManager rewrites its netplan file at every start, and a power cut during that write empties it: the Pi then never joins the network again ([below](#the-wi-fi-profile)) |
+| `board-wifi.sh` | nothing: it only checks that the Wi-Fi profile is a NetworkManager keyfile on the card (root's, 0600) that connects by itself, that none comes from netplan or is in use from memory only, that no netplan file or keyfile is empty, and that cloud-init writes no network config | NetworkManager rewrites its netplan file at every start, and a power cut during that write empties it: the Pi then never joins the network again ([below](#the-wi-fi-profile)) |
 | `setup.sh` | runs the five in this order, goes on past a failure, prints one summary line each, exits 1 if any did not finish set up | refuses (exit 66) on a machine that is not a Raspberry Pi |
 
 Before `board-uart.sh` first changes `cmdline.txt` or `config.txt` it keeps the original beside it as
@@ -39,7 +39,8 @@ only Wi-Fi profile (tomwhipple/biped-robot#87). `/etc/cloud/cloud.cfg.d/99-robot
 **Who owns the fix:** Tom's Ansible play `robot-pi.yml` (`~/ansible` on his machine, not in this repo). It
 makes the keyfile, moves the netplan files away and turns cloud-init's network config off. `make pi-setup`
 and `make pi-check` only check (`board-wifi.sh`) and say what is wrong; they never open a netplan file or a
-keyfile, so they cannot print the password. When the check fails, run the play while the Pi is still on the
+keyfile, so they cannot print the password, and cannot see a keyfile whose size is right and whose content is
+not (the script's header lists what it cannot tell). When the check fails, run the play while the Pi is still on the
 network. A Pi that no longer joins it needs the same three changes made on its SD card in another machine.
 
 ## Make targets (`mk/pi.mk`)

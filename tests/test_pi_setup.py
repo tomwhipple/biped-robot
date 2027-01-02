@@ -157,9 +157,26 @@ if [ "$*" = "-nG robot" ]; then
 fi
 exec /usr/bin/id "$@"
 ''',
-    "nmcli": '''echo "nmcli $*" >> "$CALLS"
-[ "$*" = "-e no -g UUID,TYPE,FILENAME connection show" ] || { echo "nmcli stub: $*" >&2; exit 2; }
-cat "$STATE/nmcli" 2>/dev/null || exit 8
+    # NetworkManager's side: $STATE/nmcli has the profiles, UUID:TYPE:FILENAME a line, $STATE/inactive the UUIDs
+    # not in use; autoconnect and the Wi-Fi mode are what the scratch keyfile says.
+    "nmcli": r'''printf '%s\n' "nmcli $*" >> "$CALLS"
+[ -e "$STATE/nmcli" ] || exit 8
+case "$*" in
+  "-e no -g UUID,TYPE,AUTOCONNECT,ACTIVE,FILENAME connection show")
+    while IFS=: read -r u t f; do
+      [ -n "$u" ] || continue
+      auto=yes; active=yes
+      if grep -qs '^autoconnect=false' "$BOARD_WIFI_ROOT$f"; then auto=no; fi
+      if grep -qsx "$u" "$STATE/inactive"; then active=no; fi
+      printf '%s:%s:%s:%s:%s\n' "$u" "$t" "$auto" "$active" "$f"
+    done < "$STATE/nmcli" ;;
+  "-e no -g 802-11-wireless.mode connection show uuid "*)
+    for u; do :; done
+    f=$(sed -n "s/^$u:[^:]*://p" "$STATE/nmcli")
+    mode=$(sed -n 's/^mode=//p' "$BOARD_WIFI_ROOT$f" 2>/dev/null)
+    echo "${mode:-infrastructure}" ;;
+  *) echo "nmcli stub: $*" >&2; exit 2 ;;
+esac
 ''',
     "probe": 'echo "probe $*" >> "$CALLS"\nexit "${STUB_PROBE_RC:-0}"\n',
 }
@@ -167,7 +184,8 @@ cat "$STATE/nmcli" 2>/dev/null || exit 8
 # Calls that read and never change anything.
 READONLY = ("systemctl is-enabled", "systemctl is-active", "journalctl --disk-usage",
             "journalctl --list-boots", "dpkg-query", "timedatectl", "id ", "apt-get -s", "apt-mark showhold",
-            "dpkg -V", "nmcli -e no -g UUID,TYPE,FILENAME connection show")
+            "dpkg -V", "nmcli -e no -g UUID,TYPE,AUTOCONNECT,ACTIVE,FILENAME connection show",
+            "nmcli -e no -g 802-11-wireless.mode connection show uuid ")
 
 # The Wi-Fi as Tom's play leaves it: a keyfile, and cloud-init's network config off. PSK must never be printed.
 PSK = "correct-horse-battery-staple"
@@ -265,6 +283,7 @@ class Box:
             BOARD_BUSLIBS_OWNER=f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}",
             SETUP_MODEL_FILE=str(self.model),
             BOARD_WIFI_ROOT=str(self.root),
+            BOARD_WIFI_UID=str(os.getuid()),
             STUB_ROBOT_GROUPS=f"robot {self.group} video",
         )
         self.env.pop("ZENOH_DEB", None)
@@ -282,8 +301,10 @@ class Box:
         p.chmod(mode)
         return p
 
-    def profiles(self, lines):
-        """What nmcli answers, UUID:TYPE:FILENAME a line; None: NetworkManager is not running."""
+    def profiles(self, lines, inactive=()):
+        """The profiles NetworkManager has, UUID:TYPE:FILENAME a line, and the UUIDs of those not in use;
+        None: NetworkManager is not running."""
+        (self.stub / "state/inactive").write_text("".join(u + "\n" for u in inactive))
         f = self.stub / "state/nmcli"
         f.unlink(missing_ok=True) if lines is None else f.write_text(lines)
 
@@ -1182,16 +1203,87 @@ def test_wifi_a_netplan_file_for_the_cable_is_no_fault(box):
     assert not wifi(box, "--check")[1]
 
 
-def test_wifi_a_keyfile_name_with_a_colon_and_spaces(box):
-    box.profiles(f"{WIFI_UUID}:802-11-wireless:{KEYS}/the lab: 5 GHz.nmconnection\n")
+def test_wifi_a_keyfile_name_with_a_colon_spaces_and_a_backslash(box):
+    name = f"{KEYS}/the lab: 5\\c GHz.nmconnection"
+    box.put(name, "x", 0o600)
+    box.profiles(f"{WIFI_UUID}:802-11-wireless:{name}\n")
     r, faults = wifi(box, "--check")
-    assert not faults and f"{KEYS}/the lab: 5 GHz.nmconnection" in r.stdout
+    assert not faults and f"Wi-Fi profile from the keyfile {name}\n" in r.stdout
+
+
+MEMORY_PROFILE = f"u2:802-11-wireless:{RUN_KEYS}/tlw.nmconnection\n"
 
 
 def test_wifi_a_profile_in_memory_only_is_not_a_keyfile(box):
-    box.profiles(f"{WIFI_UUID}:802-11-wireless:{RUN_KEYS}/lab.nmconnection\n")
+    box.profiles(MEMORY_PROFILE, inactive=["u2"])
     _, faults = wifi(box, "--check")
     assert len(faults) == 1 and "no Wi-Fi profile from a NetworkManager keyfile" in faults[0]
+
+
+def test_wifi_in_use_from_memory_is_a_fault_beside_a_keyfile(box):
+    """The keyfile is another network's: the one the Pi is on is gone at the next boot."""
+    box.profiles(WIFI_PROFILE + MEMORY_PROFILE)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "in memory only" in faults[0] and "tlw" in faults[0]
+    box.profiles(WIFI_PROFILE + MEMORY_PROFILE, inactive=["u2"])
+    r, faults = wifi(box, "--check")
+    assert not faults and "in memory only, and not in use" in r.stdout
+
+
+@pytest.mark.parametrize("body,why", [
+    ("[connection]\nid=lab\nautoconnect=false\n", "does not connect by itself"),
+    ("[wifi]\nmode=ap\n", "its mode is ap"),
+    ("[wifi]\nmode=adhoc\n", "its mode is adhoc"),
+])
+def test_wifi_a_keyfile_that_joins_no_network_does_not_count(box, body, why):
+    box.put(f"{KEYS}/other.nmconnection", body, 0o600)
+    other = f"u3:802-11-wireless:{KEYS}/other.nmconnection\n"
+    box.profiles(other)
+    r, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "no Wi-Fi profile from a NetworkManager keyfile" in faults[0] and why in r.stdout
+    box.profiles(other + WIFI_PROFILE)                      # beside one that does, it does no harm
+    assert not wifi(box, "--check")[1]
+
+
+def test_wifi_a_keyfile_gone_from_the_card_is_a_fault(box):
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").unlink()
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "lab.nmconnection is not on the card" in faults[0]
+
+
+def test_wifi_a_keyfile_emptied_after_it_was_loaded_is_a_fault(box):
+    box.put(f"{KEYS}/lab.nmconnection", "", 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "lab.nmconnection is empty" in faults[0]
+    assert "no Wi-Fi profile from a NetworkManager keyfile" in faults[1]
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o660])
+def test_wifi_a_keyfile_others_can_read_is_a_fault(box, mode):
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").chmod(mode)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "must be root's with mode 0600" in faults[0] and f"{mode:o} {os.getuid()}" in faults[0]
+
+
+def test_wifi_a_keyfile_that_is_not_roots_is_a_fault(box):
+    box.env["BOARD_WIFI_UID"] = str(os.getuid() + 1)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "must be root's with mode 0600" in faults[0]
+    assert "owner=${BOARD_WIFI_UID:-0}\n" in (PI / "board-wifi.sh").read_text()
+
+
+def test_wifi_a_netplan_file_left_for_the_keyfiles_profile_is_a_fault(box):
+    f = box.put(f"/etc/netplan/90-NM-{WIFI_UUID}.yaml", NETPLAN_YAML, 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and f"/etc/netplan/90-NM-{WIFI_UUID}.yaml is still there" in faults[0]
+    f.rename(f.with_name("90-NM-75a1216a-0000-4000-8000-000000000002.yaml"))      # the cable's
+    assert not wifi(box, "--check")[1]
+
+
+def test_wifi_says_what_it_cannot_see():
+    head = (PI / "board-wifi.sh").read_text().split("set -eu")[0]
+    for word in ("NUL bytes", "another name than 90-NM-<uuid>.yaml", "syntax error", "kernel command line"):
+        assert word in head
 
 
 def test_wifi_without_networkmanager_is_not_a_pass(box):
@@ -1211,8 +1303,33 @@ def test_wifi_without_networkmanager_is_not_a_pass(box):
     ({"50-net.cfg": "network: {version: 2}\n", CLOUD_OFF: "network: {config: disabled}\n"}, True),
     ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "network:\n  version: 2\n"}, False),   # the last one wins
     ({CLOUD_OFF + ".bak": "network: {config: disabled}\n"}, False),                   # cloud-init reads *.cfg
+    ({CLOUD_OFF: "network: {config:disabled}\n"}, False),                             # one word, not a setting
+    ({CLOUD_OFF: "network:\n  config:disabled\n"}, False),
+    ({CLOUD_OFF: "network:\n\tconfig: disabled\n"}, False),                           # a tab is no indent
+    ({CLOUD_OFF: "network:\n  \tconfig: disabled\n"}, False),
+    ({CLOUD_OFF: "network:\n  version: 2\n  x:\n    config: disabled\n"}, False),     # too deep
+    ({CLOUD_OFF: "network:\n  x:\n    config: disabled\n  version: 2\n"}, False),
+    ({CLOUD_OFF: "network:\n    config: disabled\n  version: 2\n"}, False),           # not YAML
+    ({CLOUD_OFF: "network:\n  config: disabled\n    not\n"}, False),                  # "disabled not"
+    ({CLOUD_OFF: "network: {config: disabled-not}\n"}, False),
+    ({CLOUD_OFF: "network:\n  config: disabled\nnetwork:\n  config: enabled\n"}, False),
+    ({CLOUD_OFF: "network:\n  version: 2\n  config: disabled\n"}, True),
+    ({CLOUD_OFF: "---\nnetwork:\n\n    # why\n    config: disabled   # off\nusers: []\n"}, True),
+    ({CLOUD_OFF: "  network:\n    config: disabled\n"}, True),                        # the whole file indented
+    ({CLOUD_OFF: "network: {config: disabled}\r\n"}, True),
+    ({CLOUD_OFF: "\"network\": {\"config\": \"disabled\"}\n"}, True),
+    ({CLOUD_OFF: "'network':\n  'config': 'disabled'\n"}, True),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "\"network\": {config: enabled}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "'network':\n  config: enabled\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "  network: {config: enabled}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "{\n  network: {config: enabled}}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "networks: 1\nx:\n  network: 2\n"}, True),    # other keys
 ])
-def test_wifi_cloud_init_network_config(box, files, ok):
+@pytest.mark.parametrize("awk", ["mawk", "gawk"])
+def test_wifi_cloud_init_network_config(box, files, ok, awk):
+    if not shutil.which(awk):
+        pytest.skip(f"{awk} is not installed")
+    (box.stub / "bin/awk").symlink_to(shutil.which(awk))
     (box.root / "etc/cloud/cloud.cfg.d" / CLOUD_OFF).unlink()
     for name, body in files.items():
         box.put(f"/etc/cloud/cloud.cfg.d/{name}", body)
@@ -1254,6 +1371,9 @@ def test_wifi_reads_no_file_that_holds_the_password(box):
     files = [box.root / KEYS.lstrip("/") / "lab.nmconnection", box.put("/etc/netplan/90-NM-x.yaml", NETPLAN_YAML)]
     for f in files:
         f.chmod(0)
+    st = box.stub / "bin/stat"                # root's 0600, which here only a mode of 0 can stand for
+    st.write_text(f"#!/bin/sh\necho 600 {os.getuid()}\n")
+    st.chmod(0o755)
     r = box.run("board-wifi.sh", "--check")
     for f in files:
         f.chmod(0o600)
