@@ -2,6 +2,7 @@
 robo-control's launcher runs it (robo/launch.py: placeholders, the ready file, `bus: listen`)."""
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -33,6 +34,21 @@ def test_robo_control_reads_it():
     assert d.home == {"crouch": 1.0, "arm": 0.0}
     assert [c.name for c in d.position_channels] == ["crouch", "arm"]
     assert len(d.actuators) == 17
+    assert d.geometry == DESCRIPTION["geometry"] and len(d.geometry) == 24
+
+
+def test_the_console_reads_every_geometry_key():
+    """Each `geometry` key is a field of the console's `Build` (read from its source: no Qt here). A key it
+    does not read would be passed over without a word, and its own default drawn."""
+    rc = os.environ.get("ROBO_CONTROL_DIR")
+    if not rc:
+        pytest.skip("ROBO_CONTROL_DIR not set (make bipedd-test sets it)")
+    src = Path(rc) / "robo" / "console" / "schematic" / "biped.py"
+    build = [n for n in ast.parse(src.read_text()).body if isinstance(n, ast.ClassDef) and n.name == "Build"]
+    if not build:
+        pytest.skip(f"{src} has no Build: a robo-control from before its PR 253")
+    fields = {n.target.id for n in build[0].body if isinstance(n, ast.AnnAssign)}
+    assert set(DESCRIPTION["geometry"]) <= fields
 
 
 def test_launch_recipe_and_what_the_adapter_says(tmp_path):
