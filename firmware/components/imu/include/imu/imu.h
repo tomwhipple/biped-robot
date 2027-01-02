@@ -69,7 +69,14 @@ constexpr bool lost(bool valid, uint32_t age_ms) { return !valid || age_ms > kLo
 // gap just over kLostMs can pass between two looks (one I2C read that times out takes 100 ms): there the
 // old attitude carries on, nearly right, and a fresh one would turn the heading under a running policy.
 constexpr uint32_t kReseedMs = kLostMs + 50;
-constexpr bool reseed(uint64_t silent_us) { return silent_us > kReseedMs * 1000ull; }
+// A last read at or after `now_us` is no silence: the bench's `imu` and the sampler both read, and one may
+// finish between the other's look at the clock and this.
+constexpr bool reseed(uint64_t now_us, uint64_t last_us) {
+    return now_us > last_us && now_us - last_us > kReseedMs * 1000ull;
+}
+// Benched in a hold, no policy runs on the attitude, and letting go drops a robot that stands: one read that
+// times out must not do it.
+constexpr bool lostInHold(bool valid, uint32_t age_ms) { return !valid || age_ms > kReseedMs; }
 // Is its attitude good enough to arm on, or to home by itself on? Only once it has answered without a
 // break for a second: the filter starts afresh after one (Qmi8658Imu::read).
 constexpr uint32_t kSteadyMs = 1000;
