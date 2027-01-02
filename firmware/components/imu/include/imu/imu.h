@@ -82,6 +82,22 @@ constexpr uint32_t steadySince(bool have, uint32_t last_ok, uint32_t since, uint
     return lost(have, now - last_ok) ? now : since;
 }
 
+// May a policy be armed on this IMU? The gate `run` and a wireless ARM both pass (main/cli.cpp armRefused).
+enum class ArmCheck : uint8_t {
+    kOk = 0,
+    kStub,        // no IMU answered at boot: the stub reads level whatever the robot does
+    kNoSample,    // a real one, no sample yet
+    kSilent,      // lost()
+    kJustBack,    // not steady() yet
+};
+// stub_forced (`run stub force`) lets the stub through, and nothing else.
+constexpr ArmCheck armCheck(bool stub, bool stub_forced, bool have, uint32_t age_ms, uint32_t steady_ms) {
+    if (stub && !stub_forced) return ArmCheck::kStub;
+    if (!have) return ArmCheck::kNoSample;
+    if (lost(have, age_ms)) return ArmCheck::kSilent;
+    return steady(have, age_ms, steady_ms) ? ArmCheck::kOk : ArmCheck::kJustBack;
+}
+
 // Does the part still measure? One that hangs, or falls back to its reset state, goes on answering with the
 // same counts. Fed every reading as it comes off the part, before bias, mount and filter (Qmi8658Imu::read).
 // Frozen: the accelerometer's or the gyro's three values all unchanged for over kFrozenMs. Such a read counts

@@ -117,7 +117,8 @@ scsbus::Bus g_bus_obj(g_port);
 // bus, a wiring fault, a board revision that moved it -- the loop still runs
 // end to end reporting level and still, which is exactly what bench work
 // needs. What must NOT happen is a robot that boots believing a dead sensor,
-// so which one is live is logged at boot and reported by `stat`.
+// so which one is live is logged at boot and reported by `imu`, and an arm on
+// the stub is refused unless forced (`run stub force`, cli.cpp armRefused).
 imu::Qmi8658Imu g_qmi(imu::Qmi8658Imu::Config{
     board::kI2cSda, board::kI2cScl, static_cast<uint32_t>(board::kI2cHz),
     board::kImuAddr, true, 8, 1024});
@@ -316,6 +317,7 @@ extern "C" void app_main(void) {
     }
     ESP_LOGI(kTag, "imu: %s, cal %s", g_imu->name(),
              g_imu_cal_from_nvs ? "from NVS" : "MISSING (run `imu bias`)");
+    if (!imu_ok) ESP_LOGW(kTag, "imu: NO IMU answered -- `run` will REFUSE: `imu reinit`");
     // cppcheck-suppress knownConditionTrueFalse -- generated per build
     ESP_LOGI(kTag, "bus %d baud on GPIO %d/%d, %d joints, obs %d, "
              "policy %s%s [%s, profile %s]",
