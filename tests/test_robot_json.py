@@ -107,6 +107,29 @@ def measured(m) -> dict[str, float]:
     return out
 
 
+def assert_is_the_models(g: dict[str, float], m) -> None:
+    """geometry() against a compiled model: 0.02 mm, and the torso's box, which is written to 0.1 mm, 0.07 mm."""
+    want = measured(m)
+    assert set(g) == set(want)
+    for k, v in g.items():
+        assert v == pytest.approx(want[k], abs=7e-5 if k in TORSO_KEYS else 2e-5), k
+
+
+def test_the_torsos_box_does_not_hang_on_the_plants_last_digit():
+    """Its centre and half length are on an edge of the plant's 0.01 mm rounding: a plant built on another
+    machine may have either last digit one up or down, and the committed description must come out the same.
+    (The legs-only body's, which is not committed, may still move by 0.1 mm.)"""
+    import itertools
+    plant = gen_robot_json.plant_root()
+    want = gen_robot_json.geometry(plant)
+    box = plant.find(".//geom[@name='torso_housing']")
+    pos, size = box.get("pos").split(), box.get("size").split()
+    for dc, dh in itertools.product((-1e-5, 0.0, 1e-5), repeat=2):
+        box.set("pos", f"{float(pos[0]) + dc:.5f} {pos[1]} {pos[2]}")
+        box.set("size", f"{float(size[0]) + dh:.5f} {size[1]} {size[2]}")
+        assert gen_robot_json.geometry(plant) == want, (dc, dh)
+
+
 def test_geometry_has_every_key_and_is_the_generators_constants():
     """The keys are the ones robo-control reads, and each is the constant the plant is generated from."""
     import dimensions_v6 as V
@@ -122,7 +145,7 @@ def test_geometry_has_every_key_and_is_the_generators_constants():
         "forearm_m": V.ARM_FORE, "head_h_m": V.HEAD_BASE_T + V.HEAD_H, "head_half_w_m": V.HEAD_W / 2,
         "head_back_m": V.HEAD_D / 2, "torso_half_w_m": V.HOUSING_HW}
     for k, v in mm.items():
-        assert g[k] == pytest.approx(v / 1e3, abs=6e-6), k
+        assert g[k] == pytest.approx(v / 1e3, abs=6e-5 if k in TORSO_KEYS else 6e-6), k
     gen = {"hip_y_m": p.hip_sep / 2, "hip_roll_drop_m": p.d_yaw_roll, "hip_pitch_drop_m": p.d_roll_pitch, "thigh_m": p.thigh,
            "shin_m": p.shank, "ankle_roll_drop_m": p.d_ankle, "sole_drop_m": p.roll_h, "foot_fwd_m": p.foot_toe,
            "foot_back_m": p.foot_len - p.foot_toe, "foot_out_m": p.foot_w / 2 + p.foot_y_off,
@@ -136,7 +159,7 @@ def test_geometry_is_where_mujoco_puts_the_bodies(body):
     """Against the compiled plant: a wrong sign, frame or key would be off by millimetres."""
     import mujoco
     g = json.loads(gen_robot_json.render(body))["geometry"]
-    assert g == pytest.approx(measured(mujoco.MjModel.from_xml_path(gen_robot_json.PLANTS[body])), abs=2e-5)
+    assert_is_the_models(g, mujoco.MjModel.from_xml_path(gen_robot_json.PLANTS[body]))
 
 
 def test_a_change_of_any_length_arrives_at_its_own_key(monkeypatch):
@@ -156,7 +179,7 @@ def test_a_change_of_any_length_arrives_at_its_own_key(monkeypatch):
     xml = build_xml(BI.asdrawn(DesignParams(**odd)))
     monkeypatch.setattr(gen_robot_json, "plant_root", lambda body="v6ar": gen_robot_json.parse_plant(xml))
     g = gen_robot_json.description()["geometry"]
-    assert g == pytest.approx(measured(mujoco.MjModel.from_xml_string(xml)), abs=2e-5)
+    assert_is_the_models(g, mujoco.MjModel.from_xml_string(xml))
     assert len(set(g.values())) == len(g), g
     now = json.loads(open(gen_robot_json.OUT).read())["geometry"]
     assert not [k for k in LEG_KEYS | ARM_KEYS if g[k] == now[k]]
