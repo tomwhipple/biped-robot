@@ -1644,10 +1644,11 @@ void cmdPose(Sink out, int argc, char** argv) {
 // homeVerify all run there), so plain statics.
 static bool s_home_pending = false;
 // Benched with torque HELD after an armed-loop hold (the flail guard or a
-// soft operator stop; shared.h g_armed_holds), waiting for the robot to be
-// upright and still to home it (flailTickImpl). Any deliberate operator move
+// soft operator stop; shared.h g_armed_holds). Any deliberate operator move
 // -- a home, a torque/release, a pose, a run -- takes it over and clears this.
-static bool s_hold_pending = false;
+// s_hold_home: it waits for the robot to be upright and still, to home it
+// (flailTickImpl).
+static bool s_hold_pending = false, s_hold_home = false;
 static TickType_t s_home_deadline = 0;
 static int32_t s_home_tgt[obs::kNumBusJoints];
 static bool s_home_on[obs::kNumBusJoints];
@@ -1702,7 +1703,6 @@ static void sayMisfit(Sink out, int n, const char* forced) {
 
 linkproto::ArmResult homeAll(Sink out, long spd, bool force = false) {
     s_home_pending = false;
-    s_hold_pending = false;          // a home IS the way out of a hold
     balStop(out, "home"); trimStop(out, "home");
     scsbus::Bus* bus = claimBus(out);
     if (!bus) return linkproto::ArmResult::kHomeBusFailed;
@@ -1774,6 +1774,7 @@ linkproto::ArmResult homeAll(Sink out, long spd, bool force = false) {
     if (!startSmooth(bus, tgt, s_home_on, dur_ms, out, "home")) {
         return linkproto::ArmResult::kHomeBusFailed;
     }
+    s_hold_pending = false;          // a home IS the way out of a hold; a refused one is not
     say(out, "home -> %d joints to the home pose, SMOOTH over %ld ms "
              "(worst move %ld ticks): streaming\r\n",
         n, dur_ms, static_cast<long>(worst));
@@ -1927,6 +1928,14 @@ static bool fallLocked(Sink out) {
     return true;
 }
 
+// The bench fall guard goes limp: torque off, and on power lite the rail with it.
+static void benchFallLimp() {
+    if (robot::g_bus) robot::g_bus->torqueEnable(scsbus::kBroadcastId, false);
+#if BIMO_POWER_LITE
+    robot::rail::requestOff(railguard::DropWhy::kFall);
+#endif
+}
+
 // An operator cleared the latch (typed `home`, the wireless home, `fall clear`,
 // or a fresh arm -- each is someone deciding, looking at the robot).
 static void fallClear(const char* why) {
@@ -2012,10 +2021,7 @@ void fallTickImpl(Sink out) {
 #endif
         s_home_pending = false;
         balStop(out, "FALL"); trimStop(out, "FALL");
-        if (robot::g_bus) robot::g_bus->torqueEnable(scsbus::kBroadcastId, false);
-#if BIMO_POWER_LITE
-        robot::rail::requestOff(railguard::DropWhy::kFall);
-#endif
+        benchFallLimp();
         char msg[64];
         snprintf(msg, sizeof msg, "bench fall at %.0f deg: motion stopped, torque off",
                  static_cast<double>(s_fall.fallTiltDeg()));
@@ -2050,7 +2056,9 @@ void fallTickImpl(Sink out) {
 //    and runs the bench `home` (2.5 s smooth, play take-up, readback, release).
 //    `fall autohome off` (the same switch as the fall pick-up) leaves it held
 //    for a typed `home`. Past the bench fall line (30 deg / 100 ms) the bench
-//    fall guard takes it from here and goes limp, as for any bench fall.
+//    fall guard takes it from here and goes limp, as for any bench fall. So it
+//    does when the IMU goes silent (imu::lost): held blind, it would stay stiff
+//    through a fall and on the floor. `fall off` turns both off.
 //  - OPERATOR STOP (tools/estop.py) while benched: any bench motion -- pose
 //    stream, balance, home -- stops where it is; a HARD stop also releases
 //    torque. A reset cut short this way reports DISARMED_STOP: no readback
@@ -2152,12 +2160,16 @@ void flailTickImpl(Sink out) {
         }
         robot::flight::event(flightrec::Ev::kFlail, msg, trip, held ? 1 : 0);
         say(out, "%s\r\n", msg);
-        s_hold_pending = held && s_fall_on && s_fall_autohome;
+        s_hold_pending = held;
+        // not on the IMU stub (`run stub force`): upright and still is all it ever says
+        s_hold_home = s_fall_on && s_fall_autohome && robot::onboardImu() != nullptr;
         s_hold_cand = false;
         if (held) {
-            say(out, "  %s\r\n", s_hold_pending
+            say(out, "  %s\r\n", s_hold_home
                     ? "holding; once it is upright (< 20 deg) and still for 1 s it homes itself (`bench` = limp now)"
-                    : "holding (autohome off): `home` to re-zero, `release` or `bench` to go limp");
+                    : "holding (no autohome): `home` to re-zero, `release` or `bench` to go limp");
+            say(out, "  %s\r\n", s_fall_on ? "past 30 deg, or if the IMU goes silent, it goes limp"
+                                           : "the bench fall guard is OFF: it holds whatever the IMU says");
         }
     }
     if (!s_hold_pending) return;
@@ -2174,7 +2186,23 @@ void flailTickImpl(Sink out) {
 #endif
     imu::Sample smp{};
     uint32_t age = 0, steady = 0;
-    const bool valid = robot::peekImu(smp, &age, &steady) && imu::steady(smp.valid, age, steady);
+    const bool have = robot::peekImu(smp, &age, &steady) && smp.valid;
+    // Held stiff with no attitude, neither way out of a hold can come: no fall is seen, no upright. So
+    // limp, as the same silence ends an armed run (docs/firmware-design.md "Silent IMU").
+    if (s_fall_on && s_fall.silentInHold(imu::lost(have, age), fallguard::tiltDeg(smp.up))) {
+        s_hold_pending = false;
+        benchFallLimp();
+        robot::g_arm_result.store(static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));   // no longer HELD
+        char msg[96];
+        snprintf(msg, sizeof msg, "IMU LOST while holding: no new reading for %lu ms; torque off",
+                 static_cast<unsigned long>(age));
+        fallEvent(fallguard::Motion::kBench, fallguard::Event::kFell, msg);
+        say(out, "%s\r\n", msg);
+        out("  LIMP, and it will NOT home itself: `imu`, `imu reinit`, then `home`\r\n");
+        return;
+    }
+    if (!s_hold_home) return;
+    const bool valid = imu::steady(have, age, steady);
     const uint32_t now_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount()));
     const float w = sqrtf(smp.gyro[0] * smp.gyro[0] + smp.gyro[1] * smp.gyro[1] + smp.gyro[2] * smp.gyro[2]);
     if (!(valid && fallguard::tiltDeg(smp.up) < flailguard::kLimits.tilt_deg && w < flailguard::kHoldGyroRadS)) {
@@ -2254,7 +2282,8 @@ void cmdFlail(Sink out, int argc, char** argv) {
     say(out, "  %lu hold(s) since boot%s%s; %s\r\n", static_cast<unsigned long>(robot::g_armed_holds.load()),
         robot::g_armed_holds.load() ? ", last: " : "",
         robot::g_armed_holds.load() ? holdWhy(robot::g_armed_hold_trip.load()) : "",
-        s_hold_pending ? "HOLDING now, homes when upright and still" : "not holding");
+        !s_hold_pending ? "not holding" : s_hold_home ? "HOLDING now, homes when upright and still"
+                                                      : "HOLDING now, no autohome");
 }
 
 // `heading` status | on | off | k <gain>: the IMU heading loop around the walking policy
@@ -5090,6 +5119,10 @@ void cmdImu(Sink out, int argc, char** argv) {
         if (robot::g_mode_request.load() != robot::Mode::kBench ||
             robot::g_ctrl_owns_bus.load()) {
             out("busy: `bench` first -- the IMU is silent while it restarts, which ends an armed run\r\n");
+            return;
+        }
+        if (s_hold_pending) {
+            out("busy: HOLDING -- `home` or `release` first: the IMU is silent while it restarts, which makes a hold limp\r\n");
             return;
         }
         out(robot::imuReinitLive() ? "imu reinit: QMI8658C is back\r\n"
