@@ -524,6 +524,10 @@ bool Qmi8658Imu::read(Sample& out) {
     if (!readRawUnbiased(accel_s, gyro_s)) return false;
 
     const uint64_t now = static_cast<uint64_t>(esp_timer_get_time());
+    // The part answers but no longer measures: no answer, before anything below counts it as one.
+    const bool stuck = frozen_check_.update(accel_s, gyro_s, now);
+    frozen_.store(stuck, std::memory_order_relaxed);
+    if (stuck) return false;
     // Silent for so long that the robot may lie anywhere by now: start again from gravity.
     if (reseed(now - last_us_)) realign();
     float dt = static_cast<float>(now - last_us_) * 1e-6f;

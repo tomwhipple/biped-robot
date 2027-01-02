@@ -82,13 +82,13 @@ def with_phase(env, obs):
 
 
 def episodes(opened, scene, seeds, column="fw",ramp=False, heading=0.0, chain=None, reference=True,
-             wrong_side=False, release=None, push=None, imu_dead=None):
+             wrong_side=False, release=None, push=None, imu_dead=None, imu_frozen=False):
     """[{seed, stood (the referee's verdict), state (the firmware's), up_s, limp_s (when the firmware gave
     up), off_max / off_s (until it stands: the largest angle to the recording, the longest time past the
     guard's 45 deg)}] of one scenario. column "py": the Python policy instead of the firmware, on the phase
     it was trained with; "referee": the same as eval_precision runs it, the newest frame's phase 0.
     release: every servo loses its torque at this second. push: the referee's random pushes, N.
-    imu_dead: the IMU stops answering at this second (SilActAdapter)."""
+    imu_dead: the IMU stops answering at this second; imu_frozen: it repeats its numbers instead (SilActAdapter)."""
     import numpy as np
     H, lib, ep, cfg, run_dir = opened
     if push:
@@ -105,7 +105,7 @@ def episodes(opened, scene, seeds, column="fw",ramp=False, heading=0.0, chain=No
             r = ep.run_one(env, pol, factory, seed, False, float(env._nominal_h), 1.0)
             out.append(dict(seed=seed, column=column, stood=bool(r["success"]), up_s=r["metrics"]["time_to_stand"]))
             continue
-        ad = H.SilActAdapter(lib, env, log=False, heading=heading, imu_dead=imu_dead)
+        ad = H.SilActAdapter(lib, env, log=False, heading=heading, imu_dead=imu_dead, imu_frozen=imu_frozen)
         if not reference:
             # what an image without the reference does: the action over the joints' whole range
             goals = lib.servo_goals
@@ -282,16 +282,18 @@ def test_torque_lost_early_is_stopped(profile, scene):
         assert not e["stood"] and e["state"] in states and 5.0 < e["limp_s"] < 11.0, r
 
 
-@pytest.mark.parametrize("dead", (-1.0, 5.0, 20.0))
+@pytest.mark.parametrize("dead, frozen", ((-1.0, False), (5.0, False), (20.0, False), (-1.0, True), (5.0, True)))
 @pytest.mark.parametrize("profile", PROFILES)
-def test_a_silent_imu_ends_it(profile, dead):
+def test_a_silent_imu_ends_it(profile, dead, frozen):
     """Before the arm: never a torque. During the get-up: limp on the first tick past 100 ms, whatever the
-    frozen attitude says."""
-    r = _child(profile, "--scenes", "recover_prone_fwd", "--seeds", "2", "--ramp", f"--imu-dead={dead}")
+    last attitude says; 20 ms later when the IMU does not fall silent but repeats its numbers."""
+    r = _child(profile, "--scenes", "recover_prone_fwd", "--seeds", "2", "--ramp", f"--imu-dead={dead}",
+               *["--imu-frozen"] * frozen)
     assert len(r) == 2, r
+    t = dead + 0.1 + 0.02 * frozen
     for e in r:
         assert not e["stood"] and e["state"] == "imu_lost", r
-        assert e["limp_s"] == 0.0 if dead < 0 else dead + 0.1 < e["limp_s"] <= dead + 0.1401, r
+        assert e["limp_s"] == 0.0 if dead < 0 else t < e["limp_s"] <= t + 0.0401, r
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -334,6 +336,7 @@ def main():
     ap.add_argument("--parity", action="store_true")
     ap.add_argument("--refusals", action="store_true")
     ap.add_argument("--imu-dead", type=float, default=None, help="the IMU stops answering at this second")
+    ap.add_argument("--imu-frozen", action="store_true", help="... or goes on answering with the same numbers")
     a =ap.parse_args()
     os.environ["BIMO_POLICY"] = os.environ["SIL_PROFILE"] = a.profile      # before the harness is imported
     opened = open_all(a.run)
@@ -346,7 +349,8 @@ def main():
             continue
         for column in a.column.split(","):
             r = episodes(opened, scene, [100 * i + 7 for i in range(a.seeds)], column, a.ramp, a.heading,
-                         a.servo_chain, not a.no_reference, a.wrong_side, a.release, a.push_force, a.imu_dead)
+                         a.servo_chain, not a.no_reference, a.wrong_side, a.release, a.push_force, a.imu_dead,
+                         a.imu_frozen)
             for e in r:
                 print("RESULT " + json.dumps(e), flush=True)
             print(f"{scene} {column}: {sum(e['stood'] for e in r)}/{len(r)}", flush=True)

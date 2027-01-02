@@ -77,9 +77,9 @@ class _Watched:
 
 
 def episodes(scene, seeds, column="fw", chain=None, ramp=False, heading_hold=False, start_hold=None,
-             reference=True, imu_dead=None):
+             reference=True, imu_dead=None, imu_frozen=False):
     """[{seed, ok (the referee's verdict), fell, ...}] of one scenario on one column. imu_dead: the IMU stops
-    answering at this second (SilActAdapter)."""
+    answering at this second; imu_frozen: it repeats its numbers instead (SilActAdapter)."""
     import numpy as np
     H, lib, ep, cfg, run_dir = open_all()
     secs, factory, _ = ep._registry()[scene]
@@ -94,7 +94,7 @@ def episodes(scene, seeds, column="fw", chain=None, ramp=False, heading_hold=Fal
     out = []
     for seed in seeds:
         if column == "fw":
-            ad = H.SilActAdapter(lib, env, log=False, imu_dead=imu_dead)
+            ad = H.SilActAdapter(lib, env, log=False, imu_dead=imu_dead, imu_frozen=imu_frozen)
             if not reference:
                 # what an image without the reference does: the action over the joints' whole range
                 goals = lib.servo_goals
@@ -211,15 +211,16 @@ def test_the_firmware_walks(scene):
     assert scene != "stand_10s" or all(e["ok"] for e in r), r
 
 
-@pytest.mark.parametrize("dead", (-1.0, 4.0))
-def test_a_silent_imu_ends_the_walk(dead):
-    """Before the arm: the first tick is limp. While walking: limp on the first tick past 100 ms. trip_t is
-    the end of that tick."""
-    r = _child("--scenes", "line_1m", "--seeds", "2", "--ramp", f"--imu-dead={dead}")
+@pytest.mark.parametrize("dead, frozen", ((-1.0, False), (4.0, False), (-1.0, True), (4.0, True)))
+def test_a_silent_imu_ends_the_walk(dead, frozen):
+    """Before the arm: the first tick is limp. While walking: limp on the first tick past 100 ms, 20 ms later
+    when the IMU does not fall silent but repeats its numbers. trip_t is the end of that tick."""
+    r = _child("--scenes", "line_1m", "--seeds", "2", "--ramp", f"--imu-dead={dead}", *["--imu-frozen"] * frozen)
     assert len(r) == 2, r
+    t = dead + 0.1 + 0.02 * frozen
     for e in r:
         assert e["state"] == "imu_lost" and not e["ok"], r
-        assert e["trip_t"] == 0.02 if dead < 0 else dead + 0.1 < e["trip_t"] <= dead + 0.1401, r
+        assert e["trip_t"] == 0.02 if dead < 0 else t < e["trip_t"] <= t + 0.0401, r
 
 
 def test_without_the_reference_it_does_not():
@@ -240,6 +241,7 @@ def main():
     ap.add_argument("--no-reference", action="store_true")
     ap.add_argument("--parity", action="store_true")
     ap.add_argument("--imu-dead", type=float, default=None)
+    ap.add_argument("--imu-frozen", action="store_true")
     a =ap.parse_args()
     if a.parity:
         print("RESULT " + json.dumps(parity()), flush=True)
@@ -247,7 +249,7 @@ def main():
     for scene in a.scenes.split(","):
         for column in a.column.split(","):
             r = episodes(scene, [100 * i + 7 for i in range(a.seeds)], column, a.servo_chain, a.ramp,
-                         a.heading_hold, a.start_hold, not a.no_reference, a.imu_dead)
+                         a.heading_hold, a.start_hold, not a.no_reference, a.imu_dead, a.imu_frozen)
             for e in r:
                 print("RESULT " + json.dumps(e), flush=True)
             print(f"{scene} {column} {a.servo_chain or 'off'}: {sum(e['ok'] for e in r)}/{len(r)} pass, "

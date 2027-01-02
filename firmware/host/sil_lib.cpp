@@ -589,6 +589,17 @@ void sil_reset(void) {
 
 void sil_set_imu_age(uint32_t ms) { g_imu_age_ms = ms; }
 
+void sil_set_imu_frozen(uint32_t ms) {
+    // the sampler's reads since the last new numbers (every 4 ms), through the driver's check
+    imu::FrozenCheck fc;
+    const float same[3] = {0.0f, 0.0f, 9.81f};
+    uint32_t last_ok = 0;
+    for (uint32_t t = 0; t <= ms; t += 4) {
+        if (!fc.update(same, same, 1000ull * t)) last_ok = t;
+    }
+    g_imu_age_ms = ms - last_ok;
+}
+
 int sil_set_attitude(const float* quat) {
     if (!quat) {
         setError("sil_set_attitude called with a null argument");

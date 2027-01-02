@@ -372,6 +372,40 @@ void testSilenceAfterAFallStopsTheAutohome() {
     CHECK_EQ(imu::steadySince(true, 0xFFFFFFF0u, 7u, 200u), 200u);
 }
 
+// An IMU that answers with the same numbers: the driver's check, the sampler's age and the armed loop, over
+// every phase of the three clocks. Seen within 140 ms of the last new numbers (+ one 4 ms read), never before 120.
+void testFrozenImuIsLost() {
+    for (const int stuck : {0, 1, 2}) {                      // the accelerometer, the gyro, both
+        for (uint32_t t0 = 1000; t0 < 1004; ++t0) {
+            for (uint32_t phase = 0; phase < kDt; ++phase) {
+                imu::FrozenCheck fc;
+                uint32_t last_ok = 0, ended = 0;
+                for (uint32_t t = 0; t < 1300 && !ended; ++t) {
+                    if (t % 4 == 0) {
+                        const float live = static_cast<float>(t / 4 % 3), dead = static_cast<float>(t0 / 4 % 3);
+                        const float a = t > t0 && stuck != 1 ? dead : live, g = t > t0 && stuck != 0 ? dead : live;
+                        const float acc[3] = {0.1f, a, 9.8f}, gyro[3] = {g, 0.0f, 0.0f};
+                        if (!fc.update(acc, gyro, 1000ull * t)) last_ok = t;
+                    }
+                    if (t % kDt == phase && imu::lost(true, t - last_ok)) ended = t;
+                }
+                CHECK(ended > t0 + 116 && ended <= t0 + 144);
+            }
+        }
+    }
+    // what a still robot does: the same numbers now and then, three samples running at most, or a slow part
+    imu::FrozenCheck fc;
+    const float g[3] = {0.0f, 0.0f, 0.0f};
+    for (uint32_t t = 0; t < 4000; t += 4) {
+        const float v = static_cast<float>(t / 20 % 2), gy[3] = {v, 0.0f, 0.0f}, a[3] = {0.0f, v, 9.8f};
+        CHECK(!fc.update(a, gy, 1000ull * t));               // new numbers every 20 ms only
+    }
+    // the first new numbers after a silence are good at once
+    const float a1[3] = {1.0f, 2.0f, 3.0f}, a2[3] = {1.0f, 2.0f, 3.1f}, g2[3] = {0.1f, 0.0f, 0.0f};
+    CHECK(!fc.update(a1, g, 5000000) && !fc.update(a2, g2, 9000000));
+    CHECK(!fc.update(a2, g2, 8999000));                      // a second reader's clock, a moment behind
+}
+
 void testCandidateMs() {
     Detector d;
     uint32_t now = 0;
@@ -399,6 +433,7 @@ int main() {
     testSilentImuEndsTheRunAndStartsNoHome();
     testSilenceAfterAFallStopsTheAutohome();
     testReseedOnlyAfterASeenSilence();
+    testFrozenImuIsLost();
     testCandidateMs();
     return testutil::report("fallguard");
 }

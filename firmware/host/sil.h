@@ -185,6 +185,9 @@ enum SilGetup {
 // Time since the IMU last answered, ms, for the ticks that follow (0 after sil_reset). The caller then
 // keeps giving the last attitude, up and gyro, as the robot's sampler does.
 void sil_set_imu_age(uint32_t ms);
+// The same for an IMU that answers with the same numbers since `ms` ago: the age follows from the driver's
+// check (imu::FrozenCheck).
+void sil_set_imu_frozen(uint32_t ms);
 int sil_set_attitude(const float* quat);
 void sil_set_getup(int on);
 int sil_set_getup_residual(float rad);

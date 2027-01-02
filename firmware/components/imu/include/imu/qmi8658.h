@@ -163,6 +163,9 @@ class Qmi8658Imu : public Imu {
 
     Fusion& fusion() { return fusion_; }
 
+    // The last read answered, with numbers that no longer change (imu.h FrozenCheck).
+    bool frozen() const { return frozen_.load(std::memory_order_relaxed); }
+
   private:
     StillBias* online_ = nullptr;
     const std::atomic<bool>* online_allow_ = nullptr;
@@ -188,6 +191,8 @@ class Qmi8658Imu : public Imu {
     float accel_scale_ = 0.0f;   // LSB -> m/s^2
     float gyro_scale_ = 0.0f;    // LSB -> rad/s
     uint64_t last_us_ = 0;
+    FrozenCheck frozen_check_;
+    std::atomic<bool> frozen_{false};
 };
 
 }  // namespace imu
