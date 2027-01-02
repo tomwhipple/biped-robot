@@ -71,7 +71,11 @@ C/C++ pushes only:
 - **esp32-build** — `idf.py build` of the project in `firmware/` (the TARGET
   link; no flashing), and again with the power-lite and the
   leg-odometry build options (`make firmware-powerlite`, `make
-  firmware-legodom`), so an image nobody flashes yet cannot rot.
+  firmware-legodom`), so an image nobody flashes yet cannot rot, and with the
+  get-up profile and power lite (`make firmware-v6arkneel-powerlite`), the
+  first get-up the robot gets; no profile leaves less static RAM. Every one fails when it leaves less than
+  8 KB of static DRAM or IRAM (`tools/fw_ram.py`, `FW_RAM_FLOOR` in
+  `mk/firmware.mk`).
   Detection: `idf.py` on PATH, else `$IDF_PATH/export.sh`,
   else `~/.espressif/frameworks/esp-idf-v5.4`. Blocks the push when no
   toolchain is found unless `SKIP_ESP32=1` is set.

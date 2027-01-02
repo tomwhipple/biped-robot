@@ -1081,6 +1081,7 @@ void testGetup() {
         CHECK_EQ(sil_tick(&in, &out), 0);              // no reference: nothing changes
         sil_getup_state(st);
         CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_IDLE);
+        CHECK(sil_set_getup_residual(0.1f) != 0);
         sil_set_shaper(obs::kShaperPoleHz);
         return;
     }
@@ -1122,6 +1123,23 @@ void testGetup() {
     }
     sil_getup_state(st);
     CHECK_EQ(static_cast<int>(st[0]), SIL_GETUP_REFUSED);
+
+    // another run's residual on the same recording, and the compiled one back after sil_init
+    CHECK(sil_set_getup_residual(0.0f) != 0);
+    CHECK(sil_set_getup_residual(NAN) != 0);
+    const float other = 0.5f * r.residual;
+    for (const float residual : {other, r.residual}) {
+        if (residual == other) CHECK_EQ(sil_set_getup_residual(other), 0);
+        else CHECK_EQ(sil_init(nullptr, nom.c_str(), 0.0f), 0);
+        sil_set_shaper(0.0f);
+        CHECK_EQ(sil_set_attitude(back), 0);
+        CHECK_EQ(sil_tick(&in, &out), 0);
+        for (int j = 0; j < obs::kNumJoints; ++j) {
+            const float act = fminf(fmaxf(out.action[j], -1.0f), 1.0f);
+            const float want = fminf(fmaxf(r.q[j] + residual * act, obs::kJointLo[j]), obs::kJointHi[j]);
+            CHECK_EQ(out.goal_ticks[slotOf(j)], obs::angleToSteps(j, want, cal));
+        }
+    }
     sil_set_shaper(obs::kShaperPoleHz);
 }
 

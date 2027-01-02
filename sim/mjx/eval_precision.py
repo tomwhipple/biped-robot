@@ -530,12 +530,25 @@ def _run(cmd, what, cwd=None, env=None):
     return p.stdout or ""
 
 
-def sil_profile_for(xml):
+def sil_rise_ref(spec_h):
+    """(recording, residual) of the get-up reference a set's headers carry (gen_obs_spec.write_rise_ref):
+    the .npz's name and rad per unit action; (None, 0.0) for a set without one."""
+    if "#define OBS_RISE_REF" not in open(spec_h).read():
+        return None, 0.0
+    text = open(os.path.join(os.path.dirname(spec_h), "rise_ref.h")).read()
+    return (re.search(r"\(sim/([^)]+)\)", text).group(1),
+            float(re.search(r"kRiseResidual = ([^;f]+)f;", text).group(1)))
+
+
+def sil_profile_for(xml, cfg=None):
     """The policy profile whose compiled spec is this plant's
     (tools/policy_profile.py): None for the deployed set, else a profile of
     firmware/deployed/policies.txt. Chosen by the spec's kPlantXml, and
     exported as $BIMO_POLICY so sim/sil/harness.py sizes its ABI from that
-    spec -- which is why this runs BEFORE the harness is first imported."""
+    spec -- which is why this runs BEFORE the harness is first imported.
+    cfg (the run's config.json): of several profiles on the plant, the one that
+    plays the recorded get-up this run corrects; the first one if none does
+    (sil_check_spec then refuses the run)."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import policy_profile
     # The specs are generated into build/policy/ from the committed inputs
@@ -571,6 +584,9 @@ def sil_profile_for(xml):
             raise SystemExit(f"[sil] SIL_PROFILE={want} is not a profile for "
                              f"plant {plant} (those are {found})")
         found = [want]
+    if cfg and float(cfg.get("rise_ref_residual") or 0.0) > 0.0:
+        npz = os.path.basename(cfg.get("rise_ref_npz") or "")
+        found.sort(key=lambda p: sil_rise_ref(policy_profile.files(p)["spec_h"])[0] != npz)   # stable
     prof = found[0]
     loaded = sys.modules.get("harness")
     if loaded is not None and getattr(loaded, "POLICY_PROFILE", None) != prof:
@@ -585,14 +601,25 @@ def sil_profile_for(xml):
     return prof
 
 
-def sil_check_spec(H, env):
+def sil_check_spec(H, env, lib=None):
     """The compiled spec must be the scored run's observation and action
     layout: one library serves every run on its plant, so a run trained with
     another joint table or obs layout would be graded through the wrong
-    firmware. Dims and joints are fatal; ranges and clock settings warn."""
+    firmware. Dims and joints are fatal; ranges and clock settings warn.
+    lib (sil_setup's): what is checked is what the loaded library plays, and
+    it must have been built from the headers read here."""
     sp = H.SPEC
     nj = int(env._nq_act)
     hard = []
+    ref, residual = sil_rise_ref(H.SPEC_H)
+    if lib is not None:
+        built = json.loads(lib.spec_string())
+        header = re.search(r'kRunName\s*=\s*"([^"]+)"', open(H.SPEC_H).read()).group(1)
+        if built["run"] != header or bool(built.get("getup")) != (ref is not None):
+            raise SystemExit(f"[sil] {lib.path} was built for {built['run']}, but the profile now holds {header}: "
+                             "`make -C firmware/host sil POLICY=<profile>`")
+        if lib.getup:
+            residual = float(lib.getup["residual"])      # sil_setup gave it the run's
     if list(sp.joint_names) != list(env._act_names):
         hard.append(f"joints {list(sp.joint_names)} vs run {env._act_names}")
     for what, got, want in (("frame", sp.frame_dim, env.obs_frame),
@@ -618,15 +645,14 @@ def sil_check_spec(H, env):
         m = re.search(key + r"\s*=\s*(true|false)", txt)
         if m and (m.group(1) == "true") != bool(getattr(env, attr, False)):
             soft.append(key)
-    # a residual on a recorded get-up is the run's own: the library must play that reference
-    rise = os.path.join(os.path.dirname(H.SPEC_H), "rise_ref.h")
+    # a run that corrects a recorded get-up is graded only on firmware that plays that recording, with the
+    # run's residual, under the hold contract
     want = float(getattr(env, "rise_ref_residual", 0.0) or 0.0)
-    text = open(rise).read() if "#define OBS_RISE_REF" in txt else ""
-    m = re.search(r"kRiseResidual = ([^;f]+)f;", text)
-    got = float(m.group(1)) if m else 0.0
-    if abs(got - want) > 1e-6 or (want and f"(sim/{os.path.basename(env.rise_ref_npz)})" not in text):
-        raise SystemExit(f"[sil] the compiled policy plays a get-up reference with residual {got:g} rad, "
-                         f"this run {want:g} rad ({env.rise_ref_npz}): deploy the run to a profile first")
+    npz = os.path.basename(env.rise_ref_npz) if want else None
+    if abs(residual - want) > 1e-6 or ref != npz or (want and not env.rise_ref_hold):
+        raise SystemExit(f"[sil] the compiled policy plays the get-up reference {ref} with residual {residual:g} rad, "
+                         f"this run {npz} with {want:g} rad{'' if not want or env.rise_ref_hold else ', not held'}: "
+                         "deploy the run to a profile first")
     # so is a residual on the walking reference (walkref/deployed.h has checked its numbers)
     if ("#define OBS_WALK_REF" in txt) != (float(getattr(env, "walk_ref_residual", 0.0) or 0.0) > 0.0):
         raise SystemExit("[sil] one of the compiled policy and this run corrects the walking reference and "
@@ -668,7 +694,9 @@ def sil_setup(run_name, run_dir, verbose=True, profile=None):
         raise SystemExit(f"[sil] harness profile {H.POLICY_PROFILE!r} but "
                          f"the run needs {profile!r}")
     lib_path = H.find_lib()
-    if lib_path is None:
+    # older than the profile's headers: built for the run this profile held before the last `make deploy`
+    if lib_path is None or ("SIL_LIB" not in os.environ
+                            and os.path.getmtime(lib_path) < os.path.getmtime(H.SPEC_H)):
         _run(["make", "-C", os.path.join(ROOT, "firmware", "host"), "sil"]
              + ([f"POLICY={profile}"] if profile else []),
              "building libctrl_sil")
@@ -719,12 +747,23 @@ def sil_setup(run_name, run_dir, verbose=True, profile=None):
     pole = sil_shaper_hz(cfg)
     if pole:
         lib.set_shaper(pole)
+    # likewise the residual of a get-up around the recording this library plays: students of one recording
+    # share a profile and differ in weights and residual. sil_check_spec refuses another recording.
+    residual = float(cfg.get("rise_ref_residual") or 0.0)
+    compiled = sil_rise_ref(H.SPEC_H)
+    if (lib.getup and residual > 0.0 and compiled[0] == os.path.basename(cfg.get("rise_ref_npz") or "")
+            and abs(lib.getup["residual"] - residual) > 1e-6):
+        lib.set_getup_residual(residual)
+        if verbose:
+            print(f"[sil] residual {residual:g} rad, the run's; the image of profile {profile} has {compiled[1]:g}")
     info = dict(lib=os.path.relpath(lib_path, ROOT),
                 weights=os.path.relpath(weights, ROOT),
                 cal=os.path.relpath(cal_path, ROOT),
                 gait_hz=lib.gait_hz, spec=lib.spec_string(),
                 in_order=lib.in_order, out_order=lib.out_order,
                 vel_sign_magnitude=bool(lib.vel_sign_magnitude))
+    if lib.getup:
+        info["getup"] = dict(reference=compiled[0], residual=lib.getup["residual"], residual_compiled=compiled[1])
     if verbose:
         print(f"[sil] lib {info['lib']}  weights {info['weights']}  "
               f"cal {info['cal']}")
@@ -3160,7 +3199,8 @@ def main():
                         "sim/walk_ref_v6ar_v5.npz; 'analytic6' = v6, sim/walk_ref_v6ar_v6.npz; 'analytic7' = v7, "
                         "sim/walk_ref_v6ar_v7.npz; 'analytic8' = v8, sim/walk_ref_v6ar_v8.npz, and 'analytic9' = v9, "
                         "sim/walk_ref_v6ar_v9.npz, with the range sensor at "
-                        "its defaults when the run has none; or an "
+                        "its defaults when the run has none; 'analytic10' = v10, sim/walk_ref_v6ar_v10.npz; 'analytic11' = v11 "
+                        "(the range sensor as for v9), sim/walk_ref_v6ar_v11.npz; or an "
                         "npz), the residual map on (the run's walk_ref_residual, else 0.15), every "
                         "action 0 -- the analytic gait open loop through the deploy chain. The "
                         "baseline a --walk-ref residual run must beat. Writes "
@@ -3299,7 +3339,7 @@ def main():
     names = [n for n in names if n not in not_applicable]
     for n, why in not_applicable.items():
         print(f"[n/a on the robot plant] {n}: {why}")
-    sil_prof = sil_profile_for(xml) if args.sil else None
+    sil_prof = sil_profile_for(xml, cfg) if args.sil else None
 
     # one env per distinct (episode length, scenario override) pair
     env_cache = {}
@@ -3329,7 +3369,7 @@ def main():
     if args.sil:
         H, sil_lib, sil_info = sil_setup(args.run_name, run_dir,
                                          profile=sil_prof)
-        sil_check_spec(H, get_env(12.0))
+        sil_check_spec(H, get_env(12.0), sil_lib)
         act = None
 
         def act_for(env):
@@ -3553,6 +3593,11 @@ def main():
                      f"`{sil_info['weights']}`, calibration "
                      f"`{sil_info['cal']}`, gait clock "
                      f"{sil_info['gait_hz']:.2f} Hz. See docs/sil-harness.md._")
+        g = sil_info.get("getup")
+        if g:
+            lines.append(f"_The firmware plays `{g['reference']}` with residual {g['residual']:g} rad"
+                         + ("" if abs(g["residual"] - g["residual_compiled"]) < 1e-6 else
+                            f" (this run's; the profile's image has {g['residual_compiled']:g})") + "._")
     lines.append("")
     lines.append(f"| {'scenario':14s} | pass | {'headline':18s} | wobble | watts | swings >= 3 cm / median peak cm |")
     lines.append(f"|{'-'*16}|------|{'-'*20}|--------|-------|---------------------------------|")

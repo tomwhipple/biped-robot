@@ -14,7 +14,8 @@ The daemon that runs here, the control board's single commander and the biped on
 | `board-journal.sh` | the journal on the SD card across power cycles (`/etc/systemd/journald.conf.d/50-biped.conf`: at most 200M, 1G kept free, one month, synced every 30 s) | the robot is switched off at its battery without a shutdown; the default journal is in memory and is gone at the next boot |
 | `board-time.sh` | the clock from the lab server (`timesyncd-lab.conf` as `/etc/systemd/timesyncd.conf.d/50-lab.conf`) | every lab machine takes its time from mira. Installed only when systemd-timesyncd is the Pi's NTP client and the lab server answers an SNTP query with synchronised time |
 | `board-buslibs.sh` | `libprotobuf32t64` (apt) and `libzenohc` 1.10.2 from a reviewed `.deb` | the robot's daemon needs both. The `.deb`'s sha256 must equal the pin in `zenoh-lib.pins` before `dpkg -i`, and `/usr/lib/libzenohc.so` must then be the pinned file (16792256 bytes, the one the rover's cross-build links against). Refuses while the `.deb` pin is the placeholder. Never downloads |
-| `setup.sh` | runs the four in this order, goes on past a failure, prints one summary line each, exits 1 if any did not finish set up | refuses (exit 66) on a machine that is not a Raspberry Pi |
+| `board-wifi.sh` | nothing: it only checks that the Wi-Fi profile is a NetworkManager keyfile on the card (root's, 0600) that connects by itself, that none comes from netplan or is in use from memory only, that no netplan file or keyfile is empty, and that cloud-init writes no network config | NetworkManager rewrites its netplan file at every start, and a power cut during that write empties it: the Pi then never joins the network again ([below](#the-wi-fi-profile)) |
+| `setup.sh` | runs the five in this order, goes on past a failure, prints one summary line each, exits 1 if any did not finish set up | refuses (exit 66) on a machine that is not a Raspberry Pi |
 
 Before `board-uart.sh` first changes `cmdline.txt` or `config.txt` it keeps the original beside it as
 `cmdline.txt.pre-board-uart` and `config.txt.pre-board-uart` (once, never overwritten). If the Pi does not
@@ -26,14 +27,30 @@ libzenohc is checked right after `dpkg -i` (status, version, architecture, `dpkg
 owner) and purged again if any check fails; it is then held with `apt-mark` and every later run re-checks it.
 libprotobuf32t64 is installed only after `apt-get -s` shows that one package and nothing else.
 
+## The Wi-Fi profile
+
+The Pi's Wi-Fi is a NetworkManager keyfile, `/etc/NetworkManager/system-connections/<ssid>.nmconnection`
+(root, 0600), which is written only when the profile changes. Raspberry Pi OS's own arrangement, a netplan
+file that NetworkManager rewrites at every start, does not survive a robot that is switched off at its
+battery: a power cut before the write reaches the card leaves the file at 0 bytes, and with it goes the
+only Wi-Fi profile (tomwhipple/biped-robot#87). `/etc/cloud/cloud.cfg.d/99-robot-no-network-config.cfg`
+(`network: {config: disabled}`) keeps cloud-init from writing a netplan file again.
+
+**Who owns the fix:** Tom's Ansible play `robot-pi.yml` (`~/ansible` on his machine, not in this repo). It
+makes the keyfile, moves the netplan files away and turns cloud-init's network config off. `make pi-setup`
+and `make pi-check` only check (`board-wifi.sh`) and say what is wrong; they never open a netplan file or a
+keyfile, so they cannot print the password, and cannot see a keyfile whose size is right and whose content is
+not (the script's header lists what it cannot tell). When the check fails, run the play while the Pi is still on the
+network. A Pi that no longer joins it needs the same three changes made on its SD card in another machine.
+
 ## Make targets (`mk/pi.mk`)
 
 - `make pi-sync` copies `pi/` to `~/$(PI_DIR)/pi` on `$(PI_HOST)` by checksum.
 - `make pi-setup` syncs, then runs `pi/setup.sh` there. `ZENOH_DEB=<path>` copies that `.deb` over first and
   hands it to `board-buslibs.sh`.
 - `make pi-check` runs each script's `--check` by piping it over ssh; nothing on the Pi changes. It ends
-  with one summary line (`pi-check: uart ok, journal ok, time NOT set up, buslibs ok`) and exits 1 if any item
-  is not set up. The time item stays "NOT set up" until the lab server answers with synchronised time
+  with one summary line (`pi-check: uart ok, journal ok, time NOT set up, buslibs ok, wifi ok`) and exits 1 if
+  any item is not set up. The time item stays "NOT set up" until the lab server answers with synchronised time
   (tomwhipple/robo-control#44); `make pi-setup` then installs the drop-in, and until then the Pi's clock follows
   Debian's NTP servers, which the report says.
 
@@ -99,6 +116,7 @@ bipedd becomes that board's only commander) and `sudo systemctl restart bipedd`.
 | `board-journal.sh` | drop-in installed and `/var/log/journal` exists | otherwise | | | 64 |
 | `board-time.sh` | drop-in installed and matching | not installed, or it did not take | systemd-timesyncd is not the NTP client; nothing changed | the lab server does not answer with synchronised time; nothing changed (set-up mode) | 64 |
 | `board-buslibs.sh` | both libraries installed, libzenohc matches its pin | missing or wrong: no `.deb` given, wrong `.deb` hash, installed file not the pinned one | | refused: the `.deb` pin is the placeholder | 64 |
+| `board-wifi.sh` | the Wi-Fi profile survives a power cut | it may not, or that cannot be told; nothing is changed | | | 64 |
 | `setup.sh` | every script exited 0 | at least one did not | | | 64 bad argument, 66 not a Raspberry Pi |
 | `deploy.sh` | installed and running (`--check`: nothing to do) | refused, failed (the previous program put back), or (`--check`) something to do | | | 64 |
 | `deployed.sh` | the Pi runs this checkout's build | it does not (the last line says why) | | | |
@@ -106,7 +124,7 @@ bipedd becomes that board's only commander) and `sudo systemctl restart bipedd`.
 ## Tests
 
 `tests/test_pi_setup.py` runs every script against scratch files with recording stubs for `sudo`,
-`systemctl`, `apt-get`, `dpkg` and the SNTP probe; it needs no Pi, root or network. The scripts read test-only
+`systemctl`, `apt-get`, `dpkg`, `nmcli` and the SNTP probe; it needs no Pi, root or network. The scripts read test-only
 environment variables (`BOARD_UART_CMDLINE`, `BOARD_TIME_PROBE`, ...) that redirect their paths; each script's
 header lists its own.
 

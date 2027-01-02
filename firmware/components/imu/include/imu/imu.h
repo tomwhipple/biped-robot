@@ -57,6 +57,72 @@ struct Sample {
     float quat[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// Has the IMU stopped answering? The sampler keeps handing out its last good sample, `valid` and all, so
+// only the time since the last good read says so. That time is the sampler's (main/imu_sampler.h), not
+// `t_us`: the stub reports no time but answers every read, so it is never lost.
+// 100 ms is 25 reads missed in a row. Over the robot's 71 096 recorded armed ticks the oldest sample
+// taken was 5.2 ms old (#461, docs/firmware-design.md "Fall guard").
+constexpr uint32_t kLostMs = 100;
+constexpr bool lost(bool valid, uint32_t age_ms) { return !valid || age_ms > kLostMs; }
+// Does a good read after `silent_us` without one start again from gravity (Qmi8658Imu::read)? Only after a
+// silence the armed loop has certainly seen and ended the run on. The loop looks once per 20 ms tick, so a
+// gap just over kLostMs can pass between two looks (one I2C read that times out takes 100 ms): there the
+// old attitude carries on, nearly right, and a fresh one would turn the heading under a running policy.
+constexpr uint32_t kReseedMs = kLostMs + 50;
+// A last read at or after `now_us` is no silence: the bench's `imu` and the sampler both read, and one may
+// finish between the other's look at the clock and this.
+constexpr bool reseed(uint64_t now_us, uint64_t last_us) {
+    return now_us > last_us && now_us - last_us > kReseedMs * 1000ull;
+}
+// Benched in a hold, no policy runs on the attitude, and letting go drops a robot that stands: one read that
+// times out must not do it.
+constexpr bool lostInHold(bool valid, uint32_t age_ms) { return !valid || age_ms > kReseedMs; }
+// Is its attitude good enough to arm on, or to home by itself on? Only once it has answered without a
+// break for a second: the filter starts afresh after one (Qmi8658Imu::read).
+constexpr uint32_t kSteadyMs = 1000;
+constexpr bool steady(bool valid, uint32_t age_ms, uint32_t steady_ms) {
+    return !lost(valid, age_ms) && steady_ms >= kSteadyMs;
+}
+// When the unbroken run of answers began that a good read at `now` belongs to: `since`, or now if this is
+// the first read or the one before it is too old. ms, wrap-safe.
+constexpr uint32_t steadySince(bool have, uint32_t last_ok, uint32_t since, uint32_t now) {
+    return lost(have, now - last_ok) ? now : since;
+}
+
+// May a policy be armed on this IMU? The gate `run` and a wireless ARM both pass (main/cli.cpp armRefused).
+enum class ArmCheck : uint8_t {
+    kOk = 0,
+    kStub,        // no IMU answered at boot: the stub reads level whatever the robot does
+    kNoSample,    // a real one, no sample yet
+    kSilent,      // lost()
+    kJustBack,    // not steady() yet
+};
+// stub_forced (`run stub force`) lets the stub through, and nothing else.
+constexpr ArmCheck armCheck(bool stub, bool stub_forced, bool have, uint32_t age_ms, uint32_t steady_ms) {
+    if (stub && !stub_forced) return ArmCheck::kStub;
+    if (!have) return ArmCheck::kNoSample;
+    if (lost(have, age_ms)) return ArmCheck::kSilent;
+    return steady(have, age_ms, steady_ms) ? ArmCheck::kOk : ArmCheck::kJustBack;
+}
+
+// Does the part still measure? One that hangs, or falls back to its reset state, goes on answering with the
+// same counts. Fed every reading as it comes off the part, before bias, mount and filter (Qmi8658Imu::read).
+// Frozen: the accelerometer's or the gyro's three values all unchanged for over kFrozenMs. Such a read counts
+// as no answer, so lost() follows kLostMs later: 120 ms after the last new numbers.
+// A still robot's numbers do repeat by chance: one pair of recorded samples in 4000, and at most three samples
+// running, in 26 million (#461, docs/firmware-design.md "Silent IMU").
+// By time, not by reads: `imu` on the bench reads the part faster than it measures.
+class FrozenCheck {
+  public:
+    static constexpr uint32_t kFrozenMs = 20;      // 5 of the sampler's reads
+    bool update(const float accel[3], const float gyro[3], uint64_t now_us);
+
+  private:
+    bool have_ = false;
+    float last_[2][3] = {};
+    uint64_t changed_us_[2] = {};
+};
+
 // Unit quaternion (w, x, y, z) describing how the sensor is mounted relative
 // to the robot body frame (+x forward, +z up).
 struct Mount {

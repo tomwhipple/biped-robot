@@ -35,17 +35,15 @@ A harmless `EGLError` traceback may print at exit. Check that `nvidia-smi
   (the robot, from `make assembly`) and the per-part STEPs beside it (from
   `make cad`; [cad/README.md](../cad/README.md)).
 
-The fly-in is a feasibility check that builds the robot in place, bottom-up.
-It is not the bench order; the figures and this text are. The differences:
+The fly-in is a feasibility check that builds the robot in place. Its torso
+goes together in the order of §7's table, with the hip stack (§7f–7g) and the
+legs after the bearing housing. The figures and this text are the bench guide;
+where the strip differs:
 
-- **Legs and hip stack:** the strip builds each leg up from the foot under the
-  pelvis; on the bench the leg is a subassembly offered up onto the hip-roll
-  servo (§8).
-- **Hip-roll servo:** the strip brings it in from the front; on the bench it
-  goes up into its bay from below (§7g).
-- **Hip-yaw bearings:** the strip lowers the housing and bearings onto the
-  carriers' hubs; on the bench the housing goes up under the yaw cells first,
-  and each carrier goes up through its bearing (§7e–7f).
+- **Legs:** the strip builds each leg up from the foot under its hip-roll
+  servo; on the bench the leg is a subassembly offered up onto that servo (§8).
+- **Protection board:** the strip brings it in already on the carrier, with
+  power lite (§9b).
 - **Neck:** the strip lowers the girdle with its floor, then drops the neck
   servo in; on the bench the servo is screwed to the floor before the girdle
   goes on (§11a).

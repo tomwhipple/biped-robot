@@ -19,6 +19,7 @@
 #include "beacon_stream.hpp"
 #include "cli_rules.hpp"
 #include "linkproto/protocol.h"
+#include "udp_socket.hpp"
 
 namespace bipedd {
 
@@ -322,7 +323,7 @@ std::unique_ptr<Transport> openSerial(const std::string& path, std::function<voi
 
 std::unique_ptr<Transport> openUdp(const std::string& host, uint16_t port, uint16_t tlm_port,
                                    std::string& err) {
-    const int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    const int fd = openUdpSocket();
     if (fd < 0) {
         err = std::string("socket: ") + std::strerror(errno);
         return nullptr;

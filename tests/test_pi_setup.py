@@ -1,6 +1,6 @@
-"""pi/: the biped Pi's set-up scripts (header UART, journal, clock, bus libraries) and pi/setup.sh,
-run as they are against scratch files in tmp_path, with recording stubs on PATH for sudo, systemctl,
-journalctl, apt-get, dpkg, dpkg-query, timedatectl, id and the SNTP probe. Nothing here needs root, a
+"""pi/: the biped Pi's set-up scripts (header UART, journal, clock, bus libraries), its Wi-Fi check and
+pi/setup.sh, run as they are against scratch files in tmp_path, with recording stubs on PATH for sudo,
+systemctl, journalctl, apt-get, dpkg, dpkg-query, timedatectl, id, nmcli and the SNTP probe. Nothing here needs root, a
 Pi or the network, and nothing touches the machine's own /boot, /etc or /usr.
 
 Run:  .venv/bin/python -m pytest tests/test_pi_setup.py -n 4 -q
@@ -157,13 +157,46 @@ if [ "$*" = "-nG robot" ]; then
 fi
 exec /usr/bin/id "$@"
 ''',
+    # NetworkManager's side: $STATE/nmcli has the profiles, UUID:TYPE:FILENAME a line, $STATE/inactive the UUIDs
+    # not in use; autoconnect and the Wi-Fi mode are what the scratch keyfile says.
+    "nmcli": r'''printf '%s\n' "nmcli $*" >> "$CALLS"
+[ -e "$STATE/nmcli" ] || exit 8
+case "$*" in
+  "-e no -g UUID,TYPE,AUTOCONNECT,ACTIVE,FILENAME connection show")
+    while IFS=: read -r u t f; do
+      [ -n "$u" ] || continue
+      auto=yes; active=yes
+      if grep -qs '^autoconnect=false' "$BOARD_WIFI_ROOT$f"; then auto=no; fi
+      if grep -qsx "$u" "$STATE/inactive"; then active=no; fi
+      printf '%s:%s:%s:%s:%s\n' "$u" "$t" "$auto" "$active" "$f"
+    done < "$STATE/nmcli" ;;
+  "-e no -g 802-11-wireless.mode connection show uuid "*)
+    for u; do :; done
+    f=$(sed -n "s/^$u:[^:]*://p" "$STATE/nmcli")
+    mode=$(sed -n 's/^mode=//p' "$BOARD_WIFI_ROOT$f" 2>/dev/null)
+    echo "${mode:-infrastructure}" ;;
+  *) echo "nmcli stub: $*" >&2; exit 2 ;;
+esac
+''',
     "probe": 'echo "probe $*" >> "$CALLS"\nexit "${STUB_PROBE_RC:-0}"\n',
 }
 
 # Calls that read and never change anything.
 READONLY = ("systemctl is-enabled", "systemctl is-active", "journalctl --disk-usage",
             "journalctl --list-boots", "dpkg-query", "timedatectl", "id ", "apt-get -s", "apt-mark showhold",
-            "dpkg -V")
+            "dpkg -V", "nmcli -e no -g UUID,TYPE,AUTOCONNECT,ACTIVE,FILENAME connection show",
+            "nmcli -e no -g 802-11-wireless.mode connection show uuid ")
+
+# The Wi-Fi as Tom's play leaves it: a keyfile, and cloud-init's network config off. PSK must never be printed.
+PSK = "correct-horse-battery-staple"
+KEYS = "/etc/NetworkManager/system-connections"
+RUN_KEYS = "/run/NetworkManager/system-connections"
+WIFI_UUID = "56ded3d3-0000-4000-8000-000000000001"
+ETH_PROFILE = f"75a1216a-0000-4000-8000-000000000002:802-3-ethernet:{RUN_KEYS}/Wired connection 1.nmconnection\n"
+WIFI_PROFILE = f"{WIFI_UUID}:802-11-wireless:{KEYS}/lab.nmconnection\n"
+NETPLAN_PROFILE = f"{WIFI_UUID}:802-11-wireless:{RUN_KEYS}/netplan-NM-{WIFI_UUID}-lab.nmconnection\n"
+NETPLAN_YAML = f"network:\n  wifis:\n    wlan0:\n      access-points:\n        lab: {{auth: {{password: {PSK}}}}}\n"
+CLOUD_OFF = "99-robot-no-network-config.cfg"
 
 DEB_BYTES = b"a stand-in for the reviewed zenoh .deb\n"
 LIB_BYTES = b"a stand-in for libzenohc.so\n"
@@ -225,6 +258,10 @@ class Box:
         self.payload.write_bytes(LIB_BYTES)
         self.model.write_bytes(b"Raspberry Pi 4 Model B Rev 1.5\0")
         self.write_pins()
+        self.put(f"{KEYS}/lab.nmconnection", f"[connection]\nid=lab\n[wifi-security]\npsk={PSK}\n", 0o600)
+        self.put("/etc/cloud/cloud.cfg", "# network: {config: disabled} is not said here\nusers:\n  - default\n")
+        self.put(f"/etc/cloud/cloud.cfg.d/{CLOUD_OFF}", "network: {config: disabled}\n")
+        self.profiles(ETH_PROFILE + WIFI_PROFILE)
         self.enable("systemd-timesyncd")
         self.env = clean_env(
             PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}",
@@ -245,6 +282,8 @@ class Box:
             STUB_PAYLOAD=str(self.payload),
             BOARD_BUSLIBS_OWNER=f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}",
             SETUP_MODEL_FILE=str(self.model),
+            BOARD_WIFI_ROOT=str(self.root),
+            BOARD_WIFI_UID=str(os.getuid()),
             STUB_ROBOT_GROUPS=f"robot {self.group} video",
         )
         self.env.pop("ZENOH_DEB", None)
@@ -253,6 +292,21 @@ class Box:
         deb_sha = deb_sha or sha(DEB_BYTES)
         self.pins.write_text(
             f"# test pins\ndeb  {deb_sha}  {DEB_NAME}\nlib  {len(lib_bytes)}  {sha(lib_bytes)}  usr/lib/libzenohc.so\n")
+
+    def put(self, path, text, mode=0o644):
+        """A file of the scratch Pi, by its path on the Pi."""
+        p = self.root / path.lstrip("/")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        p.chmod(mode)
+        return p
+
+    def profiles(self, lines, inactive=()):
+        """The profiles NetworkManager has, UUID:TYPE:FILENAME a line, and the UUIDs of those not in use;
+        None: NetworkManager is not running."""
+        (self.stub / "state/inactive").write_text("".join(u + "\n" for u in inactive))
+        f = self.stub / "state/nmcli"
+        f.unlink(missing_ok=True) if lines is None else f.write_text(lines)
 
     def enable(self, unit, word="enabled"):
         (self.stub / "state/enabled" / unit).write_text(word + "\n")
@@ -310,7 +364,7 @@ def text(r):
 
 # ---------------------------------------------------------------------------- every script
 
-ALL = ["board-uart.sh", "board-journal.sh", "board-time.sh", "board-buslibs.sh", "setup.sh"]
+ALL = ["board-uart.sh", "board-journal.sh", "board-time.sh", "board-buslibs.sh", "board-wifi.sh", "setup.sh"]
 
 
 @pytest.mark.parametrize("script", ALL)
@@ -1036,11 +1090,11 @@ def test_make_pi_check_ends_with_a_summary_line(box):
     fake.chmod(0o755)
     r = run_make("-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip().splitlines()[-1] == "pi-check: uart ok, journal ok, time ok, buslibs ok"
+    assert r.stdout.strip().splitlines()[-1] == "pi-check: uart ok, journal ok, time ok, buslibs ok, wifi ok"
     r = run_make("-s", "-f", "mk/pi.mk", "pi-check", f"PI_SSH={fake}", FAKE_RC="1")
     assert r.returncode != 0
     assert r.stdout.strip().splitlines()[-1] == ("pi-check: uart NOT set up, journal NOT set up, "
-                                                 "time NOT set up, buslibs NOT set up")
+                                                 "time NOT set up, buslibs NOT set up, wifi NOT set up")
 
 
 def test_buslibs_script_and_pins_file_carry_the_same_library_pin():
@@ -1072,13 +1126,286 @@ def test_buslibs_never_downloads():
         assert word not in code
 
 
+# ---------------------------------------------------------------------------- board-wifi.sh
+
+def wifi(box, *args):
+    """board-wifi.sh, which never changes a file, calls sudo or prints the password. Its faults are returned too."""
+    before = box.snap()
+    r = box.run("board-wifi.sh", *args)
+    assert PSK not in text(r) and "psk" not in text(r).lower()
+    assert box.snap() == before
+    box.assert_readonly()
+    box.assert_no_leftovers()
+    faults = [l for l in r.stdout.splitlines() if l.startswith("board-wifi: FAULT: ")]
+    assert r.returncode == (1 if faults else 0), text(r)
+    todo = [l for l in r.stdout.splitlines() if "what to do" in l]
+    assert len(todo) == (1 if faults else 0)
+    if faults:
+        assert "robot-pi.yml" in todo[0] and KEYS in todo[0] and "pi/README.md" in todo[0]
+    return r, faults
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)])
+def test_wifi_from_a_keyfile_passes(box, args):
+    r, faults = wifi(box, *args)
+    assert not faults
+    assert f"Wi-Fi profile from the keyfile {KEYS}/lab.nmconnection" in r.stdout
+    assert f"cloud-init writes no network config (/etc/cloud/cloud.cfg.d/{CLOUD_OFF})" in r.stdout
+
+
+def test_wifi_from_netplan_is_a_fault(box):
+    """A Pi as Raspberry Pi OS sets it up, before any power cut: it works, and the check fails."""
+    box.put(f"/etc/netplan/90-NM-{WIFI_UUID}.yaml", NETPLAN_YAML, 0o600)
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").unlink()
+    box.profiles(ETH_PROFILE + NETPLAN_PROFILE)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2
+    assert "comes from netplan" in faults[0] and f"netplan-NM-{WIFI_UUID}-lab" in faults[0]
+    assert "no Wi-Fi profile from a NetworkManager keyfile" in faults[1]
+
+
+def test_wifi_from_netplan_beside_a_keyfile_is_still_a_fault(box):
+    box.profiles(WIFI_PROFILE + NETPLAN_PROFILE)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "comes from netplan" in faults[0]
+
+
+def test_wifi_the_card_of_2026_12_30(box):
+    """Both netplan files 0 bytes, no Wi-Fi profile at all, nothing that stops cloud-init: every fault is said."""
+    for u in ("56ded3d3", "75a1216a"):
+        box.put(f"/etc/netplan/90-NM-{u}.yaml", "", 0o600)
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").unlink()
+    (box.root / "etc/cloud/cloud.cfg.d" / CLOUD_OFF).unlink()
+    box.profiles(ETH_PROFILE)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 4
+    assert "/etc/netplan/90-NM-56ded3d3.yaml is empty" in faults[0]
+    assert "/etc/netplan/90-NM-75a1216a.yaml is empty" in faults[1]
+    assert "no Wi-Fi profile from a NetworkManager keyfile" in faults[2]
+    assert "cloud-init can write network config" in faults[3]
+
+
+def test_wifi_an_empty_netplan_file_is_a_fault_on_its_own(box):
+    box.put("/etc/netplan/90-NM-75a1216a.yaml", "", 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "/etc/netplan/90-NM-75a1216a.yaml is empty" in faults[0]
+
+
+def test_wifi_an_empty_keyfile_is_a_fault(box):
+    box.put(f"{KEYS}/old.nmconnection", "", 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and f"{KEYS}/old.nmconnection is empty" in faults[0]
+
+
+def test_wifi_a_netplan_file_for_the_cable_is_no_fault(box):
+    box.put("/etc/netplan/50-eth.yaml", "network: {version: 2, ethernets: {eth0: {dhcp4: true}}}\n", 0o600)
+    box.profiles(f"75a1216a:802-3-ethernet:{RUN_KEYS}/netplan-eth0.nmconnection\n" + WIFI_PROFILE)
+    assert not wifi(box, "--check")[1]
+
+
+def test_wifi_a_keyfile_name_with_a_colon_spaces_and_a_backslash(box):
+    name = f"{KEYS}/the lab: 5\\c GHz.nmconnection"
+    box.put(name, "x", 0o600)
+    box.profiles(f"{WIFI_UUID}:802-11-wireless:{name}\n")
+    r, faults = wifi(box, "--check")
+    assert not faults and f"Wi-Fi profile from the keyfile {name}\n" in r.stdout
+
+
+MEMORY_PROFILE = f"u2:802-11-wireless:{RUN_KEYS}/tlw.nmconnection\n"
+
+
+def test_wifi_a_profile_in_memory_only_is_not_a_keyfile(box):
+    box.profiles(MEMORY_PROFILE, inactive=["u2"])
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "no Wi-Fi profile from a NetworkManager keyfile" in faults[0]
+
+
+def test_wifi_in_use_from_memory_is_a_fault_beside_a_keyfile(box):
+    """The keyfile is another network's: the one the Pi is on is gone at the next boot."""
+    box.profiles(WIFI_PROFILE + MEMORY_PROFILE)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "in memory only" in faults[0] and "tlw" in faults[0]
+    box.profiles(WIFI_PROFILE + MEMORY_PROFILE, inactive=["u2"])
+    r, faults = wifi(box, "--check")
+    assert not faults and "in memory only, and not in use" in r.stdout
+
+
+@pytest.mark.parametrize("body,why", [
+    ("[connection]\nid=lab\nautoconnect=false\n", "does not connect by itself"),
+    ("[wifi]\nmode=ap\n", "its mode is ap"),
+    ("[wifi]\nmode=adhoc\n", "its mode is adhoc"),
+])
+def test_wifi_a_keyfile_that_joins_no_network_does_not_count(box, body, why):
+    box.put(f"{KEYS}/other.nmconnection", body, 0o600)
+    other = f"u3:802-11-wireless:{KEYS}/other.nmconnection\n"
+    box.profiles(other)
+    r, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "no Wi-Fi profile from a NetworkManager keyfile" in faults[0] and why in r.stdout
+    box.profiles(other + WIFI_PROFILE)                      # beside one that does, it does no harm
+    assert not wifi(box, "--check")[1]
+
+
+def test_wifi_a_keyfile_gone_from_the_card_is_a_fault(box):
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").unlink()
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "lab.nmconnection is not on the card" in faults[0]
+
+
+def test_wifi_a_keyfile_emptied_after_it_was_loaded_is_a_fault(box):
+    box.put(f"{KEYS}/lab.nmconnection", "", 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "lab.nmconnection is empty" in faults[0]
+    assert "no Wi-Fi profile from a NetworkManager keyfile" in faults[1]
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o660])
+def test_wifi_a_keyfile_others_can_read_is_a_fault(box, mode):
+    (box.root / KEYS.lstrip("/") / "lab.nmconnection").chmod(mode)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "must be root's with mode 0600" in faults[0] and f"{mode:o} {os.getuid()}" in faults[0]
+
+
+def test_wifi_a_keyfile_that_is_not_roots_is_a_fault(box):
+    box.env["BOARD_WIFI_UID"] = str(os.getuid() + 1)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 2 and "must be root's with mode 0600" in faults[0]
+    assert "owner=${BOARD_WIFI_UID:-0}\n" in (PI / "board-wifi.sh").read_text()
+
+
+def test_wifi_a_netplan_file_left_for_the_keyfiles_profile_is_a_fault(box):
+    f = box.put(f"/etc/netplan/90-NM-{WIFI_UUID}.yaml", NETPLAN_YAML, 0o600)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and f"/etc/netplan/90-NM-{WIFI_UUID}.yaml is still there" in faults[0]
+    f.rename(f.with_name("90-NM-75a1216a-0000-4000-8000-000000000002.yaml"))      # the cable's
+    assert not wifi(box, "--check")[1]
+
+
+def test_wifi_says_what_it_cannot_see():
+    head = (PI / "board-wifi.sh").read_text().split("set -eu")[0]
+    for word in ("NUL bytes", "another name than 90-NM-<uuid>.yaml", "syntax error", "kernel command line"):
+        assert word in head
+
+
+def test_wifi_without_networkmanager_is_not_a_pass(box):
+    box.profiles(None)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == 1 and "nmcli does not answer" in faults[0]
+
+
+@pytest.mark.parametrize("files,ok", [
+    ({CLOUD_OFF: "network:\n  config: disabled\n"}, True),
+    ({CLOUD_OFF: "# ours\nnetwork: { 'config': \"disabled\" }  # off\n"}, True),
+    ({CLOUD_OFF: "#network: {config: disabled}\n"}, False),
+    ({CLOUD_OFF: "datasource:\n  network:\n    config: disabled\n"}, False),         # not the top-level key
+    ({CLOUD_OFF: "network:\n  version: 2\nother:\n  config: disabled\n"}, False),    # not network's config
+    ({CLOUD_OFF: ""}, False),                                                         # a power cut's
+    ({}, False),
+    ({"50-net.cfg": "network: {version: 2}\n", CLOUD_OFF: "network: {config: disabled}\n"}, True),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "network:\n  version: 2\n"}, False),   # the last one wins
+    ({CLOUD_OFF + ".bak": "network: {config: disabled}\n"}, False),                   # cloud-init reads *.cfg
+    ({CLOUD_OFF: "network: {config:disabled}\n"}, False),                             # one word, not a setting
+    ({CLOUD_OFF: "network:\n  config:disabled\n"}, False),
+    ({CLOUD_OFF: "network:\n\tconfig: disabled\n"}, False),                           # a tab is no indent
+    ({CLOUD_OFF: "network:\n  \tconfig: disabled\n"}, False),
+    ({CLOUD_OFF: "network:\n  version: 2\n  x:\n    config: disabled\n"}, False),     # too deep
+    ({CLOUD_OFF: "network:\n  x:\n    config: disabled\n  version: 2\n"}, False),
+    ({CLOUD_OFF: "network:\n    config: disabled\n  version: 2\n"}, False),           # not YAML
+    ({CLOUD_OFF: "network:\n  config: disabled\n    not\n"}, False),                  # "disabled not"
+    ({CLOUD_OFF: "network: {config: disabled-not}\n"}, False),
+    ({CLOUD_OFF: "network:\n  config: disabled\nnetwork:\n  config: enabled\n"}, False),
+    ({CLOUD_OFF: "network:\n  version: 2\n  config: disabled\n"}, True),
+    ({CLOUD_OFF: "---\nnetwork:\n\n    # why\n    config: disabled   # off\nusers: []\n"}, True),
+    ({CLOUD_OFF: "  network:\n    config: disabled\n"}, True),                        # the whole file indented
+    ({CLOUD_OFF: "network: {config: disabled}\r\n"}, True),
+    ({CLOUD_OFF: "\"network\": {\"config\": \"disabled\"}\n"}, True),
+    ({CLOUD_OFF: "'network':\n  'config': 'disabled'\n"}, True),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "\"network\": {config: enabled}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "'network':\n  config: enabled\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "  network: {config: enabled}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "{\n  network: {config: enabled}}\n"}, False),
+    ({CLOUD_OFF: "network: {config: disabled}\n", "99-zz.cfg": "networks: 1\nx:\n  network: 2\n"}, True),    # other keys
+])
+@pytest.mark.parametrize("awk", ["mawk", "gawk"])
+def test_wifi_cloud_init_network_config(box, files, ok, awk):
+    if not shutil.which(awk):
+        pytest.skip(f"{awk} is not installed")
+    (box.stub / "bin/awk").symlink_to(shutil.which(awk))
+    (box.root / "etc/cloud/cloud.cfg.d" / CLOUD_OFF).unlink()
+    for name, body in files.items():
+        box.put(f"/etc/cloud/cloud.cfg.d/{name}", body)
+    _, faults = wifi(box, "--check")
+    assert len(faults) == (0 if ok else 1), faults
+    assert ok or "cloud-init" in faults[0]
+
+
+def test_wifi_cloud_init_disabled_or_absent_is_no_fault(box):
+    d = box.root / "etc/cloud"
+    (d / "cloud.cfg.d" / CLOUD_OFF).unlink()
+    box.put("/etc/cloud/cloud-init.disabled", "")
+    r, faults = wifi(box, "--check")
+    assert not faults and "cloud-init is disabled" in r.stdout
+    d.rename(box.tmp / "cloud-moved-away")
+    r, faults = wifi(box, "--check")
+    assert not faults and "cloud-init is not installed" in r.stdout
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read every file")
+def test_wifi_what_cannot_be_read_is_not_a_pass(box):
+    secret = box.put("/etc/cloud/cloud.cfg.d/99-zz.cfg", "network: {version: 2}\n")
+    before = box.snap()
+    secret.chmod(0)
+    r = box.run("board-wifi.sh", "--check")
+    assert r.returncode == 1 and "99-zz.cfg cannot be read" in r.stdout
+    secret.chmod(0o644)
+    netplan = box.put("/etc/netplan/90-NM-x.yaml", "").parent
+    netplan.chmod(0)
+    r = box.run("board-wifi.sh", "--check")
+    netplan.chmod(0o755)
+    assert r.returncode == 1 and "/etc/netplan cannot be listed" in r.stdout
+    assert before.items() <= box.snap().items()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read every file")
+def test_wifi_reads_no_file_that_holds_the_password(box):
+    """The netplan files and keyfiles are root's, 0600 on the Pi: the check must work without opening one."""
+    files = [box.root / KEYS.lstrip("/") / "lab.nmconnection", box.put("/etc/netplan/90-NM-x.yaml", NETPLAN_YAML)]
+    for f in files:
+        f.chmod(0)
+    st = box.stub / "bin/stat"                # root's 0600, which here only a mode of 0 can stand for
+    st.write_text(f"#!/bin/sh\necho 600 {os.getuid()}\n")
+    st.chmod(0o755)
+    r = box.run("board-wifi.sh", "--check")
+    for f in files:
+        f.chmod(0o600)
+    assert r.returncode == 0 and r.stderr == "", text(r)
+
+
+def test_wifi_check_piped_as_pi_check_does(box):
+    box.profiles(ETH_PROFILE + NETPLAN_PROFILE)
+    r = subprocess.run(["sh", "-s", "--", "--check"], input=(PI / "board-wifi.sh").read_text(), env=box.env,
+                       cwd=box.tmp, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and r.stderr == ""
+    assert r.stdout == box.run("board-wifi.sh", "--check").stdout and "what to do" in r.stdout.splitlines()[-1]
+
+
+def test_setup_only_checks_the_wifi_and_says_whose_the_fix_is(box):
+    box.reboot()
+    box.put("/etc/netplan/90-NM-x.yaml", "", 0o600)
+    r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
+    assert r.returncode == 1
+    assert summary(r)[-1].startswith("setup: board-wifi: exit 1 (") and "robot-pi.yml" in summary(r)[-1]
+    assert all(l.endswith("(ok)") for l in summary(r)[:-1])
+    assert (box.root / "etc/netplan/90-NM-x.yaml").read_bytes() == b""
+    assert not [c for c in box.call_log() if c.startswith("sudo") and ("netplan" in c or "NetworkManager" in c or "cloud" in c)]
+
+
 # ---------------------------------------------------------------------------- setup.sh
 
 def summary(r):
     return [l for l in r.stdout.splitlines() if l.startswith("setup: ")]
 
 
-def test_setup_runs_all_four_and_summarises(box):
+def test_setup_runs_all_five_and_summarises(box):
     r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
     lines = summary(r)
     assert lines == [
@@ -1086,16 +1413,17 @@ def test_setup_runs_all_four_and_summarises(box):
         "setup: board-journal: exit 0 (ok)",
         "setup: board-time: exit 0 (ok)",
         "setup: board-buslibs: exit 0 (ok)",
+        "setup: board-wifi: exit 0 (ok)",
     ], text(r)
     assert r.returncode == 1
     assert [l for l in r.stdout.splitlines() if l.startswith("== ")] == [
-        "== board-uart", "== board-journal", "== board-time", "== board-buslibs", "== summary"]
+        "== board-uart", "== board-journal", "== board-time", "== board-buslibs", "== board-wifi", "== summary"]
     box.reboot()
     box.clear_calls()
     first = box.snap()
     r = box.run("setup.sh", ZENOH_DEB=str(box.deb))
     assert r.returncode == 0, text(r)
-    assert all(l.endswith("(ok)") for l in summary(r)) and len(summary(r)) == 4
+    assert all(l.endswith("(ok)") for l in summary(r)) and len(summary(r)) == 5
     assert box.snap() == first
     box.assert_readonly()
     box.assert_no_leftovers()
@@ -1122,7 +1450,7 @@ def test_setup_check_passes_through_and_changes_nothing(box):
     before = box.snap()
     r = box.run("setup.sh", "--check", ZENOH_DEB=str(box.deb))
     assert r.returncode == 1
-    assert len(summary(r)) == 4
+    assert len(summary(r)) == 5
     assert box.snap() == before
     assert not [c for c in box.call_log() if c.startswith("sudo")]
     box.assert_readonly()
@@ -1169,5 +1497,5 @@ def test_make_targets_take_their_ssh_options_from_variables():
     r = run_make(*base, "pi-setup")
     assert "ssh biped.local 'sh biped/pi/setup.sh'" in r.stdout and "ZENOH_DEB" not in r.stdout
     r = run_make(*base, "pi-check")
-    assert "sh -s -- --check" in r.stdout and "uart journal time buslibs" in r.stdout
+    assert "sh -s -- --check" in r.stdout and "uart journal time buslibs wifi" in r.stdout
     assert "sudo" not in r.stdout

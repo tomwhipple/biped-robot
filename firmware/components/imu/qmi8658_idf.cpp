@@ -353,7 +353,7 @@ bool Qmi8658Imu::init() {
     if (!probe(p) || !p.present) return false;
     if (!configure()) return false;
 
-    fusion_.reset();
+    realign();      // after a reinit too: level would be a guess
     last_us_ = static_cast<uint64_t>(esp_timer_get_time());
     ready_ = true;
     return true;
@@ -524,6 +524,12 @@ bool Qmi8658Imu::read(Sample& out) {
     if (!readRawUnbiased(accel_s, gyro_s)) return false;
 
     const uint64_t now = static_cast<uint64_t>(esp_timer_get_time());
+    // The part answers but no longer measures: no answer, before anything below counts it as one.
+    const bool stuck = frozen_check_.update(accel_s, gyro_s, now);
+    frozen_.store(stuck, std::memory_order_relaxed);
+    if (stuck) return false;
+    // Silent for so long that the robot may lie anywhere by now: start again from gravity.
+    if (reseed(now, last_us_)) realign();
     float dt = static_cast<float>(now - last_us_) * 1e-6f;
     last_us_ = now;
     if (dt <= 0.0f || dt > 0.5f) dt = 0.02f;   // first tick, or a stall
@@ -543,7 +549,7 @@ bool Qmi8658Imu::read(Sample& out) {
 
     // First valid sample sets the attitude outright; see Fusion::alignTo.
     if (!aligned_) {
-        fusion_.alignTo(accel_b);
+        if (!fusion_.alignTo(accel_b)) return false;   // no gravity in it: no attitude yet
         aligned_ = true;
     }
 

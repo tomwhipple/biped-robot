@@ -164,6 +164,10 @@ void sil_set_stand_clock(int mode, float stand_phase);
 // the robot does. sil_reset starts afresh.
 //   sil_set_getup    0: the plain action map, for checks of the layers under it. On at load; sil_init
 //                    keeps it.
+//   sil_set_getup_residual  rad per unit action, for the weights of another run around the SAME
+//                    recording (sil_init loads any run's .silw; its residual is the other number that
+//                    is the run's own). sil_init restores the compiled one, which is all the robot
+//                    has. sil_spec reports the one in use. 0 = ok; resets.
 //   sil_set_ramp     1: ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)
 //   sil_getup_state  out4: SilGetup, the angle to the reference (deg), the frame, the flail trip
 enum SilGetup {
@@ -175,10 +179,18 @@ enum SilGetup {
     SIL_GETUP_NOT_UP = 5,
     SIL_GETUP_FELL = 6,            // after standing: the fall guard
     SIL_GETUP_FLAIL = 7,           // after the reference's end: the flail guard
-    SIL_GETUP_NOT_FOLLOWING = 8    // joints off their goals
+    SIL_GETUP_NOT_FOLLOWING = 8,   // joints off their goals
+    SIL_GETUP_IMU_LOST = 9         // the IMU silent for longer than imu::kLostMs (sil_set_imu_age)
 };
+// Time since the IMU last answered, ms, for the ticks that follow (0 after sil_reset). The caller then
+// keeps giving the last attitude, up and gyro, as the robot's sampler does.
+void sil_set_imu_age(uint32_t ms);
+// The same for an IMU that answers with the same numbers since `ms` ago: the age follows from the driver's
+// check (imu::FrozenCheck).
+void sil_set_imu_frozen(uint32_t ms);
 int sil_set_attitude(const float* quat);
 void sil_set_getup(int on);
+int sil_set_getup_residual(float rad);
 void sil_set_ramp(int on);
 void sil_getup_state(float* out4);
 
@@ -198,7 +210,8 @@ void sil_getup_state(float* out4);
 enum SilWalkref {
     SIL_WALKREF_RUNNING = 0,
     SIL_WALKREF_FELL = 1,          // the fall guard: limp, the caller cuts torque
-    SIL_WALKREF_FLAIL = 2          // the flail guard: every goal frozen where the servo was, torque on
+    SIL_WALKREF_FLAIL = 2,         // the flail guard: every goal frozen where the servo was, torque on
+    SIL_WALKREF_IMU_LOST = 3       // the IMU silent (sil_set_imu_age): as a fall
 };
 void sil_set_walkref(int on);
 void sil_set_start_hold(float seconds);

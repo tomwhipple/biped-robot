@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -15,9 +16,11 @@ uint32_t s_gcount = 0;
 uint32_t s_total = 0;
 uint32_t s_fail = 0;
 TickType_t s_last_ok = 0;
+TickType_t s_since = 0;                         // the unbroken run of good reads began (imu::steadySince)
+static_assert(configTICK_RATE_HZ == 1000, "steadySince takes these ticks as ms");
 bool s_have = false;
 bool s_average = true;
-constexpr int kRingN = 1024;                    // 4.1 s at 4 ms
+constexpr int kRingN = kImuRingN;
 float s_ring[kRingN][3];
 uint32_t s_ring_w = 0;                          // total written
 constexpr uint32_t kStackWords = 3072;
@@ -38,8 +41,10 @@ void imuTask(void*) {
             ++s_ring_w;
             ++s_gcount;
             ++s_total;
+            const TickType_t now = xTaskGetTickCount();
+            s_since = imu::steadySince(s_have, s_last_ok, s_since, now);
             s_have = true;
-            s_last_ok = xTaskGetTickCount();
+            s_last_ok = now;
             portEXIT_CRITICAL(&s_mux);
         } else {
             ++s_fail;
@@ -57,7 +62,7 @@ void startImuSampler(imu::Imu& imu) {
                                   s_stack, &s_tcb, 0);
 }
 
-bool takeImu(imu::Sample& out) {
+bool takeImu(imu::Sample& out, uint32_t* age_ms) {
     portENTER_CRITICAL(&s_mux);
     if (!s_have) {
         portEXIT_CRITICAL(&s_mux);
@@ -69,27 +74,37 @@ bool takeImu(imu::Sample& out) {
     }
     for (int i = 0; i < 3; ++i) s_gsum[i] = 0.0f;
     s_gcount = 0;
-    portEXIT_CRITICAL(&s_mux);
-    return true;
-}
-
-bool peekImu(imu::Sample& out, uint32_t* age_ms) {
-    portENTER_CRITICAL(&s_mux);
-    if (!s_have) {
-        portEXIT_CRITICAL(&s_mux);
-        return false;
-    }
-    out = s_latest;
     const TickType_t ok = s_last_ok;
     portEXIT_CRITICAL(&s_mux);
     if (age_ms) *age_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount() - ok));
     return true;
 }
 
+bool peekImu(imu::Sample& out, uint32_t* age_ms, uint32_t* steady_ms) {
+    portENTER_CRITICAL(&s_mux);
+    if (!s_have) {
+        portEXIT_CRITICAL(&s_mux);
+        return false;
+    }
+    out = s_latest;
+    const TickType_t ok = s_last_ok, since = s_since;
+    portEXIT_CRITICAL(&s_mux);
+    if (age_ms) *age_ms = static_cast<uint32_t>(pdTICKS_TO_MS(xTaskGetTickCount() - ok));
+    if (steady_ms) *steady_ms = static_cast<uint32_t>(pdTICKS_TO_MS(ok - since));
+    return true;
+}
+
 bool imuRing(int ms, RingStats& out) {
+    out = RingStats{};
     int n = ms / kImuPeriodMs;
     if (n > kRingN) n = kRingN;
-    static float g[kRingN][3];      // 12 kB: never on a task stack
+    if (n < 8) return false;
+    // The copy is up to 12 KB: never on a task stack, and on the heap only while this runs, because a
+    // static one took 12 KB of the static DRAM for one bench command (#454). Before the lock: no
+    // allocation inside a critical section.
+    auto* g = static_cast<float(*)[3]>(heap_caps_malloc(static_cast<size_t>(n) * sizeof(float[3]),
+                                                        MALLOC_CAP_8BIT));
+    if (g == nullptr) { out.no_memory = true; return false; }
     portENTER_CRITICAL(&s_mux);
     const uint32_t w = s_ring_w;
     if (static_cast<int>(w) < n) n = static_cast<int>(w);
@@ -98,8 +113,7 @@ bool imuRing(int ms, RingStats& out) {
         for (int i = 0; i < 3; ++i) g[k][i] = s_ring[idx][i];
     }
     portEXIT_CRITICAL(&s_mux);
-    out = RingStats{};
-    if (n < 8) return false;
+    if (n < 8) { heap_caps_free(g); return false; }
     out.n = n;
     // bias: mean over the window (a settle window is mostly still)
     float m[3] = {0, 0, 0};
@@ -133,12 +147,18 @@ bool imuRing(int ms, RingStats& out) {
         const float a = g[k - 1][ax] - m[ax], b = g[k][ax] - m[ax];
         if ((a < 0 && b >= 0) || (a >= 0 && b < 0)) ++zc;
     }
+    heap_caps_free(g);
     out.f_hz = static_cast<float>(zc) / 2.0f /
                (static_cast<float>(n) * kImuPeriodMs / 1000.0f);
     return true;
 }
 
-void imuSamplerSetSource(imu::Imu& imu) { s_imu = &imu; }
+void imuSamplerSetSource(imu::Imu& imu) {
+    portENTER_CRITICAL(&s_mux);
+    s_imu = &imu;
+    s_have = false;             // the old source's sample is not this one's
+    portEXIT_CRITICAL(&s_mux);
+}
 uint32_t imuSampleTotal() { return s_total; }
 void imuSetAverage(bool on) { s_average = on; }
 bool imuAverage() { return s_average; }

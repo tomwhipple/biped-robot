@@ -65,7 +65,7 @@ struct CtrlView {
     const uint8_t* wr_id = nullptr;
     const int32_t* wr_steps = nullptr;
     const uint16_t* wr_speed = nullptr;   // nullptr = written without speeds
-    const float* action = nullptr;        // raw policy action, nullptr on limp ticks
+    const float* target = nullptr;        // joint targets before the shaper and the ramp, nullptr on limp ticks
     const float* cmd = nullptr;           // ext_cmd as the policy saw it
     int ncmd = 0;
     float phase = 0.0f;

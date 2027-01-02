@@ -35,6 +35,7 @@
 #include "flailguard/heading_hold.h"
 #include "gaitplay/track.h"
 #include "getup/deployed.h"
+#include "imu/imu.h"
 #include "obs/actuation.h"
 #include "obs/assembler.h"
 #include "obs/obs_spec.h"
@@ -113,6 +114,7 @@ void setError(const std::string& s) { g_error = s; }
 // -- a get-up around a recorded reference (sil.h SilGetup), ctrl_task's g_getup and its guards --
 constexpr uint32_t kTickMs = 20;
 constexpr int kRampTicks = 50;            // ctrl_task kArmRampMs
+getup::Reference g_reference = getup::kReference;    // its residual can be a run's own (sil_set_getup_residual)
 getup::Player g_getup;
 fallguard::Detector g_fall;
 flailguard::Detector g_flail;
@@ -124,12 +126,17 @@ float g_att[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 bool g_ramp_on = false;
 int g_ramp_ticks = 0;
 float g_ramp_hold[obs::kNumJoints];
+uint32_t g_imu_age_ms = 0;            // sil_set_imu_age
 
 // This tick's start, get-up guard and fall guard. false: limp.
 bool getupTick(const SilSensors* in) {
     if (g_getup_state > SIL_GETUP_STOOD) return false;
+    if (imu::lost(true, g_imu_age_ms)) {
+        g_getup_state = SIL_GETUP_IMU_LOST;
+        return false;
+    }
     if (!g_getup.running()) {
-        g_getup_state = g_getup.begin(getup::kReference, g_att) == getup::Start::kNone
+        g_getup_state = g_getup.begin(g_reference, g_att) == getup::Start::kNone
                             ? SIL_GETUP_REFUSED : SIL_GETUP_RUNNING;
         return g_getup_state == SIL_GETUP_RUNNING;
     }
@@ -318,8 +325,8 @@ void buildSpec() {
     if (getup::kFitted) {
         snprintf(buf, sizeof buf,
                  "\"getup\":{\"on\":%s,\"frames\":%d,\"residual\":%.9g,\"prone_start\":%d},",
-                 g_getup_on ? "true" : "false", getup::kReference.frames,
-                 static_cast<double>(getup::kReference.residual), getup::kReference.prone_start);
+                 g_getup_on ? "true" : "false", g_reference.frames,
+                 static_cast<double>(g_reference.residual), g_reference.prone_start);
         g_spec += buf;
     }
     if (walkref::kFitted) {
@@ -468,6 +475,7 @@ int sil_init(const char* weights_path, const char* cal_path,
     g_walk.setStartHold(walkref::kStartHoldS);
     g_heading_on = false;
     g_ramp_on = false;
+    g_reference = getup::kReference;
     g_ready = true;
     sil_reset();
     return 0;
@@ -574,8 +582,22 @@ void sil_reset(void) {
     g_flail.reset();
     g_getup_state = SIL_GETUP_IDLE;
     g_att_set = false;
+    g_imu_age_ms = 0;
     g_ramp_ticks = 0;
     walkReset();
+}
+
+void sil_set_imu_age(uint32_t ms) { g_imu_age_ms = ms; }
+
+void sil_set_imu_frozen(uint32_t ms) {
+    // the sampler's reads since the last new numbers (every 4 ms), through the driver's check
+    imu::FrozenCheck fc;
+    const float same[3] = {0.0f, 0.0f, 9.81f};
+    uint32_t last_ok = 0;
+    for (uint32_t t = 0; t <= ms; t += 4) {
+        if (!fc.update(same, same, 1000ull * t)) last_ok = t;
+    }
+    g_imu_age_ms = ms - last_ok;
 }
 
 int sil_set_attitude(const float* quat) {
@@ -591,6 +613,16 @@ int sil_set_attitude(const float* quat) {
 void sil_set_getup(int on) {
     g_getup_on = getup::kFitted && on != 0;
     sil_reset();
+}
+
+int sil_set_getup_residual(float rad) {
+    if (!getup::kFitted || !(rad > 0.0f && rad < 1.0f)) {
+        setError("sil_set_getup_residual: no reference in this build, or not within 0 to 1 rad");
+        return -1;
+    }
+    g_reference.residual = rad;
+    sil_reset();
+    return 0;
 }
 
 void sil_set_ramp(int on) { g_ramp_on = on != 0; }
@@ -653,6 +685,9 @@ int sil_tick(const SilSensors* in, SilTargets* out) {
         }
         g_att_set = false;
         g_walk_ms += kTickMs;
+        if (g_walk_state == SIL_WALKREF_RUNNING && imu::lost(true, g_imu_age_ms)) {     // first, as in ctrl_task
+            g_walk_state = SIL_WALKREF_IMU_LOST;
+        }
         if (g_walk_state == SIL_WALKREF_RUNNING &&
             g_fall.update(fallguard::Motion::kPolicy, true, in->up, in->gyro, g_walk_ms) == fallguard::Event::kFell) {
             g_walk_state = SIL_WALKREF_FELL;

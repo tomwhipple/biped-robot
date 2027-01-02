@@ -71,6 +71,7 @@ float g_prev_action[obs::kActDim];
 float g_frame[obs::kFrameDim];
 float g_obs[obs::kObsDim];
 float g_action[obs::kActDim];
+float g_raw_angle[obs::kNumJoints];     // this tick's targets before the shaper and the ramp
 float g_q[obs::kNumJoints];
 float g_dq[obs::kNumJoints];
 int32_t g_target_steps[obs::kNumJoints];
@@ -434,7 +435,7 @@ void recordFlight(int64_t t0, int64_t t_read0, int64_t t_read1,
                   (g_limit_vmax.load() > 0.0f && g_limit_amax.load() > 0.0f))
                      ? g_wr_speed : nullptr;
     if (in) {
-        v.action = g_action;
+        v.target = g_raw_angle;
         v.cmd = in->cmd;
         v.ncmd = obs::kNumCmd;
         v.phase = in->phase;
@@ -661,9 +662,10 @@ void ctrlTask(void*) {
         // (always true), live the moment a real driver lands.
         static imu::Sample s_held{{0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, 0,
                                   false};
+        uint32_t imu_age_ms = UINT32_MAX;       // no sample at all: lost
         {
             imu::Sample fresh{};
-            if (takeImu(fresh)) s_held = fresh;
+            if (takeImu(fresh, &imu_age_ms)) s_held = fresh;
         }
         const imu::Sample& s = s_held;
         const int64_t t_imu1 = esp_timer_get_time();
@@ -689,8 +691,8 @@ void ctrlTask(void*) {
         // own line (linkproto::kFallUpZ = 0.4, 66 deg, which stays the training
         // episode end): holding torque from 45 down to 66 deg only grinds the
         // servos into the floor. Debounced so a footfall transient cannot trip
-        // it; the StubImu pins up_z to 1.0, so an IMU-less bench board can
-        // never false-trigger.
+        // it; the StubImu pins up_z to 1.0, so it can never trip there, and an
+        // arm on the stub is refused unless forced (imu::armCheck).
         //
         // A fall ends the run OUTRIGHT: the latch trips, this tick still
         // reports FALLEN and goes limp below, and the mode request benches
@@ -708,20 +710,27 @@ void ctrlTask(void*) {
         // reference (getup.h) and a failed get-up ends exactly as a fall does.
         if (!g_fall.fallen()) {
             const uint32_t now_ms32 = static_cast<uint32_t>(t0 / 1000);
-            bool fell = false;
+            // An IMU that has stopped answering: the rules below would judge the attitude it last gave,
+            // which looks as good as ever. So it goes first. The run ends as a fall does, before any
+            // torque if it has only just been armed.
+            const bool silent = imu::lost(s.valid, imu_age_ms);
+            bool fell = silent;
+            if (silent) g_fall.latch(fallguard::Motion::kPolicy, fallguard::tiltDeg(s.up));
             if constexpr (getup::kFitted) {
-                const getup::Event ge = getupGuard(s, static_cast<uint32_t>(kTickUs / 1000));
+                const getup::Event ge = silent ? getup::Event::kNone
+                                               : getupGuard(s, static_cast<uint32_t>(kTickUs / 1000));
                 if (ge != getup::Event::kNone) getupNote(static_cast<uint8_t>(ge));
                 if (getup::failed(ge)) {
                     g_fall.latch(fallguard::Motion::kPolicy, fallguard::tiltDeg(s.up));
                     fell = true;
                 }
             }
-            if (!getup::kFitted || g_getup.stood()) {
+            if (!silent && (!getup::kFitted || g_getup.stood())) {
                 fell = g_fall.update(fallguard::Motion::kPolicy, s.valid, s.up, s.gyro, now_ms32) ==
                        fallguard::Event::kFell;
             }
             if (fell) {
+                g_armed_fall_imu_ms.store(s.valid ? imu_age_ms : UINT32_MAX);
                 g_arm_result.store(static_cast<uint8_t>(
                     linkproto::ArmResult::kDisarmedFall));
                 g_armed_fall_tilt_deg.store(g_fall.fallTiltDeg());
@@ -995,9 +1004,9 @@ void ctrlTask(void*) {
             obs::actionToAngles(g_action, angle);
         }
         // The RAW targets, before the shaper and the ramp: the flail guard's
-        // chatter criterion judges these (the shaper would hide it).
-        float raw_angle[obs::kNumJoints];
-        memcpy(raw_angle, angle, sizeof raw_angle);
+        // chatter criterion judges these (the shaper would hide it), and the
+        // flight record keeps them as the nominal targets.
+        memcpy(g_raw_angle, angle, sizeof g_raw_angle);
 
         // -- shape (see g_shaper above; docs/firmware-design.md) -------------
         const float shape_hz = g_shape_hz.load();
@@ -1089,7 +1098,7 @@ void ctrlTask(void*) {
             flailguard::Input fin;
             fin.n = obs::kNumJoints;
             fin.target = angle;
-            fin.raw = raw_angle;
+            fin.raw = g_raw_angle;
             fin.stand = getup::kStand;       // kJointDefault, except for a get-up
             if constexpr (walkref::kFitted) fin.stand = g_walk_stand;   // the reference's stand
             fin.pose_limit = g_flail_limit;
