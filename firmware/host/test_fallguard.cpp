@@ -402,6 +402,34 @@ void testArmCheck() {
     CHECK(!parse({"run", "stub", "force", "x"}).ok && !parse({"run", "forec"}).ok);
 }
 
+// A hold (a soft stop, a flail trip) whose IMU dies: limp once, latched, no home by itself, even when the IMU
+// comes back level and still. Without the silence the hold stays, and a fall in it is the bench guard's.
+void testSilentImuEndsAHold() {
+    Detector bench;
+    float up[3];
+    upAt(3.0f, up);
+    bool torque = true;
+    uint32_t limp_at = 0;
+    int homes = 0;
+    for (uint32_t now = 0; now < 6000; now += 10) {          // housekeeping; silent from 1000 to 3000
+        const uint32_t age = now > 1000 && now < 3000 ? now - 1000 : 0;
+        const bool lost = imu::lost(true, age);
+        homes += bench.update(Motion::kBench, !lost, up, kStill, now) == Event::kPickedUp;
+        if (torque && bench.silentInHold(lost, 3.0f)) {
+            torque = false;
+            limp_at = now;
+        }
+    }
+    CHECK_EQ(limp_at, 1110u);
+    CHECK(!torque && bench.fallen() && bench.fellIn() == Motion::kBench);
+    CHECK_EQ(homes, 0);
+    CHECK(!bench.silentInHold(true, 3.0f));                  // latched already: no second release
+    bench.clear();
+    CHECK(!bench.silentInHold(false, 3.0f) && !bench.fallen());
+    uint32_t now = 0;
+    CHECK(feed(bench, Motion::kBench, 40.0f, 200, now) == Event::kFell);
+}
+
 // An IMU that answers with the same numbers: the driver's check, the sampler's age and the armed loop, over
 // every phase of the three clocks. Seen within 140 ms of the last new numbers (+ one 4 ms read), never before 120.
 void testFrozenImuIsLost() {
@@ -464,6 +492,7 @@ int main() {
     testSilenceAfterAFallStopsTheAutohome();
     testReseedOnlyAfterASeenSilence();
     testArmCheck();
+    testSilentImuEndsAHold();
     testFrozenImuIsLost();
     testCandidateMs();
     return testutil::report("fallguard");

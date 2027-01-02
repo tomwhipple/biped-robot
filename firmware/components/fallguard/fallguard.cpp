@@ -79,6 +79,12 @@ bool Detector::noPickup() {
     return news;
 }
 
+bool Detector::silentInHold(bool lost, float tilt_deg) {
+    if (!lost || fallen_) return false;
+    latch(Motion::kBench, tilt_deg, false);
+    return true;
+}
+
 void Detector::clear() {
     fallen_ = false;
     pickup_ = true;
