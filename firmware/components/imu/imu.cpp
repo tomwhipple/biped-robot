@@ -61,4 +61,21 @@ bool StubImu::read(Sample& out) {
     return true;
 }
 
+bool FrozenCheck::update(const float accel[3], const float gyro[3], uint64_t now_us) {
+    const float* const in[2] = {accel, gyro};
+    bool frozen = false;
+    for (int s = 0; s < 2; ++s) {
+        bool same = have_;
+        for (int i = 0; i < 3; ++i) {
+            same = same && in[s][i] == last_[s][i];
+            last_[s][i] = in[s][i];
+        }
+        if (!same) changed_us_[s] = now_us;
+        // signed: the bench's `imu` reads too, and may bring a time from just before the sampler's
+        frozen = frozen || static_cast<int64_t>(now_us - changed_us_[s]) > static_cast<int64_t>(kFrozenMs) * 1000;
+    }
+    have_ = true;
+    return frozen;
+}
+
 }  // namespace imu

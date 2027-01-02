@@ -82,6 +82,24 @@ constexpr uint32_t steadySince(bool have, uint32_t last_ok, uint32_t since, uint
     return lost(have, now - last_ok) ? now : since;
 }
 
+// Does the part still measure? One that hangs, or falls back to its reset state, goes on answering with the
+// same counts. Fed every reading as it comes off the part, before bias, mount and filter (Qmi8658Imu::read).
+// Frozen: the accelerometer's or the gyro's three values all unchanged for over kFrozenMs. Such a read counts
+// as no answer, so lost() follows kLostMs later: 120 ms after the last new numbers.
+// A still robot's numbers do repeat by chance: one pair of recorded samples in 4000, and at most three samples
+// running, in 26 million (#461, docs/firmware-design.md "Silent IMU").
+// By time, not by reads: `imu` on the bench reads the part faster than it measures.
+class FrozenCheck {
+  public:
+    static constexpr uint32_t kFrozenMs = 20;      // 5 of the sampler's reads
+    bool update(const float accel[3], const float gyro[3], uint64_t now_us);
+
+  private:
+    bool have_ = false;
+    float last_[2][3] = {};
+    uint64_t changed_us_[2] = {};
+};
+
 // Unit quaternion (w, x, y, z) describing how the sensor is mounted relative
 // to the robot body frame (+x forward, +z up).
 struct Mount {

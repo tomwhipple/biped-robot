@@ -1971,7 +1971,7 @@ void fallTickImpl(Sink out) {
         snprintf(msg, sizeof msg, "armed fall at %.0f deg: loop disarmed, torque off", static_cast<double>(tilt));
         const uint32_t imu_ms = robot::g_armed_fall_imu_ms.load();
         if (imu::lost(true, imu_ms)) {      // no tilt: the IMU went silent, and no attitude may start a home after that
-            snprintf(msg, sizeof msg, "IMU LOST while armed: silent for %lu ms; loop disarmed, torque off",
+            snprintf(msg, sizeof msg, "IMU LOST while armed: no new reading for %lu ms; disarmed, torque off",
                      static_cast<unsigned long>(imu_ms));
             if (s_fall_on) s_fall.latch(fallguard::Motion::kPolicy, tilt, false);
             fallEvent(fallguard::Motion::kPolicy, fallguard::Event::kFell, msg);
@@ -5356,6 +5356,7 @@ void cmdImu(Sink out, int argc, char** argv) {
     say(out, "levelled %s   accel-reject streak %d\r\n",
         dev->fusion().levelled() ? "yes" : "NO (gyro only)",
         dev->fusion().rejectStreak());
+    if (dev->frozen()) out("*** FROZEN: it answers, but its numbers no longer change; counts as silent: `imu reinit` ***\r\n");
 
     // The filter's own state, so a mount argument can be settled by looking
     // rather than by reasoning about what the fusion "should" be doing.

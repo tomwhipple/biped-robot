@@ -596,6 +596,8 @@ class SilLib:
         self.lib.sil_getup_state.restype = None
         self.lib.sil_set_imu_age.argtypes = [ctypes.c_uint32]
         self.lib.sil_set_imu_age.restype = None
+        self.lib.sil_set_imu_frozen.argtypes = [ctypes.c_uint32]
+        self.lib.sil_set_imu_frozen.restype = None
         # A build whose policy corrects the walking reference (sil_spec "walkref"; components/walkref).
         self.walkref = json.loads(self.spec_string()).get("walkref")
         for name, arg in (("sil_set_walkref", ctypes.c_int), ("sil_set_start_hold", ctypes.c_float),
@@ -1008,11 +1010,13 @@ class SilActAdapter:
     imu_dead: the IMU last answers at this second of the episode (a get-up or walking-reference build
     only). From then on the firmware gets the sample of that tick and its growing age, as from the robot's
     sampler; negative, it died that long before the arm. None: it always answers.
+    imu_frozen: at imu_dead it does not fall silent but goes on answering with the same numbers.
     """
 
     def __init__(self, lib: SilLib, env, py_act=None, skip_ticks=(),
-                 spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0, imu_dead=None):
+                 spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0, imu_dead=None, imu_frozen=False):
         self.imu_dead = imu_dead
+        self.imu_frozen = imu_frozen
         self._imu = None           # the last sample of a live IMU: up, gyro, attitude
         self.direct = bool(direct or lib.getup or lib.walkref)
         self.heading = float(heading)
@@ -1065,7 +1069,8 @@ class SilActAdapter:
         if self._imu is None or age <= 0:
             self._imu = (np.array(fields["up"]), np.array(fields["gyro"]), self.attitude(fields["up"]))
         if age > 0:
-            self.lib.lib.sil_set_imu_age(round(age * 1000))
+            raw = self.lib.lib
+            (raw.sil_set_imu_frozen if self.imu_frozen else raw.sil_set_imu_age)(round(age * 1000))
         fields["up"], fields["gyro"], quat = self._imu
         return quat
 
