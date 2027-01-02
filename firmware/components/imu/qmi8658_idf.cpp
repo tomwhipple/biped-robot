@@ -529,7 +529,7 @@ bool Qmi8658Imu::read(Sample& out) {
     frozen_.store(stuck, std::memory_order_relaxed);
     if (stuck) return false;
     // Silent for so long that the robot may lie anywhere by now: start again from gravity.
-    if (reseed(now - last_us_)) realign();
+    if (reseed(now, last_us_)) realign();
     float dt = static_cast<float>(now - last_us_) * 1e-6f;
     last_us_ = now;
     if (dt <= 0.0f || dt > 0.5f) dt = 0.02f;   // first tick, or a stall

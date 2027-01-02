@@ -108,7 +108,7 @@ class Detector {
     // The same for a fall that is latched already: the IMU went silent after it. True if that is news.
     bool noPickup();
     // Benched, holding torque after an armed run (a soft stop, a flail trip; main/cli.cpp flailTickImpl), and
-    // the IMU is `lost`: latch as for a run it ended, no pick-up. True once: the caller releases torque.
+    // the IMU is `lost` (imu::lostInHold): latch as for a run it ended, no pick-up. True once: the caller releases torque.
     bool silentInHold(bool lost, float tilt_deg);
 
     // Clear the latch and both candidate runs (a typed `home`, a fresh arm,

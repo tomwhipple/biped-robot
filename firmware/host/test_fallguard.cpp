@@ -328,12 +328,14 @@ void testReseedOnlyAfterASeenSilence() {
         for (uint32_t phase = 0; phase < kDt; ++phase) {        // the last good read at 0, the next at `gap`
             bool ended = false;
             for (uint32_t t = phase; t < gap; t += kDt) ended |= imu::lost(true, t);
-            if (imu::reseed(gap * 1000ull)) CHECK(ended);
+            if (imu::reseed(5000000 + gap * 1000ull, 5000000)) CHECK(ended);
             carried += gap > imu::kLostMs && !ended;
         }
     }
     CHECK(carried > 0);                         // such gaps exist: the two limits cannot be one
-    CHECK(!imu::reseed(105000) && imu::reseed(200000));
+    CHECK(!imu::reseed(105000, 0) && imu::reseed(200000, 0));
+    // a second reader finished after this one looked at the clock: no silence
+    CHECK(!imu::reseed(5000000, 5000000) && !imu::reseed(4999999, 5000000) && !imu::reseed(4999000, 5000000));
 }
 
 // A guard trips while the IMU is already dying but not yet past the limit: an ordinary latch. The bench
@@ -411,16 +413,17 @@ void testSilentImuEndsAHold() {
     bool torque = true;
     uint32_t limp_at = 0;
     int homes = 0;
-    for (uint32_t now = 0; now < 6000; now += 10) {          // housekeeping; silent from 1000 to 3000
-        const uint32_t age = now > 1000 && now < 3000 ? now - 1000 : 0;
-        const bool lost = imu::lost(true, age);
-        homes += bench.update(Motion::kBench, !lost, up, kStill, now) == Event::kPickedUp;
-        if (torque && bench.silentInHold(lost, 3.0f)) {
+    // housekeeping; one read that times out (120 ms, at 500), then silent from 1000 to 3000
+    for (uint32_t now = 0; now < 6000; now += 10) {
+        const uint32_t age = now > 1000 && now < 3000 ? now - 1000 : now > 500 && now <= 620 ? now - 500 : 0;
+        homes += bench.update(Motion::kBench, !imu::lost(true, age), up, kStill, now) == Event::kPickedUp;
+        if (torque && bench.silentInHold(imu::lostInHold(true, age), 3.0f)) {
             torque = false;
             limp_at = now;
         }
     }
-    CHECK_EQ(limp_at, 1110u);
+    CHECK(imu::lost(true, 120) && !imu::lostInHold(true, imu::kReseedMs) && imu::lostInHold(false, 0));
+    CHECK_EQ(limp_at, 1160u);
     CHECK(!torque && bench.fallen() && bench.fellIn() == Motion::kBench);
     CHECK_EQ(homes, 0);
     CHECK(!bench.silentInHold(true, 3.0f));                  // latched already: no second release

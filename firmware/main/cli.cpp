@@ -379,6 +379,23 @@ static void trimStop(Sink out, const char* why);
 static bool balLanding(Sink out);
 static bool fallLocked(Sink out);
 
+// Benched with torque HELD after an armed-loop hold (the flail guard or a
+// soft operator stop; shared.h g_armed_holds), and watched: flailTickImpl. A
+// bench motion takes it over and clears this where it STARTS, as does letting
+// every servo go. A refused or status-only command must not: a robot still
+// held would no longer be watched, nor released by `bench`.
+// s_hold_home: it waits for the robot to be upright and still, to home it.
+// Housekeeping task only.
+static bool s_hold_pending = false, s_hold_home = false;
+
+// Someone works on single servos of a held robot (`release 12`, `middle 12`):
+// it stays held and watched, but no home may start under their hands.
+static void holdNoHome(Sink out) {
+    if (!s_hold_pending || !s_hold_home) return;
+    s_hold_home = false;
+    out("  still HOLDING, and it will not home itself now: `home`, or `release` / `bench` = limp\r\n");
+}
+
 void cmdMove(Sink out, int argc, char** argv) {
     scsbus::Bus* bus = claimBus(out);
     if (!bus) return;
@@ -421,6 +438,7 @@ void cmdMove(Sink out, int argc, char** argv) {
     const scsbus::Status st = bus->syncWritePositions(
         ids, tgt, 1, static_cast<uint16_t>(ms),
         static_cast<uint16_t>(spd), static_cast<uint8_t>(acc & 0xFF));
+    if (st == scsbus::Status::kOk) s_hold_pending = false;
     say(out, "move id %ld -> %ld ticks, %ld ms, spd %ld, acc %ld: %s\r\n", id,
         ticks, ms, spd, acc, statusName(st));
 }
@@ -991,6 +1009,7 @@ bool startSmooth(scsbus::Bus* bus, const int32_t* tgt, const bool* on,
     s_traj_t0 = xTaskGetTickCount();
     s_traj_last = s_traj_t0;
     s_traj_active = true;
+    s_hold_pending = false;                // the way out of a hold; a refused move is not
     return true;
 }
 
@@ -1586,6 +1605,7 @@ void cmdPose(Sink out, int argc, char** argv) {
         }
         const scsbus::Status st = bus->syncWritePositions(
             ids, steps, spds, static_cast<size_t>(n), 0);
+        if (st == scsbus::Status::kOk) s_hold_pending = false;
         say(out, "pose -> %d joints in UNISON over %ld ms (speeds %ld..%ld "
                  "steps/s): %s\r\n",
             n, ms, lo, hi, statusName(st));
@@ -1594,6 +1614,7 @@ void cmdPose(Sink out, int argc, char** argv) {
     const long spd = last ? num(last, 600) : 600;
     const scsbus::Status st = bus->syncWritePositions(
         ids, steps, static_cast<size_t>(n), 0, static_cast<uint16_t>(spd), 0);
+    if (st == scsbus::Status::kOk) s_hold_pending = false;
     say(out, "pose -> %d joints, spd %ld: %s\r\n", n, spd, statusName(st));
 }
 
@@ -1643,12 +1664,6 @@ void cmdPose(Sink out, int argc, char** argv) {
 // Touched only by the housekeeping task (typed `home`, linkHome and
 // homeVerify all run there), so plain statics.
 static bool s_home_pending = false;
-// Benched with torque HELD after an armed-loop hold (the flail guard or a
-// soft operator stop; shared.h g_armed_holds). Any deliberate operator move
-// -- a home, a torque/release, a pose, a run -- takes it over and clears this.
-// s_hold_home: it waits for the robot to be upright and still, to home it
-// (flailTickImpl).
-static bool s_hold_pending = false, s_hold_home = false;
 static TickType_t s_home_deadline = 0;
 static int32_t s_home_tgt[obs::kNumBusJoints];
 static bool s_home_on[obs::kNumBusJoints];
@@ -1774,7 +1789,6 @@ linkproto::ArmResult homeAll(Sink out, long spd, bool force = false) {
     if (!startSmooth(bus, tgt, s_home_on, dur_ms, out, "home")) {
         return linkproto::ArmResult::kHomeBusFailed;
     }
-    s_hold_pending = false;          // a home IS the way out of a hold; a refused one is not
     say(out, "home -> %d joints to the home pose, SMOOTH over %ld ms "
              "(worst move %ld ticks): streaming\r\n",
         n, dur_ms, static_cast<long>(worst));
@@ -2057,7 +2071,7 @@ void fallTickImpl(Sink out) {
 //    `fall autohome off` (the same switch as the fall pick-up) leaves it held
 //    for a typed `home`. Past the bench fall line (30 deg / 100 ms) the bench
 //    fall guard takes it from here and goes limp, as for any bench fall. So it
-//    does when the IMU goes silent (imu::lost): held blind, it would stay stiff
+//    does when the IMU goes silent (imu::lostInHold): held blind, it would stay stiff
 //    through a fall and on the floor. `fall off` turns both off.
 //  - OPERATOR STOP (tools/estop.py) while benched: any bench motion -- pose
 //    stream, balance, home -- stops where it is; a HARD stop also releases
@@ -2168,7 +2182,8 @@ void flailTickImpl(Sink out) {
             say(out, "  %s\r\n", s_hold_home
                     ? "holding; once it is upright (< 20 deg) and still for 1 s it homes itself (`bench` = limp now)"
                     : "holding (no autohome): `home` to re-zero, `release` or `bench` to go limp");
-            say(out, "  %s\r\n", s_fall_on ? "past 30 deg, or if the IMU goes silent, it goes limp"
+            static_assert(imu::kReseedMs == 150);    // the text below
+            say(out, "  %s\r\n", s_fall_on ? "past 30 deg, or if the IMU goes silent for 150 ms, it goes limp"
                                            : "the bench fall guard is OFF: it holds whatever the IMU says");
         }
     }
@@ -2188,8 +2203,8 @@ void flailTickImpl(Sink out) {
     uint32_t age = 0, steady = 0;
     const bool have = robot::peekImu(smp, &age, &steady) && smp.valid;
     // Held stiff with no attitude, neither way out of a hold can come: no fall is seen, no upright. So
-    // limp, as the same silence ends an armed run (docs/firmware-design.md "Silent IMU").
-    if (s_fall_on && s_fall.silentInHold(imu::lost(have, age), fallguard::tiltDeg(smp.up))) {
+    // limp, as a silence ends an armed run (docs/firmware-design.md "Silent IMU"); a little later than there.
+    if (s_fall_on && s_fall.silentInHold(imu::lostInHold(have, age), fallguard::tiltDeg(smp.up))) {
         s_hold_pending = false;
         benchFallLimp();
         robot::g_arm_result.store(static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));   // no longer HELD
@@ -2553,10 +2568,12 @@ void cmdTorque(Sink out, int argc, char** argv, bool on) {
     const uint8_t id = one ? static_cast<uint8_t>(num(argv[1]))
                            : scsbus::kBroadcastId;
     balStop(out, on ? "torque" : "release"); trimStop(out, on ? "torque" : "release");
-    s_hold_pending = false;          // the operator has taken the hold over
     const scsbus::Status st = bus->torqueEnable(id, on);
     say(out, "%s %s: %s\r\n", on ? "torque" : "release",
         one ? argv[1] : "all", statusName(st));
+    // Only a release of every servo ends a hold.
+    if (!on && id == scsbus::kBroadcastId && st == scsbus::Status::kOk) s_hold_pending = false;
+    else holdNoHome(out);
 #if BIMO_POWER_LITE
     // Released, so a rail the firmware powered (an arm, whose hold this ends) has no
     // reason left. A home still under way ends its own way (homeVerify).
@@ -2574,6 +2591,7 @@ void cmdMiddle(Sink out, int argc, char** argv) {
     say(out, "id %ld: current position latched as 2048 (%s). Torque is now "
              "OFF -- re-`torque` before loading the joint.\r\n",
         id, statusName(st));
+    holdNoHome(out);
 }
 
 void cmdVolt(Sink out) {
@@ -5068,6 +5086,7 @@ void cmdStream(Sink out, int argc, char** argv) {
         out("stream: task create failed\r\n");
         return;
     }
+    s_hold_pending = false;
     say(out, "stream: started id %d %ld -> %ld in %d ms, mode %d, lead %d ms, acc %d\r\n",
         s_scfg.id, static_cast<long>(s_scfg.from), static_cast<long>(s_scfg.to), s_scfg.ms,
         s_scfg.mode, s_scfg.lead_ms, s_scfg.acc);
@@ -5122,7 +5141,8 @@ void cmdImu(Sink out, int argc, char** argv) {
             return;
         }
         if (s_hold_pending) {
-            out("busy: HOLDING -- `home` or `release` first: the IMU is silent while it restarts, which makes a hold limp\r\n");
+            say(out, "busy: HOLDING -- `home` or `release` first: the IMU is silent while it restarts%s\r\n",
+                s_fall_on ? ", which makes a hold limp" : "");
             return;
         }
         out(robot::imuReinitLive() ? "imu reinit: QMI8658C is back\r\n"
@@ -5390,13 +5410,16 @@ void cmdImu(Sink out, int argc, char** argv) {
         p.who_am_i, p.revision, p.addr_found);
 
     imu::Sample s{};
-    dev->read(s);
-    say(out, "up       % .4f % .4f % .4f   (body z, yaw stripped = sim framezaxis at yaw 0)\r\n",
-        static_cast<double>(s.up[0]), static_cast<double>(s.up[1]),
-        static_cast<double>(s.up[2]));
-    say(out, "gyro     % .4f % .4f % .4f rad/s\r\n",
-        static_cast<double>(s.gyro[0]), static_cast<double>(s.gyro[1]),
-        static_cast<double>(s.gyro[2]));
+    if (!dev->read(s)) {
+        out("up, gyro NO READING\r\n");
+    } else {
+        say(out, "up       % .4f % .4f % .4f   (body z, yaw stripped = sim framezaxis at yaw 0)\r\n",
+            static_cast<double>(s.up[0]), static_cast<double>(s.up[1]),
+            static_cast<double>(s.up[2]));
+        say(out, "gyro     % .4f % .4f % .4f rad/s\r\n",
+            static_cast<double>(s.gyro[0]), static_cast<double>(s.gyro[1]),
+            static_cast<double>(s.gyro[2]));
+    }
     float b[3];
     dev->bias(b);
     say(out, "bias     % .5f % .5f % .5f rad/s%s\r\n",
@@ -5888,12 +5911,6 @@ void execute(const char* line, Sink out, bool remote) {
     const int argc = split(buf, argv, 40);
     if (argc == 0) return;
     const char* c = argv[0];
-    // A deliberate bench move takes over a flail/soft-stop hold: the autohome
-    // must not start under the operator's own motion (flailTickImpl).
-    if (!strcmp(c, "pose") || !strcmp(c, "move") || !strcmp(c, "balance") ||
-        !strcmp(c, "sweep") || !strcmp(c, "stream") || !strcmp(c, "middle")) {
-        s_hold_pending = false;
-    }
 
 #if BIMO_POWER_LITE
     if (!strcmp(c, "rail")) {
