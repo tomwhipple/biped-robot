@@ -78,6 +78,7 @@ CXXFLAGS  = -std=c++17 -O1 -g -ffp-contract=off \
             -I$(COMPONENTS)/getup/include \
             -I$(COMPONENTS)/railguard/include \
             -I$(COMPONENTS)/cmdslew/include \
+            -I$(COMPONENTS)/benchloop/include \
             -I$(COMPONENTS)/legodom/include \
             -I$(COMPONENTS)/walkref/include \
             -I$(COMPONENTS)/flightrec/include \
@@ -119,6 +120,7 @@ SRC_FLAIL = $(COMPONENTS)/flailguard/flailguard.cpp
 SRC_GETUP = $(COMPONENTS)/getup/getup.cpp
 SRC_RAIL  = $(COMPONENTS)/railguard/railguard.cpp
 SRC_SLEW  = $(COMPONENTS)/cmdslew/cmdslew.cpp
+SRC_BLOOP = $(COMPONENTS)/benchloop/benchloop.cpp
 SRC_WREF  = $(COMPONENTS)/walkref/walkref.cpp $(COMPONENTS)/walkref/player.cpp
 SRC_FREC  = $(COMPONENTS)/flightrec/record.cpp
 SRC_WCLI  = $(COMPONENTS)/wcli/sha256.cpp $(COMPONENTS)/wcli/wcli.cpp \
@@ -128,7 +130,7 @@ SRC_FUSION= $(COMPONENTS)/imu/imu.cpp $(COMPONENTS)/imu/fusion.cpp
 
 TESTS = test_protocol test_scsbus test_obs test_policy test_battguard test_roll_pi test_stance_trim test_gaitplay test_lift_gate test_fallguard test_flailguard test_getup test_railguard test_cmdslew test_legodom test_walkref \
         test_fusion test_obsdump test_sil test_sil_golden test_client test_flightrec \
-        test_wcli
+        test_wcli test_benchloop
 BINS  = $(addprefix $(BUILD)/,$(TESTS))
 # Not a test: the Wi-Fi CLI's robot half on a host UDP socket, which
 # tests/test_wcli.py drives with the real Python client (wcli_twin.cpp).
@@ -337,7 +339,7 @@ $(BUILD)/test_gaitplay: test_gaitplay.cpp $(SRC_GAIT) test_util.h $(COMP_HDRS) |
 $(BUILD)/test_lift_gate: test_lift_gate.cpp $(SRC_GATE) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
-$(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) test_util.h $(COMP_HDRS) | $(BUILD)
+$(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) $(COMPONENTS)/imu/imu.cpp ../main/run_args.h test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 $(BUILD)/test_getup: test_getup.cpp $(SRC_GETUP) $(COMPONENTS)/imu/imu.cpp test_util.h $(COMP_HDRS) | $(BUILD)
@@ -387,6 +389,11 @@ $(BUILD)/test_flightrec: test_flightrec.cpp $(SRC_FREC) $(FREC_VEC_H) \
 $(BUILD)/test_wcli: test_wcli.cpp $(SRC_WCLI) $(WCLI_VEC_H) \
                     test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
+# The bench loop's own task (#297): the reply hold and the loop's text ring,
+# with threads standing in for the housekeeping and bench-loop tasks.
+$(BUILD)/test_benchloop: test_benchloop.cpp $(SRC_BLOOP) test_util.h $(COMP_HDRS) | $(BUILD)
+	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS) -lpthread
 
 # The same session logic on a real UDP socket (sanitizers ON: it parses
 # untrusted datagrams), for the end-to-end client tests in tests/.

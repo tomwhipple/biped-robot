@@ -21,7 +21,7 @@ network observes and commands, from the generated `obs_spec.h`: the
 v6 legs' 12 joints (`kNumJoints = 12`,
 `kServoId = {9, 51, 2, 3, 4, 12, 10, 52, 6, 7, 8, 11}`, plant
 `build/v6/sim/bimo_biped_v6legs.xml`), policy `robot_legs_walk16_act_s128r24`;
-profile `v6ar` builds the forward get-up, which drives the arms too (16
+profiles `v6arkneel` and `v6ar` build the forward get-up, which drives the arms too (16
 joints, the neck held; [docs/firmware-design.md](../docs/firmware-design.md) §5.9). The loop drives
 the policy's joints and holds every other fitted servo; the legs-only robot's
 calibration marks the neck and arms (IDs 13–17) not fitted
@@ -75,7 +75,8 @@ policy sets are the lines of `deployed/policies.txt`. The
 ([training.md §9](../docs/training.md), "Policy profiles"). `v6legs256` holds an **int8** (256, 256) deploy candidate
 (`robot_legs_walk16_act_s256r24`, the fast-servo distill of walk16_act;
 experiments/policy/int8-256), the way a net wider than (128, 128) fits the tick
-([firmware-design.md §6.1](../docs/firmware-design.md)). `v6arwalk` holds the v9 walk, a policy that corrects the
+([firmware-design.md §6.1](../docs/firmware-design.md)). `v6arkneel` and `v6ar` hold the two motions of the forward
+get-up (§5.9 there): `v6arkneel` is the one for the robot's first get-up, `v6ar` the fallback; neither has run on the robot. `v6arwalk` holds the v9 walk, a policy that corrects the
 walking controller in `components/walkref` (§5.10 there); it has not run on the robot.
 
 **Which power board.** Off by default: an image for a robot **with power lite**
@@ -127,7 +128,7 @@ hardware-touching files are excluded by construction.
 | `policy` | the forward pass against numpy golden vectors; asserts the weights are the deployed run, not a placeholder (a policy profile may carry an untrained test net, which the firmware refuses to arm on) |
 | `battguard` | the pack guard's thresholds, debounce and landing ramp; the INA219's bus-register decode, read schedule (10 Hz, 2 s once missing) and staleness; the guard's input from both senses (the lower) |
 | `roll_pi` | the stance-leg roll PI: sim-twin golden rows, anti-windup, abort/IMU freeze, mirror symmetry, roll from the up vector |
-| `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome |
+| `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome; the silent and the frozen IMU, armed and in a hold; the arm gate on the IMU, the words of `run` |
 | `flailguard` | the armed loop's flail guard: pose / rate / tilt / chatter each trips on what it should and not on a short excursion, a walk command (pose), the takeover ramp (pose) or a smooth gait; and a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`): quiet for the clean first 3 s, trips by 3.5 s |
 | `cmdslew` | the operator command's slew limit, bit for bit against `sim/cmd_kernel.golden()` (a literal 120 x 3 table; `tests/test_cmdslew_golden.py` keeps it equal to the Python law), disabled and per-channel zero rate pass through, reset to the stand, a limp period restarts it at the stand (`tests/test_cmdslew_golden.py` pins the reset in `ctrl_task.cpp`'s limp branch) |
 | `legodom` | the leg odometry against `link/leg_odom.golden()` (a literal table; `tests/test_leg_odom.py` keeps it equal to the Python law); the reset, the hip load's share, soles too close together, and a reading that is not a number holding the pose; the firmware's path to it (`main/leg_odom_feed.h`): ticks, directions and load signs, a silent servo, a stale IMU, the yaw's sign through the real fusion |
@@ -192,7 +193,10 @@ firmware/
     board.h             the pinout, from the vendor schematic
     app_main.cpp        NVS, UARTs, IMU, calibration restore, torque off, start tasks
     ctrl_task.cpp       core 1, 50 Hz: sense, guard, observe, act (owns the bus when armed)
-    link_task.cpp       core 0: UART0 reader and its commander's beacon (`link`), the `housekeeping` task
+    link_task.cpp       core 0: UART0 reader and its commander's beacon (`link`), the `housekeeping`
+                        task (the CLI)
+    bench_loop.cpp      core 1: the bench loop task (poseTick, the bench guards, the bench
+                        flight record) and the bench lock it shares with the CLI (#297)
     wifi_link.cpp       core 0: WiFi station, UDP commands in, telemetry beacon out
     beacon.cpp          the telemetry beacon a link channel sends its commander (UDP and UART0)
     wifi_cli.cpp        core 0: the authenticated Wi-Fi CLI on UDP 4213 (docs/wifi-cli.md)
@@ -204,6 +208,7 @@ firmware/
     servo_gains.h       expected position-loop P/D per servo ID (the arm gate)
     mech_envelope.h     per-bus-joint mechanical limits for bench moves
     cal_guard.h         does the calibration fit the body: `cal`, `home`, `run` and the boot ask
+    run_args.h          the words after `run`, pure
     obs_dump.cpp        the observation dump (`obsdump`)
     net_bench.cpp       `nettime`: the policy forward pass timed every way the image can run it
     flight_rec.cpp      the flight recorder: rings, UDP sender, `rec` config (docs/flight-recorder.md)
@@ -214,7 +219,7 @@ firmware/
     shared.h            the only cross-core state, and the rules for it
     power_rail.cpp      power lite (a build option): SERVO_EN, ESTOP_N, RAIL_V; the rail's
                         hardware half and the reset fail-safe
-    pack_sense.cpp      the INA219's pack voltage, 10 Hz on housekeeping, bounded I2C reads
+    pack_sense.cpp      the INA219's pack voltage, 10 Hz on the bench loop, bounded I2C reads
   components/
     railguard/          power lite's rail state machine: arm, drops, E-stop latch,
                         stuck rail (pure, host-tested)
@@ -245,7 +250,9 @@ firmware/
     flailguard/         the armed loop's judge of the policy (pose, rate, tilt, chatter) -> hold + disarm
     flightrec/          flight-recorder wire format (tick/event/hello) and the lock-free ring
     wcli/               the Wi-Fi CLI: SHA-256/HMAC, wire codec, session logic, allowlist
-  host/                 host build: Makefile + CMakeLists, 15 test suites, the SIL
+    benchloop/          what the CLI's task and the bench loop task hand each other: the
+                        held reply, the loop's text ring (pure, host-tested with threads)
+  host/                 host build: Makefile + CMakeLists, 21 test suites, the SIL
                         library (sil.h, sil_lib.cpp, sil_net.cpp), wcli_twin,
                         vectors/flail_vectors.h
 build/policy/<set>/     generated (make policy): obs/, policy/, linkproto/, vectors/,
@@ -334,7 +341,7 @@ because a flash write stalls the control tick.
 | `shape [hz]` | command-shaper pole; 0 = raw targets |
 | `limit [off\|on\|vmax [amax [jmax]]]` | per-joint motion limiter (deg/s, deg/s², deg/s³; braking look-ahead, optional jerk boxcar; its velocity is the goal speed); off at boot, `on` = 200 / 2000 / no jerk limit |
 | `obsfreeze [none\|up\|gyro\|imu\|dq\|gain=k]` | pin or scale parts of the policy observation (diagnostic, not persisted) |
-| `run [force]` / `bench` | hand the bus to the control loop / take it back; `run` refuses without an NVS calibration, with any servo's gains off the expected table, or while the calibration does not fit the body (`home`'s check; `force` skips only that one) |
+| `run [force] [stub force]` / `bench` | hand the bus to the control loop / take it back; `run` refuses without an NVS calibration, with any servo's gains off the expected table, or while the calibration does not fit the body (`home`'s check; `force` skips only that one), or without a live IMU: `stub force` arms a bench board that has none, once |
 | `imu [scan\|raw [n]\|ring [ms]\|avg [on\|off]\|gscale [x y z]\|reinit\|bias\|mount\|forget\|ae]` | IMU status, I²C scan, raw axes, ringing meter, calibration |
 | `wifi [<ssid> <psk>\|clear]` | link status and counters; credentials in NVS |
 | `wcli [key <64 hex>\|key clear\|drop]` | the Wi-Fi CLI: key fingerprint, session, counters; the shared key in NVS (tether only, bench) |

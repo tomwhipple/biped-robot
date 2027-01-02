@@ -69,14 +69,60 @@ block carries the `B<L|R>` PI (states 0-4) or, while it runs, the stance trim
 of `pose ... S<L|R>` (states 5-9, `TRIM_*`: `integral` = the learned trim T of
 the stance side, `u` = hike, `hip_rad` / `hip_ticks` = the joint correction).
 
+## After a get-up
+
+```bash
+tools/flight_session.sh rotate           # close the file: its last packets may still be in the collector's buffer
+tools/getup_flight.py                    # the latest get-up on record; or S.frec, --run N, --list, --csv, --json
+```
+
+After `rotate` the benched robot opens a new file at once, so the tool goes back to the newest file that holds a get-up
+(at most 12 files). It prints which file that is, when it was last written, and what it passed over. **Check that it is
+the get-up you mean.**
+
+It runs the get-up guard (`firmware/components/getup`) again on the recorded numbers and ends with `CLEAN` (exit 0) or
+`NOT CLEAN` and the reasons (exit 1). Exit 2: no get-up, or no readable record.
+
+**`CLEAN` means that everything it needs was seen and was good.** Anything unknown or unexplained is `NOT CLEAN`:
+
+- **It stood and ended by an ordinary disarm:** the first `bench` event after it carries arm result 1. A fall, a stop, a
+  guard, a rail fault, an E-stop, an unknown `GET-UP` note, or a record that stops while armed is not clean.
+- **The rules kept their distance:** the torso never farther from the recording than in simulation, and not over 45° for
+  more than 0.5 s; not 4 joints over 30° for more than 0.5 s, nor 13° off for 1 s. No get-up that stood in simulation was
+  past 45° for more than 0.24 s.
+- **The sensors were alive:** the attitude on every tick and at most 100 ms old, no servo silent for 200 ms.
+- **The record is whole:** at most 2 % of the ticks missing, no hole over 0.5 s, the start and the end on record.
+- **The robot was well:** no late ticks (a missing count is not clean), no servo fault flag, the pack guard not tripped,
+  the link not in RELAX, ESTOP, LAND, SAFE or FALLEN, the servo voltage above 9.9 V where it is recorded.
+- **Nothing came after it unexplained:** armed ticks that are no get-up, in this file or a newer one, or a newer file
+  that has content but cannot be read.
+
+Missing current or voltage is listed under `MISSING` and does not prevent `CLEAN`. The image's recording comes from `build/policy/`, so run it in the checkout the
+image was built from. Its angle is the firmware's to 0.01°, and it stops on the same tick by the same rule
+(`tests/test_getup_flight.py`, `sim/sil/test_getup_flight_sil.py`).
+
+| it reports | from | rate |
+|---|---|---|
+| the torso's angle from the recording, the time above 45° | quaternion; the frame from the phase in `cmd[5]` | every tick, 50 Hz |
+| the joint rule | the goal written on the tick before, the position read on this one | every tick |
+| late ticks, worst tick | HELLO's `ctrl_late` and `ctrl_worst_us`. A tick's own `work_us` ends before the recorder's push (0.3 ms less on the robot's 2026-11 records) | 1 Hz; the worst is since boot |
+| bus current, against the two models of [the current record](design-v6/2027-01-01-kneel-getup-current.md) | register 69 of every servo, summed | every tick; the register did change every tick under load in those records |
+| servo voltage | register 62, 0.1 V steps | every tick |
+| which rule stopped it | its own replay, held against the robot's `GET-UP: ...` event | once |
+
+**What no record holds:** the INA219's pack voltage (the pack guard takes the lower of it and the servos'), the current
+of the logic and the Pi, anything faster than a tick, and whether a servo still has its torque on. The armed `nominal`
+target of a get-up or a `v6arwalk` walk means nothing in records of firmware built before 2027-01-01: that recorder put
+the action through the plain action map, not onto the reference. A register that reads 0 throughout is reported as missing.
+
 ## What is recorded
 
 | producer | when | one record per | feedback read |
 |---|---|---|---|
 | `ctrl` (core 1) | armed (`run` / wireless ARM), every tick incl. RELAX / ESTOP / FALLEN | 50 Hz tick | the tick's own SYNC READ — no extra bus traffic |
-| `housekeeping`, source `pose` | a bench smooth stream: `pose ... s<ms>`, `pose ... B<L\|R>` (and its hold), `pose ... S<L\|R>` (and its fade), `home` and its play take-up | stream tick (`poseTick`) | one SYNC READ of the fitted servos, **after** the goal write |
-| `housekeeping`, source `idle` | benched, nothing streaming | `rec idle` Hz (default 10) | one SYNC READ |
-| `housekeeping`, events | always (while `rec` is on) | event | — |
+| `benchloop` (core 1), source `pose` | a bench smooth stream: `pose ... s<ms>`, `pose ... B<L\|R>` (and its hold), `pose ... S<L\|R>` (and its fade), `home` and its play take-up, `track play` | stream tick (`poseTick`) | one SYNC READ of the fitted servos, **after** the goal write |
+| `benchloop`, source `idle` | benched, nothing streaming | `rec idle` Hz (default 10) | one SYNC READ |
+| `housekeeping` (CLI lines, their replies, link edges) and `benchloop` (mode and balance changes, the loop's prints), events | always (while `rec` is on) | event | — |
 
 Every TICK carries all of the following, at the record's own rate:
 
@@ -96,7 +142,7 @@ Every TICK carries all of the following, at the record's own rate:
 - control (armed): the 7-wide command the policy saw, gait phase, pack mV,
   battery-guard state; bench: home stage;
 - per fitted joint: **nominal** target (bench: the min-jerk profile before
-  balance/abort; armed: the raw policy action through the trained action map,
+  balance/abort; armed: the policy's target, on the get-up's or the walk's reference where the image has one,
   before shaper and takeover ramp; a held servo: its hold), **goal written**
   (incl. balance correction / landing / shaper / ramp) with its goal speed,
   whether it went out this tick, and from the servo's 15-byte feedback block:
@@ -142,7 +188,7 @@ rest ≈ 0.2 ms — about 11 ms of 20.
 **Bench.** A 12-servo SYNC READ is ≈ 3.4 ms on the bus (12 × 21-byte replies
 at 1 Mbaud is 2.5 ms of wire). It runs after the stream tick's goal write, so
 it never sits between the attitude read and the goals going out, and the
-housekeeping loop takes exactly the time it spent back out of that
+bench loop takes exactly the time it spent back out of that
 iteration's 10 ms sleep: the stream's — and so the bench balance loop's —
 tick phase is the same with the recorder on as off (to the 1 ms FreeRTOS
 tick). A read slower than 8 ms means a silent servo (each costs a 3 ms
@@ -200,7 +246,7 @@ TICK body: 164 B fixed + 20 B × njoint (12 fitted: a 440 B datagram):
 Joint flags: 1 answered this tick, 2 nominal valid, 4 goal valid, 8 written
 this tick, 16 driven (in the stream / by the policy).
 
-EVENT body: u8 code, u8 src (0 housekeeping, 1 ctrl), u16 len, i32 a, i32 b,
+EVENT body: u8 code, u8 src (0 housekeeping, 1 ctrl, 2 benchloop), u16 len, i32 a, i32 b,
 then `len` ≤ 180 bytes of text. Codes: 1 cmd, 2 out, 3 arm edge (a = level),
 4 home edge, 5 rec, 6 mode (a = run|ctrl-owns-bus<<1, b = ArmResult),
 7 balance state (a = old, b = new), 8 link state (a = old, b = new),

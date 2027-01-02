@@ -39,6 +39,7 @@ cppcheck --inline-suppr \
     -I"$ROOT/firmware/components/flailguard/include" \
     -I"$ROOT/firmware/components/getup/include" \
     -I"$ROOT/firmware/components/railguard/include" \
+    -I"$ROOT/firmware/components/benchloop/include" \
     -I"$ROOT/firmware/components/walkref/include" \
     -I"$ROOT/link" \
     -I"$ROOT/pi/bipedd/src" \

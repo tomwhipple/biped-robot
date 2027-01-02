@@ -32,9 +32,9 @@ DT = analyse.DT
 
 
 class Episode:
-    def __init__(self, z, R):
+    def __init__(self, z):
         self.stood = bool(z["success"])
-        n, _, trip = analyse.judge(z["rows"], R)
+        n, _, trip = analyse.judge(z["rows"], analyse.reference(z))
         self.up_s = n * DT                              # when it stood, or the episode's end
         self.attitude_s = None if trip is None else trip[1]
         e = np.degrees(np.abs(z["q"].astype(float) - z["goal"]))[:n]
@@ -43,10 +43,10 @@ class Episode:
 
 def load(d):
     """{(condition, start): [Episode]}"""
-    R, out = analyse.reference(), {}
+    out = {}
     for p in sorted(glob.glob(os.path.join(d, "*.npz"))):
         c, scene, _ = os.path.basename(p)[:-4].split("__")
-        out.setdefault((c, scene.split("_")[1]), []).append(Episode(np.load(p), R))
+        out.setdefault((c, scene.split("_")[1]), []).append(Episode(np.load(p)))
     return out
 
 

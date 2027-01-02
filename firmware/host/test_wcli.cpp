@@ -904,7 +904,7 @@ void testBenchLoopGate() {
         "track clear", "imu", "imu raw", "imu raw 1",
         // stop / disarm / safety: never refused
         "release", "release 3", "bench", "fall", "fall on", "fall clear", "flail",
-        "flail on", "home", "rail", "rail off", "rail panic", "stream stop",
+        "flail on", "flail stopgrace 600", "home", "rail", "rail off", "rail panic", "stream stop",
         "sweep stop", "balance off", "trim off", "trim",
         // takeovers, RAM settings, status, one-servo reads
         "pose 2048 2048", "balance", "liftgate", "liftgate set 3 20 150 3000",

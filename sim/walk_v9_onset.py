@@ -43,8 +43,9 @@ _CACHE = {}
 ONSET_T = 5.0          # s: a fall before this (the first 4 s after the walk command at 1 s) is an onset fall
 
 
-def build(run, scen, chain="measured", ref=None, zero=False):
-    key = (run, scen, chain, ref, zero)
+def build(run, scen, chain="measured", ref=None, zero=False, xml=None):
+    """xml: another plant than the run's own (a path or a name in build/v6/sim)"""
+    key = (run, scen, chain, ref, zero, xml)
     if key in _CACHE:
         return _CACHE[key]
     os.chdir(os.path.join(ROOT, "sim", "mjx"))
@@ -65,7 +66,8 @@ def build(run, scen, chain="measured", ref=None, zero=False):
         reg = EP._registry(gait_hz=deploy_gait_hz(cfg))
         secs, factory, _ = reg[scen]
         extra = EP.ENV_EXTRA.get(scen)
-    env = EP.make_env(cfg, secs, False, paths.resolve_plant(cfg["xml_path"]), extra=extra, servo_chain=chain)
+    env = EP.make_env(cfg, secs, False, paths.resolve_plant(xml or cfg["xml_path"]), extra=extra,
+                      servo_chain=chain)
     na = env.action_space.shape[0]
     if zero:
         def act(obs):
@@ -76,7 +78,7 @@ def build(run, scen, chain="measured", ref=None, zero=False):
             _CACHE[pk] = EP.load_policy(rd, env.observation_space.shape[0], na)
         act = _CACHE[pk]
     out = dict(EP=EP, cfg=cfg, env=env, factory=factory, act=act, K0=dict(env._wr_K) if env._wr_K else None,
-               fric0=env.model.geom_friction.copy(),
+               fric0=env.model.geom_friction.copy(), push0=env.push_force,
                opt0=(int(env.model.opt.noslip_iterations), float(env.model.opt.impratio), int(env.model.opt.cone)))
     _CACHE[key] = out
     return out
@@ -89,14 +91,17 @@ def _heading_frame(R):
 
 
 def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), kset=(), scale=1.0, out=None,
-            tag=None, amask=(), cmdover=None, anoise=0.0, nseed=0):
+            tag=None, amask=(), cmdover=None, anoise=0.0, nseed=0, xml=None, seen_vx=None):
     """one referee episode, instrumented per control tick. Returns the summary (and the per-tick npz to out).
+    seen_vx: the policy observes at most this forward command; the controller gets the scenario's.
     cmdover: {vx, vy, wz, t1}: the scenario's command replaced by these components from 1 s to t1 (default 4 s)"""
+    import mujoco
     import walk_ref_analytic as WRA
     import walk_v9_yaw707 as Y
-    B = build(run, scen, chain, ref, zero)
+    B = build(run, scen, chain, ref, zero, xml)
     EP, env, act0 = B["EP"], B["env"], B["act"]
     env.model.geom_friction[:] = B["fric0"]
+    env.push_force = B["push0"]
     env.model.opt.noslip_iterations, env.model.opt.impratio, env.model.opt.cone = B["opt0"]
     if B["K0"] is not None:                      # undo an earlier episode's --k, then apply this one's
         env._wr_K.clear()
@@ -113,10 +118,19 @@ def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), ks
     m = env.model
     feet = [m.body("L_foot").id, m.body("R_foot").id]
     nw = WRA.WREF_N
+    leg = [{"L": 1, "R": 2}.get(m.body(int(b)).name[:1], 0)
+           if not m.body(int(b)).name[2:].startswith(("arm", "forearm")) else 0 for b in m.geom_bodyid]
+    f6 = np.zeros(6)
+    sl = EP.cmd_obs_slice(env)
 
     rng = np.random.default_rng(1000 + int(nseed))
 
     def act(obs):
+        if seen_vx is not None:                  # every frame of the history
+            obs = np.array(obs)
+            for h in range(env.obs_hist_len):
+                j = h * env.obs_frame + sl.start
+                obs[j] = min(obs[j], seen_vx)
         a = scale * np.asarray(act0(obs), float)
         if am:
             a[am] = 0.0
@@ -133,7 +147,9 @@ def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), ks
         rest = []
         for s in sets:                           # this script's own sets, then walk_v9_yaw707's
             k, _, v = s.partition("=")
-            if k == "gait_hz":
+            if k == "push":                      # the shoves' force (N); the push sequence keeps its stream
+                env.push_force = float(v)
+            elif k == "gait_hz":
                 env._gait_freq = float(v)
             elif k == "rock":
                 # rock=X: the pitch-chain offsets moved so that the per-leg torso tilt's half difference
@@ -173,7 +189,15 @@ def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), ks
         c = d.subtree_com[1]
         fx = [float((Rh @ (d.xpos[b] - c))[0]) for b in feet]     # each foot origin ahead (+) of the CoM, heading frame
         vh = Rh @ d.qvel[0:3]
-        touch = False
+        touch, ff, ff_n = False, False, 0.0     # ff: the legs (or feet) touch each other at the tick's end, its force
+        for i in range(d.ncon):
+            cc = d.contact[i]
+            if {leg[cc.geom1], leg[cc.geom2]} == {1, 2}:
+                ff = True
+                mujoco.mj_contactForce(m, d, i, f6)
+                ff_n += float(np.linalg.norm(f6[:3]))
+        pads_z = [min(float(d.geom_xpos[g][2]) for g in side) - float(m.geom_size[side[0], 0])
+                  for side in env._pad_gids]
         for i in range(d.ncon):
             cc = d.contact[i]
             if (cc.geom1 in ids) != (cc.geom2 in ids) and cc.geom1 != 0 and cc.geom2 != 0:
@@ -183,7 +207,8 @@ def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), ks
         ticks.append(dict(
             t=len(self.rows) * self.dt, pitch=pitch, roll=roll, psi=psi,
             wy=float(d.qvel[4]), wx=float(d.qvel[3]), vx=float(vh[0]), com_z=float(c[2]),
-            feet_dx=np.array(fx), con=np.array(env._foot_contacts(), bool), touch=touch,
+            feet_dx=np.array(fx), ff=ff, ff_n=ff_n, pads_z=np.array(pads_z),
+            feet_dy=float((Rh @ (d.xpos[feet[0]] - d.xpos[feet[1]]))[1]), con=np.array(env._foot_contacts(), bool), touch=touch,
             cmd=np.asarray(env._cmd[:3], float).copy(), eng=s[0:2].copy(), cmdf=s[2:5].copy(),
             fb_base=s[5:7].copy(), fb_cap=s[11:13].copy(), h=float(s[nw]) if len(s) > nw else 0.0,
             phase=float(env._gait_phase), freq=float(env._gait_freq),
@@ -210,6 +235,27 @@ def episode(run, scen, seed, chain="measured", ref=None, zero=False, sets=(), ks
     return summ
 
 
+DRAG_Z = 0.003          # m: a planned swing whose lowest pad never gets this high is a dragged one
+
+
+def swings(T):
+    """every planned swing from 2 s after the walk starts (t >= 3 s): its time, foot (0 L, 1 R) and the highest its
+    lowest pad gets over the phase window in which the foot is up in practice (60-240 deg of its own half cycle)"""
+    out, cur = [], [None, None]
+    for x in T:
+        for f in (0, 1):
+            ph = (math.degrees(x["phase"]) + 180.0 * f) % 360.0
+            if x["t"] >= 3.0 and 60.0 <= ph < 240.0:
+                if cur[f] is None:
+                    cur[f] = dict(t=x["t"], foot=f, peak=-1.0, first=ph)
+                cur[f]["peak"] = max(cur[f]["peak"], float(x["pads_z"][f]))
+            elif cur[f] is not None:
+                if cur[f]["first"] < 75.0:          # a window seen from its start
+                    out.append(cur[f])
+                cur[f] = None
+    return sorted(out, key=lambda s: s["t"])
+
+
 def summarise(T, dt, res):
     if not T:
         return {}
@@ -219,11 +265,26 @@ def summarise(T, dt, res):
     touch = np.array([x["touch"] for x in T])
     cmd = np.array([x["cmd"] for x in T])
     fell = bool(res["fell"])
+    sw = swings(T)
+    ok = [s for s in sw if s["t"] < t[-1] - (1.5 if fell else 0.0)]      # before the fall itself
+    early = [s["peak"] for s in ok]
     walk = np.flatnonzero(np.abs(cmd).sum(1) > 0.05)
     t_walk = float(t[walk[0]]) if len(walk) else None
     out = dict(fell=fell, t_end=float(t[-1]), t_walk=t_walk,
                cmd0=[float(x) for x in cmd[walk[0]]] if len(walk) else None,
                t_touch=float(t[np.argmax(touch)]) if touch.any() else None)
+    out.update(n_swing=len(ok), n_drag=sum(p_ < DRAG_Z for p_ in early), n_drag_all=sum(s["peak"] < DRAG_Z for s in sw),
+               lift_med=float(np.median(early)) if early else None,
+               t_drag=[round(s["t"], 2) for s in sw if s["peak"] < DRAG_Z],
+               ff=int(sum(x["ff"] for x in T)))
+    w = (t >= 3.0) & (t < t[-1] - (1.5 if fell else 0.0))
+    if w.any():
+        out.update(roll_sd=float(r[w].std()), roll_p99=float(np.percentile(np.abs(r[w]), 99)), pitch_sd=float(p[w].std()),
+                   vx_mean=float(np.mean([x["vx"] for x in T])))
+        # the policy's action (12 leg joints, +-1 = the residual's limit)
+        out.update(a_rms=[float(v) for v in np.sqrt(np.mean(np.array([x["a"] for x in T])[w] ** 2, 0))],
+                   a_mean=[float(v) for v in np.mean(np.array([x["a"] for x in T])[w], 0)],
+                   a_sat=float(np.mean(np.abs(np.array([x["a"] for x in T])[w]) >= 1.0)))
     # the onset window: the first 4 s after the walk command
     if t_walk is not None:
         w = (t >= t_walk) & (t < t_walk + 4.0)
@@ -300,8 +361,12 @@ for _n in ("r7d1", "r7s1d2", "r7s2d0"):         # the R7 students graded with v4
     SUBJECTS[_n + "v7"] = (SUBJECTS[_n][0], "analytic7", False)      # #417 section 26
     SUBJECTS[_n + "v8"] = (SUBJECTS[_n][0], "analytic8", False)      # #417 section 28 (+ the range sensor)
     SUBJECTS[_n + "v9"] = (SUBJECTS[_n][0], "analytic9", False)      # #417 section 29 (+ the range sensor)
+    SUBJECTS[_n + "v10"] = (SUBJECTS[_n][0], "analytic10", False)    # #263: the sidestep's weight shift
+    SUBJECTS[_n + "v11"] = (SUBJECTS[_n][0], "analytic11", False)    # #263: v10r (+ the range sensor)
 SUBJECTS["z8"] = (B1, "analytic8", True)                             # #417 section 28
 SUBJECTS["z9"] = (B1, "analytic9", True)                             # #417 section 29
+SUBJECTS["z10"] = (B1, "analytic10", True)                           # #263
+SUBJECTS["z11"] = (B1, "analytic11", True)                           # #263
 SUBJECTS["r6d1"] = ("robot_v9_walk_r6_labc_s128r24d1", None, False)       # #417 R11: R6 (pitch authority 0.15)
 
 

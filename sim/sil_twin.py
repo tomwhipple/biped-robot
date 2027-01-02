@@ -295,7 +295,7 @@ def run(args):
         or _local_xml(cfg.get("xml_path")) or None
     # the policy profile is the TRAINING plant's (a --hang override is a
     # variant of the same body)
-    prof = sil_profile_for(cfg.get("xml_path") or "")
+    prof = sil_profile_for(cfg.get("xml_path") or "", cfg)
     H, lib, info = sil_setup(args.run_name, run_dir, profile=prof)
     extra = {}
     if args.backlash_deg is not None:
@@ -328,7 +328,7 @@ def run(args):
     print(f"sil_twin: plant backlash {env.backlash_deg:g} deg, "
           f"act_lag {env.act_lag_hz:g} Hz, dead time {getattr(env, 'act_delay_ticks', 0)} ticks, play {env.play_deg:g} deg "
           f"on {env.play_joints or 'all joints'}", flush=True)
-    sil_check_spec(H, env)
+    sil_check_spec(H, env, lib)
     slew = (cmd_kernel.CommandSlew(slew_rates, env.control_dt) if slew_rates is not None
             else None)
     act = H.SilActAdapter(lib, env, log=False)

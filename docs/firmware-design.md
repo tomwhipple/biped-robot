@@ -67,7 +67,13 @@ below are enough and Rust is not needed.
 
 - **No heap after init.** Every task, queue and buffer is statically
   allocated in `app_main` or at file scope; driver allocation happens once at
-  init.
+  init. The exceptions are buffers of single bench commands (`track`, `bno`,
+  `nettime`, `imu ring`), which say so when the heap cannot hold them.
+- **Static RAM has a floor.** The linker takes at most 180,736 B of static DRAM
+  (`dram0_0_seg`); the heap gets what is left of it plus the RAM the linker cannot
+  use. `make firmware` prints what an image leaves and fails under 8 KB
+  (`tools/fw_ram.py`). The two get-up profiles leave the least, the same to the
+  byte, so the pre-push hook builds `v6arkneel` with power lite.
 - `-Wall -Wextra -Werror`, no exceptions, no RTTI (`firmware/CMakeLists.txt`,
   `sdkconfig.defaults`); the host build adds `-Wshadow -Wconversion
   -Wsign-conversion`.
@@ -86,7 +92,7 @@ below are enough and Rust is not needed.
 | servo bus | UART1, **GPIO 18 RX / GPIO 19 TX**, 1 Mbaud 8N1; half-duplex direction switched in hardware off the TX line (no direction GPIO). Feetech STS3215, ST protocol (little-endian) |
 | host link | UART0 at 115200 over the CP2102N on the USB-C port silkscreened `USB`. The port silkscreened `LIDAR` is a second bridge that enumerates but never flashes |
 | I²C | **GPIO 32 SDA / 33 SCL** at 400 kHz, also on header P1. QMI8658C IMU at 0x6B (used); AK09918C magnetometer at 0x0C (unused: beside the servos it measures their current, not north); BMP280 at 0x77 on the schematic (did not answer the bench scan; unused); INA219 power monitor at 0x42 (the pack voltage, below). 0x4A/0x4B are reserved for a BNO085 on P1 |
-| pack voltage | two senses. Servo register 62 (0.1 V), from the first servo that answers each armed tick. The INA219 (0x42, 4 mV): the pack at the buck's `VIN`, read at 10 Hz by `housekeeping` in both modes, independent of the servo bus ("The pack sense" below) |
+| pack voltage | two senses. Servo register 62 (0.1 V), from the first servo that answers each armed tick. The INA219 (0x42, 4 mV): the pack at the buck's `VIN`, read at 10 Hz by the bench loop (`benchloop`) in both modes, independent of the servo bus ("The pack sense" below) |
 | power lite (a build option, §5.6) | IO16 `SERVO_EN` (P3, output), IO4 `ESTOP_N` (H2, input with the pull-up), GPIO34 `RAIL_V` (H3, ADC1 at 11 dB). Without the board, GPIO 4 is H2's WS2812 net; nothing in the firmware drives it |
 | OLED, RTC | none; wall-clock time comes from SNTP ([control-channel.md](control-channel.md#time-on-the-wire)) |
 
@@ -98,7 +104,8 @@ The INA219 shares the I²C bus with the IMU (one mutex, `imu/qmi8658.h`
 `devRead`). Its read is kept off the control loop and bounded
 (`main/pack_sense.cpp`, the pure half in `battguard/pack.h`):
 
-- **Not on core 1.** `housekeeping` reads it; `ctrl` loads two atomics
+- **Not in the control loop.** The `benchloop` task reads it (core 1, priority
+  3: below `ctrl`, which never takes the I²C lock); `ctrl` loads two atomics
   (`g_pack_mv`, and `g_pack_reads`, whose count tells it the reading is fresh).
 - **One register, 10 Hz.** The bus-voltage register (2 bytes): about 0.15 ms
   on the 400 kHz bus. The 250 Hz sampler waits that out at most once in 25
@@ -111,13 +118,14 @@ The INA219 shares the I²C bus with the IMU (one mutex, `imu/qmi8658.h`
   timeout, a reading over 16 V) make it missing: then one try every 2 s.
 - **Unknown, never stale.** No good read for 1 s is 0, "no reading", in the
   beacon and to the guard; `ctrl` also treats a read count that has not moved
-  for 50 ticks as none, so a blocked `housekeeping` cannot hand the guard an
+  for 50 ticks as none, so a blocked bench loop cannot hand the guard an
   old value.
 - **One device handle.** It is made once and kept across failed reads (no
   allocation per retry). `imu reinit` deletes the bus, so the handle is
   removed first, under the bus lock and checked (a refusal keeps the handle
-  and the reinit is not done), and re-made on the next read. Both run on
-  `housekeeping`.
+  and the reinit is not done), and re-made on the next read. Both run with
+  the bench lock held (the reinit on `housekeeping`, the read on `benchloop`),
+  so never at once.
 
 ### The IMU
 
@@ -174,8 +182,8 @@ Also:
   re-runs the check.
 - **I²C bus recovery at init.** A reset that lands mid-transaction can leave
   the sensor holding SDA low; the driver clocks it free. If the part still
-  does not answer, the loop runs on `imu::StubImu` (level and still) and the
-  boot log names which one is live.
+  does not answer, the loop runs on `imu::StubImu` (level and still), the
+  boot log says so, and arming is refused ("Silent IMU", §5.6).
 - The upgrade path is a BNO085 on P1: a driver change plus one 4-wire cable.
 
 ## 4. Tick budget, tasks and cores
@@ -186,13 +194,20 @@ Also:
 | `link` | 0 | 5 | UART0 reader: demultiplexes binary command frames from CLI text lines; once a frame has come in on UART0, the 10 Hz beacon to that commander ([control-channel.md](control-channel.md#on-uart0)) |
 | `wifi_link` | 0 | 5 | UDP command frames in on 4210; the 10 Hz telemetry beacon out on 4211 |
 | `imu` | 0 | 4 | the 250 Hz IMU sampler and fusion |
-| `flightrec` | 0 | 3 | drains the flight recorder's two rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
-| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue), arm and home requests, the home readback, pose streaming, the bench flight-recorder read, the INA219's pack voltage (10 Hz), UART telemetry while UART0 has no commander, the observation dump |
+| `flightrec` | 0 | 3 | drains the flight recorder's three rings to UDP 4220, 1 Hz hello ([flight-recorder.md](flight-recorder.md)) |
+| `benchloop` | 1 | 3 | the bench loop, every 10 ms with the bench lock held: the rail, fall and flail guards, the home readback, pose streaming (`poseTick`: the pose stream, `balance`, the stance trim, the track player), the bench flight-recorder read, the INA219's pack voltage (10 Hz) (`main/bench_loop.h`) |
+| `housekeeping` | 0 | 2 | the CLI (tether and Wi-Fi lines, one queue) and the link's arm and home requests, each with the bench lock held; UART telemetry while UART0 has no commander, the observation dump, and the bench loop's printed text to the tether and the Wi-Fi client |
 | `wcli` | 0 | 1 | the authenticated Wi-Fi CLI's socket on UDP 4213: authenticates, queues lines for `housekeeping`, sends their output ([wifi-cli.md](wifi-cli.md)). Lowest on purpose: a datagram flood can starve only this task |
 
 The WiFi/LwIP tasks stay on core 0 (IDF default), so nothing they do can
-preempt `ctrl`. All tasks are created once at init, and the control loop is
-paced by the hardware timer, never by `vTaskDelay`.
+preempt `ctrl` -- or `benchloop`, which shares core 1 with `ctrl` alone (and
+the `stream` identification task, also priority 3, while one runs). `ctrl` does
+nothing but service its watchdog while benched, which is the only time the
+bench loop drives the bus; armed, the bench loop's ticks find the bus taken
+and return. All tasks are created once at init, and the control loop is
+paced by the hardware timer, never by `vTaskDelay`. The bench loop keeps the
+cadence it had on `housekeeping`: work, then a 10 ms sleep less the
+recorder's bus time, with `poseTick` evaluating every 20 ms of that.
 
 How data crosses cores (`main/shared.h` states the rules beside each item):
 
@@ -208,8 +223,20 @@ How data crosses cores (`main/shared.h` states the rules beside each item):
 - **IMU sample**: the one lock the tick takes is the sampler's `portMUX`
   critical section around a sample copy.
 - **Flight records**: one lock-free single-producer ring per producer
-  (`ctrl`, `housekeeping`), drained by the `flightrec` task; a full ring
-  drops the record and counts it, so no producer ever waits.
+  (`ctrl`, `housekeeping`, `benchloop`), drained by the `flightrec` task; a
+  full ring drops the record and counts it, so no producer ever waits.
+- **The bench lock** (`main/bench_loop.h`, core 0 ↔ core 1, never taken by
+  `ctrl`): one FreeRTOS mutex that `housekeeping` holds for each CLI line and
+  link edge and `benchloop` for each iteration, so the CLI's bench state (the
+  stream, the track, the trim and balance, the home, the calibration) and the
+  servo bus while benched have one task at a time. A line's reply is held in
+  RAM while the loop plays or bench motion is pending (a home, a hold, a
+  latched fall, an armed loop) and sent after the lock is released -- on
+  Wi-Fi without waiting at all (the client is marked lagging) -- and the
+  loop's own prints reach the tether and the Wi-Fi client through a lock-free
+  text ring that `housekeeping` drains, so no wait on a full Wi-Fi window or
+  UART buffer ever holds it. What still holds it is a command's own work:
+  the bench-loop gate refuses the slow ones while the loop plays (#297).
 - **Requests from the link** (arm and home edges) are counters bumped by
   `ctrl` and consumed by housekeeping, so each atomic keeps one writer.
 
@@ -503,8 +530,8 @@ p += v dt
   records its verdict in `g_arm_result`, which the `BENCH` beacon carries.
 - **Arming over the radio.** `ctrl` runs `linkproto::ArmLatch` on every
   drained frame in both modes and publishes each edge; housekeeping applies it
-  between CLI lines, so a wireless arm never lands inside a bench-mode bus
-  command. The latch outlives the watchdog, so it sees the 1 → 0 edge that
+  between CLI lines with the bench lock held, so a wireless arm never lands
+  inside a bench-mode bus command or a bench loop iteration. The latch outlives the watchdog, so it sees the 1 → 0 edge that
   ends a run.
 - **Every arm starts clean**: a fresh watchdog, history ring, shaper,
   motion limiter, fall latch and takeover ramp.
@@ -565,7 +592,9 @@ In the order the tick applies them:
    to 66 deg only grinds the servos into the floor. Nothing here auto-clears
    or re-arms; the bench half takes the latch over and homes the robot (ends
    released) once it is picked up. Re-arming is a fresh ARM edge or `run`.
-   `StubImu` pins `up_z` at 1, so an IMU-less board never trips it.
+   `StubImu` pins `up_z` at 1 and never trips it, so an arm on the stub is
+   refused unless forced. An IMU without a new reading for 100 ms ends the run
+   the same way ("Silent IMU" below has both).
 3. **Operator stop** (`linkproto::kFlagStop`, out of band: the link tasks
    count it in `g_op_stops` and never pass it to the latches or the
    watchdog). Hard (with `ESTOP`): release torque this tick, `DISARMED_STOP`,
@@ -599,7 +628,7 @@ command that enables torque itself, by name. The bench rules are in
 [AGENTS.md](../AGENTS.md).
 
 **Bench balance** (`pose ... B<L|R>`, `balance`). The bench `pose` streamer
-(`poseTick`, housekeeping, 50 Hz) is open loop; `B<L|R>` adds a closed roll
+(`poseTick`, the `benchloop` task, 50 Hz) is open loop; `B<L|R>` adds a closed roll
 loop for a one-leg stand. `B` names the **stance** leg (the foot that stays
 down) and works identically for either side: no side-specific gain or offset.
 Each tick the fused torso roll (`imu::Sample::up`, read with `robot::peekImu`,
@@ -835,7 +864,7 @@ refused; within 25 deg of upright **and** |gyro| < 1.0 rad/s continuously for
 30 deg bench fall line) runs `home`
 by itself (2.5 s smooth, hip play take-up, readback, torque **released**) and
 clears the latch. It never arms. An armed fall reaches the bench guard through
-`g_armed_falls` (ctrl stores the tilt, then bumps the counter; housekeeping
+`g_armed_falls` (ctrl stores the tilt, then bumps the counter; the bench loop
 latches its own `Detector` on a new count, before its mode gate, so the latch
 is in place while ctrl is still handing the bus back; ctrl has already
 released torque, so the hand-over writes nothing to the bus). From then on the
@@ -849,6 +878,82 @@ step is a flight-recorder `fall` event (code 10: a = motion, b = fell / picked
 up / cleared), next to the `out` lines that say the same in words. A get-up
 policy, which works lying down, has its own rule until it stands (§5.9); from
 then on this one applies.
+
+**Silent IMU** (`imu::lost`, `imu/imu.h`). When reads fail, the sampler goes on
+handing out its last good sample, still marked valid, so the policy and every
+guard would judge a frozen attitude. The armed loop therefore looks at the time
+since the last good read. Past 100 ms (25 missed reads) the run ends on that
+tick as a fall does: limp, `FALLEN`, `DISARMED_FALL`, a deliberate re-arm. This
+holds in a get-up and a walk alike. The tether and the flight record's `fall`
+event say `IMU LOST while armed: no new reading for N ms`.
+
+- **A frozen IMU** (`imu::FrozenCheck`, in the driver). A part that hangs or has
+  reset goes on answering with the same counts. Once the accelerometer's three
+  values, or the gyro's three, have not changed for more than 20 ms, a read counts as
+  no answer, so everything here follows 20 ms later than for a silent part. `imu`
+  says `FROZEN`. The evidence is below.
+- **In a hold** (a soft stop, a flail trip: benched, torque on) the robot goes
+  limp too: `IMU LOST while holding`, `DISARMED_FALL`, no automatic home. A hold
+  has two ways out, the autohome once it is upright and still and the bench fall guard
+  past 30 deg, and both need the attitude. Without it the guard decides nothing, so the
+  robot would stay stiff until someone came. The limit here is 150 ms (`imu::lostInHold`), not
+  100: no policy runs on the attitude, and one I2C read that times out (100 ms) must not drop
+  a robot that stands.
+
+  | the robot | goes limp | keeps holding |
+  |---|---|---|
+  | standing | sags onto gear friction, and may tip | stands, until it is pushed; then it falls stiff |
+  | falling, or lying | falls soft, as in every other fall | lands stiff, then pushes the servos against the floor |
+  | on a stand, feet free | the legs hang | nothing gained |
+
+  `fall off` turns this off with the rest of the bench guard, and the hold then stays;
+  the tether says which when the hold starts. It covers the hold only: a `pose` or `home` on the
+  bench goes on without an IMU. `imu reinit` is refused in a hold.
+
+- **Coming back.** After a silence over 150 ms (`imu::reseed`), and after `imu
+  reinit`, the driver sets the attitude from gravity at the first good read whose
+  acceleration is within 15 % of g; until then the IMU counts as silent. Going on
+  from the old one, or from level, a robot lying down read upright for 2 to 5 s.
+  The limit is above the loop's 100 ms because the loop looks every 20 ms: a gap
+  of 100 to 120 ms (one I2C read that times out) can pass unseen, and a fresh
+  attitude would then turn the heading under a running policy.
+- **Arming** is refused while the IMU is silent (`REFUSED: no new reading from
+  the IMU ...`) and until it has answered for 1 s without a break (`REFUSED: the
+  IMU has answered for only ...`, `imu::steady`). The wireless verdict is
+  `DISARMED_FALL`; it has no name of its own.
+- **`imu reinit`** is refused unless the loop is benched: the restart is itself a
+  silence of 100 ms or more.
+- **No automatic home.** The bench guard latches without its pick-up rule, and
+  drops the rule from an armed run's fall it has already latched if the IMU goes
+  silent after it. A part that has just failed does not start a motion. `home`, `fall clear`
+  or a fresh arm clears the latch.
+- **The limit.** Over the 71 096 armed ticks on record (13 boots, 2026-11) the
+  sample was at most 5.2 ms old when the loop took it, and at most 5.7 ms over
+  12.4 million bench ticks. Nothing lies between that and 100 ms.
+- **The frozen limit.** From every flight record on mira (62 boots with a real
+  IMU, 2026-10-30 to 11-21): 26.0 million pairs of successive samples, 71 058 of them
+  armed. A record holds the last of the sampler's 4 ms reads before its tick, so a pair is mostly
+  16 to 35 ms apart (armed: 20 ms). The accelerometer is stored as read, only scaled and turned into the
+  body frame, so equal there means equal counts; two records of one sample would show
+  in its time stamp, and there are none. All three accelerometer values repeat in one pair
+  in 3800, at most three samples running (4 times), about what chance gives for
+  independent readings; armed, at most two. The gyro's three (within half a count, because the
+  bias is off and an armed record holds the tick's average) repeat as rarely, also at most
+  three running, armed two. Stopping an armed run takes 120 ms without a change: six armed
+  records in a row. The records do not show the reads in between; the 8764 pairs under
+  12 ms apart hold no repeat.
+- **The stub** answers every read, so it is never silent, and its constant
+  reading does not pass through the driver's check. Its samples carry no
+  time (`t_us` = 0, so a record's `imu_age_us` counts from boot), which is why
+  the age is the sampler's own.
+- **Arming on the stub** is refused (`REFUSED: no IMU answered at boot ...`,
+  `imu::armCheck`), typed or wireless: no guard would see a fall. For a bench board without an IMU,
+  `run stub force` on the tether lets one arm through. It is not stored, and `run force` (the
+  calibration's) does not include it. After a hold on the stub nothing homes by itself.
+- **Tests:** `test_fallguard` (the rules, the stub, the frozen reading through driver, sampler
+  and loop, the hold, the hand-over), `sim/sil/test_sil_getup.py` and `test_sil_walk.py` (silent and
+  frozen, before the arm, during a get-up, in a walk). The arm gate's and the
+  hold's wiring in `cli.cpp` has no test: it builds for the ESP32 only.
 
 **Flail guard** (`components/flailguard`, `flail`). The fall guard only fires
 once the torso is going over. On 2026-11-01 the first armed policy stand
@@ -883,7 +988,7 @@ the 45 deg fall guard tripped at 9.96 s). The guard as flashed trips at
 
 On a trip the policy's targets for that tick are not written; the servos
 **hold** where they are (above), `DISARMED_FLAIL` goes in the beacon, the loop
-benches without releasing torque, and housekeeping takes the hold over
+benches without releasing torque, and the bench loop takes the hold over
 (`g_armed_holds`; `cli.cpp` `flailTick`): flight-recorder `flail` event (code
 11: a = criterion, b = held), then, once the robot is within 20 deg of
 upright and |gyro| < 0.35 rad/s for 1 s, the ordinary `home` (2.5 s smooth,
@@ -893,9 +998,12 @@ the trip tick, the trip comes early enough that the frozen pose is near the
 stand, and the way back is the bench's verified `home` rather than a new
 trajectory into a robot mid-disturbance. Past the bench fall line (30 deg /
 100 ms) the bench fall guard goes limp and its pick-up rule takes over, as for
-any bench fall; limp is never the flail guard's answer. `bench`, `release`,
-`home`, `pose`/`move` or `run` take the hold over; `fall autohome off` leaves
-it held for a typed `home`. `flail` prints the limits and the holds since
+any bench fall; limp is never the flail guard's answer. A hold whose IMU goes
+silent goes limp as well ("Silent IMU" above). `bench`, `release` (all
+servos), or a `home`, `pose`, `track`, `sweep` or `run` that starts take the hold over; a
+refused one, or one that only reports, does not. The commands for one servo (`release <id>`, `torque`, `middle`,
+`move`, `stepresp`) keep it held and watched, but it no longer homes itself; `stream` is refused, because
+its goals would stiffen the servo again after the hold went limp. `fall autohome off` leaves it held for a typed `home`. `flail` prints the limits and the holds since
 boot; `flail off` stops judging (for deliberate experiments only). The
 operator's soft stop runs the same hold. The SIL library does not mirror the
 guard (it is a hardware stop, and the sim's columns must not move), except in
@@ -982,9 +1090,13 @@ target(t) = clip(reference(t) + residual × clip(action, ±1), stops)
 
 `tools/gen_obs_spec.py` writes the recording into the profile as
 `obs/rise_ref.h` (joint angles and torso attitude, one frame per control tick)
-and `components/getup` plays it. The rest of the tick, from the shaper on, is
-the ordinary one. A build without that header compiles none of this. What
-differs from the other policies:
+and `components/getup` plays it. The recording, its timing, the frame a start
+on the front begins at and the residual are all the run's own; the firmware
+source names none of them. Two profiles are built this way: `v6ar` and
+`v6arkneel`, whose recording folds the hips over bent knees first
+([the record](design-v6/2026-12-31-kneel-getup-firmware.md)). The rest of the
+tick, from the shaper on, is the ordinary one. A build without that header
+compiles none of this. What differs from the other policies:
 
 - **Start.** The get-up starts at the tick torque comes on: at frame 0 lying on
   the back, or at the frame where the recording lies face down, lying on the
@@ -1283,15 +1395,16 @@ joint all look the same from outside. `obsdump` measures them.
     time from `stat`;
   - every direction sign, measured on the robot;
   - a trained policy that drives the arms, on the robot (#370). The deploy
-    chain handles one: `make deploy RUN=<run> POLICY=v6ar` generates its 16
+    chain handles one: `make deploy RUN=<run> POLICY=v6arkneel` generates its 16
     policy joints (the legs, then `L_shoulder, L_elbow, R_shoulder, R_elbow`
     on servos 16, 17, 14, 15), frame 67, network input 201, action 16, the
     held neck, and SIL widths 16/201; the host suite and the SIL library
     build and pass on it. Its (128, 128) float net is 46 k MACs, ~8.9 ms at
     the rate measured in §6.1; with the 17-servo read (~4.8 ms, not
     measured) the worst tick comes to ~15.6 ms of the 20. The profile
-    carries the forward get-up `robot_getup_x4k_s128r24an3` (§5.9), never run
-    on the robot. The arms' calibration and envelope rows
+    carries the kneeling get-up `robot_getup_x10k_kneel_z_s1_s128r24an3`
+    (§5.9), the first to go on the robot; `v6ar` keeps the older motion as the
+    fallback. Neither has run there. The arms' calibration and envelope rows
     are in the plant's frame, which the policy commands, and `home` folds
     the arms to their home angle (`main/home_pose.h`; #368), so
     `mech_envelope.h` accepts the arm policy range. What still keeps an arm

@@ -36,8 +36,8 @@ class Beacon {
   private:
     // The INA219's read count, as last seen, and when it last moved: the
     // beacon's pack_mv is 0 once it has not moved for 1 s, whatever g_pack_mv
-    // still holds (housekeeping zeroes that, but not while a long CLI command
-    // blocks it).
+    // still holds (the bench loop zeroes that, but not while a long CLI
+    // command holds the bench lock).
     uint32_t pack_reads_seen_ = 0;
     int64_t pack_moved_us_ = -10 * 1000 * 1000;
     // The g_joint_pose publish count of the last pose this channel beaconed.

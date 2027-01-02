@@ -539,10 +539,10 @@ def default_weights(run=DEFAULT_RUN):
 
 # sil.h SilGetup, in order; the ones after "stood" are limp
 GETUP_STATES = ("idle", "running", "stood", "refused", "off_reference", "not_up", "fell", "flail",
-                "not_following")
+                "not_following", "imu_lost")
 GETUP_LIMP = GETUP_STATES[3:]
 # sil.h SilWalkref, in order
-WALK_STATES = ("running", "fell", "flail")
+WALK_STATES = ("running", "fell", "flail", "imu_lost")
 
 
 class SilLib:
@@ -586,10 +586,18 @@ class SilLib:
         self.lib.sil_set_attitude.restype = ctypes.c_int
         self.lib.sil_set_getup.argtypes = [ctypes.c_int]
         self.lib.sil_set_getup.restype = None
+        self.lib.sil_set_getup_residual.argtypes = [ctypes.c_float]
+        self.lib.sil_set_getup_residual.restype = ctypes.c_int
+        self.lib.sil_last_error.argtypes = []
+        self.lib.sil_last_error.restype = ctypes.c_char_p
         self.lib.sil_set_ramp.argtypes = [ctypes.c_int]
         self.lib.sil_set_ramp.restype = None
         self.lib.sil_getup_state.argtypes = [ctypes.POINTER(ctypes.c_float)]
         self.lib.sil_getup_state.restype = None
+        self.lib.sil_set_imu_age.argtypes = [ctypes.c_uint32]
+        self.lib.sil_set_imu_age.restype = None
+        self.lib.sil_set_imu_frozen.argtypes = [ctypes.c_uint32]
+        self.lib.sil_set_imu_frozen.restype = None
         # A build whose policy corrects the walking reference (sil_spec "walkref"; components/walkref).
         self.walkref = json.loads(self.spec_string()).get("walkref")
         for name, arg in (("sil_set_walkref", ctypes.c_int), ("sil_set_start_hold", ctypes.c_float),
@@ -601,6 +609,7 @@ class SilLib:
                                ctypes.c_float(gait_hz))
         if rc != 0:
             raise RuntimeError(f"sil_init({weights}, {cal_path}) -> {rc}")
+        self.getup = json.loads(self.spec_string()).get("getup")   # sil_init restored the compiled residual
         self.gait_hz = float(gait_hz)
         # ABI conventions, resolved by measurement (see probe()).
         self.in_order = "joint"
@@ -669,6 +678,13 @@ class SilLib:
     def set_getup(self, on):
         """Off: the plain action map, for checks of the layers under the get-up player."""
         self.lib.sil_set_getup(int(bool(on)))
+
+    def set_getup_residual(self, rad):
+        """The residual (rad per unit action) of the run whose weights are loaded, when it is another run
+        around the compiled recording. A new SilLib starts at the compiled one, the robot's."""
+        if self.lib.sil_set_getup_residual(ctypes.c_float(rad)) != 0:
+            raise ValueError(self.lib.sil_last_error().decode(errors="replace"))
+        self.getup = json.loads(self.spec_string())["getup"]
 
     def set_ramp(self, on):
         """ctrl_task's 1 s takeover ramp from the measured pose (off at sil_init)."""
@@ -991,10 +1007,17 @@ class SilActAdapter:
     (set_shaper(0)) the env's own acts.
     heading: rad added to the attitude the firmware is given (a get-up build only): the robot's
     fused heading is arbitrary, the sim's is 0.
+    imu_dead: the IMU last answers at this second of the episode (a get-up or walking-reference build
+    only). From then on the firmware gets the sample of that tick and its growing age, as from the robot's
+    sampler; negative, it died that long before the arm. None: it always answers.
+    imu_frozen: at imu_dead it does not fall silent but goes on answering with the same numbers.
     """
 
     def __init__(self, lib: SilLib, env, py_act=None, skip_ticks=(),
-                 spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0):
+                 spec: ObsSpec = SPEC, log=True, direct=False, heading=0.0, imu_dead=None, imu_frozen=False):
+        self.imu_dead = imu_dead
+        self.imu_frozen = imu_frozen
+        self._imu = None           # the last sample of a live IMU: up, gyro, attitude
         self.direct = bool(direct or lib.getup or lib.walkref)
         self.heading = float(heading)
         self.lib = lib
@@ -1019,6 +1042,7 @@ class SilActAdapter:
         self._last_action = np.zeros(self.spec.act_dim, dtype=np.float32)
         self._last_targets = None
         self._frames = []
+        self._imu = None
         self._shaped = bool((self.lib.shaper_spec() or {}).get("pole_hz"))
         if self.lib.getup or self.lib.walkref:
             self.env.set_torque_enabled(True)       # a tripped episode left it off
@@ -1039,7 +1063,18 @@ class SilActAdapter:
                                    a[0] * b[1:] + b[0] * a[1:] + np.cross(a[1:], b[1:])])
         return mul(turn, mul(tilt / np.linalg.norm(tilt), q))
 
-    def sense_walk(self, s, up):
+    def sense_imu(self, fields):
+        """This tick's attitude; with the IMU dead (imu_dead) the last one, and the last up and gyro."""
+        age = 0.0 if self.imu_dead is None else self.tick * self.spec.control_dt - self.imu_dead
+        if self._imu is None or age <= 0:
+            self._imu = (np.array(fields["up"]), np.array(fields["gyro"]), self.attitude(fields["up"]))
+        if age > 0:
+            raw = self.lib.lib
+            (raw.sil_set_imu_frozen if self.imu_frozen else raw.sil_set_imu_age)(round(age * 1000))
+        fields["up"], fields["gyro"], quat = self._imu
+        return quat
+
+    def sense_walk(self, s, quat):
         """What a build around the walking reference reads besides the policy's joints: the shoulders, as
         the encoders give them (walker_env._wref_arm), and the up vector with the heading removed, as the
         robot's IMU gives it. The observation's own up turns with the heading; mounting error, bias and
@@ -1049,7 +1084,6 @@ class SilActAdapter:
         names = ("L_shoulder", "R_shoulder")
         for n, a in zip(names, env._wref_arm(np.array([env._sname2i[n] for n in names]))):
             self.lib.sense_servo(s, n, float(a))
-        quat = self.attitude(up)
         s.up[:] = [float(v) for v in trim_kernel.up_from_quat(quat)]
         self.lib.set_attitude(quat)
 
@@ -1095,12 +1129,13 @@ class SilActAdapter:
             return self._last_action.copy()
 
         fields = self.split_obs(obs)
+        quat = self.sense_imu(fields) if self.lib.getup or self.lib.walkref else None
         s = self.lib.make_sensors(fields["q"], fields["dq"], fields["up"],
                                   fields["gyro"], fields["cmd"])
         if self.lib.getup:
-            self.lib.set_attitude(self.attitude(fields["up"]))
+            self.lib.set_attitude(quat)
         if self.lib.walkref:
-            self.sense_walk(s, fields["up"])
+            self.sense_walk(s, quat)
         out = self.lib.tick_raw(s)
         action, angles = self.lib.targets_to_action(out)
         if self.direct:
@@ -1108,7 +1143,7 @@ class SilActAdapter:
             self.env.set_firmware_goal(*self.lib.servo_goals(out, self.env._servo_names))
         if self.lib.getup and self.lib.getup_state()[0] in GETUP_LIMP:
             self.env.set_torque_enabled(False)
-        if self.lib.walkref and self.lib.walk_state()["state"] == "fell":
+        if self.lib.walkref and self.lib.walk_state()["state"] in ("fell", "imu_lost"):
             self.env.set_torque_enabled(False)
 
         if self.log:

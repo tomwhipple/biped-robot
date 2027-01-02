@@ -6,6 +6,7 @@
 // told it not to.
 #include <string.h>
 
+#include "bench_loop.h"
 #include "board.h"
 #include "cli.h"
 #include "ctrl_task.h"
@@ -40,6 +41,7 @@ std::atomic<uint32_t> g_link_arm_edges{0};
 std::atomic<uint32_t> g_link_home_edges{0};
 std::atomic<uint32_t> g_armed_falls{0};
 std::atomic<float> g_armed_fall_tilt_deg{0.0f};
+std::atomic<uint32_t> g_armed_fall_imu_ms{0};
 std::atomic<uint32_t> g_getup_notes{0};
 std::atomic<uint8_t> g_getup_note{0};
 std::atomic<float> g_getup_off_deg{0.0f};
@@ -116,7 +118,8 @@ scsbus::Bus g_bus_obj(g_port);
 // bus, a wiring fault, a board revision that moved it -- the loop still runs
 // end to end reporting level and still, which is exactly what bench work
 // needs. What must NOT happen is a robot that boots believing a dead sensor,
-// so which one is live is logged at boot and reported by `stat`.
+// so which one is live is logged at boot and reported by `imu`, and an arm on
+// the stub is refused unless forced (`run stub force`, cli.cpp armRefused).
 imu::Qmi8658Imu g_qmi(imu::Qmi8658Imu::Config{
     board::kI2cSda, board::kI2cScl, static_cast<uint32_t>(board::kI2cHz),
     board::kImuAddr, true, 8, 1024});
@@ -160,9 +163,9 @@ bool imuReinitLive() {
     if (!packSenseDetach()) return false;
     const bool ok = g_qmi.reinit();
     if (ok) {
+        applyImuCalFromNvs();      // first: the first read aligns the attitude, in the mount's frame
         g_imu = &g_qmi;
         imuSamplerSetSource(g_qmi);
-        applyImuCalFromNvs();
     }
     return ok;
 }
@@ -189,6 +192,7 @@ bool initHostUart() {
     cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     cfg.source_clk = UART_SCLK_DEFAULT;
     if (uart_param_config(board::kHostUart, &cfg) != ESP_OK) return false;
+    // TX 512: benchloop/paced_tx.h (the tether text's pacing) is worked out for it.
     return uart_driver_install(board::kHostUart, 512, 512, 0, nullptr, 0) ==
            ESP_OK;
 }
@@ -315,6 +319,7 @@ extern "C" void app_main(void) {
     }
     ESP_LOGI(kTag, "imu: %s, cal %s", g_imu->name(),
              g_imu_cal_from_nvs ? "from NVS" : "MISSING (run `imu bias`)");
+    if (!imu_ok) ESP_LOGW(kTag, "imu: NO IMU answered -- `run` will REFUSE: `imu reinit`");
     // cppcheck-suppress knownConditionTrueFalse -- generated per build
     ESP_LOGI(kTag, "bus %d baud on GPIO %d/%d, %d joints, obs %d, "
              "policy %s%s [%s, profile %s]",
@@ -343,16 +348,19 @@ extern "C" void app_main(void) {
     // Producers check enabled() themselves, so the order against the tasks
     // below does not matter; it only has to follow the WiFi bring-up.
     flight::start();
+    // The bench loop's lock, stack and buffers (bench_loop.h), from the heap
+    // before the policy takes what it may: the bench loop needs ~12 KB.
+    bench::init();
 
     // The policy's boot half (policy/mlp.h init): an int8 net copies what it
     // can into internal RAM -- every byte there is a byte the 32 KB flash
     // cache does not stream each tick -- leaving kPolicyHeapReserve for
-    // WiFi's dynamic buffers, then self-tests (MAC16 vs C, and the
+    // WiFi's dynamic buffers and `imu ring`'s window, then self-tests (MAC16 vs C, and the
     // generator's own case; a failure refuses `run`). A float net only
     // reports. After WiFi and the recorder have taken their heap, before the
     // control task can call forward().
     {
-        constexpr size_t kPolicyHeapReserve = 64 * 1024;
+        constexpr size_t kPolicyHeapReserve = 64 * 1024 + kImuRingScratchBytes;
         constexpr uint32_t kCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
         const size_t free_now = heap_caps_get_free_size(kCaps);
         policy::init([](size_t n) { return heap_caps_malloc(n, kCaps); },
@@ -369,6 +377,8 @@ extern "C" void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
 
     startHousekeepingTask();
+    // poseTick and the bench guards, off the CLI's task (#297).
+    bench::startTask();
     startImuSampler(*g_imu);
     startCtrlTask(*g_imu);
 }

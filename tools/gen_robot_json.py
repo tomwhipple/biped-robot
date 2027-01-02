@@ -14,11 +14,18 @@ typed by hand:
     the pack's levels              firmware/components/battguard guard.h kWarn3S / kLand3S
     the channels' key_scale        the console's proposed key speeds, raised where a key would
                                    fall in the envelope's hole (key_scales())
+    the segment lengths            what the plant is generated from: sim/gen_plant_v6.py DesignParams
+    (`geometry`)                   and cad/v6/dimensions_v6.py; the head's place and box and the
+                                   torso's box, which have no constant of their own, from the built
+                                   plant (`make plant`); geometry()
 
     tools/gen_robot_json.py           write robo/robot.json
     tools/gen_robot_json.py --check   exit 1 when robo/robot.json is not what it would write
+    tools/gen_robot_json.py --body v6legs -o FILE
+                                      the description of the legs-only body: no arm or neck joints,
+                                      no arm or head lengths. robo/robot.json is the whole robot's
 
-tests/test_robot_json.py runs --check's comparison.
+tests/test_robot_json.py runs --check's comparison, and holds `geometry` to MuJoCo's compiled model.
 """
 from __future__ import annotations
 
@@ -29,18 +36,26 @@ import math
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "link"))
-sys.path.insert(0, HERE)
+for _d in (os.path.join("cad", "v6"), "sim", "", "link", "tools"):
+    sys.path.insert(0, os.path.join(ROOT, _d))
 
 import bus_cal  # noqa: E402
+import dimensions_v6 as V  # noqa: E402
+import paths  # noqa: E402
 import protocol  # noqa: E402
+from gen_plant_v6 import DesignParams  # noqa: E402
 
 OUT = os.path.join(ROOT, "robo", "robot.json")
 MECH_H = os.path.join(ROOT, "firmware", "main", "mech_envelope.h")
 GUARD_H = os.path.join(ROOT, "firmware", "components", "battguard", "include", "battguard", "guard.h")
+
+# The bodies a description can be of, and each one's built plant: the robot as designed (torso v9, arms,
+# head), which robo/robot.json describes, and the legs-only body (torso v8).
+PLANTS = {"v6ar": paths.v6_plant("bimo_biped_v6ar.xml"), "v6legs": paths.v6_plant("bimo_biped_v6legs.xml")}
 
 # The pack: a 3S LiPo (docs/wiring.md "The pack"), 3.7 V a cell nominal, 4.2 V full.
 CELLS = 3
@@ -143,9 +158,105 @@ def label(joint: str) -> str:
     return joint.replace("_", " ")
 
 
-def description() -> dict:
+def parse_plant(mjcf: str) -> ET.Element:
+    """A plant's MJCF, without its comments: they hold "--", which MuJoCo takes and XML does not."""
+    return ET.fromstring(re.sub(r"<!--.*?-->", "", mjcf, flags=re.S))
+
+
+def plant_root(body: str = "v6ar") -> ET.Element:
+    """The body's built plant."""
+    path = PLANTS[body]
+    if not os.path.exists(path):
+        raise SystemExit(f"{path} is missing: run `make plant`")
+    with open(path) as f:
+        return parse_plant(f.read())
+
+
+def plant_joints(plant: ET.Element) -> list[str]:
+    """The bus joints the plant has, in bus order."""
+    have = {j.get("name") for j in plant.iter("joint")}
+    return [n for n in protocol.JOINT_NAMES if n in have]
+
+
+def _xyz(e: ET.Element, attr: str) -> list[float]:
+    return [float(v) for v in e.get(attr, "0 0 0").split()]
+
+
+def _plant_box(plant: ET.Element, name: str) -> tuple[list[float], list[float]]:
+    """(low corner, high corner) of a box geom in its body's frame, metres."""
+    g = plant.find(f".//geom[@name='{name}']")
+    if g is None or g.get("type") != "box" or g.get("euler") or g.get("quat"):
+        raise RuntimeError(f"the plant has no upright box geom {name}")
+    c, h = _xyz(g, "pos"), _xyz(g, "size")
+    return [a - b for a, b in zip(c, h)], [a + b for a, b in zip(c, h)]
+
+
+def geometry(plant: ET.Element) -> dict[str, float]:
+    """The segment lengths the console poses its figure with (robo-control docs/interfaces.md section 3,
+    `Build` in its robo/console/schematic/biped.py): metres, all positive, in the torso's frame (x forward,
+    y left, z up, origin on the centre line at the hip yaw axes' height, which is the plant's torso body).
+    A `drop` is a distance down; `out` is away from the centre line and `in` toward it, on either foot.
+
+    The legs are DesignParams' (tests/test_v6_design_gates.py holds them to dimensions_v6.py) and the arms
+    dimensions_v6's, which build_v6_inertia.asdrawn() gives the plant. Three things have no constant: the
+    torso's box (the box round the printed torso) and the head's box, which sim/fit_cad_collision.py fits to
+    the CAD parts, and the height of the head's body, a sum inside the generator's _head(). Those are read
+    from the built plant. The plant's head stands 8.7 mm higher than the CAD's neck horn face
+    (dimensions_v6 NECK_HORN_Z); the figure is the plant's. A body without arms or a head has none of their
+    keys."""
+    p = DesignParams()
+    if p.hip_z:
+        raise RuntimeError("the hip yaw axes are not at the torso body's origin (hip_z)")
+    joints = plant_joints(plant)
+    lo, hi = _plant_box(plant, "torso_housing")
+    g = {
+        "hip_y_m": p.hip_sep / 2,
+        "hip_roll_drop_m": p.d_yaw_roll,
+        "hip_pitch_drop_m": p.d_roll_pitch,
+        "thigh_m": p.thigh,
+        "shin_m": p.shank,
+        "ankle_roll_drop_m": p.d_ankle,
+        "sole_drop_m": p.roll_h,
+        "foot_fwd_m": p.foot_toe,
+        "foot_back_m": p.foot_len - p.foot_toe,
+        "foot_out_m": p.foot_w / 2 + p.foot_y_off,
+        "foot_in_m": p.foot_w / 2 - p.foot_y_off,
+    }
+    if "L_shoulder" in joints:
+        g.update({
+            "shoulder_y_m": V.ARM_Y / 1e3,
+            "shoulder_z_m": V.ARM_SHOULDER_ABOVE_YAW / 1e3,
+            "upper_arm_m": V.ARM_UPPER / 1e3,
+            "forearm_m": V.ARM_FORE / 1e3,
+        })
+    if "neck_yaw" in joints:
+        head = plant.find(".//body[@name='head']")
+        hlo, hhi = _plant_box(plant, "head_shell")
+        g.update({
+            "head_z_m": _xyz(head, "pos")[2] + hlo[2],
+            "head_h_m": hhi[2] - hlo[2],
+            "head_half_w_m": (hhi[1] - hlo[1]) / 2,
+            "head_fwd_m": hhi[0],
+            "head_back_m": -hlo[0],
+        })
+    g.update({
+        "torso_fwd_m": hi[0],
+        "torso_back_m": -lo[0],
+        "torso_half_w_m": (hi[1] - lo[1]) / 2,
+        "torso_top_m": hi[2],
+    })
+    # The torso's box to 0.1 mm: its centre and half length along x lie on an edge of the plant's own 0.01 mm
+    # rounding, so the last digit could differ on another machine.
+    return {k: r(v, 4 if k.startswith("torso_") else 5) for k, v in g.items()}
+
+
+def description(body: str = "v6ar") -> dict:
     if tuple(protocol.JOINT_NAMES) != tuple(bus_cal.BUS_NAMES):
         raise RuntimeError("link/protocol.py JOINT_NAMES and tools/bus_cal.py BUS_NAMES disagree")
+    plant = plant_root(body)
+    joints = plant_joints(plant)
+    if body == "v6ar" and joints != list(protocol.JOINT_NAMES):
+        raise RuntimeError(f"{PLANTS[body]} lacks {sorted(set(protocol.JOINT_NAMES) - set(joints))}")
     env = envelope()
     fd = protocol.FOOT_D_MAX
     warn_v, land_v = guard_levels()
@@ -183,7 +294,7 @@ def description() -> dict:
         "actuators": [
             {"name": j, "unit": "rad", "min": r(math.radians(lo)), "max": r(math.radians(hi)),
              "label": label(j)}
-            for j, (lo, hi) in mech.items()
+            for j, (lo, hi) in mech.items() if j in joints
         ],
         "sensors": [
             {"name": "up_x", "unit": "", "min": -1, "max": 1, "label": "torso up vector x"},
@@ -200,6 +311,8 @@ def description() -> dict:
         ],
         "power": {"cells": CELLS, "nominal_v": r(CELLS * 3.7, 2), "min_v": land_v,
                   "max_v": r(CELLS * 4.2, 2), "warn_v": warn_v},
+        # the segment lengths of the console's figure, metres
+        "geometry": geometry(plant),
         "limits": {"envelope_run": env.RUN, "stale_ms": protocol.STALE_MS, "relax_ms": protocol.RELAX_MS},
         "launch": {
             "sim": [
@@ -223,29 +336,35 @@ def description() -> dict:
     }
 
 
-def render() -> str:
-    return json.dumps(description(), indent=2) + "\n"
+def render(body: str = "v6ar") -> str:
+    return json.dumps(description(body), indent=2) + "\n"
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--check", action="store_true", help="exit 1 when robo/robot.json is stale")
+    p.add_argument("--check", action="store_true", help="exit 1 when the file is stale")
+    p.add_argument("--body", choices=sorted(PLANTS), default="v6ar",
+                   help="v6ar: the whole robot (robo/robot.json); v6legs: the legs-only body (needs -o)")
+    p.add_argument("-o", "--out", help="the file to write or check (default: robo/robot.json, for v6ar)")
     a = p.parse_args(argv)
-    text = render()
+    if a.body != "v6ar" and not a.out:
+        p.error(f"--body {a.body} needs -o: robo/robot.json describes the whole robot")
+    out = os.path.abspath(a.out or OUT)
+    text = render(a.body)
     if a.check:
         try:
-            old = open(OUT).read()
+            old = open(out).read()
         except OSError:
             old = ""
         if old != text:
-            print(f"{OUT} is stale: run tools/gen_robot_json.py", file=sys.stderr)
+            print(f"{out} is stale: run tools/gen_robot_json.py", file=sys.stderr)
             return 1
         return 0
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT + ".tmp", "w") as f:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out + ".tmp", "w") as f:
         f.write(text)
-    os.replace(OUT + ".tmp", OUT)
-    print(f"wrote {OUT}")
+    os.replace(out + ".tmp", out)
+    print(f"wrote {out}")
     return 0
 
 

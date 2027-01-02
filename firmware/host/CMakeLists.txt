@@ -61,6 +61,7 @@ include_directories(
     ${COMPONENTS}/getup/include
     ${COMPONENTS}/railguard/include
     ${COMPONENTS}/cmdslew/include
+    ${COMPONENTS}/benchloop/include
     ${COMPONENTS}/legodom/include
     ${COMPONENTS}/walkref/include
     ${COMPONENTS}/balance/include
@@ -128,7 +129,7 @@ bimo_test(test_stance_trim test_stance_trim.cpp ${COMPONENTS}/balance/stance_tri
 bimo_test(test_gaitplay test_gaitplay.cpp ${COMPONENTS}/gaitplay/track.cpp)
 bimo_test(test_lift_gate test_lift_gate.cpp ${COMPONENTS}/gaitplay/lift_gate.cpp)
 
-bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cpp)
+bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cpp ${COMPONENTS}/imu/imu.cpp)
 
 bimo_test(test_flailguard test_flailguard.cpp ${COMPONENTS}/flailguard/flailguard.cpp)
 
@@ -165,6 +166,11 @@ target_compile_options(wcli_twin PRIVATE ${SAN_COMPILE} -fno-exceptions -fno-rtt
 target_link_options(wcli_twin PRIVATE ${SAN_LINK})
 find_package(Threads REQUIRED)
 target_link_libraries(wcli_twin PRIVATE Threads::Threads)
+
+# The bench loop's own task (#297): the reply hold and the loop's text ring,
+# with threads standing in for the two tasks.
+bimo_test(test_benchloop test_benchloop.cpp ${COMPONENTS}/benchloop/benchloop.cpp)
+target_link_libraries(test_benchloop PRIVATE Threads::Threads)
 
 # The observation dump: main/, but ESP-IDF-free on purpose (see obs_dump.h).
 bimo_test(test_obsdump test_obsdump.cpp

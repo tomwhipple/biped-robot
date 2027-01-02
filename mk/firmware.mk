@@ -1,5 +1,5 @@
 ##@ Firmware
-.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
+.PHONY: host console vectors policy envelope deploy firmware firmware-powerlite firmware-v6arkneel-powerlite firmware-legodom lint cmake-check tidy tidy-gui cppcheck
 
 # -- the generated policy sets (tools/policy_profile.py) ----------------------
 # Git tracks each set's INPUTS in firmware/deployed/ (policies.txt: set, run,
@@ -22,7 +22,7 @@ define policy_set
 build/policy/$(1)/.envelope: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json $$(PYDEPS_tools/gen_envelope.py) $$(PYDEPS_$(POLICY_PY))
 	$$(PY) $(POLICY_PY) gen envelope $(1)
 	@touch $$@
-build/policy/$(1)/.net: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json firmware/deployed/runs/$(2)/params.pkl $(if $(filter int8,$(3)),firmware/deployed/q8/$(1).npz) $$(PYDEPS_tools/gen_obs_spec.py) $$(PYDEPS_tools/export_policy_weights.py) $$(PYDEPS_tools/gen_policy_weights.py) $$(PYDEPS_$(POLICY_PY)) $$(POLICY_PLANTS) $(wildcard sim/getup_ref_v6ar_fwd_*.npz sim/walk_ref_v6ar_v7.npz)
+build/policy/$(1)/.net: $(POLICY_MANIFEST) $(POLICY_PINS) firmware/deployed/runs/$(2)/config.json firmware/deployed/runs/$(2)/params.pkl $(if $(filter int8,$(3)),firmware/deployed/q8/$(1).npz) $$(PYDEPS_tools/gen_obs_spec.py) $$(PYDEPS_tools/export_policy_weights.py) $$(PYDEPS_tools/gen_policy_weights.py) $$(PYDEPS_$(POLICY_PY)) $$(POLICY_PLANTS) $(wildcard sim/getup_ref_v6ar_fwd_*.npz sim/getup_ref_v6ar_fwdk_*.npz sim/walk_ref_v6ar_v7.npz)
 	$$(PY) $(POLICY_PY) gen net $(1)
 	@touch $$@
 endef
@@ -99,9 +99,17 @@ firmware: $(POLICY_SET_DATA) ## the ESP32 image (ESP-IDF), in build/firmware (PO
 	fi; \
 	idf.py -C firmware -B $(FW_BUILD) -DBIMO_POLICY=$(POLICY) -DBIMO_POWER_LITE=$(if $(POWER_LITE_ON),ON,OFF) \
 	  -DBIMO_LEG_ODOM=$(if $(LEG_ODOM_ON),ON,OFF) build
+	@$(PY) tools/fw_ram.py --floor $(FW_RAM_FLOOR) $(FW_BUILD)
+
+# The least static DRAM and IRAM (bytes) an image may leave: under it the image is
+# built, but the target fails (tools/fw_ram.py). Lower it knowingly, not to get a push through.
+FW_RAM_FLOOR ?= 8192
 
 firmware-powerlite: ## the power-lite image, so the build option cannot rot (a pre-push gate)
 	$(MAKE) firmware POWER_LITE=1
+
+firmware-v6arkneel-powerlite: ## the get-up image the robot gets first, with power lite; no profile leaves less static RAM (a pre-push gate)
+	$(MAKE) firmware POLICY=v6arkneel POWER_LITE=1
 
 firmware-legodom: ## the leg-odometry image, for the same reason (a pre-push gate)
 	$(MAKE) firmware LEG_ODOM=1

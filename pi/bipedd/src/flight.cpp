@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "flightrec/record.h"
+#include "udp_socket.hpp"
 
 namespace bipedd {
 
@@ -88,7 +89,7 @@ std::unique_ptr<FlightSocket> FlightSocket::open(const FlightPlan& plan, std::st
         err = plan.describe();
         return nullptr;
     }
-    const int sock = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    const int sock = openUdpSocket();
     if (sock < 0) {
         err = std::string("socket: ") + std::strerror(errno);
         return nullptr;

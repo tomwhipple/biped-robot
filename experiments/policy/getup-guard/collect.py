@@ -7,7 +7,10 @@ the pelvis height, the torso quaternion (the guard judges gravity in the body fr
 on the heading; the up channel does) and whether the env counts it as standing.
 
     JAX_PLATFORMS=cpu .venv/bin/python experiments/policy/getup-guard/collect.py --out build/getup-guard \
-        [--seeds 8] [--conds nominal,push30]
+        [--run robot_getup_x4k_s128r24an3] [--seeds 8] [--conds nominal,push30]
+
+--run: any student under sim/runs trained around a recorded get-up; its config.json names the recording, which each
+file keeps for the replay. One --out directory per run.
 
 Also per tick, for the joint-tracking rule: the policy joints' positions as the servos report them (encoder ticks,
 the calibration offset in them) and the goals written on the tick before, the pair the firmware's armed loop holds
@@ -147,10 +150,11 @@ def episode(env, pol, factory, seed, cond):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", required=True)
+    ap.add_argument("--run", default=RUN)
     ap.add_argument("--seeds", type=int, default=8)
     ap.add_argument("--conds", default=",".join(CONDS))
     a = ap.parse_args()
-    run_dir = os.path.join(ROOT, "sim", "runs", RUN)
+    run_dir = os.path.join(ROOT, "sim", "runs", a.run)
     with open(os.path.join(run_dir, "config.json")) as f:
         base = json.load(f)
     xml = paths.resolve_plant(base["xml_path"])
@@ -169,7 +173,8 @@ def main():
                 rows, q, goal, good = episode(env, pol, factory, 100 * i + 7, cond)
                 ok += good
                 np.savez_compressed(os.path.join(a.out, f"{name}__{scene}__{100 * i + 7}.npz"),
-                                    rows=rows, q=q, goal=goal, success=good, names=np.array(env._act_names))
+                                    rows=rows, q=q, goal=goal, success=good, names=np.array(env._act_names),
+                                    ref=base["rise_ref_npz"], run=a.run)
             print(f"{name:20s} {scene:20s} {ok}/{a.seeds}", flush=True)
 
 

@@ -17,7 +17,7 @@ pi-sync: ## copy pi/ to PI_HOST:PI_DIR/pi by checksum (files there that pi/ lack
 	$(PI_SSH) $(PI_HOST) 'mkdir -p $(PI_DIR)/pi'
 	$(PI_RSYNC) --delete pi/ $(PI_HOST):$(PI_DIR)/pi/
 
-pi-setup: pi-sync ## set the Pi up from pi/: header UART, journal on the SD card, clock from the lab server, bus libraries; idempotent (ZENOH_DEB=<.deb> copies that file over and installs it once its sha256 is the pinned one); the UART takes effect at the next boot
+pi-setup: pi-sync ## set the Pi up from pi/: header UART, journal on the SD card, clock from the lab server, bus libraries; checks the Wi-Fi profile, changing nothing about it; idempotent (ZENOH_DEB=<.deb> copies that file over and installs it once its sha256 is the pinned one); the UART takes effect at the next boot
 ifneq ($(ZENOH_DEB),)
 	$(PI_SSH) $(PI_HOST) 'mkdir -p $(PI_DIR)/debs'
 	$(PI_RSYNC) '$(ZENOH_DEB)' $(PI_HOST):$(PI_DIR)/debs/
@@ -27,7 +27,7 @@ else
 endif
 
 pi-check: ## what the Pi has, changing nothing on it: each pi/ script's --check, piped over ssh (exit status 1 if any item is not set up)
-	@rc=0; sum=; for s in uart journal time buslibs; do \
+	@rc=0; sum=; for s in uart journal time buslibs wifi; do \
 	  echo "== board-$$s"; \
 	  if $(PI_SSH) $(PI_HOST) 'sh -s -- --check' < pi/board-$$s.sh; then sum="$$sum $$s ok,"; \
 	  else sum="$$sum $$s NOT set up,"; rc=1; fi; \
