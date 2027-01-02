@@ -17,6 +17,7 @@
 
 #include <initializer_list>
 
+#include "../main/run_args.h"
 #include "imu/imu.h"
 #include "linkproto/protocol.h"
 #include "test_util.h"
@@ -372,6 +373,35 @@ void testSilenceAfterAFallStopsTheAutohome() {
     CHECK_EQ(imu::steadySince(true, 0xFFFFFFF0u, 7u, 200u), 200u);
 }
 
+// The gate every arm passes: the stub needs its own force, and that force lets nothing else through.
+void testArmCheck() {
+    using imu::ArmCheck;
+    using imu::armCheck;
+    constexpr uint32_t kOk = imu::kSteadyMs, kOld = imu::kLostMs + 1;
+    CHECK(armCheck(false, false, true, 4, kOk) == ArmCheck::kOk);
+    CHECK(armCheck(true, false, true, 0, kOk) == ArmCheck::kStub);      // however well it answers
+    CHECK(armCheck(true, false, false, 0, 0) == ArmCheck::kStub);
+    CHECK(armCheck(true, true, true, 0, kOk) == ArmCheck::kOk);
+    for (const bool forced : {false, true}) {                           // a real IMU: the force is no help
+        CHECK(armCheck(false, forced, false, 0, 0) == ArmCheck::kNoSample);
+        CHECK(armCheck(false, forced, true, kOld, 9000) == ArmCheck::kSilent);
+        CHECK(armCheck(false, forced, true, 4, kOk - 1) == ArmCheck::kJustBack);
+    }
+    // ... and the words that ask for it
+    const auto parse = [](std::initializer_list<const char*> w) {
+        return robot::parseRun(static_cast<int>(w.size()), w.begin());
+    };
+    const auto is = [](const robot::RunArgs& a, bool ok, bool force, bool stub) {
+        return a.ok == ok && (!ok || (a.force == force && a.stub == stub));
+    };
+    CHECK(is(parse({"run"}), true, false, false));
+    CHECK(is(parse({"run", "force"}), true, true, false));              // the calibration's force: not the stub's
+    CHECK(is(parse({"run", "stub", "force"}), true, false, true));
+    CHECK(is(parse({"run", "force", "stub", "force"}), true, true, true));
+    CHECK(!parse({"run", "stub"}).ok && !parse({"run", "force", "stub"}).ok && !parse({"run", "force", "force"}).ok);
+    CHECK(!parse({"run", "stub", "force", "x"}).ok && !parse({"run", "forec"}).ok);
+}
+
 // An IMU that answers with the same numbers: the driver's check, the sampler's age and the armed loop, over
 // every phase of the three clocks. Seen within 140 ms of the last new numbers (+ one 4 ms read), never before 120.
 void testFrozenImuIsLost() {
@@ -433,6 +463,7 @@ int main() {
     testSilentImuEndsTheRunAndStartsNoHome();
     testSilenceAfterAFallStopsTheAutohome();
     testReseedOnlyAfterASeenSilence();
+    testArmCheck();
     testFrozenImuIsLost();
     testCandidateMs();
     return testutil::report("fallguard");

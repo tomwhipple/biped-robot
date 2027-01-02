@@ -38,6 +38,7 @@
 #include "net_bench.h"
 #include "power_rail.h"
 #include "pack_sense.h"
+#include "run_args.h"
 #include "servo_gains.h"
 #include "shared.h"
 #include "wifi_link.h"
@@ -2954,7 +2955,7 @@ void cmdGains(Sink out, int argc, char** argv) {
 // The arm gates after "is there a calibration", for a loop not yet running
 // (re-arming a running loop re-reads nothing: the bus is ctrl's). Stores the
 // verdict and returns true when the arm is refused.
-bool armRefused(Sink out, bool force) {
+bool armRefused(Sink out, bool force, bool stub_forced) {
     // The compiled-in net must be a policy. A policy profile (BIMO_POLICY,
     // tools/policy_profile.py) may carry an untrained test net while its plant has
     // no deployable one -- it exists to golden-test this path, and it drives
@@ -2979,28 +2980,41 @@ bool armRefused(Sink out, bool force) {
             static_cast<double>(policy::status().selftest_err));
         return true;
     }
-    // An IMU that has stopped answering: the armed loop would end the run on its
-    // first tick (imu::lost). One that is only just back: give its attitude a
-    // second. DISARMED_FALL, as that end reports: the wireless verdict has no
-    // name for an IMU.
+    // No IMU at boot: the stub reads level and still, so no guard would ever
+    // trip. An IMU that has stopped answering: the armed loop would end the run
+    // on its first tick (imu::lost). One that is only just back: give its
+    // attitude a second. DISARMED_FALL, as that end reports: the wireless
+    // verdict has no name for an IMU.
     {
         imu::Sample smp{};
         uint32_t age = 0, steady = 0;
         const bool have = robot::peekImu(smp, &age, &steady) && smp.valid;
-        if (!imu::steady(have, age, steady)) {
+        const bool stub = robot::onboardImu() == nullptr;
+        const imu::ArmCheck ic = imu::armCheck(stub, stub_forced, have, age, steady);
+        if (ic != imu::ArmCheck::kOk) {
             robot::g_arm_result.store(
                 static_cast<uint8_t>(linkproto::ArmResult::kDisarmedFall));
-            if (!have) {
-                say(out, "REFUSED: no sample from the IMU yet -- `imu`, `imu reinit`\r\n");
-            } else if (imu::lost(have, age)) {
-                say(out, "REFUSED: the IMU has not answered for %lu ms -- `imu`, "
+        }
+        switch (ic) {
+            case imu::ArmCheck::kStub:
+                out("REFUSED: no IMU answered at boot, so this runs on the STUB, which reads level even in a fall\r\n");
+                out("  `imu reinit`, then arm again. A bench board without an IMU: `run stub force`\r\n");
+                return true;
+            case imu::ArmCheck::kNoSample:
+                out("REFUSED: no sample from the IMU yet -- `imu`, `imu reinit`\r\n");
+                return true;
+            case imu::ArmCheck::kSilent:
+                say(out, "REFUSED: no new reading from the IMU for %lu ms -- `imu`, "
                     "`imu reinit`\r\n", static_cast<unsigned long>(age));
-            } else {
+                return true;
+            case imu::ArmCheck::kJustBack:
                 say(out, "REFUSED: the IMU has answered for only %lu ms -- arm again "
                     "after a second\r\n", static_cast<unsigned long>(steady));
-            }
-            return true;
+                return true;
+            case imu::ArmCheck::kOk:
+                break;
         }
+        if (stub) out("FORCED: on the IMU STUB, which always reads level -- no guard will see a fall\r\n");
     }
     // Every joint the policy drives must be fitted: the loop reads and writes
     // fitted servos only, and a policy joint that is not on the wire would be
@@ -3080,8 +3094,9 @@ bool armRefused(Sink out, bool force) {
 }
 
 // `force` (typed `run force`, so the tether only) skips the check that the
-// calibration fits the body, as `home force` does. It skips no other gate.
-void cmdMode(Sink out, bool run, bool force = false) {
+// calibration fits the body, as `home force` does. `stub_forced` (`run stub
+// force`) lets this one arm through on the IMU stub. Neither skips another gate.
+void cmdMode(Sink out, bool run, bool force = false, bool stub_forced = false) {
     if (run && tetherOnly(out, "arming is the commander's ARM edge")) return;
     if (run) { balStop(out, "arming"); trimStop(out, "arming"); }
     // A typed or wireless `bench` while HOLDING after a flail/soft stop means
@@ -3092,7 +3107,6 @@ void cmdMode(Sink out, bool run, bool force = false) {
         robot::g_bus->torqueEnable(scsbus::kBroadcastId, false);
         out("hold released: torque OFF\r\n");
     }
-    s_hold_pending = false;
     // No valid as-built calibration, no run. The default Calibration (zero
     // 2048, dir +1) is exactly the raw-middle pose that broke the feet on
     // 2026-08-02, and a stored blob measured under a different servo map is
@@ -3110,9 +3124,10 @@ void cmdMode(Sink out, bool run, bool force = false) {
         return;
     }
     if (run && robot::g_mode_request.load() != robot::Mode::kRun &&
-        armRefused(out, force)) {
+        armRefused(out, force, stub_forced)) {
         return;
     }
+    s_hold_pending = false;     // not before: a refused arm leaves a held robot held, and still watched
     robot::g_arm_result.store(
         static_cast<uint8_t>(linkproto::ArmResult::kAccepted));
     // A fresh arm is the deliberate clear of a fall latch (ctrl resets its own
@@ -3127,6 +3142,15 @@ void cmdMode(Sink out, bool run, bool force = false) {
 #endif
     out(run ? "control loop armed -- bus handed to core 1\r\n"
             : "benched -- control loop released torque and gave up the bus\r\n");
+}
+
+void cmdRun(Sink out, int argc, char** argv) {
+    const robot::RunArgs a = robot::parseRun(argc, argv);
+    if (!a.ok) {
+        out("NOT armed. usage: run [force] [stub force]\r\n");
+        return;
+    }
+    cmdMode(out, true, a.force, a.stub);
 }
 
 
@@ -5730,8 +5754,9 @@ void banner(Sink out) {
     out("  limit [off|on|vmax [amax [jmax]]]  per-joint motion limiter (deg/s, /s^2, /s^3)\r\n");
     out("  standclock [run|freeze|coast [ph]]  gait clock at a stand (coast: hold at ph)\r\n");
     out("  obsfreeze [none|up|gyro|imu|dq|gain=k]  bench: freeze/scale policy-obs parts\r\n");
-    out("  run [force] | bench  hand the bus to / take it back from the loop; run is refused if\r\n"
-        "                       a leg reads too far from home (force: skip that check)\r\n");
+    out("  run [force] [stub force] | bench  hand the bus to / take it back from the loop; run is\r\n"
+        "                       refused if a leg reads too far from home (force: skip that check),\r\n"
+        "                       or without an IMU (stub force: a bench board, this arm only)\r\n");
     out("  flail [on|off|stopgrace <ms>]  armed-loop flail guard: limits, holds since boot\r\n");
     out("  heading [on|off|k x] IMU heading hold while walking (on at boot)\r\n");
     if constexpr (walkref::kFitted) {
@@ -5884,7 +5909,7 @@ void execute(const char* line, Sink out, bool remote) {
     else if (!strcmp(c, "obsfreeze")) cmdObsFreeze(out, argc, argv);
     else if (!strcmp(c, "volt")) cmdVolt(out);
     else if (!strcmp(c, "batt")) cmdBatt(out, argc, argv);
-    else if (!strcmp(c, "run")) cmdMode(out, true, argc >= 2 && !strcmp(argv[1], "force"));
+    else if (!strcmp(c, "run")) cmdRun(out, argc, argv);
     else if (!strcmp(c, "bench")) cmdMode(out, false);
     else if (!strcmp(c, "cal")) cmdCal(out, argc, argv);
     else if (!strcmp(c, "imu")) cmdImu(out, argc, argv);

@@ -691,8 +691,8 @@ void ctrlTask(void*) {
         // own line (linkproto::kFallUpZ = 0.4, 66 deg, which stays the training
         // episode end): holding torque from 45 down to 66 deg only grinds the
         // servos into the floor. Debounced so a footfall transient cannot trip
-        // it; the StubImu pins up_z to 1.0, so an IMU-less bench board can
-        // never false-trigger.
+        // it; the StubImu pins up_z to 1.0, so it can never trip there, and an
+        // arm on the stub is refused unless forced (imu::armCheck).
         //
         // A fall ends the run OUTRIGHT: the latch trips, this tick still
         // reports FALLEN and goes limp below, and the mode request benches
