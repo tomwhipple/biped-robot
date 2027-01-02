@@ -5,8 +5,9 @@
 # It runs the four set-up scripts in a fixed order, each one idempotent: board-uart.sh (the header UART,
 # the link to the ESP32 control board), board-journal.sh (the journal kept on the SD card),
 # board-time.sh (the clock from the lab server) and board-buslibs.sh (libprotobuf32t64 and libzenohc;
-# ZENOH_DEB names the reviewed .deb). It goes on past one that fails, prints one summary line per script
-# and exits non-zero if any did not finish set up.
+# ZENOH_DEB names the reviewed .deb). Last it runs board-wifi.sh, which only checks that the Wi-Fi profile
+# survives a power cut: the fix is Tom's Ansible play. It goes on past one that fails, prints one summary
+# line per script and exits non-zero if any did not finish set up.
 #
 # Usage: setup.sh           set up every item and report
 #        setup.sh --check   every script's --check: report only, nothing changes
@@ -40,7 +41,7 @@ fi
 
 failed=0
 summary=
-for s in board-uart board-journal board-time board-buslibs; do
+for s in board-uart board-journal board-time board-buslibs board-wifi; do
   echo "== $s"
   rc=0
   if [ -n "$mode" ]; then
@@ -58,6 +59,7 @@ for s in board-uart board-journal board-time board-buslibs; do
         board-time:2) note="systemd-timesyncd is not the NTP client; nothing changed" ;;
         board-time:3) note="the lab server does not answer with synchronised time; nothing changed" ;;
         board-buslibs:3) note="refused: the .deb pin is the placeholder" ;;
+        board-wifi:1) note="a power cut can lose the Wi-Fi; only checked here, Tom's Ansible play robot-pi.yml fixes it" ;;
         *) note="not set up" ;;
       esac ;;
   esac
