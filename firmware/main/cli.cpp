@@ -388,7 +388,7 @@ static bool fallLocked(Sink out);
 // Housekeeping task only.
 static bool s_hold_pending = false, s_hold_home = false;
 
-// Someone works on single servos of a held robot (`release 12`, `middle 12`, `move`, `stream`):
+// Someone works on single servos of a held robot (`release 12`, `middle 12`, `move`, `stepresp`):
 // it stays held and watched, but no home may start under their hands.
 static void holdNoHome(Sink out) {
     if (!s_hold_pending || !s_hold_home) return;
@@ -1045,6 +1045,7 @@ void cmdStepResp(Sink out, int argc, char** argv) {
     if (s_traj_active) { out("stepresp: a pose stream is running -- wait for it to finish\r\n"); return; }
     if (!torqueGate(bus, out, static_cast<uint8_t>(id))) return;
     balStop(out, "stepresp"); trimStop(out, "stepresp");
+    holdNoHome(out);
     scsbus::Feedback fb{};
     if (bus->readFeedback(static_cast<uint8_t>(id), fb) != scsbus::Status::kOk) {
         say(out, "stepresp: id %ld did not answer\r\n", id);
@@ -2174,11 +2175,11 @@ void flailTickImpl(Sink out) {
         }
         robot::flight::event(flightrec::Ev::kFlail, msg, trip, held ? 1 : 0);
         say(out, "%s\r\n", msg);
-        s_hold_pending = held;
+        s_hold_pending = held && !s_traj_active;    // a home or pose typed since has taken it over already
         // not on the IMU stub (`run stub force`): upright and still is all it ever says
         s_hold_home = s_fall_on && s_fall_autohome && robot::onboardImu() != nullptr;
         s_hold_cand = false;
-        if (held) {
+        if (s_hold_pending) {
             say(out, "  %s\r\n", s_hold_home
                     ? "holding; once it is upright (< 20 deg) and still for 1 s it homes itself (`bench` = limp now)"
                     : "holding (no autohome): `home` to re-zero, `release` or `bench` to go limp");
@@ -5069,6 +5070,10 @@ void cmdStream(Sink out, int argc, char** argv) {
     }
     if (s_srun) { out("stream: already running\r\n"); return; }
     if (tetherOnly(out, "`stream` has no torque gate or envelope clamp")) return;
+    if (s_hold_pending) {    // its goals, every 20 ms, would stiffen the servo again after the hold went limp
+        out("busy: HOLDING -- `home` or `release` first\r\n");
+        return;
+    }
     if (!claimBus(out)) return;
     s_scfg = StreamCfg{static_cast<uint8_t>(atol(argv[1])), atol(argv[2]), atol(argv[3]),
                        static_cast<int>(atol(argv[4])), static_cast<int>(atol(argv[5])),
@@ -5086,7 +5091,6 @@ void cmdStream(Sink out, int argc, char** argv) {
         out("stream: task create failed\r\n");
         return;
     }
-    holdNoHome(out);    // one servo: the others are still held
     say(out, "stream: started id %d %ld -> %ld in %d ms, mode %d, lead %d ms, acc %d\r\n",
         s_scfg.id, static_cast<long>(s_scfg.from), static_cast<long>(s_scfg.to), s_scfg.ms,
         s_scfg.mode, s_scfg.lead_ms, s_scfg.acc);

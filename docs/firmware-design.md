@@ -981,7 +981,8 @@ any bench fall; limp is never the flail guard's answer. A hold whose IMU goes
 silent goes limp as well ("Silent IMU" above). `bench`, `release` (all
 servos), or a `home`, `pose`, `track`, `sweep` or `run` that starts take the hold over; a
 refused one, or one that only reports, does not. The commands for one servo (`release <id>`, `torque`, `middle`,
-`move`, `stream`) keep it held and watched, but it no longer homes itself. `fall autohome off` leaves it held for a typed `home`. `flail` prints the limits and the holds since
+`move`, `stepresp`) keep it held and watched, but it no longer homes itself; `stream` is refused, because
+its goals would stiffen the servo again after the hold went limp. `fall autohome off` leaves it held for a typed `home`. `flail` prints the limits and the holds since
 boot; `flail off` stops judging (for deliberate experiments only). The
 operator's soft stop runs the same hold. The SIL library does not mirror the
 guard (it is a hardware stop, and the sim's columns must not move), except in
