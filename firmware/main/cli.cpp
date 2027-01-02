@@ -388,7 +388,7 @@ static bool fallLocked(Sink out);
 // Housekeeping task only.
 static bool s_hold_pending = false, s_hold_home = false;
 
-// Someone works on single servos of a held robot (`release 12`, `middle 12`):
+// Someone works on single servos of a held robot (`release 12`, `middle 12`, `move`, `stream`):
 // it stays held and watched, but no home may start under their hands.
 static void holdNoHome(Sink out) {
     if (!s_hold_pending || !s_hold_home) return;
@@ -438,9 +438,9 @@ void cmdMove(Sink out, int argc, char** argv) {
     const scsbus::Status st = bus->syncWritePositions(
         ids, tgt, 1, static_cast<uint16_t>(ms),
         static_cast<uint16_t>(spd), static_cast<uint8_t>(acc & 0xFF));
-    if (st == scsbus::Status::kOk) s_hold_pending = false;
     say(out, "move id %ld -> %ld ticks, %ld ms, spd %ld, acc %ld: %s\r\n", id,
         ticks, ms, spd, acc, statusName(st));
+    holdNoHome(out);    // one servo: the others are still held
 }
 
 // Smooth-pose streamer state (poseTick). Housekeeping task only.
@@ -5086,7 +5086,7 @@ void cmdStream(Sink out, int argc, char** argv) {
         out("stream: task create failed\r\n");
         return;
     }
-    s_hold_pending = false;
+    holdNoHome(out);    // one servo: the others are still held
     say(out, "stream: started id %d %ld -> %ld in %d ms, mode %d, lead %d ms, acc %d\r\n",
         s_scfg.id, static_cast<long>(s_scfg.from), static_cast<long>(s_scfg.to), s_scfg.ms,
         s_scfg.mode, s_scfg.lead_ms, s_scfg.acc);
