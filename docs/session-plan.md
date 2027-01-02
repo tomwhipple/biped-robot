@@ -11,7 +11,7 @@ tools' `--help`, without a robot.
 | [2](#2-power-stops-and-the-17-servo-bus) | power, stops and the 17-servo bus | 1 | none |
 | [3](#3-the-first-march-the-new-baseline) | the first march: the new baseline | 2 | none |
 | [4](#4-the-115-ms-stall) | the 115 ms stall: A/B, then PR #355, then PR #360 | 3 | #355, #360 |
-| [5](#5-the-first-get-up) | the first get-up, profile `v6ar` | 1 and 2 | `v6ar`: **ask Tom** |
+| [5](#5-the-first-get-up) | the first get-up, profile `v6arkneel` | 1 and 2 | `v6arkneel`: **ask Tom** |
 
 Session 5 does not need 3 or 4. Every session ends in a state where the robot can be left.
 
@@ -44,12 +44,17 @@ Session 5 does not need 3 or 4. Every session ends in a state where the robot ca
 
 The bench fall guard goes limp past 30° for 100 ms. It stays on.
 
+`IMU LOST while armed` or `... while holding` on the tether: the IMU stopped answering, or repeats the same numbers, and
+the robot went limp. It does not home itself. `imu`, `imu reinit`, then `home`. `REFUSED: no new reading from the IMU` at
+an arm is the same fault. `... has answered for only N ms`: it is just back; arm again after a second. `REFUSED: no IMU
+answered at boot`: `imu reinit`, then arm; never `run stub force` on the robot. `imu reinit` needs `bench` first.
+
 ## What may be flashed
 
 | image | approved? |
 |---|---|
 | `main`, PR #355, PR #360 | **yes**: #297 decision 4 (Tom, 2026-11-12: whenever the USB tether is connected) and #362 |
-| the get-up, `POLICY=v6ar` | **ask Tom** |
+| the get-up, `POLICY=v6arkneel`, or its fallback `POLICY=v6ar` | **ask Tom** |
 | a walking policy, `LEG_ODOM=1`, the arm channel (PR #383), anything else | **ask Tom** |
 
 **Every image for this robot is built with `POWER_LITE=1`.** The default image never closes the servo relay.
@@ -226,32 +231,47 @@ Pass: #360 can land, and #362 is done. Fail: go back to #355's image.
 
 ## 5. The first get-up
 
-**Ask Tom before the flash** (#370). What the image does, its guard and its limits:
-[the record](design-v6/2026-12-29-getup-firmware.md). It has only run in simulation, 8 of 8 from the front and from the back.
+**Ask Tom before the flash** (#370). The image is profile `v6arkneel`: the hips fold over bent knees first, which overloads
+them far less in simulation than the older motion. [Its record](design-v6/2026-12-31-kneel-getup-firmware.md); how the
+firmware plays a get-up, and its guard: [the older motion's record](design-v6/2026-12-29-getup-firmware.md). It has only run
+in simulation, 8 of 8 from the front and from the back.
+
+**Known weak spot: extra weight, from the back.** With 1 kg extra on the torso the guard stopped 7 of its 10 simulated
+get-ups from the back that would have stood, all in the roll off the back, about 7 s in. The simulated robot weighs 2.50 kg.
 
 **Before arming, all of these:**
 
 - Session 1 is complete: the lean test above all (a wrong IMU mount makes both the start check and the guard wrong), and
   the shoulders turn through −20° … +270° without passing the encoder's end.
 - `sread` time (session 2) + `nettime` (tether, on this image) + 2 ms is under 18 ms. A tick over 40 ms drops torque.
-- The supply gives 15 A, or the pack is full. Earlier simulated get-ups peaked at 10 to 14 A; this one has not been
-  computed. The protection board is not proven at 12 A: if it trips, the robot goes dead and limp.
+- The pack is full, 12.0 V or more at rest. Not the bench supply: on its leads the servos would probably sag to the pack
+  guard's 9.9 V, and the guard then cuts torque. In simulation this get-up peaks at 8 to 10 A on the lower current model and
+  14 to 16 A on the upper ([record](design-v6/2027-01-01-kneel-getup-current.md)). The protection board is not proven at
+  12 A: if it trips, the robot goes dead and limp. That is likeliest from the back, another reason to start face down.
+- The robot is weighed, with everything on it that it will get up with. Well over 2.50 kg: expect the weak spot above in
+  step 7.
 - 0.5 m clear on each side: the robot moves about 0.4 m sideways getting up from its back. The camera is beyond its head
   ([where](../tools/vision/README.md#each-attempt)).
 
 | step | do | pass |
 |---|---|---|
-| 1 | `make firmware POLICY=v6ar POWER_LITE=1` in `~/code/robot-session`; flash `build/firmware-v6ar-powerlite` | `stat` names `robot_getup_x4k_s128r24an3`; `shape` says 10 Hz |
-| 2 | tether `fall autohome off`; `estop.py --button` open | — |
+| 1 | `make firmware POLICY=v6arkneel POWER_LITE=1` in `~/code/robot-session`; flash `build/firmware-v6arkneel-powerlite` | `stat` names `robot_getup_x10k_kneel_z_s1_s128r24an3`; `shape` says 10 Hz |
+| 2 | tether `fall autohome off`; `estop.py --button` open; `rec`; `tools/flight_session.sh status` | the recorder is on and the collector runs: step 6 reads their record |
 | 3 | robot upright on the stand: tether `run` | `GET-UP refused`, no torque. Else stop |
-| 4 | robot face down, legs straight, both arms straight and pointing at the ceiling (shoulders +90°, elbows 0°), hands off, USB lead slack: Tom says go, tether `run` | it stands after about 40 s |
+| 4 | robot face down, legs straight, both arms straight and pointing at the ceiling (shoulders +90°, elbows 0°), hands off, USB lead slack: Tom says go, tether `run` | it stands after about 38 s |
 | 5 | Tom holds the torso, tether `bench`, then `home` | — |
-| 6 | `stat`; `tools/vision/getup_score.py`; from the flight record, the torso's largest angle from the recording (no tool does this yet for a real record) | no late ticks, worst under 20 ms; the angle was at most 25° in simulation, the guard trips at 45° for 1 s |
-| 7 | only after a clean step 6: the same from the back, legs straight, arms along the body | about 49 s; up to 54° in simulation, for 0.24 s |
+| 6 | `tools/flight_session.sh rotate`, then `$PY tools/getup_flight.py` (the latest get-up on record: check the file and time it prints; [what it reads](flight-recorder.md#after-a-get-up)); `stat`; `tools/vision/getup_score.py` | it ends with `CLEAN` (exit 0): it stood, it ended by `bench` and nothing else, no late ticks, worst under 20 ms, the torso at most 27° from the recording (the most in simulation; the guard trips at 45° for 1 s), 4 joints never 13° off for 1 s. `NOT CLEAN` lists what to settle first |
+| 7 | only after a clean step 6: the same from the back, legs straight, arms straight along the body | about 48 s; in simulation the angle passes 40° for a moment in the roll, 6 s in, and reached 46° |
 
 - **Start face down:** in simulation it stays much closer to the recording than from the back.
-- **Watch it, do not trust the guard.** Face down, a robot that has lost torque was noticed only after 37 s. E-stop if a
-  limb stops following.
+- **Watch it, do not trust the guard.** Its limits come from simulation alone. With all torque lost 5 s in, face down, it
+  stopped after another 6 s; one to three dead joints it may not see. E-stop if a limb stops following.
+- **If the guard stops step 7 in the roll** (about 7 s in, the robot still on the floor), that is the weak spot. Do not just
+  repeat it. Compare the flight record with the recording. The first thing to try is a hold of 1.5 s instead of 1 s
+  ([why](design-v6/2026-12-31-kneel-getup-firmware.md#the-guard)): a firmware change, a new build, and Tom's go.
+- **The fallback is `v6ar`**, the older motion (`robot_getup_x4k_s128r24an3`): step 1 with `POLICY=v6ar`, and ask Tom again.
+  Use it if the kneeling part itself fails on the real floor. It does not help against a stop in the roll: with 1 kg
+  extra the guard stopped 9 of its 9. Its times are about 40 s from the front and 49 s from the back.
 - Use the tethered `run`, with no other sender. `link/arm_script.py` stops a robot that is lying down.
 - Once it stands it keeps balancing until `bench`. The arms end hanging; `home` folds them.
 - If the protection board stayed on, #371's 12 A check is done.
@@ -266,7 +286,7 @@ Pass: #360 can land, and #362 is done. Fail: go back to #355's image.
 | the console through `bipedd`, telemetry and stops only (#87, robo-control #12) | session 2, and Tom. No arming while the image carries the old legs policy |
 | the header UART (#395) | session 1's flash, and Tom for the pin check |
 | leg odometry on board (#88) | session 4; **ask Tom** (its own image) |
-| a walking policy (#137, #417, #263, #266) | the firmware cannot play the v9 walk's reference yet, and `make deploy` refuses it (#454) |
+| a walking policy (#137, #417, #263, #266) | the first march and the first get-up. The firmware plays the v9 walk (profile `v6arwalk`); its [bench checks](design-v6/2026-12-30-walk-firmware.md) come first |
 
 ## At the end of any session
 

@@ -383,7 +383,7 @@ what a test names.
 | `tests/test_serial.py` | the real binary over a pseudo-terminal against `link/link_twin.py --pty` |
 | `tests/test_cli.py` | the board's command line on the bus, against the same |
 | `tests/test_flight.py` | the board's flight records on the bus, from `frec_sender` and from the link twin (`--flight`), and a recorded session's export against the collector's files |
-| `tests/test_description.py` | `robo/robot.json` against robo-control's schema, and its launch recipe run end to end |
+| `tests/test_description.py` | `robo/robot.json` against robo-control's schema, its segment lengths (`geometry`) against the keys the console reads, and its launch recipe run end to end |
 
 `link/client.{h,cpp}` is not linked. It pulls in the observation layer's
 generated headers, and its `Link`/`Intent` are shaped for a keyboard console

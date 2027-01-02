@@ -319,6 +319,8 @@ def eng_step(K, eng, moving, dt, xp=np):
 def cmd_step(K, cmdf, cmd3, dt, xp=np):
     """first-order filter on the command the generator walks to"""
     k = 1.0 - math.exp(-dt / K["t_cmd"]) if K["t_cmd"] > 0 else 1.0
+    if K.get("v10"):                                    # v10: the sideways speed comes in slower
+        k = xp.array([k, 1.0 - math.exp(-dt / K["t_cmd_y"]), k])
     return cmdf + k * (cmd3 - cmdf)
 
 
@@ -333,9 +335,28 @@ def saturate(K, cmd3, xp=np):
     direction is kept"""
     vx, vy, wz = cmd3[..., 0], cmd3[..., 1], cmd3[..., 2]
     vxm = xp.where(vx >= 0.0, K["vx_max"], K["vx_back"])
-    r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]
+    if K.get("v10"):
+        r = reach10(K, vx, vy, wz, xp)
+    else:
+        r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]
     sc = 1.0 / xp.maximum(r, 1.0)
     return vx * sc, vy * sc, wz * sc
+
+
+def reach10(K, vx, vy, wz, xp=np):
+    """v10's use of the reach by a combined command, 1 at the limit: the sat_p-norm of the fractions of each axis's
+    max (1: the sum, v1-v9's rule and v10's; 2: an ellipsoid, v10r), the turn's weighted by wz_share, and at least
+    the turn's own fraction. Forward alone and a turn in place give v7's value exactly"""
+    vxm = xp.where(vx >= 0.0, K["vx_max"], K["vx_back"])
+    a, b, c = xp.abs(vx) / vxm, xp.abs(vy) / K["vy_max"], xp.abs(wz) / K["wz_max"]
+    p, d = K["sat_p"], K["wz_share"] * c
+    if p == 1.0:
+        r = a + b + d
+    elif p == 2.0:
+        r = xp.sqrt(a * a + b * b + d * d)
+    else:
+        r = (a ** p + b ** p + d ** p) ** (1.0 / p)
+    return xp.maximum(r, c)
 
 
 def _wrap(a, xp=np):
@@ -402,7 +423,10 @@ def ref_feet(K, phase, freq, cmd3, eng, xp=np, fb=None):
     # the swing apex: `lift_slow` for a slow command, down to `lift` at the largest (the knee's speed
     # budget is shared between the lift and the stride): r = the command's fraction of its max
     vxm = xp.where(vx >= 0.0, K["vx_max"], K["vx_back"])
-    r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]   # as saturate: <= 1
+    if K.get("v10"):
+        r = reach10(K, vx, vy, wz, xp)
+    else:
+        r = xp.abs(vx) / vxm + xp.abs(vy) / K["vy_max"] + xp.abs(wz) / K["wz_max"]   # as saturate: <= 1
     lift_amp = K["lift_slow"] - (K["lift_slow"] - K["lift"]) * xp.clip(r, 0.0, 1.0) ** 3
     f = xp.maximum(freq, 0.3)
     ds = K["ds"]
@@ -417,6 +441,17 @@ def ref_feet(K, phase, freq, cmd3, eng, xp=np, fb=None):
         pitch = pitch + fb["pitch"]
     oy = sway_profile(K, phase, f, xp) * gs
     ox = surge_profile(K, phase, f, stride, xp)
+    if K.get("v10"):
+        # v10: the crouch deepens with the sideways speed (a wide stance straightens the knee), the trunk offset
+        # with it (linear in the crouch, from the stand's to the walk's)
+        dv = K["drop_vy"] * xp.clip(xp.abs(vy) / K["vy_max"], 0.0, 1.0) * gl
+        drop = drop + dv
+        xt = xt + (K["x_trunk"] - K["x_trunk_stand"]) * dv / (K["drop"] - K["stand_drop"])
+        # v10: the weight shift follows the feet a sidestep moves: the stance sole sits |Sy| / 2 further out on
+        # average (a wider trapezoid) and passes the body sideways (the sagittal surge's law, with vy's stride)
+        oy = oy * (1.0 + K["sw_vy"] * 0.5 * xp.abs(Sy) / K["zmp_y"])
+        oy = oy + (surge_profile(dict(K, zmp_x_beta=K["zmp_y_beta"], kappa_x=K["kappa_y"]), phase, f,
+                                 vy / (2.0 * f) * gl, xp))
     pos, yaws = [], []
     for i, (side, off) in enumerate(((1.0, 0.0), (-1.0, math.pi))):
         psi = _wrap(phase + off, xp)
@@ -603,6 +638,10 @@ def resolve_walk_ref(spec):
         return WALK_REF_V8
     if spec == "analytic9":
         return WALK_REF_V9
+    if spec == "analytic10":
+        return WALK_REF_V10
+    if spec == "analytic11":
+        return WALK_REF_V11
     return spec if os.path.isabs(spec) else os.path.join(HERE, spec)
 
 
@@ -1065,6 +1104,53 @@ V9_PARAMS_SET = dict(
 )
 WREF_V9_EXTRA = 1       # the running reaction's source: 0 arm (or none), 1 range
 WALK_REF_V9 = os.path.join(HERE, "walk_ref_v6ar_v9.npz")
+
+# --------------------------------------------------------------------------- version 10
+# The analytic controller v10 (docs/design-v6/2026-12-31-walk-v10-reach.md): v7 (no range sensor: a v10 K has no
+# 'v8' / 'v9' key) with sideways and combined commands put right. No new state (v7's 29 floats). A command with
+# vy 0 and wz 0, forward, is v7's bit for bit.
+#   weight shift  v1-v9 size the lateral weight shift for the nominal stance. A sidestep moves the stance foot up to
+#                 a whole sweep further out, so the body stayed inboard of it, the closing foot came down early and
+#                 was dragged: sidesteps lost over half their speed and, with a forward speed, each closing step
+#                 turned the robot. sw_vy widens the shift by that share of the stance foot's mean extra offset
+#                 (|Sy| / 2); zmp_y_beta adds the sagittal surge's law to the sideways sweep
+#   onset / stop  the filtered vy stays 0 until the first step and comes in over t_cmd_y (v7: t_cmd, saturated
+#                 before the first step): the wider shift tipped the robot in the first two steps without it. A stop
+#                 out of a sidestep ramps the step out over t_off_y longer: v7's 0.3 s dropped the wide stance's
+#                 feet back at once, its known fall ("F, then L" and stop)
+#   crouch        drop_vy m deeper at vy_max: the wider reach would straighten the knee and take it past 180 deg/s
+#   reach         backward goes to 0.125. A combined command keeps v7's sum rule; V10_REACH_SET (its own npz, v10r)
+#                 limits it on an ellipsoid instead, about 180 deg/s at the knee at every heading
+V10_PARAMS = dict(
+    v10=1.0,
+    sw_vy=0.5,           # the weight shift widened by this x |Sy| / 2 (0: v7; 1: full, tips over the leading foot)
+    zmp_y_beta=0.5,      # the LIPM share of the sideways sweep (zmp_x_beta's counterpart)
+    t_cmd_y=0.6,         # s: the vy command's filter, from the first step on
+    t_off_y=0.4,         # s: the step engagement's ramp out is this much longer out of a sidestep at vy_max
+    drop_vy=0.009,       # m: extra crouch at vy_max
+    sat_p=1.0,           # the norm of the axes' fractions that limits a combined command (1: the sum, as v7)
+    wz_share=1.0,        # the turn's weight in it; wz alone stops at wz_max whatever it is
+)
+V10_PARAMS_SET = dict(
+    vx_back=0.125,       # m/s (v1-v9 0.10): the knee allows 0.15; there the controller alone falls backward
+    k_vy=1.0,            # (v2-v9 1.3): the gain made up for the dragged foot
+)
+WALK_REF_V10 = os.path.join(HERE, "walk_ref_v6ar_v10.npz")
+# v10 with the wide reach, by path (--walk-ref walk_ref_v6ar_v10r.npz; record --v10 --set sat_p=2 wz_share=0.6): the
+# compass bar needs it and the joints allow it, but the students of 12-31 fall twice as often against furniture with
+# it, so it is for training, not for the candidate
+V10_REACH_SET = dict(sat_p=2.0, wz_share=0.6)
+WALK_REF_V10R = os.path.join(HERE, "walk_ref_v6ar_v10r.npz")
+
+# --------------------------------------------------------------------------- version 11
+# The analytic controller v11 (docs/design-v6/2027-01-01-walk-v10r-range.md): v10r's gait and reach with v9's range
+# reaction (the forward range sensor, rg_x 0.25 m, a 0.3 s back-off). No new term: its K carries the 'v8', 'v9' and
+# 'v10' keys, and each block of wref_step3 reads its own. v9's 30 state floats. With no return (2.0 m) it is v10r bit
+# for bit, and v1-v10 are untouched.
+V11_PARAMS = dict(
+    v11=1.0,
+)
+WALK_REF_V11 = os.path.join(HERE, "walk_ref_v6ar_v11.npz")
 CAL_LEG_JOINTS = ("L_hip_pitch", "L_knee", "L_ankle", "R_hip_pitch", "R_knee", "R_ankle")
 # per LEG_JOINTS: the target change per rad of per-leg tilt (left +, right -): walker_env.rock_layout's pattern
 CAL_W = np.array([{"hip_pitch": -1.0, "knee": 1.0, "ankle": -1.0}.get(n[2:], 0.0) / 3.0 * (1.0 if n[0] == "L" else -1.0)
@@ -1241,8 +1327,15 @@ def wref_step3(K, s, cmd3, phase, freq, up, gyro, dt, feedback=False, xp=np, arm
     calibration input (cal_step6; v3-v5 ignore it)"""
     eng, cmdf = s[..., 0:2], s[..., 2:5]
     mv = is_moving(K, cmd3, xp)
-    cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
-    eng = eng_step(K, eng, mv, dt, xp)
+    if K.get("v10"):                                    # v10: the sideways speed starts with the first step
+        on = xp.where(eng[..., 1] > 0.0, 1.0, 0.0)
+        cmdf = cmd_step(K, cmdf, xp.stack([cmd3[..., 0], cmd3[..., 1] * on, cmd3[..., 2]], axis=-1), dt, xp)
+        # and a stop out of a sidestep takes the step out slower
+        eng = eng_step(dict(K, t_step_off=K["t_step_off"] + K["t_off_y"]
+                            * xp.clip(xp.abs(cmdf[..., 1]) / K["vy_max"], 0.0, 1.0)), eng, mv, dt, xp)
+    else:
+        cmdf = cmd_step(K, cmdf, cmd3, dt, xp)
+        eng = eng_step(K, eng, mv, dt, xp)
     v5 = bool(K.get("v5"))
     v9 = bool(K.get("v9"))
     if v9:                                              # v9: the running reaction's source (section 29)
@@ -1393,7 +1486,13 @@ def record(path, K, freq=0.75, n_phase=64):
     ph = _wrap(np.arange(n_phase) * 2 * math.pi / n_phase, np)
     cyc = np.stack([ref_q(K, ph, freq, np.broadcast_to(np.asarray(b, float), (n_phase, 3)),
                           np.ones((n_phase, 2))) for b in BINS])
-    if K.get("v9"):
+    if K.get("v11"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
+                                    **V7_PARAMS, **V8_PARAMS, **V9_PARAMS, **V10_PARAMS, **V11_PARAMS}}
+    elif K.get("v10"):
+        params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
+                                    **V7_PARAMS, **V10_PARAMS}}
+    elif K.get("v9"):
         params = {k: K[k] for k in {**PARAMS, **V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS,
                                     **V7_PARAMS, **V8_PARAMS, **V9_PARAMS}}
     elif K.get("v8"):
@@ -1417,7 +1516,9 @@ def record(path, K, freq=0.75, n_phase=64):
              params_json=np.array(json.dumps(params, sort_keys=True)),
              joint_names=np.array(LEG_JOINTS), phase_convention=np.array(PHASE_CONVENTION),
              bins=np.array(BINS, float), bin_freq=np.array(freq), cycle_phase=ph, cycle_q=cyc,
-             version=np.array("walk_ref_analytic v9 2026-12-25" if K.get("v9") else
+             version=np.array("walk_ref_analytic v11 2027-01-01" if K.get("v11") else
+                              "walk_ref_analytic v10 2026-12-31" if K.get("v10") else
+                              "walk_ref_analytic v9 2026-12-25" if K.get("v9") else
                               "walk_ref_analytic v8 2026-12-25" if K.get("v8") else
                               "walk_ref_analytic v7 2026-12-24" if K.get("v7") else
                               "walk_ref_analytic v6 2026-12-24" if K.get("v6") else
@@ -1546,7 +1647,7 @@ def rollout(K, seed, sched, feedback=False, nominal=False, mu=True, zero_off=Non
     via_env, the residual action from the env's latest observation instead of the zero action
     (sim/mjx/policy_init_probe.py --cpu: a fresh policy's exploration on the reference)"""
     secs = sched[-1][0]
-    extra = (dict(walk_ref="analytic9" if K.get("v9") else "analytic8" if K.get("v8") else
+    extra = (dict(walk_ref="analytic11" if K.get("v11") else "analytic10" if K.get("v10") else "analytic9" if K.get("v9") else "analytic8" if K.get("v8") else
                   "analytic7" if K.get("v7") else
                   "analytic6" if K.get("v6") else
                   "analytic5" if K.get("v5") else
@@ -1907,8 +2008,14 @@ def audit(K, frames_by_cmd, xml=None):
 
 
 # --------------------------------------------------------------------------- CLI
-def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v8=False, v9=False):
+def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v8=False, v9=False, v10=False,
+            v11=False):
     P = ({**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
+          **V8_PARAMS, **V8_PARAMS_SET, **V9_PARAMS, **V9_PARAMS_SET, **V10_PARAMS, **V10_PARAMS_SET,
+          **V10_REACH_SET, **V11_PARAMS} if v11 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
+          **V10_PARAMS, **V10_PARAMS_SET} if v10 else
+         {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
           **V8_PARAMS, **V8_PARAMS_SET, **V9_PARAMS, **V9_PARAMS_SET} if v9 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS, **V6_PARAMS, **V7_PARAMS, **V7_PARAMS_SET,
           **V8_PARAMS, **V8_PARAMS_SET} if v8 else
@@ -1917,8 +2024,10 @@ def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS, **V5_PARAMS} if v5 else
          {**V2_PARAMS, **V3_PARAMS, **V4_PARAMS} if v4 else dict(V2_PARAMS, **V3_PARAMS) if v3
          else dict(V2_PARAMS) if v2 else {})
+    v10 = v10 or v11
+    v9 = v9 or v11
     v8 = v8 or v9
-    v7 = v7 or v8
+    v7 = v7 or v8 or v10
     v6 = v6 or v7
     v5 = v5 or v6
     v4 = v4 or v5
@@ -1928,7 +2037,8 @@ def _params(items, v2=False, v3=False, v4=False, v5=False, v6=False, v7=False, v
         k, _, v = it.partition("=")
         if k not in PARAMS and not (v2 and k in V2_PARAMS) and not (v3 and k in V3_PARAMS) \
                 and not (v4 and k in V4_PARAMS) and not (v5 and k in V5_PARAMS) and not (v6 and k in V6_PARAMS) \
-                and not (v7 and k in V7_PARAMS) and not (v8 and k in V8_PARAMS) and not (v9 and k in V9_PARAMS):
+                and not (v7 and k in V7_PARAMS) and not (v8 and k in V8_PARAMS) and not (v9 and k in V9_PARAMS) \
+                and not (v10 and k in V10_PARAMS):
             raise SystemExit(f"unknown parameter {k!r}")
         P[k] = float(v)
     return P
@@ -1964,6 +2074,13 @@ def main(argv=None):
         p.add_argument("--v9", action="store_true",
                        help="the analytic controller v9 (v8 + V9_PARAMS: the range trigger's own reaction, a turn "
                             "without v8's back-off; section 29)")
+        p.add_argument("--v10", action="store_true",
+                       help="the analytic controller v10 (v7 + V10_PARAMS and V10_PARAMS_SET: the weight shift of a "
+                            "sidestep; docs/design-v6/2026-12-31-walk-v10-reach.md). With --set sat_p=2 "
+                            "wz_share=0.6: v10r, the wide reach for combined commands")
+        p.add_argument("--v11", action="store_true",
+                       help="the analytic controller v11 (v10r + v9's range reaction; docs/design-v6/"
+                            "2027-01-01-walk-v10r-range.md)")
         if name == "grid":
             p.add_argument("--scen", default=",".join(SCENARIOS))
             p.add_argument("--n", type=int, default=64)
@@ -1986,7 +2103,7 @@ def main(argv=None):
             p.add_argument("--cmd3", default="0.12,0,0")
             p.add_argument("--seed", type=int, default=-1, help="-1: the clean plant; else a referee draw")
     a = ap.parse_args(argv)
-    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6, a.v7, a.v8, a.v9)
+    P = _params(a.set, a.v2, a.v3, a.v4, a.v5, a.v6, a.v7, a.v8, a.v9, a.v10, a.v11)
     t0 = time.time()
     K = make_consts(P)
     hdr = (f"# walk_ref_analytic {a.cmd}{' --feedback' if a.feedback else ''}  ({time.strftime('%Y-%m-%d')}; "
@@ -2026,7 +2143,7 @@ def main(argv=None):
             print(f"{grp + f' {off:+.0f} deg':<26} {1000 * s0_:>7.1f} {1000 * s1_:>7.1f}  "
                   f"{('fell ' + d1 + f' at {t1:.1f} s') if f1 else f'{dist:.2f} m':>18}")
     elif a.cmd == "record":
-        print(record(a.out or (WALK_REF_V9 if a.v9 else WALK_REF_V8 if a.v8 else WALK_REF_V7 if a.v7 else WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
+        print(record(a.out or (WALK_REF_V11 if a.v11 else WALK_REF_V10 if a.v10 else WALK_REF_V9 if a.v9 else WALK_REF_V8 if a.v8 else WALK_REF_V7 if a.v7 else WALK_REF_V6 if a.v6 else WALK_REF_V5 if a.v5 else WALK_REF_V4 if a.v4 else WALK_REF_V3 if a.v3 else WALK_REF_V2 if a.v2
                                else WALK_REF_DEFAULT), K))
     elif a.cmd == "film":
         c = tuple(float(x) for x in a.cmd3.split(","))

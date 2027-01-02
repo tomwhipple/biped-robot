@@ -129,7 +129,7 @@ bimo_test(test_stance_trim test_stance_trim.cpp ${COMPONENTS}/balance/stance_tri
 bimo_test(test_gaitplay test_gaitplay.cpp ${COMPONENTS}/gaitplay/track.cpp)
 bimo_test(test_lift_gate test_lift_gate.cpp ${COMPONENTS}/gaitplay/lift_gate.cpp)
 
-bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cpp)
+bimo_test(test_fallguard test_fallguard.cpp ${COMPONENTS}/fallguard/fallguard.cpp ${COMPONENTS}/imu/imu.cpp)
 
 bimo_test(test_flailguard test_flailguard.cpp ${COMPONENTS}/flailguard/flailguard.cpp)
 

@@ -87,7 +87,27 @@ grade ranks policies on that body under a stated plant and is not a calibrated p
                  (docs/design-v6/2026-12-23-one-yield-legs-verdicts.md)
   kicks          are velocities: the same push is more momentum on a heavier body, and the yaw
                  kicks were sized on the bench robot's steps
-  flail guard    the firmware's limits as they are, tuned on the bench robot"""
+  flail guard    the firmware's limits as they are, tuned on the bench robot
+
+WALKING-REFERENCE RUNS (#417, #263): a run whose config.json has walk_ref acts by a small residual on
+an analytic controller that env.step ticks from the gait clock, the IMU and the servo readings. The
+chain above cannot run it: it keeps the clock itself and sets the env's gait frequency to 0, which the
+controller plans its steps by (the robot falls about 2 s after a walk command), and it works the targets
+out before the controller's tick, so from the last one's. Until 2026-12-31 it did both without a word.
+Such a run is graded on the referee's env instead, the one its record was measured on
+(docs/design-v6/2026-12-22-walk-ref-analytic.md): eval_precision.make_env from its own config.json
+(plant, held joints, 8 Hz shaper, controller, domain randomisation), Driver's tick, seeds 100 i + 7.
+  GRADE_SERVO_CHAIN=<name>   the servo response (eval_precision.SERVO_CHAINS), default `measured`
+  GRADE_WALK_REF=analytic7   the controller, for a student trained on another version (R7 trained on
+                             analytic3 and deploys on analytic7); default: the run's own
+  RUNS=zero:<run>            that run's env and controller with the policy's action held at zero
+  GRADE_ACTION_SCALE=0.5     the policy's action times this, before the env sees it (#417; default 1: untouched)
+  GRADE_SEED0=32             the first seed: [seeds] of them from here (default 0)
+  COMPASS=follow             the command-following probes (follow_probes): eight headings at speeds down
+                             to 0.02 m/s, turns in place, and headings with a turn either way
+Commands go through the volume clamp the firmware applies to a volume-trained run (fw_clamp). Only
+probes that are a command schedule run there; the rest, the GRADE_* plant terms and DQ_OBS_* are
+refused. The flail guard is not judged ("—")."""
 from __future__ import annotations
 import json, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -370,6 +390,27 @@ def compass_probes():
     return _COMPASS_PROBES
 
 
+# The FOLLOW probes (#263, opt-in: COMPASS=follow runs just them): how much of a held command the robot
+# walks, for any command and not only at the compass probes' one speed. 8 s of each command from the
+# stand at t = 1 s, measured from FOLLOW_SETTLE s after it (past the controller's 1.2 s start ramp):
+# a map of the volume, not a pass bar.
+FOLLOW_SETTLE = 2.0
+FOLLOW_V = (0.02, 0.04, 0.06, 0.08, 0.10, 0.15)     # m/s, each heading, straight
+FOLLOW_W = (0.04, 0.10, 0.20, 0.30, 0.50)           # rad/s, in place, either way
+FOLLOW_VW = ((0.08, 0.2), (0.15, 0.4))              # (m/s, rad/s), each heading, turning either way
+
+
+def follow_probes():
+    """The command-following probe set {name: probe}: `follow <heading> <v>[ <+-w>]`, `follow turn <+-w>`."""
+    def probe(c):
+        return dict(cmd_schedule=[(0.0, STAND_CMD), (1.0, c)], run_s=9.0, follow=True)
+    out = {f"follow {n} {v:g}": probe(_heading(d, v)) for n, d in COMPASS.items() for v in FOLLOW_V}
+    out.update({f"follow turn {s * w:+g}": probe(_dir(wz=s * w)) for w in FOLLOW_W for s in (1, -1)})
+    out.update({f"follow {n} {v:g} {s * w:+g}": probe(_heading(d, v, s * w))
+                for v, w in FOLLOW_VW for n, d in COMPASS.items() for s in (1, -1)})
+    return out
+
+
 def __getattr__(name):
     if name in _COMPASS_DEFAULTS:
         return compass_cfg()[name]
@@ -378,14 +419,16 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def compass_metrics(X, Y, YW, sched, fell, dt=DT):
+def compass_metrics(X, Y, YW, sched, fell, dt=DT, settle=None, band=0.05):
     """The compass probes' grade: per moving segment of the schedule, the torso's mean body-frame
     velocity (world velocity per tick rotated by that tick's yaw) and mean yaw rate over the window
-    from COMPASS_SETTLE s after the command to the next change, against the command. X / Y / YW: the
-    torso's world x, y (m) and yaw (rad) after each control tick; a command at schedule time ts is
-    in force from tick round(ts / dt) - 1 (episode loop)."""
+    from COMPASS_SETTLE s (or `settle`) after the command to the next change, against the command.
+    X / Y / YW: the torso's world x, y (m) and yaw (rad) after each control tick; a command at schedule
+    time ts is in force from tick round(ts / dt) - 1 (episode loop). A segment is moving when a channel
+    is above `band`: the follow probes pass 0, to measure what a run does with a command inside its
+    stand band. `along`: the velocity's component along the commanded direction / the commanded speed."""
     cfg = compass_cfg()
-    settle, tol = cfg["COMPASS_SETTLE"], cfg["COMPASS_DIR_TOL"]
+    settle, tol = cfg["COMPASS_SETTLE"] if settle is None else settle, cfg["COMPASS_DIR_TOL"]
     lo, hi = cfg["COMPASS_SPEED_LO"], cfg["COMPASS_SPEED_HI"]
     X, Y = np.asarray(X, float), np.asarray(Y, float)
     yw = np.unwrap(np.asarray(YW, float))
@@ -393,7 +436,7 @@ def compass_metrics(X, Y, YW, sched, fell, dt=DT):
     segs = []
     times = [ts for ts, _ in sched] + [float("inf")]
     for (ts, c), te in zip(sched, times[1:]):
-        if S.stand_gate(c):
+        if S.stand_gate(c, band):
             continue
         i0 = int(round((ts + settle) / dt)) - 1
         i1 = min(n - 1, int(round(te / dt)) - 1) if te != float("inf") else n - 1
@@ -413,7 +456,8 @@ def compass_metrics(X, Y, YW, sched, fell, dt=DT):
         err = float(abs(math.degrees(math.atan2(vb[1], vb[0]) - math.atan2(c[1], c[0]))))
         err = min(err, 360.0 - err)
         seg.update(v_body=[round(float(x), 4) for x in vb], speed_ratio=sp / v_cmd if v_cmd > 0 else float("nan"),
-                   dir_err_deg=err, wz=wz)
+                   dir_err_deg=err, wz=wz,
+                   along=float(vb[0] * c[0] + vb[1] * c[1]) / v_cmd ** 2 if v_cmd > 0 else float("nan"))
         ok = v_cmd > 0 and err <= tol and lo <= seg["speed_ratio"] <= hi
         if abs(c[2]) > 0.05:
             seg["wz_ratio"] = wz / float(c[2])
@@ -449,6 +493,35 @@ def compass_table(episodes, variants):
             cells.append(f"{h}/{len(e)} {_f(float(np.nanmean(de)) if de else None, 0)} "
                          f"{_f(float(np.nanmean(sr)) if sr else None, 2)}")
         L.append(f"| {vn} | " + " | ".join(cells) + f" | {held}/{tot} |")
+    return "\n".join(L)
+
+
+def follow_table(episodes, variants):
+    """Markdown, per variant and follow probe: what was asked, what the walking controller sets out to
+    walk for it (ref_command), and the seeds' mean body velocity and yaw rate over the window, with the
+    share of the commanded speed along the commanded direction, and of the turn. Falls out of all seeds;
+    the means are over the seeds that did not fall."""
+    L = []
+    for vn in variants:
+        e_v = [x for x in episodes if x["variant"] == vn and x["probe"].startswith("follow")]
+        if not e_v:
+            continue
+        L += ["", f"Following a held command, {vn}:", "",
+              "| command | vx, vy, wz asked | controller | walked | along / asked | turn / asked | falls |",
+              "|---|---|---|---|---|---|---|"]
+        for p in dict.fromkeys(x["probe"] for x in e_v):
+            e = [x for x in e_v if x["probe"] == p]
+            sg = [x["compass_segs"][0] for x in e if not x["fell"] and "v_body" in x["compass_segs"][0]]
+            tail = f"{sum(bool(x['fell']) for x in e)}/{len(e)} |"
+            if not sg:
+                L.append(f"| {p[7:]} | — | — | — | — | — | {tail}")
+                continue
+            mean = lambda f: float(np.mean([f(s) for s in sg]))     # noqa: E731
+            vec = lambda c: ", ".join(f"{x:+.3f}" for x in c)       # noqa: E731
+            walked = [mean(lambda s: s["v_body"][0]), mean(lambda s: s["v_body"][1]), mean(lambda s: s["wz"])]
+            wz = sg[0]["cmd"][2]
+            L.append(f"| {p[7:]} | {vec(sg[0]['cmd'])} | {vec(sg[0].get('ref_cmd', ()))} | {vec(walked)} | "
+                     f"{_f(mean(lambda s: s['along']), 2)} | {_f(walked[2] / wz if wz else None, 2)} | {tail}")
     return "\n".join(L)
 
 
@@ -692,12 +765,123 @@ def fw_command(slew, c):
     return (float(v[0]), float(v[1]), float(v[2])) + tuple(c[3:])
 
 
+def run_config(run):
+    with open(os.path.join(simh.run_root(run), run, "config.json")) as f:
+        return json.load(f)
+
+
+def is_ref_run(run):
+    """True for a run trained around the analytic walking controller (config.json walk_ref)."""
+    return bool(run_config(run).get("walk_ref"))
+
+
+# what a probe may set to run on the referee's env (episode_ref): a command schedule and nothing else
+REF_PROBE_KEYS = {"cmd_schedule", "run_s", "compass", "follow"}
+
+
+def ref_refusals(probes):
+    """Why these probes / GRADE_* settings cannot be graded on a walking-reference run, or []."""
+    bad = [k for k, p in probes.items() if set(p) - REF_PROBE_KEYS or not p.get("cmd_schedule")]
+    out = [f"probes that are more than a command schedule: {', '.join(bad)}"] if bad else []
+    on = [k for k in ("GRADE_ROLL_LASH", "GRADE_ROLL_SERIES", "GRADE_PLANT_TERMS", "GRADE_ONE_YIELD",
+                      "DQ_OBS_WINDOW") if os.environ.get(k)]
+    return out + ([f"settings of the bench-robot chain: {', '.join(on)}"] if on else [])
+
+
+def fw_clamp(env, c):
+    """The command as the firmware's envelope lets it through to a volume-trained run
+    (linkproto::clampToEnvelope, then clampToVolume): each axis to its trained limit, then (vx, vy)
+    into the ellipse. A run trained without cmd_volume: unchanged."""
+    if not env.cmd_volume:
+        return tuple(c)
+    ax = env._volume_axes()
+    vx, vy = ck.volume_clamp(np.float64(min(max(c[0], -ax[1]), ax[0])), np.float64(min(max(c[1], -ax[2]), ax[2])), ax)
+    return (float(vx), float(vy), float(min(max(c[2], -ax[3]), ax[3]))) + tuple(c[3:])
+
+
+def ref_command(K, c):
+    """The (vx, vy, wz) the walking controller sets out to walk for command c: the stand inside its stand
+    band, else c times its tracking gains, saturated (walk_ref_analytic wref_step2/3, ref_feet)."""
+    import walk_ref_analytic as WRA
+    c3 = np.asarray(c[:3], float)
+    if not bool(WRA.is_moving(K, c3)):
+        return (0.0, 0.0, 0.0)
+    g = np.array([K.get("k_back", 1.0) if c3[0] < 0 else 1.0, K.get("k_vy", 1.0), K.get("k_wz", 1.0)])
+    return tuple(float(x) for x in WRA.saturate(K, c3 * g))
+
+
+_REF_ENV, _REF_ACT = {}, {}
+
+
+def ref_env(run, run_s, zero=False):
+    """(env, act) of a walking-reference run on the referee's env (module docstring), cached per worker."""
+    ref, chain = os.environ.get("GRADE_WALK_REF"), os.environ.get("GRADE_SERVO_CHAIN", "measured")
+    key = (run, run_s, ref, chain)
+    if key not in _REF_ENV:
+        cfg = run_config(run)
+        if ref:
+            cfg["walk_ref"] = ref
+            simh._EP.with_range_sensor(cfg)
+        _REF_ENV[key] = simh._EP.make_env(cfg, run_s, False, simh.ESA._xml(cfg), servo_chain=chain)
+    env = _REF_ENV[key]
+    na = env.action_space.shape[0]
+    if zero:
+        return env, lambda obs: np.zeros(na, np.float32)
+    if run not in _REF_ACT:
+        _REF_ACT[run] = simh._EP.load_policy(os.path.join(simh.run_root(run), run), env.observation_space.shape[0], na)
+    act, k = _REF_ACT[run], action_scale()
+    return env, act if k == 1.0 else lambda obs: np.asarray(k * act(obs), np.float32)
+
+
+def action_scale():
+    """GRADE_ACTION_SCALE: what the policy's action is multiplied by (a walking-reference run's correction)"""
+    return float(os.environ.get("GRADE_ACTION_SCALE", "1"))
+
+
+def episode_ref(v, seed=0, run_s=10.0):
+    """A command-schedule probe of a walking-reference run on the referee's env, ticked by the referee's
+    Driver: the reference, the clock and the shaper run inside env.step, as trained. The referee's seeds
+    (100 i + 7): `seed` 0..7 are the record's 8. v: run, cmd_schedule, zero, compass, follow."""
+    import walk_ref_analytic as WRA
+    env, act = ref_env(v["run"], run_s, bool(v.get("zero")))
+    sched = [(ts, fw_clamp(env, c)) for ts, c in v["cmd_schedule"]]
+    d = env.data
+    drv = simh._EP.Driver(env, act, 100 * seed + 7, False)
+    x0, y0 = float(d.qpos[0]), float(d.qpos[1])
+    X, Y, YW, tilt, react = [], [], [body_yaw(d.qpos[3:7])], 0.0, None
+    for i in range(int(round(run_s / DT))):
+        c = [c for ts, c in sched if int(round(ts / DT)) - 1 <= i][-1]      # _episode_loop's tick grid
+        gt, term = drv.step(c)
+        X.append(gt["x"] - x0); Y.append(gt["y"] - y0); YW.append(gt["yaw"])
+        tilt = max(tilt, math.degrees(math.acos(max(-1.0, min(1.0, gt["up_z"])))))
+        if react is None and env._wr_K.get("v3") and env._wref[WRA.WREF_N] > 0:
+            react = round(i * DT, 2)                # the controller's wall reaction fired
+        if term:
+            break
+    yw = np.degrees(np.unwrap(YW))
+    m = dict(seed=seed, referee_seed=100 * seed + 7, fell=drv.fell, t_end=len(X) * DT, tilt_max=tilt,
+             dx=X[-1], dy=Y[-1], dyaw=float(yw[-1] - yw[0]), gait_hz=float(env._gait_freq), react_s=react,
+             walk_ref=env.walk_ref)
+    walks0 = [ts for ts, c in sched if not S.stand_gate(c, env.cmd_stand_band)]
+    if walks0 and len(X) > int(round(walks0[0] / DT)):
+        i0 = int(round(walks0[0] / DT))
+        m["walk_dx_2s5"] = X[min(len(X) - 1, i0 + int(2.5 / DT))] - X[i0]
+    if v.get("compass") or v.get("follow"):
+        kw = dict(settle=FOLLOW_SETTLE, band=0.0) if v.get("follow") else {}
+        m.update(compass_metrics(X, Y, YW[1:], sched, drv.fell, **kw))
+        for sg in m["compass_segs"]:
+            sg["ref_cmd"] = [round(x, 4) for x in ref_command(env._wr_K, sg["cmd"])]
+    return m
+
+
 def episode(v, seed=0, run_s=20.0, hold_s=0.0):
     """stand_sim.episode with the flail guard, the squeeze and walk progress recorded.
     v: run, shaper_hz, out_gain, push, cmd_schedule, clock ('coast'), stand_phase,
     limit (the firmware motion limiter, 'vmax,amax[,jmax]' deg units; after the shaper and
     the takeover ramp, as in ctrl_task)."""
     run = v["run"]; settle_s = 1.5
+    if is_ref_run(run):
+        raise ValueError(f"{run} walks around an analytic controller (walk_ref): episode_ref grades it")
     env, act, zoff = simh.build("fit", run=run, ep_s=run_s + hold_s + settle_s + 1.0)
     to_targets = policy_targets(env)
     # a slew-trained run: the firmware's slew runs here, in ctrl_task's order (fw_command), so
@@ -1066,7 +1250,27 @@ def _episode_metrics(env, GO, GY, PW, TL, SQ, X, fell, fg, sched, n, nh, seed, Q
 W16 = "robot_legs_walk16_act_s128r24"
 
 
+def ref_variants(runs):
+    """{name: variant} of the walking-reference runs among `runs` (`zero:<run>`: the policy's action at zero)."""
+    ref, chain = os.environ.get("GRADE_WALK_REF"), os.environ.get("GRADE_SERVO_CHAIN", "measured")
+    out = {}
+    for r in runs:
+        zero, run = r.startswith("zero:"), r.removeprefix("zero:")
+        if is_ref_run(run):
+            c = ref or run_config(run)["walk_ref"]
+            out[f"{'zero action on ' if zero else ''}{run} [{c}, chain {chain}]"] = dict(run=run, ref=True, zero=zero)
+        elif zero:
+            raise SystemExit(f"{r}: zero: needs a walking-reference run (walk_ref in its config.json)")
+    return out
+
+
 def runs_set(runs, hz):
+    refs = ref_variants(runs)
+    if refs and len(refs) == len(runs):
+        return refs             # walk16_act is the bench-robot chain's yardstick: nothing to compare with here
+    if refs:
+        raise SystemExit("RUNS mixes walking-reference runs with others: they are graded on different envs, "
+                         "in separate calls")
     V = {f"walk16_act @ shape 12 (as on the robot)": dict(run=W16, shaper_hz=12.0),
          f"walk16_act @ shape {hz:g}": dict(run=W16, shaper_hz=hz)}
     for r in runs:
@@ -1079,7 +1283,8 @@ def job(args):
     spec = dict(v, stand_phase=P2, clock="coast")
     spec.update({k: x for k, x in p.items() if k not in ("run_s", "hold_s")})
     try:
-        m = episode(spec, seed=seed, run_s=p["run_s"], hold_s=p.get("hold_s", 0.0))
+        m = (episode_ref(spec, seed=seed, run_s=p["run_s"]) if v.get("ref") else
+             episode(spec, seed=seed, run_s=p["run_s"], hold_s=p.get("hold_s", 0.0)))
     except Exception as e:  # noqa: BLE001 -- one broken run must not lose the table
         m = dict(seed=seed, error=repr(e), fell=True, trip=("error", 0, 0), trip_fw=("error", 0, 0))
     m.update(variant=vname, probe=pname)
@@ -1101,7 +1306,8 @@ def summarize(res, variants, probes):
             ok = [r for r in e if not r["fell"]]
             trips = [r["trip"] for r in e if r.get("trip")]
             fw = [r["trip_fw"][0] for r in e if r.get("trip_fw")]
-            row[pn] = dict(n=len(e), falls=sum(r["fell"] for r in e), trips=len(trips),
+            row[pn] = dict(n=len(e), falls=sum(r["fell"] for r in e),
+                           trips=len(trips) if any("trip" in r for r in e) else "—",    # "—": guard not judged
                            trips_fw=len(fw) if all("trip_fw" in r for r in e) else None,   # None: an older grade's episodes
                            trips_fw_by={k: fw.count(k) for k in sorted(set(fw))},
                            trip_kinds=sorted({t[0] for t in trips}),
@@ -1213,6 +1419,9 @@ def caveats(episodes):
     """Markdown lines a reader of the table needs: which variants were graded on an armed body, and
     which episodes did not run (job() counts one as a fall). Empty for a clean legs-only grade."""
     L = []
+    if any("referee_seed" in e for e in episodes):
+        L.append("- REFEREE env (walking-reference runs). Falls and travel compare with the walking record's, "
+                 "not with a grade on the bench-robot chain. The flail guard was not judged.")
     armed = {e["variant"]: e["armed_body"] for e in episodes if "armed_body" in e}
     if armed:
         L.append("- ARMED body: " + "; ".join(f"{vn} ({b['mass_kg']:g} kg, held {', '.join(b['held'])})"
@@ -1250,18 +1459,33 @@ def main():
     only = os.environ.get("ONLY")
     # COMPASS=1 adds the compass probes (#263) to the set, COMPASS=only runs just them
     compass = os.environ.get("COMPASS", "")
-    pool = ({} if compass == "only" else dict(PROBES))
+    # COMPASS=follow runs just the command-following probes
+    pool = ({} if compass in ("only", "follow") else dict(PROBES))
     if compass in ("1", "only"):
         pool.update(compass_probes())
+    if compass == "follow":
+        pool.update(follow_probes())
     probes = {k: p for k, p in pool.items() if not only or k in only.split(",")}
+    refs = any(v.get("ref") for v in variants.values())
+    if refs and ref_refusals(probes):
+        raise SystemExit("a walking-reference run (walk_ref) is graded on the referee's env, which cannot take "
+                         + "; ".join(ref_refusals(probes)) + ". Use COMPASS=only, COMPASS=follow or ONLY=<probes>")
+    if compass == "follow" and not refs:
+        raise SystemExit("COMPASS=follow is for walking-reference runs")
+    if action_scale() != 1.0 and not refs:
+        raise SystemExit("GRADE_ACTION_SCALE is for walking-reference runs")
+    seed0 = int(os.environ.get("GRADE_SEED0", "0"))
     jobs = [(vn, pn, s, v, p) for vn, v in variants.items() for pn, p in probes.items()
-            for s in range(seeds)]
+            for s in range(seed0, seed0 + seeds)]
     with ProcessPoolExecutor(max_workers=int(os.environ.get("WORKERS", "24"))) as ex:
         res = list(ex.map(job, jobs, chunksize=1))
     rows = summarize(res, variants, probes)
-    json.dump(dict(rows=rows, episodes=res, fg=FG, servo=FAST, shape_hz=hz), open(out, "w"),
-              indent=1, default=str)
-    md = table(rows, list(probes))
+    chain = (dict(env="referee", servo_chain=os.environ.get("GRADE_SERVO_CHAIN", "measured"),
+                  walk_ref=os.environ.get("GRADE_WALK_REF"),
+                  **({} if action_scale() == 1.0 else dict(action_scale=action_scale())))
+             if refs else dict(fg=FG, servo=FAST, shape_hz=hz))
+    json.dump(dict(rows=rows, episodes=res, **chain), open(out, "w"), indent=1, default=str)
+    md = table(rows, list(probes)) if compass != "follow" else ""      # 90 columns: follow_table has the rows
     if any(p in probes for p in DIRS):
         for vn in variants:
             dd = directions(res, vn)
@@ -1270,6 +1494,8 @@ def main():
                 for p, (k, m, i, f) in dd.items())
     if any(p.get("compass") for p in probes.values()):
         md += "\n" + compass_table(res, variants)
+    if any(p.get("follow") for p in probes.values()):
+        md += "\n" + follow_table(res, variants)
     if "walk 0.3 -> stop" in probes:
         md += "\n\n" + "\n".join(
             f"- {vn}: {'WALKS' if walks(res, vn) else 'does NOT walk'} "

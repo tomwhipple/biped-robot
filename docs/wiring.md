@@ -256,6 +256,9 @@ How to read the numbers:
   contact takes 4–8 A for a few seconds is a datasheet question. No connector
   datasheet is mirrored here (see the Servo bus section below).
 - The shoulder is an STS3215 in both designs. At 79–83 % of stall in the current get-up references, it is torque-limited for 0.4–1.0 s of each push ([getup-overload-2026-11-10.md](design-v6/getup-overload-2026-11-10.md)). That puts it close to the servo's overload protection (> 80 % for 2 s, registers 34–36). It peaks at 2.1 A in the upper model, just past the datasheet's 2 A over-current line, briefly. **Watch on the bench.**
+- **The get-up the robot will run** (the kneeling motion with its policy) peaks at 14–16 A (upper) or 8–10 A (lower), in
+  the press. Run it on a charged pack, 12.0 V or more at rest: on the bench supply's leads the voltage falls far enough
+  for battguard to land the robot ([record](design-v6/2027-01-01-kneel-getup-current.md)).
 - **Not in the budget.** The 12 V refit envelope (#214) doubles the hip pitch's
   and knee's stall torque, which neither current model covers: the upper caps at
   the datasheet stall current, and the lower grows past it with τ². Its figures

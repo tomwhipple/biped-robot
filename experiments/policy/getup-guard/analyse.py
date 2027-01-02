@@ -32,8 +32,16 @@ def longest(mask):
     return best * DT
 
 
-def reference():
-    return gravity(np.load(os.path.join(ROOT, "sim", "getup_ref_v6ar_fwd_supine.npz"))["qpos"][:, 3:7])
+_REF = {}
+
+
+def reference(z):
+    """The gravity track of the recording episode file z played (a file from before collect.py kept its name:
+    the v6ar profile's)."""
+    npz = str(z["ref"]) if "ref" in z.files else "getup_ref_v6ar_fwd_supine.npz"
+    if npz not in _REF:
+        _REF[npz] = gravity(np.load(os.path.join(ROOT, "sim", npz))["qpos"][:, 3:7])
+    return _REF[npz]
 
 
 def judge(r, R, dev=45.0, hold=1.0, late=2.0):
@@ -59,7 +67,6 @@ def main():
     ap.add_argument("--hold", type=float, default=1.0)
     ap.add_argument("--late", type=float, default=2.0)
     a = ap.parse_args()
-    R = reference()
     groups = {}
     for p in sorted(glob.glob(os.path.join(a.dir, "*.npz"))):
         c, scene, seed = os.path.basename(p)[:-4].split("__")
@@ -71,7 +78,7 @@ def main():
             r = z["rows"]
             if r.shape[1] < 13:
                 continue
-            n, ang, trip = judge(r, R, a.dev, a.hold, a.late)
+            n, ang, trip = judge(r, reference(z), a.dev, a.hold, a.late)
             ang_j = ang[:n]
             row = (seed, ang_j.max(), longest(ang_j > a.dev), longest(ang_j > 30), trip, n * DT,
                    float(r[-1, 7]))

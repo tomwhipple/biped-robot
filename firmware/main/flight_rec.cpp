@@ -388,16 +388,15 @@ void recordCtrl(const CtrlView& v) {
     t.ctrl.vbat_mv = v.vbat_mv;
     t.ctrl.batt = v.batt;
 
-    // The policy's own target for each of its joints: the raw action through
-    // the trained action map, before the shaper and the takeover ramp.
+    // The loop's own target for each of the policy's joints, before the shaper
+    // and the takeover ramp: the action through the trained action map, or the
+    // get-up's or the walk's reference plus the policy's correction.
     int32_t nominal[obs::kNumBusJoints];
     bool nom_ok[obs::kNumBusJoints] = {};
-    if (v.action && v.cal) {
-        float ang[obs::kNumJoints];
-        obs::actionToAngles(v.action, ang);
+    if (v.target && v.cal) {
         for (int j = 0; j < obs::kNumJoints; ++j) {
             const int b = obs::policyToBus(j);
-            nominal[b] = obs::angleToSteps(j, ang[j], *v.cal);
+            nominal[b] = obs::angleToSteps(j, v.target[j], *v.cal);
             nom_ok[b] = true;
         }
     }

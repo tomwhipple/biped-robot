@@ -339,7 +339,7 @@ $(BUILD)/test_gaitplay: test_gaitplay.cpp $(SRC_GAIT) test_util.h $(COMP_HDRS) |
 $(BUILD)/test_lift_gate: test_lift_gate.cpp $(SRC_GATE) test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
-$(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) test_util.h $(COMP_HDRS) | $(BUILD)
+$(BUILD)/test_fallguard: test_fallguard.cpp $(SRC_FALL) $(COMPONENTS)/imu/imu.cpp ../main/run_args.h test_util.h $(COMP_HDRS) | $(BUILD)
 	$(CXX) $(TESTFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
 
 $(BUILD)/test_getup: test_getup.cpp $(SRC_GETUP) $(COMPONENTS)/imu/imu.cpp test_util.h $(COMP_HDRS) | $(BUILD)
