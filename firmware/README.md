@@ -128,7 +128,7 @@ hardware-touching files are excluded by construction.
 | `policy` | the forward pass against numpy golden vectors; asserts the weights are the deployed run, not a placeholder (a policy profile may carry an untrained test net, which the firmware refuses to arm on) |
 | `battguard` | the pack guard's thresholds, debounce and landing ramp; the INA219's bus-register decode, read schedule (10 Hz, 2 s once missing) and staleness; the guard's input from both senses (the lower) |
 | `roll_pi` | the stance-leg roll PI: sim-twin golden rows, anti-windup, abort/IMU freeze, mirror symmetry, roll from the up vector |
-| `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome |
+| `fallguard` | the shared fall detector: the armed (45 deg / 200 ms) and bench (30 deg / 100 ms) limits, debounce, no decision on a stale attitude, the 1 s upright-and-still (25 deg, 1 rad/s) pick-up, the armed-to-bench hand-over -> autohome; the silent and the frozen IMU, armed and in a hold; the arm gate on the IMU, the words of `run` |
 | `flailguard` | the armed loop's flail guard: pose / rate / tilt / chatter each trips on what it should and not on a short excursion, a walk command (pose), the takeover ramp (pose) or a smooth gait; and a replay of the 2026-11-01 flailing stand (`vectors/flail_vectors.h`): quiet for the clean first 3 s, trips by 3.5 s |
 | `cmdslew` | the operator command's slew limit, bit for bit against `sim/cmd_kernel.golden()` (a literal 120 x 3 table; `tests/test_cmdslew_golden.py` keeps it equal to the Python law), disabled and per-channel zero rate pass through, reset to the stand, a limp period restarts it at the stand (`tests/test_cmdslew_golden.py` pins the reset in `ctrl_task.cpp`'s limp branch) |
 | `legodom` | the leg odometry against `link/leg_odom.golden()` (a literal table; `tests/test_leg_odom.py` keeps it equal to the Python law); the reset, the hip load's share, soles too close together, and a reading that is not a number holding the pose; the firmware's path to it (`main/leg_odom_feed.h`): ticks, directions and load signs, a silent servo, a stale IMU, the yaw's sign through the real fusion |
@@ -205,6 +205,7 @@ firmware/
     servo_gains.h       expected position-loop P/D per servo ID (the arm gate)
     mech_envelope.h     per-bus-joint mechanical limits for bench moves
     cal_guard.h         does the calibration fit the body: `cal`, `home`, `run` and the boot ask
+    run_args.h          the words after `run`, pure
     obs_dump.cpp        the observation dump (`obsdump`)
     net_bench.cpp       `nettime`: the policy forward pass timed every way the image can run it
     flight_rec.cpp      the flight recorder: rings, UDP sender, `rec` config (docs/flight-recorder.md)
@@ -335,7 +336,7 @@ because a flash write stalls the control tick.
 | `shape [hz]` | command-shaper pole; 0 = raw targets |
 | `limit [off\|on\|vmax [amax [jmax]]]` | per-joint motion limiter (deg/s, deg/s², deg/s³; braking look-ahead, optional jerk boxcar; its velocity is the goal speed); off at boot, `on` = 200 / 2000 / no jerk limit |
 | `obsfreeze [none\|up\|gyro\|imu\|dq\|gain=k]` | pin or scale parts of the policy observation (diagnostic, not persisted) |
-| `run [force]` / `bench` | hand the bus to the control loop / take it back; `run` refuses without an NVS calibration, with any servo's gains off the expected table, or while the calibration does not fit the body (`home`'s check; `force` skips only that one) |
+| `run [force] [stub force]` / `bench` | hand the bus to the control loop / take it back; `run` refuses without an NVS calibration, with any servo's gains off the expected table, or while the calibration does not fit the body (`home`'s check; `force` skips only that one), or without a live IMU: `stub force` arms a bench board that has none, once |
 | `imu [scan\|raw [n]\|ring [ms]\|avg [on\|off]\|gscale [x y z]\|reinit\|bias\|mount\|forget\|ae]` | IMU status, I²C scan, raw axes, ringing meter, calibration |
 | `wifi [<ssid> <psk>\|clear]` | link status and counters; credentials in NVS |
 | `wcli [key <64 hex>\|key clear\|drop]` | the Wi-Fi CLI: key fingerprint, session, counters; the shared key in NVS (tether only, bench) |

@@ -265,7 +265,7 @@ watchdog**:
 - **without, soft**: armed, the policy stops, every servo holds its present
   position with torque on, the run ends (`DISARMED_STOP`) and the bench homes
   the robot once it is upright and still, exactly as after a flail-guard
-  trip; benched, bench motion stops where it is.
+  trip (or lets it go limp, `DISARMED_FALL`, if the IMU goes silent first); benched, bench motion stops where it is.
 
 Benched, a stop leaves the reported verdict as it was, except during a servo
 reset: the reset ends where it is with no readback, so the robot reports

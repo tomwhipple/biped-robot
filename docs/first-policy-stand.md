@@ -60,7 +60,7 @@ Tethered serial console, robot benched (boot state). Every item must pass.
 | 3 | `cal show` | as-built calibration loaded from NVS; all 12 leg joints fitted (`run` refuses otherwise) |
 | 4 | `gains` | all 12 leg servos read P 32 / D 32, matching `servo_gains.h`. `run` re-reads them and refuses on any difference (`REFUSED_GAINS`) |
 | 5 | `sread 50` | 12/12 servos answer on every read, no misses; read time ~3.5 ms (bursts of 6) |
-| 6 | `imu` | the QMI8658C is live (not the STUB). `imu mount` and `imu bias` were done on this board. `imu avg` shows `on` (the default) |
+| 6 | `imu` | the QMI8658C is live (not the STUB, on which `run` refuses). `imu mount` and `imu bias` were done on this board. `imu avg` shows `on` (the default) |
 | 7 | `imu ring 2000` (robot standing still) | horizontal gyro RMS < 0.01 rad/s, with no peak from a bumped table |
 | 8 | `shape` | 10 Hz. **Never 0**: the policy relies on the shaper's lag. With no lag in the plant, the referee's run of this same student chatters, with 65 deg single-tick target jumps and 150 W |
 | 9 | `obsfreeze` | `none` |

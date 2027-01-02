@@ -71,7 +71,7 @@ idf.py -C firmware -p /dev/cu.usbserial-XXXX flash monitor
 **Checks after every flash.**
 
 - `stat` must name the run you meant to flash.
-- Run `imu reinit`, then `imu scan`. A flash can reset the board mid-read and leave SDA held, and boot then falls back to the stub IMU.
+- Run `imu reinit`, then `imu scan`. A flash can reset the board mid-read and leave SDA held, and boot then falls back to the stub IMU, on which `run` refuses.
 - `imu scan` must show 0x6B, the QMI8658C. The other on-board I²C parts are listed in [sensor-expansion.md §1](sensor-expansion.md#1-the-boards-connectors).
 
 **Wi-Fi.** `wifi <ssid> <psk>` stores the credentials in NVS. Bench mode only.
