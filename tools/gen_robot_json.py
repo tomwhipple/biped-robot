@@ -245,7 +245,9 @@ def geometry(plant: ET.Element) -> dict[str, float]:
         "torso_half_w_m": (hi[1] - lo[1]) / 2,
         "torso_top_m": hi[2],
     })
-    return {k: r(v, 5) for k, v in g.items()}
+    # The torso's box to 0.1 mm: its centre and half length along x lie on an edge of the plant's own 0.01 mm
+    # rounding, so the last digit could differ on another machine.
+    return {k: r(v, 4 if k.startswith("torso_") else 5) for k, v in g.items()}
 
 
 def description(body: str = "v6ar") -> dict:

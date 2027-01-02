@@ -292,9 +292,9 @@
     "head_half_w_m": 0.031,
     "head_fwd_m": 0.028,
     "head_back_m": 0.025,
-    "torso_fwd_m": 0.04091,
-    "torso_back_m": 0.06141,
-    "torso_half_w_m": 0.06126,
+    "torso_fwd_m": 0.0409,
+    "torso_back_m": 0.0614,
+    "torso_half_w_m": 0.0613,
     "torso_top_m": 0.1364
   },
   "limits": {

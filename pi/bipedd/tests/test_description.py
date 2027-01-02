@@ -37,18 +37,36 @@ def test_robo_control_reads_it():
     assert d.geometry == DESCRIPTION["geometry"] and len(d.geometry) == 24
 
 
-def test_the_console_reads_every_geometry_key():
-    """Each `geometry` key is a field of the console's `Build` (read from its source: no Qt here). A key it
-    does not read would be passed over without a word, and its own default drawn."""
-    rc = os.environ.get("ROBO_CONTROL_DIR")
+def unread_geometry_keys(rc: str | None) -> set[str]:
+    """The `geometry` keys that are no field of the console's `Build` in the robo-control checkout `rc` (read
+    from its source: no Qt here). Skips only without a robo-control or the biped's schematic in it; a schematic
+    without a `Build` fails, as its keys are then read somewhere this test does not look, or nowhere."""
     if not rc:
         pytest.skip("ROBO_CONTROL_DIR not set (make bipedd-test sets it)")
     src = Path(rc) / "robo" / "console" / "schematic" / "biped.py"
+    if not src.exists():
+        pytest.skip(f"no {src}: no robo-control there, or one from before the biped's schematic")
     build = [n for n in ast.parse(src.read_text()).body if isinstance(n, ast.ClassDef) and n.name == "Build"]
-    if not build:
-        pytest.skip(f"{src} has no Build: a robo-control from before its PR 253")
-    fields = {n.target.id for n in build[0].body if isinstance(n, ast.AnnAssign)}
-    assert set(DESCRIPTION["geometry"]) <= fields
+    assert build, f"{src} has no class Build: update that robo-control checkout (its PR 253), or this test"
+    return set(DESCRIPTION["geometry"]) - {n.target.id for n in build[0].body if isinstance(n, ast.AnnAssign)}
+
+
+def test_the_console_reads_every_geometry_key():
+    """A key the console does not read would be passed over without a word, and its own default drawn."""
+    assert unread_geometry_keys(os.environ.get("ROBO_CONTROL_DIR")) == set()
+
+
+def test_a_schematic_without_build_fails_and_no_schematic_skips(tmp_path):
+    for rc in (None, str(tmp_path / "absent"), str(tmp_path)):
+        with pytest.raises(pytest.skip.Exception):
+            unread_geometry_keys(rc)
+    src = tmp_path / "robo" / "console" / "schematic" / "biped.py"
+    src.parent.mkdir(parents=True)
+    src.write_text("class BipedSchematic:\n    pass\n")
+    with pytest.raises(AssertionError, match="no class Build"):
+        unread_geometry_keys(str(tmp_path))
+    src.write_text("class Build:\n" + "".join(f"    {k}: float = 0.0\n" for k in list(DESCRIPTION["geometry"])[1:]))
+    assert unread_geometry_keys(str(tmp_path)) == {list(DESCRIPTION["geometry"])[0]}
 
 
 def test_launch_recipe_and_what_the_adapter_says(tmp_path):
